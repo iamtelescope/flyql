@@ -1,6 +1,6 @@
 package flyql
 
-import "github.com/iamtelescope/flyql/golang/flyqltype"
+import "github.com/iamtelescope/flyql/golang/v2/flyqltype"
 
 // Type is the canonical flyql semantic type for a column or value.
 // This is a re-export of flyqltype.Type so external users write

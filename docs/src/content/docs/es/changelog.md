@@ -5,7 +5,7 @@ title: Registro de cambios
 ## 2026.11.27
 Versión: **2.0.0**
 
-Seis correcciones de seguridad surgidas de una revisión de las tres implementaciones, nombres sin comillas con letras de cualquier sistema de escritura en todos los lenguajes y correcciones de Unicode en los parsers de Go. Es una versión mayor porque dos cambios en el matcher de JavaScript pueden romper el código existente: consulta los cambios de comportamiento más abajo.
+Seis correcciones de seguridad surgidas de una revisión de las tres implementaciones, columnas anidadas en los generadores SQL, nombres sin comillas con letras de cualquier sistema de escritura en todos los lenguajes y correcciones de Unicode en los parsers de Go. Es una versión mayor: dos cambios en el matcher de JavaScript pueden romper el código existente y el módulo de Go tiene una nueva ruta de importación. Consulta los cambios de comportamiento más abajo.
 
 Correcciones de seguridad:
 
@@ -20,6 +20,8 @@ Si usuarios no fiables pueden escribir consultas, actualiza cuando generes SQL p
 
 Nuevas funcionalidades:
 
+- **Columnas anidadas en los generadores SQL** (Python, JavaScript, Go; ClickHouse, PostgreSQL, StarRocks). Una columna de un generador puede tener hijos, cada uno con su propio tipo, su expresión SQL y sus valores permitidos. Una clave como `subject.kind` se resuelve entonces como el hijo `kind` de la columna `subject`, en `WHERE`, en `SELECT` y en una referencia a columna en el lado del valor. Antes, un generador buscaba la columna solo por el primer segmento de clave y leía todos los demás segmentos como una ruta dentro de esa columna. El puente de esquema transporta los hijos al validador y al editor. Las columnas planas se comportan como antes. Consulta [Columnas anidadas](/es/sql/#columnas-anidadas).
+- **`to_flyql_schema(columns)`** en los tres paquetes de dialecto de Python (`flyql.generators.clickhouse`, `.postgresql`, `.starrocks`). La documentación nombraba esta función, pero Python no la tenía; Go y JavaScript sí.
 - **Nombres sin comillas con letras y dígitos de cualquier sistema de escritura, en todos los lenguajes.** Python y Go ya aceptaban `имя = 'алиса'`; JavaScript solo aceptaba ASCII, así que el editor marcaba como error una consulta que el backend ejecutaba. El parser de consultas, el parser de listas de columnas, el validador y el editor de JavaScript usan ahora la misma regla: una letra o un dígito decimal de cualquier sistema de escritura, además de `_`, `-`, `:`, `/`, `@`. Los demás caracteres necesitan comillas, como antes. Consulta [Caracteres en los nombres de clave](/es/syntax/nested-keys/#caracteres-en-los-nombres-de-clave).
 - **`sql_string_literal(dialect, value)`** (Python), **`sqlStringLiteral`** (JavaScript), **`SQLStringLiteral`** (Go), exportadas desde el paquete de transformers. Un transformer personalizado debe usarla para cada argumento de tipo string que inserte en el SQL. Consulta [Transformers personalizados](/es/advanced/custom-transformers/#seguridad).
 - **`quoteIdentifier(name)`** exportada desde `flyql/generators/starrocks` (JavaScript).
@@ -37,6 +39,7 @@ Correcciones de errores:
 
 Cambios de comportamiento:
 
+- **Go: la ruta del módulo ahora es `github.com/iamtelescope/flyql/golang/v2`.** Go exige el sufijo `/v2` en la ruta de un módulo de versión 2. Ejecuta `go get github.com/iamtelescope/flyql/golang/v2` y añade `/v2` a cada importación, por ejemplo `github.com/iamtelescope/flyql/golang/v2/generators/postgresql`. Los nombres de los paquetes y la API no cambian.
 - **Matcher de JavaScript: `~` y `!~` necesitan `regexEngine`.** Sin esa opción lanzan un `FlyqlError` con el nuevo código `regex_engine_missing`. Para conservar el comportamiento anterior, pasa `{ regexEngine: 'native' }`. Para estar seguro con patrones de usuarios, pasa un motor RE2; RE2 rechaza un patrón con una retrorreferencia o un lookahead, igual que Python y Go. Los demás operadores, incluidos `like` e `ilike`, no se ven afectados.
 - **Matcher de JavaScript: `like` e `ilike` tienen un límite de trabajo.** Una parte del patrón que mezcla texto literal y `_` entre dos `%`, como `%a_b%`, puede necesitar un trabajo más que lineal cuando su texto aparece muchas veces en el valor. Tras 10,000,000 comparaciones de caracteres en una de esas búsquedas, el matcher lanza un `FlyqlError` con el nuevo código `like_work_limit_exceeded`. Los patrones y valores habituales no se acercan al límite, y un patrón sin una parte así nunca se limita. Para eliminar el límite, pasa `{ maxLikeSteps: 0 }`.
 - **Las posiciones del parser de listas de columnas de Go** son ahora desplazamientos en puntos de código, la misma unidad que usa el parser de consultas. Nada cambia para la entrada ASCII. Para la entrada no ASCII, las posiciones de error y los rangos dejan de ser desplazamientos en bytes.

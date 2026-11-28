@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	flyql "github.com/iamtelescope/flyql/golang"
-	"github.com/iamtelescope/flyql/golang/flyqltype"
-	"github.com/iamtelescope/flyql/golang/literal"
-	"github.com/iamtelescope/flyql/golang/transformers"
+	flyql "github.com/iamtelescope/flyql/golang/v2"
+	"github.com/iamtelescope/flyql/golang/v2/flyqltype"
+	"github.com/iamtelescope/flyql/golang/v2/literal"
+	"github.com/iamtelescope/flyql/golang/v2/transformers"
 )
 
 // datetimeShapedStrRE matches strings carrying a time-of-day component

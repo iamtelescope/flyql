@@ -5,7 +5,7 @@ title: Journal des modifications
 ## 2026.11.27
 Version : **2.0.0**
 
-Six correctifs de sécurité issus d'une revue des trois implémentations, des noms sans guillemets avec des lettres de n'importe quelle écriture dans tous les langages, et des corrections Unicode dans les parseurs Go. Il s'agit d'une version majeure, car deux changements dans le matcher JavaScript peuvent casser du code existant : voir les changements de comportement ci-dessous.
+Six correctifs de sécurité issus d'une revue des trois implémentations, des colonnes imbriquées dans les générateurs SQL, des noms sans guillemets avec des lettres de n'importe quelle écriture dans tous les langages, et des corrections Unicode dans les parseurs Go. Il s'agit d'une version majeure : deux changements dans le matcher JavaScript peuvent casser du code existant, et le module Go a un nouveau chemin d'import. Voir les changements de comportement ci-dessous.
 
 Correctifs de sécurité :
 
@@ -20,6 +20,8 @@ Si des utilisateurs non fiables peuvent écrire des requêtes, mettez à niveau 
 
 Nouvelles fonctionnalités :
 
+- **Colonnes imbriquées dans les générateurs SQL** (Python, JavaScript, Go ; ClickHouse, PostgreSQL, StarRocks). Une colonne de générateur peut avoir des enfants, chacun avec son propre type, sa propre expression SQL et ses propres valeurs autorisées. Une clé comme `subject.kind` est alors résolue vers l'enfant `kind` de la colonne `subject`, dans `WHERE`, dans `SELECT` et dans une référence de colonne du côté de la valeur. Auparavant, un générateur trouvait une colonne à partir du seul premier segment de clé et lisait tous les autres segments comme un chemin à l'intérieur de cette colonne. La passerelle de schéma transmet les enfants au validateur et à l'éditeur. Les colonnes plates se comportent comme auparavant. Voir [Colonnes imbriquées](/fr/sql/#colonnes-imbriquées).
+- **`to_flyql_schema(columns)`** dans les trois paquets de dialecte Python (`flyql.generators.clickhouse`, `.postgresql`, `.starrocks`). La documentation nommait cette fonction, mais Python ne l'avait pas ; Go et JavaScript l'avaient.
 - **Noms sans guillemets avec des lettres et des chiffres de n'importe quelle écriture, dans tous les langages.** Python et Go acceptaient déjà `имя = 'алиса'` ; JavaScript n'acceptait que l'ASCII, si bien que l'éditeur signalait comme erreur une requête que le backend exécutait. Le parseur de requêtes, le parseur de liste de colonnes, le validateur et l'éditeur JavaScript appliquent désormais la même règle : une lettre ou un chiffre décimal de n'importe quelle écriture, ainsi que `_`, `-`, `:`, `/`, `@`. Les autres caractères exigent des guillemets, comme auparavant. Voir [Caractères dans les noms de clés](/fr/syntax/nested-keys/#caractères-dans-les-noms-de-clés).
 - **`sql_string_literal(dialect, value)`** (Python), **`sqlStringLiteral`** (JavaScript), **`SQLStringLiteral`** (Go), exportées depuis le paquet des transformateurs. Un transformateur personnalisé doit l'utiliser pour chaque argument de type chaîne qu'il insère dans le SQL. Voir [Transformateurs personnalisés](/fr/advanced/custom-transformers/#sécurité).
 - **`quoteIdentifier(name)`** exportée depuis `flyql/generators/starrocks` (JavaScript).
@@ -37,6 +39,7 @@ Corrections de bugs :
 
 Changements de comportement :
 
+- **Go : le chemin du module est désormais `github.com/iamtelescope/flyql/golang/v2`.** Go exige le suffixe `/v2` dans le chemin d'un module en version 2. Exécutez `go get github.com/iamtelescope/flyql/golang/v2` et ajoutez `/v2` à chaque import, par exemple `github.com/iamtelescope/flyql/golang/v2/generators/postgresql`. Les noms des paquets et l'API ne changent pas.
 - **Matcher JavaScript : `~` et `!~` nécessitent `regexEngine`.** Sans cette option, ils lèvent une `FlyqlError` avec le nouveau code `regex_engine_missing`. Pour conserver l'ancien comportement, passez `{ regexEngine: 'native' }`. Pour être en sécurité avec des motifs provenant d'utilisateurs, passez un moteur RE2 ; RE2 rejette un motif contenant une référence arrière ou une assertion avant (lookahead), comme le font Python et Go. Tous les autres opérateurs, y compris `like` et `ilike`, ne sont pas concernés.
 - **Matcher JavaScript : `like` et `ilike` ont une limite de travail.** Une partie de motif qui mélange du texte littéral et `_` entre deux `%`, comme `%a_b%`, peut nécessiter un travail plus que linéaire lorsque son texte apparaît de nombreuses fois dans la valeur. Après 10,000,000 comparaisons de caractères dans une telle recherche, le matcher lève une `FlyqlError` avec le nouveau code `like_work_limit_exceeded`. Les motifs et les valeurs usuels ne s'approchent pas de la limite, et un motif sans une telle partie n'est jamais limité. Pour supprimer la limite, passez `{ maxLikeSteps: 0 }`.
 - **Les positions du parseur de liste de colonnes Go** sont désormais des offsets en points de code, la même unité que celle du parseur de requêtes. Rien ne change pour une entrée ASCII. Pour une entrée non ASCII, les positions d'erreur et les plages, jusqu'ici des offsets en octets, changent.

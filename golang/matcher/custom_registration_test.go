@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	flyql "github.com/iamtelescope/flyql/golang"
-	"github.com/iamtelescope/flyql/golang/flyqltype"
-	"github.com/iamtelescope/flyql/golang/transformers"
+	flyql "github.com/iamtelescope/flyql/golang/v2"
+	"github.com/iamtelescope/flyql/golang/v2/flyqltype"
+	"github.com/iamtelescope/flyql/golang/v2/transformers"
 )
 
 type firstOctet struct{}

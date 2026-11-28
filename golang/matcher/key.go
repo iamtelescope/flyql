@@ -1,6 +1,6 @@
 package matcher
 
-import "github.com/iamtelescope/flyql/golang"
+import "github.com/iamtelescope/flyql/golang/v2"
 
 type Key struct {
 	Value string

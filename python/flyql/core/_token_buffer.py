@@ -26,6 +26,10 @@ from typing import Any, List, Optional, overload
 class TokenBuffer:
     __slots__ = ("_slot",)
 
+    def __init__(self) -> None:
+        # __set_name__ gives the real value when the class body is complete.
+        self._slot = ""
+
     def __set_name__(self, owner: type, name: str) -> None:
         self._slot = "_token_buffer_" + name.lstrip("_")
 

@@ -1,0 +1,90 @@
+{
+  "version": "1.0",
+  "description": "Nested column definitions for the starrocks generator tests. Loaded in addition to columns.json.",
+  "columns": {
+    "subject": {
+      "name": "subject",
+      "children": [
+        {
+          "name": "kind",
+          "type": "String",
+          "raw_identifier": "rb.subject_kind",
+          "values": [
+            "user",
+            "group",
+            "service_account"
+          ]
+        },
+        {
+          "name": "name",
+          "type": "String",
+          "raw_identifier": "coalesce(u.username, g.slug)"
+        },
+        {
+          "name": "count",
+          "type": "int"
+        },
+        {
+          "name": "active",
+          "type": "Bool",
+          "raw_identifier": "rb.active"
+        },
+        {
+          "name": "created",
+          "type": "datetime",
+          "raw_identifier": "rb.created_at"
+        },
+        {
+          "name": "details",
+          "type": "JSON",
+          "raw_identifier": "rb.details"
+        },
+        {
+          "name": "tags",
+          "type": "Array<String>",
+          "raw_identifier": "rb.tags"
+        },
+        {
+          "name": "labels",
+          "type": "Map<String, String>",
+          "raw_identifier": "rb.labels"
+        },
+        {
+          "name": "owner",
+          "children": [
+            {
+              "name": "id",
+              "type": "int",
+              "raw_identifier": "o.id"
+            },
+            {
+              "name": "email",
+              "type": "String",
+              "raw_identifier": "o.email"
+            }
+          ]
+        },
+        {
+          "name": "profile",
+          "type": "struct<role varchar(65533), level int(11)>",
+          "raw_identifier": "rb.profile"
+        }
+      ]
+    },
+    "resource": {
+      "name": "resource",
+      "children": [
+        {
+          "name": "kind",
+          "type": "String",
+          "raw_identifier": "rb.resource_kind"
+        },
+        {
+          "name": "name",
+          "type": "String",
+          "raw_identifier": "src.slug"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,133 @@
+{
+  "version": "1.0",
+  "description": "starrocks generator: nested columns (SELECT). Columns: columns.json plus nested_columns.json.",
+  "test_suite": "Select Nested",
+  "tests": [
+    {
+      "name": "child",
+      "input": "subject.kind",
+      "expected_result": "success",
+      "expected_sql": "rb.subject_kind"
+    },
+    {
+      "name": "child_expression_identifier",
+      "input": "subject.name",
+      "expected_result": "success",
+      "expected_sql": "coalesce(u.username, g.slug)"
+    },
+    {
+      "name": "child_without_raw_identifier",
+      "input": "subject.count",
+      "expected_result": "success",
+      "expected_sql": "`count`"
+    },
+    {
+      "name": "child_alias",
+      "input": "subject.kind as kind",
+      "expected_result": "success",
+      "expected_sql": "rb.subject_kind AS `kind`"
+    },
+    {
+      "name": "children_list",
+      "input": "subject.kind, subject.name, resource.kind",
+      "expected_result": "success",
+      "expected_sql": "rb.subject_kind, coalesce(u.username, g.slug), rb.resource_kind"
+    },
+    {
+      "name": "deep_child",
+      "input": "subject.owner.id",
+      "expected_result": "success",
+      "expected_sql": "o.id"
+    },
+    {
+      "name": "deep_child_alias",
+      "input": "subject.owner.email as email",
+      "expected_result": "success",
+      "expected_sql": "o.email AS `email`"
+    },
+    {
+      "name": "child_and_flat",
+      "input": "message, subject.kind, count",
+      "expected_result": "success",
+      "expected_sql": "`message`, rb.subject_kind, `count`"
+    },
+    {
+      "name": "child_json_path",
+      "input": "subject.details.reason",
+      "expected_result": "success",
+      "expected_sql": "rb.details->'\"reason\"' AS `subject.details.reason`"
+    },
+    {
+      "name": "child_json_path_alias",
+      "input": "subject.details.reason as reason",
+      "expected_result": "success",
+      "expected_sql": "rb.details->'\"reason\"' AS `reason`"
+    },
+    {
+      "name": "child_map_key",
+      "input": "subject.labels.env",
+      "expected_result": "success",
+      "expected_sql": "rb.labels['env'] AS `subject.labels.env`"
+    },
+    {
+      "name": "child_array_index",
+      "input": "subject.tags.0",
+      "expected_result": "success",
+      "expected_sql": "rb.tags[1] AS `subject.tags.0`"
+    },
+    {
+      "name": "child_transformer",
+      "input": "subject.name|upper as name",
+      "expected_result": "success",
+      "expected_sql": "UPPER(coalesce(u.username, g.slug)) AS `name`"
+    },
+    {
+      "name": "child_transformer_chain",
+      "input": "subject.name|lower|len as n",
+      "expected_result": "success",
+      "expected_sql": "LENGTH(LOWER(coalesce(u.username, g.slug))) AS `n`"
+    },
+    {
+      "name": "error_parent_alone",
+      "input": "subject",
+      "expected_result": "error",
+      "expected_error_contains": "subject has columns of its own: kind, name, count, active, created, details, tags, labels, owner, profile"
+    },
+    {
+      "name": "error_parent_in_list",
+      "input": "message, subject",
+      "expected_result": "error",
+      "expected_error_contains": "subject has columns of its own: kind, name, count, active, created, details, tags, labels, owner, profile"
+    },
+    {
+      "name": "error_deep_parent_alone",
+      "input": "subject.owner",
+      "expected_result": "error",
+      "expected_error_contains": "subject.owner has columns of its own: id, email"
+    },
+    {
+      "name": "error_unknown_child",
+      "input": "subject.foo",
+      "expected_result": "error",
+      "expected_error_contains": "unknown column: subject.foo"
+    },
+    {
+      "name": "error_unknown_deep_child",
+      "input": "subject.owner.zip",
+      "expected_result": "error",
+      "expected_error_contains": "unknown column: subject.owner.zip"
+    },
+    {
+      "name": "error_path_on_text_child",
+      "input": "subject.kind.x",
+      "expected_result": "error",
+      "expected_error_contains": "kind"
+    },
+    {
+      "name": "child_struct_field",
+      "input": "subject.profile.role",
+      "expected_result": "success",
+      "expected_sql": "rb.profile.`role` AS `subject.profile.role`"
+    }
+  ]
+}

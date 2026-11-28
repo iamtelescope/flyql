@@ -46,7 +46,7 @@ As adições especulativas são explicitamente evitadas. Se encontrar uma necess
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang"
+    flyql "github.com/iamtelescope/flyql/golang/v2"
 )
 
 // Use the prefixed names from the top-level flyql package:
@@ -170,15 +170,15 @@ O modo estrito é obrigatório porque uma análise permissiva corromperia silenc
 
 ## Ponte de uma coluna de dialeto para `flyql.ColumnSchema`
 
-Cada pacote de dialeto fornece uma função auxiliar `ToFlyQLSchema` (Go), `to_flyql_schema` (Python) ou `toFlyQLSchema` (JS). Esta é a forma canónica de fornecer colunas de dialeto ao validador:
+Cada pacote de dialeto fornece uma função auxiliar `ToFlyQLSchema` (Go), `to_flyql_schema` (Python) ou `toFlyQLSchema` (JS). Esta é a forma canónica de fornecer colunas de dialeto ao validador. Uma coluna de dialeto com filhos torna-se uma coluna aninhada do tipo `Struct` com os mesmos filhos, consulte [Colunas Aninhadas](/pt/sql/#colunas-aninhadas):
 
 <Tabs syncKey="lang">
 <TabItem label="Go">
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang"
-    clickhouse "github.com/iamtelescope/flyql/golang/generators/clickhouse"
+    flyql "github.com/iamtelescope/flyql/golang/v2"
+    clickhouse "github.com/iamtelescope/flyql/golang/v2/generators/clickhouse"
 )
 
 cols := []*clickhouse.Column{

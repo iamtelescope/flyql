@@ -5,8 +5,8 @@ import (
 	"regexp"
 	"strings"
 
-	flyql "github.com/iamtelescope/flyql/golang"
-	"github.com/iamtelescope/flyql/golang/flyqltype"
+	flyql "github.com/iamtelescope/flyql/golang/v2"
+	"github.com/iamtelescope/flyql/golang/v2/flyqltype"
 )
 
 var typeRegexes = map[flyqltype.Type]*regexp.Regexp{}
@@ -179,9 +179,16 @@ type Column struct {
 	RawIdentifier string   `json:"raw_identifier,omitempty" yaml:"raw_identifier,omitempty"`
 	Values        []string `json:"values,omitempty" yaml:"values,omitempty"`
 	DisplayName   string   `json:"display_name,omitempty" yaml:"display_name,omitempty"`
+	// Children, if set, makes this column a group of nested columns. A key
+	// `parent.child` resolves to the child. The group has no SQL of its
+	// own, so its type, RawIdentifier and Values are not used.
+	Children []*Column `json:"children,omitempty" yaml:"children,omitempty"`
 
 	rawType   string
 	flyqlType flyqltype.Type
+	// keyName is the unescaped name of the definition. A nested column is
+	// found by this name: see nestedName.
+	keyName string
 }
 
 // RawType returns the raw ClickHouse DB type string the column was
@@ -220,20 +227,31 @@ type ColumnDef struct {
 	Type          string   `json:"type" yaml:"type"`
 	Values        []string `json:"values,omitempty" yaml:"values,omitempty"`
 	DisplayName   string   `json:"display_name,omitempty" yaml:"display_name,omitempty"`
+	// Children makes the column a group of nested columns. Each child is a
+	// full column definition and can have children of its own.
+	Children []ColumnDef `json:"children,omitempty" yaml:"children,omitempty"`
 }
 
 // NewColumn constructs a ClickHouse Column from a ColumnDef. The raw
 // type is preserved verbatim and the flyql semantic type is computed
 // via NormalizeClickHouseType.
 func NewColumn(def ColumnDef) *Column {
-	return &Column{
+	column := &Column{
 		Name:          escapeIdentifier(def.Name),
 		RawIdentifier: def.RawIdentifier,
 		Values:        def.Values,
 		DisplayName:   def.DisplayName,
 		rawType:       def.Type,
 		flyqlType:     NormalizeClickHouseType(def.Type),
+		keyName:       def.Name,
 	}
+	if len(def.Children) > 0 {
+		column.Children = make([]*Column, 0, len(def.Children))
+		for _, child := range def.Children {
+			column.Children = append(column.Children, NewColumn(child))
+		}
+	}
+	return column
 }
 
 // ToFlyQLSchema bridges a slice of dialect Columns to a canonical
@@ -243,6 +261,13 @@ func NewColumn(def ColumnDef) *Column {
 func ToFlyQLSchema(cols []*Column) *flyql.ColumnSchema {
 	m := make(map[string]*flyql.Column, len(cols))
 	for _, c := range cols {
+		if c == nil {
+			continue
+		}
+		if len(c.Children) > 0 {
+			m[c.Name] = toFlyQLColumn(c)
+			continue
+		}
 		fc := flyql.NewColumn(c.RawIdentifier, c.FlyQLType())
 		if fc.MatchName == "" {
 			fc.MatchName = c.Name
@@ -251,4 +276,27 @@ func ToFlyQLSchema(cols []*Column) *flyql.ColumnSchema {
 		m[c.Name] = &fc
 	}
 	return flyql.NewColumnSchema(m)
+}
+
+// toFlyQLColumn converts a dialect Column to a canonical flyql.Column. A
+// column with children becomes a nested column of type Struct, so that the
+// validator reports a segment that names no child.
+// A nested column has the name of its definition: its RawIdentifier can be
+// an SQL expression, which is not a name.
+func toFlyQLColumn(c *Column) *flyql.Column {
+	if len(c.Children) == 0 {
+		fc := flyql.NewColumn(c.nestedName(), c.FlyQLType())
+		fc.Values = c.Values
+		fc.DisplayName = c.DisplayName
+		return &fc
+	}
+	children := make(map[string]*flyql.Column, len(c.Children))
+	for _, child := range c.Children {
+		if child != nil {
+			children[child.nestedName()] = toFlyQLColumn(child)
+		}
+	}
+	fc := flyql.NewNestedColumn(c.nestedName(), flyql.TypeStruct, children)
+	fc.DisplayName = c.DisplayName
+	return &fc
 }

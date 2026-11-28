@@ -234,7 +234,13 @@ jobs:
           }
           EOF
           go mod init smoke
-          go mod edit -require="$MODULE_PATH@v0.0.0-smoke"
+          # The major version of the placeholder version must agree with the
+          # suffix of the module path: /v2 needs v2.x.x, no suffix needs v0 or v1.
+          case "$MODULE_PATH" in
+            */v[0-9]*) SMOKE_VERSION="${MODULE_PATH##*/}.0.0-smoke" ;;
+            *) SMOKE_VERSION="v0.0.0-smoke" ;;
+          esac
+          go mod edit -require="$MODULE_PATH@$SMOKE_VERSION"
           go mod edit -replace="$MODULE_PATH=$GITHUB_WORKSPACE/golang"
           go mod tidy
           go build ./...

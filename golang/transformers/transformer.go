@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/iamtelescope/flyql/golang/flyqltype"
+	"github.com/iamtelescope/flyql/golang/v2/flyqltype"
 )
 
 var sqlEscapeCharsMap = map[rune]string{

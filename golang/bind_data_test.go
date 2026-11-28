@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/iamtelescope/flyql/golang/literal"
+	"github.com/iamtelescope/flyql/golang/v2/literal"
 )
 
 type bindSharedTestCase struct {

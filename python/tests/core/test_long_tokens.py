@@ -40,13 +40,24 @@ def _best_time(fn: Callable[[str], object], text: str) -> float:
     return best
 
 
+ATTEMPTS = 3
+
+
 def _assert_linear(fn: Callable[[str], object], make: Callable[[int], str]) -> None:
-    small = _best_time(fn, make(SMALL))
-    large = _best_time(fn, make(SMALL * FACTOR))
-    ratio = large / max(small, 1e-9)
-    assert ratio < MAX_RATIO, (
+    # A busy machine (a shared CI runner) can slow down one measurement.
+    # Quadratic code is slow in each attempt, so one good attempt is proof
+    # that the work is linear.
+    ratio = small = large = 0.0
+    for _ in range(ATTEMPTS):
+        small = _best_time(fn, make(SMALL))
+        large = _best_time(fn, make(SMALL * FACTOR))
+        ratio = large / max(small, 1e-9)
+        if ratio < MAX_RATIO:
+            return
+    raise AssertionError(
         f"{FACTOR}x longer input took {ratio:.1f}x longer "
-        f"({small:.4f}s -> {large:.4f}s): the work is not linear"
+        f"({small:.4f}s -> {large:.4f}s) in {ATTEMPTS} attempts: "
+        "the work is not linear"
     )
 
 

@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/iamtelescope/flyql/golang/flyqltype"
-	"github.com/iamtelescope/flyql/golang/literal"
-	"github.com/iamtelescope/flyql/golang/transformers"
+	"github.com/iamtelescope/flyql/golang/v2/flyqltype"
+	"github.com/iamtelescope/flyql/golang/v2/literal"
+	"github.com/iamtelescope/flyql/golang/v2/transformers"
 )
 
 // Letters and digits of any script (the same characters that the parser

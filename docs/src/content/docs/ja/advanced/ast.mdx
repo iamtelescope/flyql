@@ -110,7 +110,7 @@ BoolOperator.OR       // "or"
 
 ```go
 // Go
-import flyql "github.com/iamtelescope/flyql/golang"
+import flyql "github.com/iamtelescope/flyql/golang/v2"
 
 flyql.OpEquals          // "="
 flyql.OpNotEquals       // "!="
@@ -427,7 +427,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	flyql "github.com/iamtelescope/flyql/golang"
+	flyql "github.com/iamtelescope/flyql/golang/v2"
 )
 
 func generateElasticsearch(node *flyql.Node) map[string]any {
@@ -608,7 +608,7 @@ import {
 ### Go
 
 ```go
-import flyql "github.com/iamtelescope/flyql/golang"
+import flyql "github.com/iamtelescope/flyql/golang/v2"
 
 // flyql.Parse(query string) (*ParseResult, error)
 // flyql.BindParams(node *Node, params map[string]any) error — resolve parameter placeholders

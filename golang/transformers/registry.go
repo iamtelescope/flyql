@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/iamtelescope/flyql/golang/flyqltype"
+	"github.com/iamtelescope/flyql/golang/v2/flyqltype"
 )
 
 // TransformerRegistry holds a collection of named transformers.

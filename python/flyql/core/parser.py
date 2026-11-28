@@ -760,7 +760,7 @@ class Parser:
             self.negation_stack.append(False)  # No negation for regular groups
             self._group_start_stack.append(start_pos)
             self._depth += 1
-            if self.max_depth > 0 and self._depth > self.max_depth:
+            if 0 < self.max_depth < self._depth:
                 self.set_error_state(
                     f"maximum nesting depth exceeded ({self.max_depth})",
                     ERR_MAX_DEPTH_EXCEEDED,
@@ -1358,7 +1358,7 @@ class Parser:
             self.negation_stack.append(False)  # No negation for regular groups
             self._group_start_stack.append(self.char.pos)
             self._depth += 1
-            if self.max_depth > 0 and self._depth > self.max_depth:
+            if 0 < self.max_depth < self._depth:
                 self.set_error_state(
                     f"maximum nesting depth exceeded ({self.max_depth})",
                     ERR_MAX_DEPTH_EXCEEDED,
@@ -1510,7 +1510,7 @@ class Parser:
             self.negation_stack.append(self.consume_pending_negation())
             self._group_start_stack.append(self.char.pos)
             self._depth += 1
-            if self.max_depth > 0 and self._depth > self.max_depth:
+            if 0 < self.max_depth < self._depth:
                 self.set_error_state(
                     f"maximum nesting depth exceeded ({self.max_depth})",
                     ERR_MAX_DEPTH_EXCEEDED,

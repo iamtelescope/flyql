@@ -5,7 +5,7 @@ title: 変更履歴
 ## 2026.11.27
 バージョン: **2.0.0**
 
-3 つの実装のレビューで見つかった 6 件のセキュリティ修正、全言語でのあらゆる文字体系の文字を使ったクォートなしの名前への対応、Go の parser における Unicode の修正を含みます。JavaScript の matcher の 2 つの変更が既存のコードを壊す可能性があるため、これはメジャーバージョンです。下記の「動作の変更」を参照してください。
+3 つの実装のレビューで見つかった 6 件のセキュリティ修正、SQL generator のネストしたカラム、全言語でのあらゆる文字体系の文字を使ったクォートなしの名前への対応、Go の parser における Unicode の修正を含みます。JavaScript の matcher の 2 つの変更が既存のコードを壊す可能性があり、Go モジュールのインポートパスも新しくなったため、これはメジャーバージョンです。下記の「動作の変更」を参照してください。
 
 セキュリティ修正:
 
@@ -20,6 +20,8 @@ title: 変更履歴
 
 新機能:
 
+- **SQL generator のネストしたカラム**（Python、JavaScript、Go。ClickHouse、PostgreSQL、StarRocks）。generator のカラムは子カラムを持つことができ、それぞれの子カラムが独自の型、SQL 式、許可される値を持ちます。このとき `subject.kind` のようなキーは、`WHERE`、`SELECT`、値側のカラム参照のいずれでも、カラム `subject` の子カラム `kind` に解決されます。以前は、generator は最初のキーセグメントだけでカラムを探し、残りのセグメントはすべてそのカラムの中のパスとして読み取っていました。スキーマブリッジは、子カラムを validator とエディタに引き継ぎます。フラットなカラムの動作は以前と同じです。[ネストしたカラム](/ja/sql/#ネストしたカラム) を参照してください。
+- **`to_flyql_schema(columns)`** を 3 つの Python 方言パッケージ（`flyql.generators.clickhouse`、`.postgresql`、`.starrocks`）に追加しました。ドキュメントにはこの関数が記載されていましたが、Python には存在しませんでした。Go と JavaScript には存在していました。
 - **全言語で、あらゆる文字体系の文字と数字をクォートなしの名前に使えます。** Python と Go はすでに `имя = 'алиса'` を受け入れていましたが、JavaScript は ASCII のみを受け入れていたため、バックエンドが実行できるクエリをエディタがエラーとして表示していました。JavaScript のクエリ parser、カラムリスト parser、validator、エディタは同じルールを使うようになりました。あらゆる文字体系の文字または 10 進数字と、`_`、`-`、`:`、`/`、`@` です。それ以外の文字は従来どおりクォートが必要です。[キー名に使える文字](/ja/syntax/nested-keys/#キー名に使える文字) を参照してください。
 - **`sql_string_literal(dialect, value)`**（Python）、**`sqlStringLiteral`**（JavaScript）、**`SQLStringLiteral`**（Go）。transformers パッケージからエクスポートされます。カスタム transformer は、SQL に埋め込む文字列引数のそれぞれにこれを使う必要があります。[カスタム Transformers](/ja/advanced/custom-transformers/#セキュリティ) を参照してください。
 - **`quoteIdentifier(name)`** を `flyql/generators/starrocks` からエクスポートしました（JavaScript）。
@@ -37,6 +39,7 @@ title: 変更履歴
 
 動作の変更:
 
+- **Go: モジュールパスが `github.com/iamtelescope/flyql/golang/v2` になりました。** Go では、バージョン 2 のモジュールのパスに `/v2` サフィックスが必要です。`go get github.com/iamtelescope/flyql/golang/v2` を実行し、各インポートに `/v2` を追加してください（例: `github.com/iamtelescope/flyql/golang/v2/generators/postgresql`）。パッケージ名と API は変わりません。
 - **JavaScript の matcher: `~` と `!~` には `regexEngine` が必要です。** 指定しない場合、新しいコード `regex_engine_missing` の `FlyqlError` を送出します。以前の動作を維持するには、`{ regexEngine: 'native' }` を渡してください。ユーザーに由来するパターンを安全に扱うには、RE2 エンジンを渡してください。RE2 は、Python や Go と同様に、後方参照または先読みを含むパターンを拒否します。`like` と `ilike` を含むその他の演算子はすべて、影響を受けません。
 - **JavaScript の matcher: `like` と `ilike` に処理量の上限があります。** 2 つの `%` の間にあり、リテラルテキストと `_` が混在するパターンの部分（`%a_b%` など）は、そのテキストが値の中に何度も現れると、線形を超える処理を必要とすることがあります。そのような 1 回の検索で文字の比較が 10,000,000 回に達すると、matcher は新しいコード `like_work_limit_exceeded` の `FlyqlError` を送出します。通常のパターンと値がこの上限に近づくことはなく、そのような部分を含まないパターンが制限されることはありません。上限をなくすには、`{ maxLikeSteps: 0 }` を渡してください。
 - **Go のカラムリスト parser の位置**がコードポイントオフセットになりました。クエリ parser と同じ単位です。ASCII の入力では何も変わりません。非 ASCII の入力では、エラー位置と範囲がバイトオフセットから変わります。

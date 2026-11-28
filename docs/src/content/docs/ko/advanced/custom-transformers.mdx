@@ -185,8 +185,8 @@ import (
     "fmt"
     "strconv"
     "strings"
-    "github.com/iamtelescope/flyql/golang/flyqltype"
-    "github.com/iamtelescope/flyql/golang/transformers"
+    "github.com/iamtelescope/flyql/golang/v2/flyqltype"
+    "github.com/iamtelescope/flyql/golang/v2/transformers"
 )
 
 type FirstOctet struct{}
@@ -224,8 +224,8 @@ func (s Substring) ArgSchema() []transformers.ArgSpec {
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang"
-    postgresqlgen "github.com/iamtelescope/flyql/golang/generators/postgresql"
+    flyql "github.com/iamtelescope/flyql/golang/v2"
+    postgresqlgen "github.com/iamtelescope/flyql/golang/v2/generators/postgresql"
 )
 
 registry := transformers.DefaultRegistry()
@@ -242,7 +242,7 @@ sql, _ := postgresqlgen.ToSQLWhere(result.Root, columns, registry)
 메모리 내 매칭의 경우:
 
 ```go
-import "github.com/iamtelescope/flyql/golang/matcher"
+import "github.com/iamtelescope/flyql/golang/v2/matcher"
 
 matched, _ := matcher.Match("src_ip|firstoctet > 192", map[string]any{"src_ip": "193.0.0.1"}, registry)
 // matched == true
@@ -308,8 +308,8 @@ class TypeTransformer extends Transformer {
 import (
     "fmt"
     "reflect"
-    "github.com/iamtelescope/flyql/golang/flyqltype"
-    "github.com/iamtelescope/flyql/golang/transformers"
+    "github.com/iamtelescope/flyql/golang/v2/flyqltype"
+    "github.com/iamtelescope/flyql/golang/v2/transformers"
 )
 
 type TypeTransformer struct{}
@@ -376,7 +376,7 @@ const diags = diagnose(ast, columns)  // columns is a ColumnSchema
 
 ```go
 // Go
-import flyql "github.com/iamtelescope/flyql/golang"
+import flyql "github.com/iamtelescope/flyql/golang/v2"
 
 result, _ := flyql.Parse("hstt|upper=X")
 schema := flyql.FromColumns([]flyql.Column{flyql.NewColumn("host", flyql.TypeString)})

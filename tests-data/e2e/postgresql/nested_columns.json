@@ -1,0 +1,54 @@
+{
+  "version": "1.0",
+  "description": "Nested column definitions for postgresql e2e tests. Loaded in addition to columns.json. Each leaf is a column or an expression of the table flyql_e2e_test.",
+  "columns": {
+    "entry": {
+      "name": "entry",
+      "children": [
+        {
+          "name": "text",
+          "type": "text",
+          "raw_identifier": "message"
+        },
+        {
+          "name": "count",
+          "type": "integer"
+        },
+        {
+          "name": "active",
+          "type": "boolean"
+        },
+        {
+          "name": "env",
+          "type": "text",
+          "raw_identifier": "env",
+          "values": [
+            "prod",
+            "staging",
+            "dev"
+          ]
+        },
+        {
+          "name": "meta",
+          "type": "jsonb",
+          "raw_identifier": "meta_json"
+        },
+        {
+          "name": "owner",
+          "children": [
+            {
+              "name": "name",
+              "type": "text",
+              "raw_identifier": "name"
+            },
+            {
+              "name": "upper_name",
+              "type": "text",
+              "raw_identifier": "upper(name)"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

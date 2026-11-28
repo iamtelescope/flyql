@@ -8,7 +8,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	flyql "github.com/iamtelescope/flyql/golang"
+	flyql "github.com/iamtelescope/flyql/golang/v2"
 )
 
 // ParserError represents a parsing error with an error code.

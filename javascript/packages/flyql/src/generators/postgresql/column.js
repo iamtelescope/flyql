@@ -1,5 +1,6 @@
 import { Type } from '../../flyql_type.js'
 import { FlyqlError } from '../../core/exceptions.js'
+import { buildChildren } from '../nested.js'
 
 const typeRegexes = {
     [Type.String]: /^(varchar|char|character varying|character)\s*\(\s*\d+\s*\)/i,
@@ -82,6 +83,10 @@ export function normalizePostgreSQLType(pgType) {
 
 /**
  * Opaque PostgreSQL-dialect Column. Construct via `newColumn({...})` or `new Column({...})`.
+ * The option `children` (an array of columns or of column definitions) makes
+ * the column a group of nested columns: a key `parent.child` resolves to the
+ * child. For a group, `type` is optional and `rawIdentifier` and `values` are
+ * not used.
  * The flyql semantic type is computed at construction via `normalizePostgreSQLType`.
  */
 export class Column {
@@ -89,11 +94,14 @@ export class Column {
         if (opts == null || typeof opts !== 'object' || Array.isArray(opts)) {
             throw new FlyqlError(`Column: expected an options object ({ name, type, values? }); got ${typeof opts}`)
         }
-        const { name, type, values = null, displayName = '', rawIdentifier = '' } = opts
+        const { name, type, values = null, displayName = '', rawIdentifier = '', children = null } = opts
         if (typeof name !== 'string' || !name) {
             throw new FlyqlError(`Column: 'name' must be a non-empty string`)
         }
-        if (typeof type !== 'string') {
+        // A column with children is a group. It has no SQL of its own, so it
+        // has no type.
+        const childColumns = buildChildren(children, Column)
+        if (typeof type !== 'string' && !(childColumns !== null && type == null)) {
             throw new FlyqlError(
                 `Column: 'type' must be a raw-type string (e.g. 'text', 'jsonstring'); got ${typeof type}`,
             )
@@ -104,8 +112,9 @@ export class Column {
         this.displayName = displayName
         this.rawIdentifier = rawIdentifier
         this.matchName = name
-        this._rawType = type
-        this._flyqlType = normalizePostgreSQLType(type)
+        this.children = childColumns
+        this._rawType = type ?? ''
+        this._flyqlType = normalizePostgreSQLType(this._rawType)
     }
 
     rawType() {

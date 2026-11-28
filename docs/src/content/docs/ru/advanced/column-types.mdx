@@ -46,7 +46,7 @@ import { Tabs, TabItem } from '@astrojs/starlight/components'
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang"
+    flyql "github.com/iamtelescope/flyql/golang/v2"
 )
 
 // Use the prefixed names from the top-level flyql package:
@@ -170,15 +170,15 @@ Type.Unknown
 
 ## Мост от колонки диалекта к `flyql.ColumnSchema`
 
-Каждый пакет диалекта предоставляет вспомогательную функцию `ToFlyQLSchema` (Go), `to_flyql_schema` (Python) или `toFlyQLSchema` (JS). Это канонический способ передать колонки диалекта в валидатор:
+Каждый пакет диалекта предоставляет вспомогательную функцию `ToFlyQLSchema` (Go), `to_flyql_schema` (Python) или `toFlyQLSchema` (JS). Это канонический способ передать колонки диалекта в валидатор. Колонка диалекта с дочерними колонками становится вложенной колонкой типа `Struct` с теми же дочерними колонками, см. [Вложенные колонки](/ru/sql/#вложенные-колонки):
 
 <Tabs syncKey="lang">
 <TabItem label="Go">
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang"
-    clickhouse "github.com/iamtelescope/flyql/golang/generators/clickhouse"
+    flyql "github.com/iamtelescope/flyql/golang/v2"
+    clickhouse "github.com/iamtelescope/flyql/golang/v2/generators/clickhouse"
 )
 
 cols := []*clickhouse.Column{

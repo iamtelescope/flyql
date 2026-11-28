@@ -90,7 +90,7 @@ jobs:
 
           cd golang/e2e
           sed -i '/^replace /d' go.mod
-          go get "github.com/iamtelescope/flyql/golang@v${FLYQL_VERSION}"
+          go get "github.com/iamtelescope/flyql/golang/v2@v${FLYQL_VERSION}"
           go mod tidy
           cd ../..
 

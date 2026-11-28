@@ -8,11 +8,11 @@ import (
 	"sort"
 	"testing"
 
-	flyql "github.com/iamtelescope/flyql/golang"
-	"github.com/iamtelescope/flyql/golang/generators/clickhouse"
-	"github.com/iamtelescope/flyql/golang/generators/postgresql"
-	"github.com/iamtelescope/flyql/golang/generators/starrocks"
-	"github.com/iamtelescope/flyql/golang/matcher"
+	flyql "github.com/iamtelescope/flyql/golang/v2"
+	"github.com/iamtelescope/flyql/golang/v2/generators/clickhouse"
+	"github.com/iamtelescope/flyql/golang/v2/generators/postgresql"
+	"github.com/iamtelescope/flyql/golang/v2/generators/starrocks"
+	"github.com/iamtelescope/flyql/golang/v2/matcher"
 )
 
 func loadSurface(t *testing.T) map[string][]string {

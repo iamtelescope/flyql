@@ -1,7 +1,7 @@
 package clickhouse
 
 import (
-	"github.com/iamtelescope/flyql/golang/flyqltype"
+	"github.com/iamtelescope/flyql/golang/v2/flyqltype"
 	"strings"
 	"testing"
 )

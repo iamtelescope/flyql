@@ -3,8 +3,8 @@ package starrocks
 import (
 	"fmt"
 
-	flyql "github.com/iamtelescope/flyql/golang"
-	"github.com/iamtelescope/flyql/golang/flyqltype"
+	flyql "github.com/iamtelescope/flyql/golang/v2"
+	"github.com/iamtelescope/flyql/golang/v2/flyqltype"
 )
 
 type forbiddenOp struct {

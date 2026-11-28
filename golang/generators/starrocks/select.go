@@ -2,13 +2,13 @@ package starrocks
 
 import (
 	"fmt"
-	"github.com/iamtelescope/flyql/golang/flyqltype"
+	"github.com/iamtelescope/flyql/golang/v2/flyqltype"
 	"strconv"
 	"strings"
 
-	flyql "github.com/iamtelescope/flyql/golang"
-	"github.com/iamtelescope/flyql/golang/columns"
-	"github.com/iamtelescope/flyql/golang/transformers"
+	flyql "github.com/iamtelescope/flyql/golang/v2"
+	"github.com/iamtelescope/flyql/golang/v2/columns"
+	"github.com/iamtelescope/flyql/golang/v2/transformers"
 )
 
 type SelectColumn struct {
@@ -46,9 +46,18 @@ func resolveColumn(key flyql.Key, columns map[string]*Column) (*Column, []string
 	for i := len(segments); i > 0; i-- {
 		candidateKey := strings.Join(segments[:i], ".")
 		col, ok := columns[candidateKey]
-		if ok {
-			return col, segments[i:], nil
+		if !ok {
+			continue
 		}
+		if col != nil && len(col.Children) > 0 {
+			// A column with children has no SQL of its own. The segments
+			// after it must name a child, and the longest match found none.
+			if i == len(segments) {
+				return nil, nil, errColumnHasChildren(candidateKey, col)
+			}
+			return nil, nil, fmt.Errorf("unknown column: %s", strings.Join(segments[:i+1], nestedPathSeparator))
+		}
+		return col, segments[i:], nil
 	}
 	return nil, nil, fmt.Errorf("unknown column: %s", key.Raw)
 }
@@ -114,6 +123,8 @@ func ToSQLSelectWithOptions(text string, cols map[string]*Column, options *Gener
 	if opts == nil {
 		opts = NewGeneratorOptions()
 	}
+
+	cols = expandColumns(cols)
 
 	parsedCols, err := columns.Parse(text, columns.Capabilities{Transformers: true, Renderers: true})
 	if err != nil {

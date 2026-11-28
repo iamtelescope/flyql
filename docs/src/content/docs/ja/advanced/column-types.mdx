@@ -46,7 +46,7 @@ import { Tabs, TabItem } from '@astrojs/starlight/components'
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang"
+    flyql "github.com/iamtelescope/flyql/golang/v2"
 )
 
 // Use the prefixed names from the top-level flyql package:
@@ -170,15 +170,15 @@ AST validator、カラム validator、または実行時のチェーンヘルパ
 
 ## 方言カラムから `flyql.ColumnSchema` へのブリッジ
 
-各方言パッケージは `ToFlyQLSchema`（Go）、`to_flyql_schema`（Python）、`toFlyQLSchema`（JS）ヘルパーを提供します。これは方言カラムを validator に渡すための正規の方法です。
+各方言パッケージは `ToFlyQLSchema`（Go）、`to_flyql_schema`（Python）、`toFlyQLSchema`（JS）ヘルパーを提供します。これは方言カラムを validator に渡すための正規の方法です。子カラムを持つ方言カラムは、同じ子カラムを持つ `Struct` 型のネストしたカラムになります。[ネストしたカラム](/ja/sql/#ネストしたカラム) を参照してください。
 
 <Tabs syncKey="lang">
 <TabItem label="Go">
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang"
-    clickhouse "github.com/iamtelescope/flyql/golang/generators/clickhouse"
+    flyql "github.com/iamtelescope/flyql/golang/v2"
+    clickhouse "github.com/iamtelescope/flyql/golang/v2/generators/clickhouse"
 )
 
 cols := []*clickhouse.Column{

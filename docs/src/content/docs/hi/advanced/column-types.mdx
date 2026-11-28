@@ -46,7 +46,7 @@ import { Tabs, TabItem } from '@astrojs/starlight/components'
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang"
+    flyql "github.com/iamtelescope/flyql/golang/v2"
 )
 
 // Use the prefixed names from the top-level flyql package:
@@ -170,15 +170,15 @@ Type.Unknown
 
 ## डायलेक्ट कॉलम से `flyql.ColumnSchema` में ब्रिजिंग
 
-प्रत्येक डायलेक्ट पैकेज एक `ToFlyQLSchema` (Go), `to_flyql_schema` (Python), या `toFlyQLSchema` (JS) हेल्पर प्रदान करता है। वैलिडेटर में डायलेक्ट कॉलम देने का यह कैनोनिकल तरीका है:
+प्रत्येक डायलेक्ट पैकेज एक `ToFlyQLSchema` (Go), `to_flyql_schema` (Python), या `toFlyQLSchema` (JS) हेल्पर प्रदान करता है। वैलिडेटर में डायलेक्ट कॉलम देने का यह कैनोनिकल तरीका है। चाइल्ड वाला डायलेक्ट कॉलम उन्हीं चाइल्ड के साथ `Struct` प्रकार का नेस्टेड कॉलम बन जाता है, देखें [नेस्टेड कॉलम](/hi/sql/#नेस्टेड-कॉलम):
 
 <Tabs syncKey="lang">
 <TabItem label="Go">
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang"
-    clickhouse "github.com/iamtelescope/flyql/golang/generators/clickhouse"
+    flyql "github.com/iamtelescope/flyql/golang/v2"
+    clickhouse "github.com/iamtelescope/flyql/golang/v2/generators/clickhouse"
 )
 
 cols := []*clickhouse.Column{

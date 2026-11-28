@@ -5,7 +5,7 @@ import (
 	"math/big"
 	"strconv"
 
-	"github.com/iamtelescope/flyql/golang/literal"
+	"github.com/iamtelescope/flyql/golang/v2/literal"
 )
 
 var durationUnits = map[string]bool{

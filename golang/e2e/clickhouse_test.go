@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	clickhousedriver "github.com/ClickHouse/clickhouse-go/v2"
-	flyql "github.com/iamtelescope/flyql/golang"
-	clickhousegen "github.com/iamtelescope/flyql/golang/generators/clickhouse"
+	flyql "github.com/iamtelescope/flyql/golang/v2"
+	clickhousegen "github.com/iamtelescope/flyql/golang/v2/generators/clickhouse"
 )
 
 func clickhouseAddr() string {
@@ -53,7 +53,8 @@ func TestClickHouseE2E(t *testing.T) {
 	}
 
 	columns := loadClickHouseColumns(t)
-	testCases := loadTestCases(t)
+	addClickHouseNestedColumns(t, columns)
+	testCases := append(loadTestCases(t), loadNestedTestCases(t)...)
 
 	for _, tc := range testCases {
 		tc := tc

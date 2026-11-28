@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	_ "github.com/go-sql-driver/mysql"
-	flyql "github.com/iamtelescope/flyql/golang"
-	starrocksgen "github.com/iamtelescope/flyql/golang/generators/starrocks"
+	flyql "github.com/iamtelescope/flyql/golang/v2"
+	starrocksgen "github.com/iamtelescope/flyql/golang/v2/generators/starrocks"
 )
 
 func starRocksDSN() string {
@@ -33,7 +33,8 @@ func TestStarRocksE2E(t *testing.T) {
 	}
 
 	columns := loadStarRocksColumns(t)
-	testCases := loadTestCases(t)
+	addStarRocksNestedColumns(t, columns)
+	testCases := append(loadTestCases(t), loadNestedTestCases(t)...)
 
 	for _, tc := range testCases {
 		tc := tc

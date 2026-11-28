@@ -5,7 +5,7 @@ title: Changelog
 ## 2026.11.27
 Version: **2.0.0**
 
-Six security fixes from a review of the three implementations, unquoted names with letters of any script in every language, and Unicode fixes in the Go parsers. This is a major version because two changes in the JavaScript matcher can break existing code: see the changes in behaviour below.
+Six security fixes from a review of the three implementations, nested columns in the SQL generators, unquoted names with letters of any script in every language, and Unicode fixes in the Go parsers. This is a major version: two changes in the JavaScript matcher can break existing code, and the Go module has a new import path. See the changes in behaviour below.
 
 Security fixes:
 
@@ -20,6 +20,8 @@ If untrusted users can write queries, upgrade when you generate PostgreSQL SQL a
 
 New features:
 
+- **Nested columns in the SQL generators** (Python, JavaScript, Go; ClickHouse, PostgreSQL, StarRocks). A generator column can have children, each with its own type, SQL expression, and allowed values. A key such as `subject.kind` then resolves to the child `kind` of the column `subject`, in `WHERE`, in `SELECT`, and in a column reference on the value side. Before, a generator found a column by the first key segment only and read all other segments as a path inside that column. The schema bridge carries the children to the validator and the editor. Flat columns behave as before. See [Nested Columns](/sql/#nested-columns).
+- **`to_flyql_schema(columns)`** in the three Python dialect packages (`flyql.generators.clickhouse`, `.postgresql`, `.starrocks`). The documentation named this function, but Python did not have it; Go and JavaScript did.
 - **Unquoted names with letters and digits of any script, in every language.** Python and Go already accepted `имя = 'алиса'`; JavaScript accepted ASCII only, so the editor marked as an error a query that the backend ran. The JavaScript query parser, column-list parser, validator, and editor now use the same rule: a letter or a decimal digit of any script, plus `_`, `-`, `:`, `/`, `@`. Other characters need quotes, as before. See [Characters in Key Names](/syntax/nested-keys/#characters-in-key-names).
 - **`sql_string_literal(dialect, value)`** (Python), **`sqlStringLiteral`** (JavaScript), **`SQLStringLiteral`** (Go), exported from the transformers package. A custom transformer must use it for each string argument that it puts into SQL. See [Custom Transformers](/advanced/custom-transformers/#security).
 - **`quoteIdentifier(name)`** exported from `flyql/generators/starrocks` (JavaScript).
@@ -37,6 +39,7 @@ Bug fixes:
 
 Changes in behaviour:
 
+- **Go: the module path is now `github.com/iamtelescope/flyql/golang/v2`.** Go requires the `/v2` suffix in the path of a version 2 module. Run `go get github.com/iamtelescope/flyql/golang/v2` and add `/v2` to each import, for example `github.com/iamtelescope/flyql/golang/v2/generators/postgresql`. The package names and the API do not change.
 - **JavaScript matcher: `~` and `!~` need `regexEngine`.** Without it they throw a `FlyqlError` with the new code `regex_engine_missing`. To keep the old behaviour, pass `{ regexEngine: 'native' }`. To be safe with patterns from users, pass an RE2 engine; RE2 rejects a pattern with a backreference or a lookahead, as Python and Go do. All other operators, `like` and `ilike` included, are not affected.
 - **JavaScript matcher: `like` and `ilike` have a work limit.** A pattern part that mixes literal text and `_` between two `%`, such as `%a_b%`, can need more than linear work when its text occurs many times in the value. After 10,000,000 character comparisons in one such search, the matcher throws a `FlyqlError` with the new code `like_work_limit_exceeded`. Usual patterns and values do not come near the limit, and a pattern without such a part is never limited. To remove the limit, pass `{ maxLikeSteps: 0 }`.
 - **Go column-list parser positions** are now code-point offsets, the same unit as the query parser. Nothing changes for ASCII input. For non-ASCII input, the error positions and the ranges change from byte offsets.

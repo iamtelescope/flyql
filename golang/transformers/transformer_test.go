@@ -3,7 +3,7 @@ package transformers
 import (
 	"testing"
 
-	"github.com/iamtelescope/flyql/golang/flyqltype"
+	"github.com/iamtelescope/flyql/golang/v2/flyqltype"
 )
 
 func TestFlyQLTypeConstants(t *testing.T) {

@@ -5,7 +5,7 @@ title: 更新日志
 ## 2026.11.27
 版本：**2.0.0**
 
-对三种实现进行审查后做出的六项安全修复，所有语言均支持在不带引号的名称中使用任意文字的字母，以及 Go 解析器中的 Unicode 修复。这是一个主版本，因为 JavaScript 匹配器中的两项变更可能破坏现有代码：参见下文的行为变更。
+对三种实现进行审查后做出的六项安全修复，SQL 生成器中的嵌套列，所有语言均支持在不带引号的名称中使用任意文字的字母，以及 Go 解析器中的 Unicode 修复。这是一个主版本：JavaScript 匹配器中的两项变更可能破坏现有代码，并且 Go 模块有了新的导入路径。参见下文的行为变更。
 
 安全修复：
 
@@ -20,6 +20,8 @@ title: 更新日志
 
 新功能：
 
+- **SQL 生成器中的嵌套列**（Python、JavaScript、Go；ClickHouse、PostgreSQL、StarRocks）。生成器的列可以有子列，每个子列都有自己的类型、SQL 表达式和允许的值。这样，像 `subject.kind` 这样的键在 `WHERE`、`SELECT` 以及值一侧的列引用中都会解析为列 `subject` 的子列 `kind`。此前，生成器只根据第一个键片段查找列，并把其余所有片段都当作该列内部的路径。schema 桥接会把子列带给校验器和编辑器。扁平的列的行为与以前相同。参见[嵌套列](/zh/sql/#嵌套列)。
+- **`to_flyql_schema(columns)`**，位于三个 Python 方言包（`flyql.generators.clickhouse`、`.postgresql`、`.starrocks`）中。文档中提到了这个函数，但 Python 此前并没有它；Go 和 JavaScript 则已有。
 - **所有语言均支持在不带引号的名称中使用任意文字的字母和数字。** Python 和 Go 此前已经接受 `имя = 'алиса'`；JavaScript 只接受 ASCII，因此编辑器会把后端能够执行的查询标记为错误。现在 JavaScript 的查询解析器、列列表解析器、校验器和编辑器使用同一条规则：任意文字的字母或十进制数字，以及 `_`、`-`、`:`、`/`、`@`。其他字符和以前一样需要加引号。参见[键名中的字符](/zh/syntax/nested-keys/#键名中的字符)。
 - **`sql_string_literal(dialect, value)`**（Python）、**`sqlStringLiteral`**（JavaScript）、**`SQLStringLiteral`**（Go），从 transformers 包导出。自定义转换器必须对它放入 SQL 的每个字符串参数使用该函数。参见[自定义转换器](/zh/advanced/custom-transformers/#安全性)。
 - **`quoteIdentifier(name)`** 从 `flyql/generators/starrocks` 导出（JavaScript）。
@@ -37,6 +39,7 @@ Bug 修复：
 
 行为变更：
 
+- **Go：模块路径现在是 `github.com/iamtelescope/flyql/golang/v2`。** Go 要求版本 2 的模块在路径中带有 `/v2` 后缀。请运行 `go get github.com/iamtelescope/flyql/golang/v2`，并在每个导入中加上 `/v2`，例如 `github.com/iamtelescope/flyql/golang/v2/generators/postgresql`。包名和 API 不变。
 - **JavaScript 匹配器：`~` 和 `!~` 需要 `regexEngine`。** 没有它时，这两个操作符会抛出 `FlyqlError`，其错误码为新增的 `regex_engine_missing`。要保留原有行为，请传入 `{ regexEngine: 'native' }`。要安全地处理来自用户的模式，请传入一个 RE2 引擎；RE2 会拒绝含有反向引用或前瞻的模式，与 Python 和 Go 的行为一致。其他所有操作符（包括 `like` 和 `ilike`）不受影响。
 - **JavaScript 匹配器：`like` 和 `ilike` 有工作量上限。** 位于两个 `%` 之间、混合了字面文本和 `_` 的模式部分（例如 `%a_b%`），当其文本在值中多次出现时，所需的工作量可能超过线性。在一次这样的搜索中进行了 10,000,000 次字符比较之后，匹配器会抛出 `FlyqlError`，其错误码为新增的 `like_work_limit_exceeded`。常见的模式和值远远达不到该上限，不含这种部分的模式则永远不受限制。要取消该上限，请传入 `{ maxLikeSteps: 0 }`。
 - **Go 列列表解析器的位置**现在是码点偏移量，与查询解析器的单位相同。对于 ASCII 输入没有任何变化。对于非 ASCII 输入，错误位置和范围不再是字节偏移量。

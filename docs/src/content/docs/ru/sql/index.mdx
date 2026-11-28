@@ -3,6 +3,7 @@ title: Диалекты SQL
 description: Как FlyQL генерирует SQL для ClickHouse, PostgreSQL и StarRocks
 ---
 
+import { Tabs, TabItem } from '@astrojs/starlight/components'
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
 import FlyqlToken from '../../../../components/FlyqlToken.astro'
 import SqlExamplesTable from '../../../../components/SqlExamplesTable.astro'
@@ -86,6 +87,106 @@ ClickHouse использует функции `equals()`/`notEquals()` для �
 />
 
 Одно и то же выражение FlyQL порождает разные SQL-строки в разных диалектах (из-за кавычек вокруг идентификаторов и синтаксиса функций), но даёт одинаковый результат на одних и тех же исходных данных.
+
+## Вложенные колонки
+
+У колонки генератора могут быть **дочерние колонки**. Колонка с дочерними колонками — это группа: собственного SQL у неё нет, а каждая дочерняя колонка — полноценная колонка со своим типом, SQL-выражением и допустимыми значениями. Тогда ключ вроде <FlyqlCode code={`subject.kind`} inline /> означает дочернюю колонку `kind` колонки `subject`, а не путь внутри одной колонки.
+
+Используйте это, когда запрос должен использовать имена из ответа API или из вложенного сообщения, а каждый лист — это отдельная колонка или SQL-выражение:
+
+<Tabs syncKey="lang">
+<TabItem label="Go">
+
+```go
+import (
+    flyql "github.com/iamtelescope/flyql/golang/v2"
+    postgresqlgen "github.com/iamtelescope/flyql/golang/v2/generators/postgresql"
+)
+
+columns := map[string]*postgresqlgen.Column{
+    "subject": postgresqlgen.NewColumn(postgresqlgen.ColumnDef{
+        Name: "subject",
+        Children: []postgresqlgen.ColumnDef{
+            {Name: "kind", Type: "text", RawIdentifier: "rb.subject_kind", Values: []string{"user", "group"}},
+            {Name: "name", Type: "text", RawIdentifier: "coalesce(u.username, g.slug)"},
+        },
+    }),
+}
+
+result, _ := flyql.Parse("subject.kind = 'user' and subject.name ~ '^ops'")
+sql, _ := postgresqlgen.ToSQLWhere(result.Root, columns)
+// rb.subject_kind = 'user' AND coalesce(u.username, g.slug) ~ '^ops'
+```
+
+</TabItem>
+<TabItem label="Python">
+
+```python
+from flyql import parse
+from flyql.generators.postgresql import Column, to_sql_where
+
+columns = {
+    "subject": Column(
+        "subject",
+        children=[
+            Column("kind", "text", ["user", "group"], raw_identifier="rb.subject_kind"),
+            Column("name", "text", raw_identifier="coalesce(u.username, g.slug)"),
+        ],
+    ),
+}
+
+result = parse("subject.kind = 'user' and subject.name ~ '^ops'")
+sql = to_sql_where(result.root, columns)
+# rb.subject_kind = 'user' AND coalesce(u.username, g.slug) ~ '^ops'
+```
+
+</TabItem>
+<TabItem label="JavaScript">
+
+```javascript
+import { parse } from 'flyql'
+import { generateWhere, newColumn } from 'flyql/generators/postgresql'
+
+const columns = {
+    subject: newColumn({
+        name: 'subject',
+        children: [
+            { name: 'kind', type: 'text', rawIdentifier: 'rb.subject_kind', values: ['user', 'group'] },
+            { name: 'name', type: 'text', rawIdentifier: 'coalesce(u.username, g.slug)' },
+        ],
+    }),
+}
+
+const result = parse("subject.kind = 'user' and subject.name ~ '^ops'")
+const sql = generateWhere(result.root, columns)
+// rb.subject_kind = 'user' AND coalesce(u.username, g.slug) ~ '^ops'
+```
+
+</TabItem>
+</Tabs>
+
+Правила одинаковы для трёх диалектов, для `WHERE`, для `SELECT` и для ссылки на колонку в позиции значения:
+
+- **Разрешение ключа.** Генератор спускается по дочерним колонкам, пока следующий сегмент ключа называет дочернюю колонку. Имена дочерних колонок сравниваются с точным учётом регистра. У дочерней колонки могут быть свои дочерние колонки.
+- **Дочерняя колонка — обычная колонка.** Колонка, до которой доходит ключ, используется как колонка верхнего уровня: её SQL-идентификатор, проверки типа, допустимые значения, трансформеры и все операторы.
+- **Путь после листа.** Сегменты, которые остаются после листа, — это путь внутри этого листа согласно типу листа: <FlyqlCode code={`subject.details.reason`} inline /> читает ключ `reason` дочерней JSON-колонки `details`.
+- **Идентификатор.** Дочерняя колонка с сырым идентификатором вставляет этот текст в SQL как есть. Дочерняя колонка без него использует собственное имя, заключённое в кавычки по правилам диалекта.
+- **У группы нет типа.** Тип, сырой идентификатор и допустимые значения колонки с дочерними колонками не используются.
+
+Две ошибки относятся только к вложенным колонкам:
+
+| Запрос | Ошибка |
+|---|---|
+| <FlyqlCode code={`subject.foo = 1`} inline /> | `unknown column: subject.foo` |
+| <FlyqlCode code={`subject = 1`} inline /> | `subject has columns of its own: kind, name` |
+
+Если в карте колонок есть и явный ключ с точкой, например `"subject.kind"`, используется эта запись, а не дочерняя колонка с тем же путём.
+
+Мост схем (`ToFlyQLSchema` / `to_flyql_schema` / `toFlyQLSchema`) передаёт дочерние колонки, поэтому валидатор и редактор видят <FlyqlCode code={`subject.kind`} inline /> с его типом и значениями. См. [Типы колонок](/ru/advanced/column-types/#мост-от-колонки-диалекта-к-flyqlcolumnschema).
+
+:::caution[Сырой идентификатор — это текст SQL]
+Генератор вставляет сырой идентификатор в SQL без экранирования, поэтому он может быть выражением, например `coalesce(u.username, g.slug)`. Задавайте его в своём коде. Никогда не формируйте его из пользовательского ввода.
+:::
 
 ## Формат вывода
 

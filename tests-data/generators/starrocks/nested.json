@@ -1,0 +1,457 @@
+{
+  "version": "1.0",
+  "description": "starrocks generator: nested columns (WHERE). Columns: columns.json plus nested_columns.json.",
+  "test_suite": "Nested",
+  "tests": [
+    {
+      "name": "child_equals",
+      "input": "subject.kind = 'user'",
+      "expected_result": "success",
+      "expected_sql": "rb.subject_kind = 'user'"
+    },
+    {
+      "name": "child_not_equals",
+      "input": "subject.kind != 'group'",
+      "expected_result": "success",
+      "expected_sql": "rb.subject_kind != 'group'"
+    },
+    {
+      "name": "child_expression_identifier",
+      "input": "subject.name = 'ops'",
+      "expected_result": "success",
+      "expected_sql": "coalesce(u.username, g.slug) = 'ops'"
+    },
+    {
+      "name": "child_regex",
+      "input": "subject.name ~ '^ops'",
+      "expected_result": "success",
+      "expected_sql": "regexp(coalesce(u.username, g.slug), '^ops')"
+    },
+    {
+      "name": "child_not_regex",
+      "input": "subject.name !~ '^ops'",
+      "expected_result": "success",
+      "expected_sql": "NOT regexp(coalesce(u.username, g.slug), '^ops')"
+    },
+    {
+      "name": "child_like",
+      "input": "subject.name like 'ops%'",
+      "expected_result": "success",
+      "expected_sql": "coalesce(u.username, g.slug) LIKE 'ops%'"
+    },
+    {
+      "name": "child_not_like",
+      "input": "subject.name not like 'ops%'",
+      "expected_result": "success",
+      "expected_sql": "coalesce(u.username, g.slug) NOT LIKE 'ops%'"
+    },
+    {
+      "name": "child_ilike",
+      "input": "subject.name ilike 'OPS%'",
+      "expected_result": "success",
+      "expected_sql": "coalesce(u.username, g.slug) ILIKE 'OPS%'"
+    },
+    {
+      "name": "child_without_raw_identifier",
+      "input": "subject.count > 5",
+      "expected_result": "success",
+      "expected_sql": "`count` > 5"
+    },
+    {
+      "name": "child_less_or_equal",
+      "input": "subject.count <= 5",
+      "expected_result": "success",
+      "expected_sql": "`count` <= 5"
+    },
+    {
+      "name": "child_null",
+      "input": "subject.name = null",
+      "expected_result": "success",
+      "expected_sql": "coalesce(u.username, g.slug) IS NULL"
+    },
+    {
+      "name": "child_not_null",
+      "input": "subject.name != null",
+      "expected_result": "success",
+      "expected_sql": "coalesce(u.username, g.slug) IS NOT NULL"
+    },
+    {
+      "name": "child_in",
+      "input": "subject.kind in ['user', 'group']",
+      "expected_result": "success",
+      "expected_sql": "rb.subject_kind IN ('user', 'group')"
+    },
+    {
+      "name": "child_not_in",
+      "input": "subject.kind not in ['user']",
+      "expected_result": "success",
+      "expected_sql": "rb.subject_kind NOT IN ('user')"
+    },
+    {
+      "name": "child_in_numbers",
+      "input": "subject.count in [1, 2, 3]",
+      "expected_result": "success",
+      "expected_sql": "`count` IN (1, 2, 3)"
+    },
+    {
+      "name": "child_transformer_lower",
+      "input": "subject.name|lower = 'ops'",
+      "expected_result": "success",
+      "expected_sql": "LOWER(coalesce(u.username, g.slug)) = 'ops'"
+    },
+    {
+      "name": "child_transformer_upper",
+      "input": "subject.name|upper = 'OPS'",
+      "expected_result": "success",
+      "expected_sql": "UPPER(coalesce(u.username, g.slug)) = 'OPS'"
+    },
+    {
+      "name": "child_transformer_len",
+      "input": "subject.name|len > 3",
+      "expected_result": "success",
+      "expected_sql": "LENGTH(coalesce(u.username, g.slug)) > 3"
+    },
+    {
+      "name": "child_transformer_chain",
+      "input": "subject.name|lower|len > 3",
+      "expected_result": "success",
+      "expected_sql": "LENGTH(LOWER(coalesce(u.username, g.slug))) > 3"
+    },
+    {
+      "name": "child_truthy_bool",
+      "input": "subject.active",
+      "expected_result": "success",
+      "expected_sql": "rb.active"
+    },
+    {
+      "name": "child_falsy_bool",
+      "input": "not subject.active",
+      "expected_result": "success",
+      "expected_sql": "NOT rb.active"
+    },
+    {
+      "name": "child_truthy_text",
+      "input": "subject.name",
+      "expected_result": "success",
+      "expected_sql": "(coalesce(u.username, g.slug) IS NOT NULL AND coalesce(u.username, g.slug) != '')"
+    },
+    {
+      "name": "child_falsy_text",
+      "input": "not subject.name",
+      "expected_result": "success",
+      "expected_sql": "(coalesce(u.username, g.slug) IS NULL OR coalesce(u.username, g.slug) = '')"
+    },
+    {
+      "name": "child_function",
+      "input": "subject.created > ago(1h)",
+      "expected_result": "success",
+      "expected_sql": "rb.created_at > (NOW() - INTERVAL 1 HOUR)"
+    },
+    {
+      "name": "child_json_path",
+      "input": "subject.details.reason = 'x'",
+      "expected_result": "success",
+      "expected_sql": "rb.details->'\"reason\"' = 'x'"
+    },
+    {
+      "name": "child_json_deep_path",
+      "input": "subject.details.a.b = 'x'",
+      "expected_result": "success",
+      "expected_sql": "rb.details->'\"a\"'->'\"b\"' = 'x'"
+    },
+    {
+      "name": "child_json_path_number",
+      "input": "subject.details.code > 400",
+      "expected_result": "success",
+      "expected_sql": "rb.details->'\"code\"' > 400"
+    },
+    {
+      "name": "child_json_path_truthy",
+      "input": "subject.details.flag",
+      "expected_result": "success",
+      "expected_sql": "(rb.details->'\"flag\"' IS NOT NULL)"
+    },
+    {
+      "name": "child_json_path_falsy",
+      "input": "not subject.details.flag",
+      "expected_result": "success",
+      "expected_sql": "(rb.details->'\"flag\"' IS NULL)"
+    },
+    {
+      "name": "child_json_path_in",
+      "input": "subject.details.reason in ['x', 'y']",
+      "expected_result": "success",
+      "expected_sql": "rb.details->'\"reason\"' IN ('x', 'y')"
+    },
+    {
+      "name": "child_json_has",
+      "input": "subject.details has 'reason'",
+      "expected_result": "success",
+      "expected_sql": "json_exists(rb.details, concat('$.', 'reason'))"
+    },
+    {
+      "name": "child_array_has",
+      "input": "subject.tags has 'a'",
+      "expected_result": "success",
+      "expected_sql": "array_contains(rb.tags, 'a')"
+    },
+    {
+      "name": "child_array_not_has",
+      "input": "subject.tags not has 'a'",
+      "expected_result": "success",
+      "expected_sql": "NOT array_contains(rb.tags, 'a')"
+    },
+    {
+      "name": "child_array_index",
+      "input": "subject.tags.0 = 'a'",
+      "expected_result": "success",
+      "expected_sql": "rb.tags[1] = 'a'"
+    },
+    {
+      "name": "child_map_key",
+      "input": "subject.labels.env = 'prod'",
+      "expected_result": "success",
+      "expected_sql": "rb.labels['env'] = 'prod'"
+    },
+    {
+      "name": "child_map_has",
+      "input": "subject.labels has 'env'",
+      "expected_result": "success",
+      "expected_sql": "array_contains(map_keys(rb.labels), 'env')"
+    },
+    {
+      "name": "child_text_has",
+      "input": "subject.name has 'ops'",
+      "expected_result": "success",
+      "expected_sql": "INSTR(coalesce(u.username, g.slug), 'ops') > 0"
+    },
+    {
+      "name": "deep_child_equals",
+      "input": "subject.owner.id = 7",
+      "expected_result": "success",
+      "expected_sql": "o.id = 7"
+    },
+    {
+      "name": "deep_child_text",
+      "input": "subject.owner.email = 'a@b.c'",
+      "expected_result": "success",
+      "expected_sql": "o.email = 'a@b.c'"
+    },
+    {
+      "name": "deep_child_in",
+      "input": "subject.owner.id in [1, 2]",
+      "expected_result": "success",
+      "expected_sql": "o.id IN (1, 2)"
+    },
+    {
+      "name": "deep_child_truthy",
+      "input": "subject.owner.email",
+      "expected_result": "success",
+      "expected_sql": "(o.email IS NOT NULL AND o.email != '')"
+    },
+    {
+      "name": "second_parent_same_child_name",
+      "input": "resource.kind = 'source'",
+      "expected_result": "success",
+      "expected_sql": "rb.resource_kind = 'source'"
+    },
+    {
+      "name": "two_parents",
+      "input": "subject.kind = 'user' and resource.kind = 'source'",
+      "expected_result": "success",
+      "expected_sql": "rb.subject_kind = 'user' AND rb.resource_kind = 'source'"
+    },
+    {
+      "name": "child_and_flat",
+      "input": "subject.kind = 'user' and message = 'hello'",
+      "expected_result": "success",
+      "expected_sql": "rb.subject_kind = 'user' AND `message` = 'hello'"
+    },
+    {
+      "name": "child_or_not",
+      "input": "subject.kind = 'user' or not subject.owner.id = 1",
+      "expected_result": "success",
+      "expected_sql": "rb.subject_kind = 'user' OR NOT (o.id = 1)"
+    },
+    {
+      "name": "child_grouped",
+      "input": "(subject.kind = 'user' or subject.kind = 'group') and resource.name = 'src'",
+      "expected_result": "success",
+      "expected_sql": "(rb.subject_kind = 'user' OR rb.subject_kind = 'group') AND src.slug = 'src'"
+    },
+    {
+      "name": "child_quoted_segment",
+      "input": "subject.'kind' = 'user'",
+      "expected_result": "success",
+      "expected_sql": "rb.subject_kind = 'user'"
+    },
+    {
+      "name": "child_rhs_flat_column",
+      "input": "subject.count = count",
+      "expected_result": "success",
+      "expected_sql": "`count` = `count`"
+    },
+    {
+      "name": "flat_rhs_child_column",
+      "input": "count = subject.count",
+      "expected_result": "success",
+      "expected_sql": "`count` = `count`"
+    },
+    {
+      "name": "child_rhs_child_column",
+      "input": "subject.owner.id = subject.count",
+      "expected_result": "success",
+      "expected_sql": "o.id = `count`"
+    },
+    {
+      "name": "child_in_with_column",
+      "input": "subject.count in [count, 1]",
+      "expected_result": "success",
+      "expected_sql": "`count` IN (`count`, 1)"
+    },
+    {
+      "name": "child_rhs_parent_is_not_a_column",
+      "input": "subject.name = resource",
+      "expected_result": "success",
+      "expected_sql": "coalesce(u.username, g.slug) = 'resource'"
+    },
+    {
+      "name": "error_value_not_allowed",
+      "input": "subject.kind = 'robot'",
+      "expected_result": "error",
+      "expected_error_contains": "unknown value"
+    },
+    {
+      "name": "error_value_not_allowed_not_equals",
+      "input": "subject.kind != 'robot'",
+      "expected_result": "error",
+      "expected_error_contains": "unknown value"
+    },
+    {
+      "name": "error_value_not_allowed_in",
+      "input": "subject.kind in ['user', 'robot']",
+      "expected_result": "error",
+      "expected_error_contains": "unknown value"
+    },
+    {
+      "name": "error_unknown_child",
+      "input": "subject.foo = 1",
+      "expected_result": "error",
+      "expected_error_contains": "unknown column: subject.foo"
+    },
+    {
+      "name": "error_unknown_child_truthy",
+      "input": "subject.foo",
+      "expected_result": "error",
+      "expected_error_contains": "unknown column: subject.foo"
+    },
+    {
+      "name": "error_unknown_child_falsy",
+      "input": "not subject.foo",
+      "expected_result": "error",
+      "expected_error_contains": "unknown column: subject.foo"
+    },
+    {
+      "name": "error_unknown_child_in",
+      "input": "subject.foo in [1]",
+      "expected_result": "error",
+      "expected_error_contains": "unknown column: subject.foo"
+    },
+    {
+      "name": "error_unknown_child_has",
+      "input": "subject.foo has 'a'",
+      "expected_result": "error",
+      "expected_error_contains": "unknown column: subject.foo"
+    },
+    {
+      "name": "error_unknown_deep_child",
+      "input": "subject.owner.zip = 1",
+      "expected_result": "error",
+      "expected_error_contains": "unknown column: subject.owner.zip"
+    },
+    {
+      "name": "error_parent_alone",
+      "input": "subject = 1",
+      "expected_result": "error",
+      "expected_error_contains": "subject has columns of its own: kind, name, count, active, created, details, tags, labels, owner, profile"
+    },
+    {
+      "name": "error_parent_alone_truthy",
+      "input": "subject",
+      "expected_result": "error",
+      "expected_error_contains": "subject has columns of its own: kind, name, count, active, created, details, tags, labels, owner, profile"
+    },
+    {
+      "name": "error_parent_alone_falsy",
+      "input": "not subject",
+      "expected_result": "error",
+      "expected_error_contains": "subject has columns of its own: kind, name, count, active, created, details, tags, labels, owner, profile"
+    },
+    {
+      "name": "error_parent_alone_in",
+      "input": "subject in ['a']",
+      "expected_result": "error",
+      "expected_error_contains": "subject has columns of its own: kind, name, count, active, created, details, tags, labels, owner, profile"
+    },
+    {
+      "name": "error_parent_alone_has",
+      "input": "subject has 'a'",
+      "expected_result": "error",
+      "expected_error_contains": "subject has columns of its own: kind, name, count, active, created, details, tags, labels, owner, profile"
+    },
+    {
+      "name": "error_parent_alone_regex",
+      "input": "subject ~ 'a'",
+      "expected_result": "error",
+      "expected_error_contains": "subject has columns of its own: kind, name, count, active, created, details, tags, labels, owner, profile"
+    },
+    {
+      "name": "error_deep_parent_alone",
+      "input": "subject.owner = 1",
+      "expected_result": "error",
+      "expected_error_contains": "subject.owner has columns of its own: id, email"
+    },
+    {
+      "name": "error_second_parent_alone",
+      "input": "resource = 1",
+      "expected_result": "error",
+      "expected_error_contains": "resource has columns of its own: kind, name"
+    },
+    {
+      "name": "error_path_on_text_child",
+      "input": "subject.kind.x = 1",
+      "expected_result": "error",
+      "expected_error_contains": "path search for unsupported column type"
+    },
+    {
+      "name": "error_regex_on_number_child",
+      "input": "subject.count ~ 'x'",
+      "expected_result": "error",
+      "expected_error_contains": "operation not allowed"
+    },
+    {
+      "name": "error_child_name_is_case_sensitive",
+      "input": "subject.Kind = 'user'",
+      "expected_result": "error",
+      "expected_error_contains": "unknown column: subject.Kind"
+    },
+    {
+      "name": "child_struct_field",
+      "input": "subject.profile.role = 'admin'",
+      "expected_result": "success",
+      "expected_sql": "rb.profile.`role` = 'admin'"
+    },
+    {
+      "name": "child_struct_field_number",
+      "input": "subject.profile.level > 3",
+      "expected_result": "success",
+      "expected_sql": "rb.profile.`level` > 3"
+    },
+    {
+      "name": "child_struct_field_truthy",
+      "input": "subject.profile.role",
+      "expected_result": "success",
+      "expected_sql": "(rb.profile.`role` IS NOT NULL AND rb.profile.`role` != '')"
+    }
+  ]
+}

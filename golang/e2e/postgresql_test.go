@@ -8,8 +8,8 @@ import (
 
 	"encoding/json"
 
-	flyql "github.com/iamtelescope/flyql/golang"
-	postgresqlgen "github.com/iamtelescope/flyql/golang/generators/postgresql"
+	flyql "github.com/iamtelescope/flyql/golang/v2"
+	postgresqlgen "github.com/iamtelescope/flyql/golang/v2/generators/postgresql"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -59,7 +59,8 @@ func TestPostgreSQLE2E(t *testing.T) {
 	}
 
 	columns := loadPostgreSQLColumns(t)
-	testCases := loadTestCases(t)
+	addPostgreSQLNestedColumns(t, columns)
+	testCases := append(loadTestCases(t), loadNestedTestCases(t)...)
 
 	for _, tc := range testCases {
 		tc := tc

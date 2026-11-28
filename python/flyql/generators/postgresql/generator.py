@@ -17,6 +17,12 @@ from flyql.core.constants import (
 )
 from flyql.core.tree import Node
 
+from flyql.generators._nested import (
+    expand_columns,
+    group_column_error,
+    has_children,
+    resolve_nested_key,
+)
 from flyql.generators._paren import wrap_child
 from flyql.generators.postgresql.column import Column
 from flyql.generators.postgresql.helpers import (
@@ -705,6 +711,16 @@ def truthy_expression_to_sql_where(
 def falsy_expression_to_sql_where(
     expression: Expression, columns: Mapping[str, Column]
 ) -> str:
+    """Generate SQL for a falsy check (the negation of a truthy check)."""
+    return _falsy_expression_to_sql_where(expression, expand_columns(columns))
+
+
+def _falsy_expression_to_sql_where(
+    expression: Expression, columns: Mapping[str, Column]
+) -> str:
+    # The tree walk calls this function directly for `not <truthy>`, so the
+    # key is not resolved yet. `columns` must come from expand_columns.
+    expression = resolve_nested_key(expression, columns)
     column_name = expression.key.segments[0]
     if column_name not in columns:
         raise FlyqlError(f"unknown column: {column_name}")
@@ -898,6 +914,23 @@ def expression_to_sql_where(
     registry: Optional[TransformerRegistry] = None,
     default_timezone: str = "UTC",
 ) -> str:
+    return _expression_to_sql_where(
+        expression,
+        expand_columns(columns),
+        registry=registry,
+        default_timezone=default_timezone,
+    )
+
+
+def _expression_to_sql_where(
+    expression: Expression,
+    columns: Mapping[str, Column],
+    registry: Optional[TransformerRegistry] = None,
+    default_timezone: str = "UTC",
+) -> str:
+    """Generate the SQL of one expression. ``columns`` must come from
+    expand_columns."""
+    expression = resolve_nested_key(expression, columns)
     if expression.value_type == LiteralKind.PARAMETER:
         if isinstance(expression.value, Parameter):
             raise FlyqlError(
@@ -973,12 +1006,12 @@ def _walk_where(
 
     if root.expression is not None:
         if is_negated and root.expression.operator == Operator.TRUTHY.value:
-            text = falsy_expression_to_sql_where(
+            text = _falsy_expression_to_sql_where(
                 expression=root.expression, columns=columns
             )
             is_negated = False
         else:
-            text = expression_to_sql_where(
+            text = _expression_to_sql_where(
                 expression=root.expression,
                 columns=columns,
                 registry=registry,
@@ -993,7 +1026,7 @@ def _walk_where(
         leaf_expr = _find_single_leaf_expression(child)
         if leaf_expr is not None and leaf_expr.operator == Operator.TRUTHY.value:
             return (
-                falsy_expression_to_sql_where(expression=leaf_expr, columns=columns),
+                _falsy_expression_to_sql_where(expression=leaf_expr, columns=columns),
                 "",
             )
 
@@ -1073,9 +1106,11 @@ def to_sql_where_with_options(
     registry: Optional[TransformerRegistry] = None,
 ) -> str:
     """Returns PostgreSQL WHERE clause honoring ``options`` (formatting + tz)."""
+    # The walk gets the expanded map, so that the expansion occurs one time
+    # for the tree and not one time for each expression.
     text, _ = _walk_where(
         root,
-        columns,
+        expand_columns(columns),
         registry=registry,
         default_timezone=options.default_timezone,
         options=options,
@@ -1124,8 +1159,12 @@ def _resolve_column(
     segments = key.segments
     for i in range(len(segments), 0, -1):
         candidate_key = ".".join(segments[:i])
-        if candidate_key in columns:
-            return columns[candidate_key], segments[i:], key.quoted_segments[i:]
+        if candidate_key not in columns:
+            continue
+        column = columns[candidate_key]
+        if has_children(column):
+            raise group_column_error(segments, i, column)
+        return column, segments[i:], key.quoted_segments[i:]
     raise FlyqlError(f"unknown column: {key.raw}")
 
 
@@ -1196,6 +1235,7 @@ def to_sql_select_with_options(
     registry: Optional[TransformerRegistry] = None,
 ) -> SelectResult:
     """Generate a PostgreSQL SELECT clause honoring ``options`` (formatting)."""
+    columns = expand_columns(columns)
     parsed_cols = parse_columns(
         text, capabilities={"transformers": True, "renderers": True}
     )

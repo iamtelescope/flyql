@@ -46,7 +46,7 @@ Les ajouts spéculatifs sont explicitement évités. Si vous rencontrez un besoi
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang"
+    flyql "github.com/iamtelescope/flyql/golang/v2"
 )
 
 // Use the prefixed names from the top-level flyql package:
@@ -170,15 +170,15 @@ Le mode strict est obligatoire car une analyse permissive corromprait silencieus
 
 ## Passerelle d'une colonne de dialecte vers `flyql.ColumnSchema`
 
-Chaque paquet de dialecte fournit une aide `ToFlyQLSchema` (Go), `to_flyql_schema` (Python) ou `toFlyQLSchema` (JS). C'est la manière canonique de fournir des colonnes de dialecte au validateur :
+Chaque paquet de dialecte fournit une aide `ToFlyQLSchema` (Go), `to_flyql_schema` (Python) ou `toFlyQLSchema` (JS). C'est la manière canonique de fournir des colonnes de dialecte au validateur. Une colonne de dialecte avec des enfants devient une colonne imbriquée de type `Struct` avec les mêmes enfants, voir [Colonnes imbriquées](/fr/sql/#colonnes-imbriquées) :
 
 <Tabs syncKey="lang">
 <TabItem label="Go">
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang"
-    clickhouse "github.com/iamtelescope/flyql/golang/generators/clickhouse"
+    flyql "github.com/iamtelescope/flyql/golang/v2"
+    clickhouse "github.com/iamtelescope/flyql/golang/v2/generators/clickhouse"
 )
 
 cols := []*clickhouse.Column{

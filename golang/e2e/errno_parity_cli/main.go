@@ -10,8 +10,8 @@ import (
 	"fmt"
 	"os"
 
-	flyql "github.com/iamtelescope/flyql/golang"
-	"github.com/iamtelescope/flyql/golang/columns"
+	flyql "github.com/iamtelescope/flyql/golang/v2"
+	"github.com/iamtelescope/flyql/golang/v2/columns"
 )
 
 type output struct {

@@ -46,7 +46,7 @@ import { Tabs, TabItem } from '@astrojs/starlight/components'
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang"
+    flyql "github.com/iamtelescope/flyql/golang/v2"
 )
 
 // Use the prefixed names from the top-level flyql package:
@@ -170,15 +170,15 @@ AST 검증기, columns 검증기, 또는 런타임 체인 헬퍼가 `input_type 
 
 ## 방언 컬럼에서 `flyql.ColumnSchema`로 연결하기
 
-각 방언 패키지는 `ToFlyQLSchema` (Go), `to_flyql_schema` (Python), `toFlyQLSchema` (JS) 헬퍼를 제공합니다. 이것이 방언 컬럼을 검증기에 넘기는 표준 방법입니다.
+각 방언 패키지는 `ToFlyQLSchema` (Go), `to_flyql_schema` (Python), `toFlyQLSchema` (JS) 헬퍼를 제공합니다. 이것이 방언 컬럼을 검증기에 넘기는 표준 방법입니다. 자식이 있는 방언 컬럼은 같은 자식을 가진 `Struct` 타입의 중첩 컬럼이 됩니다. [중첩 컬럼](/ko/sql/#중첩-컬럼)을 참고하세요.
 
 <Tabs syncKey="lang">
 <TabItem label="Go">
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang"
-    clickhouse "github.com/iamtelescope/flyql/golang/generators/clickhouse"
+    flyql "github.com/iamtelescope/flyql/golang/v2"
+    clickhouse "github.com/iamtelescope/flyql/golang/v2/generators/clickhouse"
 )
 
 cols := []*clickhouse.Column{

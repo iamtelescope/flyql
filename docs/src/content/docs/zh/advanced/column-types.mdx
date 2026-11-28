@@ -46,7 +46,7 @@ import { Tabs, TabItem } from '@astrojs/starlight/components'
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang"
+    flyql "github.com/iamtelescope/flyql/golang/v2"
 )
 
 // Use the prefixed names from the top-level flyql package:
@@ -170,15 +170,15 @@ Type.Unknown
 
 ## 从方言列桥接到 `flyql.ColumnSchema`
 
-每个方言包都提供 `ToFlyQLSchema`（Go）、`to_flyql_schema`（Python）或 `toFlyQLSchema`（JS）辅助函数。这是把方言列提供给校验器的规范方式：
+每个方言包都提供 `ToFlyQLSchema`（Go）、`to_flyql_schema`（Python）或 `toFlyQLSchema`（JS）辅助函数。这是把方言列提供给校验器的规范方式。带有子列的方言列会变成类型为 `Struct` 的嵌套列，并带有相同的子列，参见[嵌套列](/zh/sql/#嵌套列)：
 
 <Tabs syncKey="lang">
 <TabItem label="Go">
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang"
-    clickhouse "github.com/iamtelescope/flyql/golang/generators/clickhouse"
+    flyql "github.com/iamtelescope/flyql/golang/v2"
+    clickhouse "github.com/iamtelescope/flyql/golang/v2/generators/clickhouse"
 )
 
 cols := []*clickhouse.Column{

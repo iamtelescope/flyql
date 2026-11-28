@@ -1,0 +1,85 @@
+{
+  "version": "1.0",
+  "description": "Nested column definitions for the postgresql generator tests. Loaded in addition to columns.json.",
+  "columns": {
+    "subject": {
+      "name": "subject",
+      "children": [
+        {
+          "name": "kind",
+          "type": "text",
+          "raw_identifier": "rb.subject_kind",
+          "values": [
+            "user",
+            "group",
+            "service_account"
+          ]
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "raw_identifier": "coalesce(u.username, g.slug)"
+        },
+        {
+          "name": "count",
+          "type": "integer"
+        },
+        {
+          "name": "active",
+          "type": "boolean",
+          "raw_identifier": "rb.active"
+        },
+        {
+          "name": "created",
+          "type": "timestamptz",
+          "raw_identifier": "rb.created_at"
+        },
+        {
+          "name": "details",
+          "type": "jsonb",
+          "raw_identifier": "rb.details"
+        },
+        {
+          "name": "tags",
+          "type": "text[]",
+          "raw_identifier": "rb.tags"
+        },
+        {
+          "name": "labels",
+          "type": "hstore",
+          "raw_identifier": "rb.labels"
+        },
+        {
+          "name": "owner",
+          "children": [
+            {
+              "name": "id",
+              "type": "integer",
+              "raw_identifier": "o.id"
+            },
+            {
+              "name": "email",
+              "type": "text",
+              "raw_identifier": "o.email"
+            }
+          ]
+        }
+      ]
+    },
+    "resource": {
+      "name": "resource",
+      "children": [
+        {
+          "name": "kind",
+          "type": "text",
+          "raw_identifier": "rb.resource_kind"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "raw_identifier": "src.slug"
+        }
+      ]
+    }
+  }
+}

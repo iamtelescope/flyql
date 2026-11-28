@@ -5,7 +5,7 @@ title: Änderungsprotokoll
 ## 2026.11.27
 Version: **2.0.0**
 
-Sechs Sicherheitskorrekturen aus einem Review der drei Implementierungen, Namen ohne Anführungszeichen mit Buchstaben jeder Schrift in jeder Sprache und Unicode-Korrekturen in den Go-Parsern. Dies ist eine Major-Version, weil zwei Änderungen im JavaScript-Matcher bestehenden Code brechen können: siehe die Verhaltensänderungen weiter unten.
+Sechs Sicherheitskorrekturen aus einem Review der drei Implementierungen, verschachtelte Spalten in den SQL-Generatoren, Namen ohne Anführungszeichen mit Buchstaben jeder Schrift in jeder Sprache und Unicode-Korrekturen in den Go-Parsern. Dies ist eine Major-Version: Zwei Änderungen im JavaScript-Matcher können bestehenden Code brechen, und das Go-Modul hat einen neuen Importpfad. Siehe die Verhaltensänderungen weiter unten.
 
 Sicherheitskorrekturen:
 
@@ -20,6 +20,8 @@ Wenn nicht vertrauenswürdige Benutzer Abfragen schreiben können, führe ein Up
 
 Neue Funktionen:
 
+- **Verschachtelte Spalten in den SQL-Generatoren** (Python, JavaScript, Go; ClickHouse, PostgreSQL, StarRocks). Eine Generator-Spalte kann Kinder haben, jedes mit eigenem Typ, eigenem SQL-Ausdruck und eigenen zulässigen Werten. Ein Schlüssel wie `subject.kind` wird dann zum Kind `kind` der Spalte `subject` aufgelöst, in `WHERE`, in `SELECT` und in einer Spaltenreferenz auf der Wertseite. Zuvor fand ein Generator eine Spalte nur anhand des ersten Schlüsselsegments und las alle weiteren Segmente als Pfad innerhalb dieser Spalte. Die Schema-Brücke überträgt die Kinder an den Validator und den Editor. Flache Spalten verhalten sich wie bisher. Siehe [Verschachtelte Spalten](/de/sql/#verschachtelte-spalten).
+- **`to_flyql_schema(columns)`** in den drei Python-Dialektpaketen (`flyql.generators.clickhouse`, `.postgresql`, `.starrocks`). Die Dokumentation nannte diese Funktion, aber Python hatte sie nicht; Go und JavaScript hatten sie.
 - **Namen ohne Anführungszeichen mit Buchstaben und Ziffern jeder Schrift, in jeder Sprache.** Python und Go akzeptierten `имя = 'алиса'` bereits; JavaScript akzeptierte nur ASCII, sodass der Editor eine Abfrage als Fehler markierte, die das Backend ausführte. Der Abfrage-Parser, der Spaltenlisten-Parser, der Validator und der Editor in JavaScript verwenden jetzt dieselbe Regel: ein Buchstabe oder eine Dezimalziffer jeder Schrift, dazu `_`, `-`, `:`, `/`, `@`. Andere Zeichen erfordern wie bisher Anführungszeichen. Siehe [Zeichen in Schlüsselnamen](/de/syntax/nested-keys/#zeichen-in-schlüsselnamen).
 - **`sql_string_literal(dialect, value)`** (Python), **`sqlStringLiteral`** (JavaScript), **`SQLStringLiteral`** (Go), exportiert aus dem Paket der Transformers. Ein benutzerdefinierter Transformer muss die Funktion für jedes String-Argument verwenden, das er in SQL einsetzt. Siehe [Benutzerdefinierte Transformers](/de/advanced/custom-transformers/#sicherheit).
 - **`quoteIdentifier(name)`** wird aus `flyql/generators/starrocks` exportiert (JavaScript).
@@ -37,6 +39,7 @@ Fehlerbehebungen:
 
 Verhaltensänderungen:
 
+- **Go: Der Modulpfad lautet jetzt `github.com/iamtelescope/flyql/golang/v2`.** Go verlangt das Suffix `/v2` im Pfad eines Moduls der Version 2. Führe `go get github.com/iamtelescope/flyql/golang/v2` aus und ergänze `/v2` in jedem Import, zum Beispiel `github.com/iamtelescope/flyql/golang/v2/generators/postgresql`. Die Paketnamen und die API ändern sich nicht.
 - **JavaScript-Matcher: `~` und `!~` benötigen `regexEngine`.** Ohne die Option werfen sie einen `FlyqlError` mit dem neuen Code `regex_engine_missing`. Um das bisherige Verhalten beizubehalten, übergib `{ regexEngine: 'native' }`. Um bei Mustern von Benutzern sicher zu sein, übergib eine RE2-Engine; RE2 lehnt ein Muster mit einer Rückwärtsreferenz oder einem Lookahead ab, wie es auch Python und Go tun. Alle anderen Operatoren, einschließlich `like` und `ilike`, sind nicht betroffen.
 - **JavaScript-Matcher: `like` und `ilike` haben ein Arbeitslimit.** Ein Musterteil, der zwischen zwei `%` literalen Text und `_` mischt, etwa `%a_b%`, kann mehr als linearen Aufwand erfordern, wenn sein Text im Wert viele Male vorkommt. Nach 10,000,000 Zeichenvergleichen in einer solchen Suche wirft der Matcher einen `FlyqlError` mit dem neuen Code `like_work_limit_exceeded`. Übliche Muster und Werte kommen nicht in die Nähe des Limits, und ein Muster ohne einen solchen Teil wird nie begrenzt. Um das Limit aufzuheben, übergib `{ maxLikeSteps: 0 }`.
 - **Die Positionen des Spaltenlisten-Parsers in Go** sind jetzt Code-Point-Offsets, dieselbe Einheit wie beim Abfrage-Parser. Für ASCII-Eingaben ändert sich nichts. Bei Nicht-ASCII-Eingaben ändern sich die Fehlerpositionen und die Ranges, die bisher Byte-Offsets waren.

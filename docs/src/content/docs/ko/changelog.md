@@ -5,7 +5,7 @@ title: 변경 로그
 ## 2026.11.27
 버전: **2.0.0**
 
-세 구현을 검토하면서 찾은 보안 수정 여섯 건, 모든 언어에서 어떤 문자 체계의 글자든 쓸 수 있는 따옴표 없는 이름, 그리고 Go 파서의 유니코드 수정을 담았습니다. JavaScript 매처의 변경 두 건이 기존 코드를 깨뜨릴 수 있으므로 메이저 버전입니다. 아래의 동작 변경을 참고하세요.
+세 구현을 검토하면서 찾은 보안 수정 여섯 건, SQL 생성기의 중첩 컬럼, 모든 언어에서 어떤 문자 체계의 글자든 쓸 수 있는 따옴표 없는 이름, 그리고 Go 파서의 유니코드 수정을 담았습니다. JavaScript 매처의 변경 두 건이 기존 코드를 깨뜨릴 수 있고 Go 모듈의 import 경로가 새로 바뀌었으므로 메이저 버전입니다. 아래의 동작 변경을 참고하세요.
 
 보안 수정:
 
@@ -20,6 +20,8 @@ title: 변경 로그
 
 새로운 기능:
 
+- **SQL 생성기의 중첩 컬럼** (Python, JavaScript, Go; ClickHouse, PostgreSQL, StarRocks). 생성기 컬럼은 자식을 가질 수 있으며, 각 자식은 자체 타입, SQL 표현식, 허용 값을 가집니다. 이때 `subject.kind` 같은 키는 `WHERE`, `SELECT`, 그리고 값 쪽의 컬럼 참조에서 컬럼 `subject`의 자식 `kind`로 해석됩니다. 이전에는 생성기가 첫 번째 키 세그먼트만으로 컬럼을 찾았고, 나머지 세그먼트는 모두 그 컬럼 안의 경로로 읽었습니다. 스키마 브리지는 자식을 검증기와 에디터에 전달합니다. 평면 컬럼은 이전과 같이 동작합니다. [중첩 컬럼](/ko/sql/#중첩-컬럼)을 참고하세요.
+- **`to_flyql_schema(columns)`** 함수를 세 Python 방언 패키지(`flyql.generators.clickhouse`, `.postgresql`, `.starrocks`)에 추가했습니다. 문서에는 이 함수가 나와 있었지만 Python에는 없었습니다. Go와 JavaScript에는 있었습니다.
 - **모든 언어에서, 어떤 문자 체계의 글자와 숫자든 따옴표 없는 이름에 쓸 수 있습니다.** Python과 Go는 이미 `имя = 'алиса'`를 받아들였지만 JavaScript는 ASCII만 받아들여서, 백엔드가 실행하는 쿼리를 에디터가 오류로 표시했습니다. 이제 JavaScript 쿼리 파서, 컬럼 목록 파서, 검증기, 에디터가 같은 규칙을 사용합니다. 어떤 문자 체계든 글자 또는 10진 숫자, 그리고 `_`, `-`, `:`, `/`, `@`입니다. 그 밖의 문자는 이전처럼 따옴표가 필요합니다. [키 이름에 쓸 수 있는 문자](/ko/syntax/nested-keys/#키-이름에-쓸-수-있는-문자)를 참고하세요.
 - **`sql_string_literal(dialect, value)`** (Python), **`sqlStringLiteral`** (JavaScript), **`SQLStringLiteral`** (Go). transformers 패키지에서 export됩니다. 사용자 정의 transformer는 SQL에 넣는 문자열 인수마다 이 함수를 사용해야 합니다. [사용자 정의 Transformers](/ko/advanced/custom-transformers/#보안)를 참고하세요.
 - **`quoteIdentifier(name)`** 함수를 `flyql/generators/starrocks`에서 export합니다 (JavaScript).
@@ -37,6 +39,7 @@ title: 변경 로그
 
 동작 변경:
 
+- **Go: 모듈 경로가 이제 `github.com/iamtelescope/flyql/golang/v2`입니다.** Go는 버전 2 모듈의 경로에 `/v2` 접미사를 요구합니다. `go get github.com/iamtelescope/flyql/golang/v2`를 실행하고 모든 import에 `/v2`를 추가하세요. 예: `github.com/iamtelescope/flyql/golang/v2/generators/postgresql`. 패키지 이름과 API는 바뀌지 않습니다.
 - **JavaScript 매처: `~`와 `!~`에는 `regexEngine`이 필요합니다.** 이 옵션이 없으면 새 코드 `regex_engine_missing`을 가진 `FlyqlError`를 던집니다. 이전 동작을 유지하려면 `{ regexEngine: 'native' }`를 전달하세요. 사용자에게서 온 패턴을 안전하게 다루려면 RE2 엔진을 전달하세요. RE2는 Python과 Go처럼 역참조나 전방 탐색이 들어간 패턴을 거부합니다. `like`와 `ilike`를 포함한 다른 모든 연산자는 영향을 받지 않습니다.
 - **JavaScript 매처: `like`와 `ilike`에 작업량 제한이 있습니다.** `%a_b%`처럼 두 `%` 사이에서 리터럴 텍스트와 `_`가 섞인 패턴 부분은, 그 텍스트가 값 안에 여러 번 나타나면 선형보다 많은 작업이 필요할 수 있습니다. 그런 검색 하나에서 문자 비교가 10,000,000번을 넘으면 매처는 새 코드 `like_work_limit_exceeded`를 가진 `FlyqlError`를 던집니다. 일반적인 패턴과 값은 이 제한에 가까이 가지 않으며, 그런 부분이 없는 패턴에는 제한이 적용되지 않습니다. 제한을 없애려면 `{ maxLikeSteps: 0 }`을 전달하세요.
 - **Go 컬럼 목록 파서의 위치**가 이제 코드 포인트 오프셋입니다. 쿼리 파서와 같은 단위입니다. ASCII 입력에서는 달라지는 것이 없습니다. 비ASCII 입력에서는 오류 위치와 범위가 바이트 오프셋에서 바뀝니다.

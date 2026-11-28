@@ -1,0 +1,54 @@
+{
+  "version": "1.0",
+  "description": "Nested column definitions for starrocks e2e tests. Loaded in addition to columns.json. Each leaf is a column or an expression of the table flyql_e2e_test.",
+  "columns": {
+    "entry": {
+      "name": "entry",
+      "children": [
+        {
+          "name": "text",
+          "type": "STRING",
+          "raw_identifier": "message"
+        },
+        {
+          "name": "count",
+          "type": "BIGINT"
+        },
+        {
+          "name": "active",
+          "type": "BOOLEAN"
+        },
+        {
+          "name": "env",
+          "type": "STRING",
+          "raw_identifier": "env",
+          "values": [
+            "prod",
+            "staging",
+            "dev"
+          ]
+        },
+        {
+          "name": "meta",
+          "type": "JSON",
+          "raw_identifier": "meta_json"
+        },
+        {
+          "name": "owner",
+          "children": [
+            {
+              "name": "name",
+              "type": "STRING",
+              "raw_identifier": "name"
+            },
+            {
+              "name": "upper_name",
+              "type": "STRING",
+              "raw_identifier": "upper(name)"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

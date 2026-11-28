@@ -46,6 +46,18 @@
       "expected_sql": "(SPLIT(`field`, '.') IS NOT NULL AND SPLIT(`field`, '.') != '')"
     },
     {
+      "name": "split_delimiter_backslash_is_escaped",
+      "input": "field|split(\"\\\\\")",
+      "expected_result": "success",
+      "expected_sql": "(SPLIT(`field`, '\\\\') IS NOT NULL AND SPLIT(`field`, '\\\\') != '')"
+    },
+    {
+      "name": "split_delimiter_with_quote_is_escaped",
+      "input": "field|split(\"'))) OR 1 --\")",
+      "expected_result": "success",
+      "expected_sql": "(SPLIT(`field`, '\\'))) OR 1 --') IS NOT NULL AND SPLIT(`field`, '\\'))) OR 1 --') != '')"
+    },
+    {
       "name": "json_nested_upper_equals",
       "input": "new_json.user.name|upper = 'JOHN'",
       "expected_result": "success",

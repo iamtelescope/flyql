@@ -655,8 +655,12 @@ VALIDATOR_REGISTRY: dict[str, ErrorEntry] = {
 }
 
 # matcher diagnostic codes (string)
+ERR_LIKE_WORK_LIMIT_EXCEEDED = "like_work_limit_exceeded"
 ERR_RE2_MISSING = "re2_missing"
+ERR_REGEX_ENGINE_MISSING = "regex_engine_missing"
 
 MATCHER_MESSAGES: dict[str, str] = {
+    ERR_LIKE_WORK_LIMIT_EXCEEDED: "LIKE matching exceeded the work limit",
     ERR_RE2_MISSING: "regex matching requires the [re2] extra",
+    ERR_REGEX_ENGINE_MISSING: "regex matching requires a regex engine",
 }

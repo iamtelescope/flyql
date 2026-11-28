@@ -3,7 +3,7 @@ title: Componente Editor
 description: Integre o editor de consultas FlyQL em sua aplicação Vue 3
 ---
 
-O editor FlyQL é um componente Vue 3 que oferece um campo de consulta orientado por schema com autocomplete, destaque de sintaxe e navegação por teclado.
+O editor FlyQL é um componente Vue 3 publicado como o pacote npm [`flyql-vue`](https://www.npmjs.com/package/flyql-vue). Ele oferece um campo de consulta orientado por schema com autocomplete, destaque de sintaxe e navegação por teclado.
 
 ## Configuração Rápida
 
@@ -33,7 +33,7 @@ function onParseError(error) {
     <FlyqlEditor
         v-model="query"
         :columns="columns"
-        placeholder="Digite uma consulta FlyQL..."
+        placeholder="Type a FlyQL query..."
         @submit="onSubmit"
         @parse-error="onParseError"
     />
@@ -48,25 +48,25 @@ Isso renderiza um campo de texto com sugestões de autocomplete para colunas, op
 npm install flyql-vue
 ```
 
-O editor requer Vue 3 como dependência de pares:
+O `flyql-vue` traz automaticamente o pacote principal `flyql` como uma dependência comum, então você não precisa instalá-lo separadamente. O editor requer o Vue 3 como peer dependency:
 
 ```bash
 npm install vue
 ```
 
-Importe do subcaminho `flyql-vue`:
+Importe de `flyql-vue`:
 
 ```javascript
 import { FlyqlEditor, FlyqlColumns } from 'flyql-vue'
 ```
 
-Ambos os componentes importam `flyql.css` internamente, que fornece variáveis de tema, estilos do painel de sugestões e destaque de tokens. Com bundlers padrão (Vite, webpack, etc.) isso funciona automaticamente.
-
-Se sua configuração não processa importações CSS a partir de JS, importe a folha de estilos manualmente:
+Os componentes não importam a folha de estilos automaticamente — importe `flyql.css` uma vez no ponto de entrada da sua aplicação:
 
 ```javascript
 import 'flyql-vue/flyql.css'
 ```
+
+Isso fornece variáveis de tema, estilos do painel de sugestões e destaque de tokens.
 
 ## Props
 
@@ -79,7 +79,7 @@ import 'flyql-vue/flyql.css'
 | `placeholder` | `String` | `''` | Texto do placeholder |
 | `autofocus` | `Boolean` | `false` | Foco automático ao montar |
 | `debug` | `Boolean` | `false` | Log de depuração |
-| `debounceMs` | `Number` | `300` | Atraso de debounce (ms) para chamadas assíncronas de autocomplete. Defina como `0` para desabilitar |
+| `debounceMs` | `Number` | `150` | Atraso de debounce (ms) para chamadas assíncronas de autocomplete. Defina como `0` para desabilitar |
 | `dark` | `Boolean` | `false` | Ativar tema escuro ([veja temas](/pt-br/editor/theming/)) |
 | `label` | `String` | `''` | Texto exibido dentro do campo, à esquerda da consulta |
 | `icon` | `String \| Object \| Function \| Boolean` | `null` | Ícone exibido antes do rótulo: uma string é renderizada como texto, um componente como está, `false` o remove |
@@ -147,7 +147,7 @@ function checkStatus() {
 
 <template>
     <FlyqlEditor ref="editorRef" v-model="query" :columns="columns" />
-    <button @click="checkStatus">Verificar</button>
+    <button @click="checkStatus">Check</button>
 </template>
 ```
 
@@ -194,7 +194,7 @@ O editor usa um fluxo de autocomplete com estado que minimiza chamadas ao servid
 - **Lista completa** (`incomplete: false`) — O editor armazena os itens retornados e muda para filtragem no lado do cliente. Teclas subsequentes filtram instantaneamente sem chamadas ao servidor, até o usuário mudar para uma coluna diferente.
 - **Lista incompleta** (`incomplete: true`) — O editor continua mostrando as sugestões atuais enquanto uma nova busca com debounce roda em segundo plano. Um spinner inline aparece no cabeçalho. Quando novos resultados chegam, eles substituem as sugestões atuais.
 
-Se o servidor retornar 0 itens, o editor exibe "Nenhum valor encontrado". Para filtragem no lado do cliente de uma lista completa, um resultado vazio simplesmente não mostra sugestões (o usuário pode usar backspace para ver mais).
+Se o servidor retornar 0 itens, o editor exibe "No matching values". Para filtragem no lado do cliente de uma lista completa, um resultado vazio simplesmente não mostra sugestões (o usuário pode usar backspace para ver mais).
 
 Colunas com `autocomplete: true` e `values` estáticos usam esses valores diretamente sem chamar o callback. Colunas com `autocomplete: true` mas sem `values` acionam o callback.
 

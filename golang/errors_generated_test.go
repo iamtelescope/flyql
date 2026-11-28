@@ -170,9 +170,13 @@ var generatedValidatorRegistry = map[string]ErrorEntry{
 }
 
 var generatedMatcherConstants = map[string]string{
-	"ERR_RE2_MISSING": errRe2Missing,
+	"ERR_LIKE_WORK_LIMIT_EXCEEDED": errLikeWorkLimitExceeded,
+	"ERR_RE2_MISSING":              errRe2Missing,
+	"ERR_REGEX_ENGINE_MISSING":     errRegexEngineMissing,
 }
 
 var generatedMatcherMessages = map[string]string{
-	"ERR_RE2_MISSING": "regex matching requires the [re2] extra",
+	"ERR_LIKE_WORK_LIMIT_EXCEEDED": "LIKE matching exceeded the work limit",
+	"ERR_RE2_MISSING":              "regex matching requires the [re2] extra",
+	"ERR_REGEX_ENGINE_MISSING":     "regex matching requires a regex engine",
 }

@@ -296,3 +296,22 @@ describe('ClickHouse newColumn API guardrails', () => {
         expect(col.name).toBe('`1host`')
     })
 })
+
+// ClickHouse accepts a bare identifier only if it is ASCII letters, ASCII
+// digits and "_", and it does not start with a digit.
+describe('ClickHouse identifier quoting', () => {
+    it.each([
+        ['message', 'message'],
+        ['_private1', '_private1'],
+        ['1st', '`1st`'],
+        ['user-id', '`user-id`'],
+        ['имя', '`имя`'],
+        ['名前', '`名前`'],
+        ['café', '`café`'],
+        ['a`b', '`a``b`'],
+    ])('quotes %j as %j', (name, expected) => {
+        const columns = { [name]: newColumn({ name, type: 'String' }) }
+        const key = /^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ? name : `'${name}'`
+        expect(generateWhere(parse(`${key}='x'`).root, columns)).toBe(`${expected} = 'x'`)
+    })
+})

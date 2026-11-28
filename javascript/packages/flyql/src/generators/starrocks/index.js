@@ -8,6 +8,7 @@ import { parse as parseColumns } from '../../columns/index.js'
 import { validateOperation, validateInListTypes } from './helpers.js'
 import { applyTransformerSQL, validateTransformerChain } from '../transformerHelpers.js'
 import { wrapChild } from '../paren.js'
+import { assertNotGroup, expandColumns, hasChildren, resolveNestedKey, toFlyQLColumn } from '../nested.js'
 import { defaultRegistry } from '../../transformers/index.js'
 import { Column, newColumn, normalizeStarRocksType } from './column.js'
 import { Column as FCol, ColumnSchema } from '../../core/column.js'
@@ -18,6 +19,11 @@ export { Column, newColumn, normalizeStarRocksType }
 export function toFlyQLSchema(cols) {
     const m = {}
     for (const c of cols) {
+        if (c == null) continue
+        if (hasChildren(c)) {
+            m[c.name] = toFlyQLColumn(c)
+            continue
+        }
         m[c.name] = new FCol(c.name, c.flyqlType(), { matchName: c.matchName, values: c.values })
     }
     return new ColumnSchema(m)
@@ -50,6 +56,23 @@ function getIdentifier(column) {
 function quoteAlias(alias) {
     const escaped = alias.replace(/`/g, '``')
     return '`' + escaped + '`'
+}
+
+/**
+ * Quote one StarRocks identifier. Embedded backticks are doubled, so the
+ * name cannot close the quoted identifier.
+ */
+export function quoteIdentifier(name) {
+    return '`' + String(name).replace(/`/g, '``') + '`'
+}
+
+/**
+ * Quote each STRUCT field of a key path and join them with dots. The path
+ * segments come from the query text (a quoted segment can hold any
+ * character), so each segment must be quoted separately.
+ */
+function quoteStructPath(path) {
+    return path.map(quoteIdentifier).join('.')
 }
 
 const jsonKeyPattern = /^[a-zA-Z_][.a-zA-Z0-9_-]*$/
@@ -315,10 +338,10 @@ function expressionToSQLSegmented(expr, columns) {
         return `${columnExp} ${reverseOperator}${operator} ${value}`
     } else if (column.flyqlType() === Type.Struct) {
         const structPath = expr.key.segments.slice(1)
-        const structColumn = structPath.join('`.`')
+        const structColumn = quoteStructPath(structPath)
         const rhsRef = expr.valueType === LiteralKind.COLUMN ? resolveRhsColumnRef(String(expr.value), columns) : null
         const value = rhsRef !== null ? rhsRef : escapeParam(expr.value)
-        let columnExp = `${colId}.\`${structColumn}\``
+        let columnExp = `${colId}.${structColumn}`
         if (hasTransformers) {
             columnExp = applyTransformerSQL(columnExp, expr.key.transformers, 'starrocks')
         }
@@ -423,8 +446,8 @@ function inExpressionToSQL(expr, columns) {
             }
             return `${leafExpr} ${sqlOp} (${valuesSQL})`
         } else if (column.flyqlType() === Type.Struct) {
-            const structColumn = expr.key.segments.slice(1).join('`.`')
-            let leafExpr = `${colId}.\`${structColumn}\``
+            const structColumn = quoteStructPath(expr.key.segments.slice(1))
+            let leafExpr = `${colId}.${structColumn}`
             if (hasTransformers) {
                 leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'starrocks')
             }
@@ -488,8 +511,8 @@ function truthyExpressionToSQL(expr, columns) {
             }
             return `(array_length(${colId}) >= ${sqlIndex} AND ${leafExpr} != '')`
         } else if (column.flyqlType() === Type.Struct) {
-            const structColumn = expr.key.segments.slice(1).join('`.`')
-            let leafExpr = `${colId}.\`${structColumn}\``
+            const structColumn = quoteStructPath(expr.key.segments.slice(1))
+            let leafExpr = `${colId}.${structColumn}`
             if (hasTransformers) {
                 leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'starrocks')
             }
@@ -532,7 +555,10 @@ function truthyExpressionToSQL(expr, columns) {
     }
 }
 
-function falsyExpressionToSQL(expr, columns) {
+// `columns` must come from expandColumns. The tree walk calls this function
+// directly, so it resolves the nested key itself.
+function falsyExpressionToSQL(sourceExpr, columns) {
+    const expr = resolveNestedKey(sourceExpr, columns)
     const columnName = expr.key.segments[0]
     const column = columns[columnName]
     if (!column) throw new Error(`unknown column: ${columnName}`)
@@ -569,8 +595,8 @@ function falsyExpressionToSQL(expr, columns) {
             }
             return `(array_length(${colId}) < ${sqlIndex} OR ${leafExpr} = '')`
         } else if (column.flyqlType() === Type.Struct) {
-            const structColumn = expr.key.segments.slice(1).join('`.`')
-            let leafExpr = `${colId}.\`${structColumn}\``
+            const structColumn = quoteStructPath(expr.key.segments.slice(1))
+            let leafExpr = `${colId}.${structColumn}`
             if (hasTransformers) {
                 leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'starrocks')
             }
@@ -664,8 +690,8 @@ function hasExpressionToSQL(expr, columns) {
             return `INSTR(${leafExpr}, ${value}) > 0`
         } else if (column.flyqlType() === Type.Struct) {
             const structPath = expr.key.segments.slice(1)
-            const structColumn = structPath.join('`.`')
-            let leafExpr = `${colId}.\`${structColumn}\``
+            const structColumn = quoteStructPath(structPath)
+            let leafExpr = `${colId}.${structColumn}`
             if (hasTransformers) {
                 leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'starrocks')
             }
@@ -800,8 +826,8 @@ function likeExpressionToSQL(expr, columns, registry = null) {
         }
         if (column.flyqlType() === Type.Struct) {
             const structPath = expr.key.segments.slice(1)
-            const structColumn = structPath.join('`.`')
-            let leafExpr = `${colId}.\`${structColumn}\``
+            const structColumn = quoteStructPath(structPath)
+            let leafExpr = `${colId}.${structColumn}`
             if (hasTransformers) {
                 leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'starrocks')
             }
@@ -831,7 +857,9 @@ function likeExpressionToSQL(expr, columns, registry = null) {
     return formatLikeSQL(colRef, expr.operator, value)
 }
 
-function expressionToSQL(expr, columns, registry = null, options = {}) {
+// Generates the SQL of one expression. `columns` must come from expandColumns.
+function expressionToSQL(sourceExpr, columns, registry = null, options = {}) {
+    const expr = resolveNestedKey(sourceExpr, columns)
     if (expr.valueType === LiteralKind.PARAMETER) {
         if (expr.value instanceof Parameter) {
             throw new FlyqlError(
@@ -959,7 +987,8 @@ function normalizeOptions(options) {
 
 export function generateWhere(root, columns, registry = null, options = {}) {
     if (!root) return ''
-    const [text] = walkWhere(root, columns, registry, normalizeOptions(options))
+    // The nested columns are expanded one time here, not for each expression.
+    const [text] = walkWhere(root, expandColumns(columns), registry, normalizeOptions(options))
     return text
 }
 
@@ -969,7 +998,10 @@ function resolveColumn(key, columns) {
     for (let i = key.segments.length; i > 0; i--) {
         const candidateKey = key.segments.slice(0, i).join('.')
         const col = columns[candidateKey]
-        if (col) return { column: col, path: key.segments.slice(i) }
+        if (col) {
+            assertNotGroup(col, key.segments, i)
+            return { column: col, path: key.segments.slice(i) }
+        }
     }
     throw new Error(`unknown column: ${key.raw}`)
 }
@@ -1006,7 +1038,7 @@ function buildSelectExpr(column, path) {
         return `${colId}[${sqlIndex}]`
     }
     if (column.flyqlType() === Type.Struct) {
-        return `${colId}.\`${path.join('`.`')}\``
+        return `${colId}.${quoteStructPath(path)}`
     }
     throw new Error(`path access on non-composite column type: ${column.name}`)
 }
@@ -1015,13 +1047,14 @@ export function generateSelect(text, columns, registry = null, options = {}) {
     // Use the canonical columns parser — see ClickHouse equivalent for rationale.
     const { format, indentUnit } = normalizeOptions(options)
     const parsedCols = parseColumns(text, { transformers: true, renderers: true })
+    const expandedColumns = expandColumns(columns)
     const selectColumns = []
     const exprs = []
 
     for (const parsed of parsedCols) {
         const key = parsed.key
         key.transformers = parsed.transformers
-        const { column, path } = resolveColumn(key, columns)
+        const { column, path } = resolveColumn(key, expandedColumns)
         let sqlExpr = buildSelectExpr(column, path)
         if (key.transformers.length) {
             validateTransformerChain(key.transformers, registry)

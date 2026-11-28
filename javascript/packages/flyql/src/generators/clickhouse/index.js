@@ -8,6 +8,7 @@ import { parse as parseColumns } from '../../columns/index.js'
 import { validateOperation, validateInListTypes } from './helpers.js'
 import { applyTransformerSQL, validateTransformerChain } from '../transformerHelpers.js'
 import { wrapChild } from '../paren.js'
+import { assertNotGroup, expandColumns, hasChildren, resolveNestedKey, toFlyQLColumn } from '../nested.js'
 import { defaultRegistry } from '../../transformers/index.js'
 import { Column, newColumn, normalizeClickHouseType } from './column.js'
 import { Column as FCol, ColumnSchema } from '../../core/column.js'
@@ -21,6 +22,11 @@ export { Column, newColumn, normalizeClickHouseType }
 export function toFlyQLSchema(cols) {
     const m = {}
     for (const c of cols) {
+        if (c == null) continue
+        if (hasChildren(c)) {
+            m[c.name] = toFlyQLColumn(c)
+            continue
+        }
         m[c.name] = new FCol(c.name, c.flyqlType(), { matchName: c.matchName, values: c.values })
     }
     return new ColumnSchema(m)
@@ -673,7 +679,10 @@ function truthyExpressionToSQL(expr, columns) {
     }
 }
 
-function falsyExpressionToSQL(expr, columns) {
+// `columns` must come from expandColumns. The tree walk calls this function
+// directly, so it resolves the nested key itself.
+function falsyExpressionToSQL(sourceExpr, columns) {
+    const expr = resolveNestedKey(sourceExpr, columns)
     const columnName = expr.key.segments[0]
     const column = columns[columnName]
     if (!column) {
@@ -1007,7 +1016,9 @@ function likeExpressionToSQL(expr, columns, registry = null) {
     return `${colRef} ${sqlOp} ${value}`
 }
 
-function expressionToSQL(expr, columns, registry = null, options = {}) {
+// Generates the SQL of one expression. `columns` must come from expandColumns.
+function expressionToSQL(sourceExpr, columns, registry = null, options = {}) {
+    const expr = resolveNestedKey(sourceExpr, columns)
     if (expr.valueType === LiteralKind.PARAMETER) {
         if (expr.value instanceof Parameter) {
             throw new FlyqlError(
@@ -1149,7 +1160,8 @@ export function generateWhere(root, columns, registry = null, options = {}) {
     if (!root) {
         return ''
     }
-    const [text] = walkWhere(root, columns, registry, normalizeOptions(options))
+    // The nested columns are expanded one time here, not for each expression.
+    const [text] = walkWhere(root, expandColumns(columns), registry, normalizeOptions(options))
     return text
 }
 
@@ -1161,6 +1173,7 @@ function resolveColumn(key, columns) {
         const candidateKey = segments.slice(0, i).join('.')
         const col = columns[candidateKey]
         if (col) {
+            assertNotGroup(col, segments, i)
             return { column: col, path: segments.slice(i) }
         }
     }
@@ -1212,13 +1225,14 @@ export function generateSelect(text, columns, registry = null, options = {}) {
     // ignores them entirely and only consumes `key`, `transformers`, `alias`.
     const { format, indentUnit } = normalizeOptions(options)
     const parsedCols = parseColumns(text, { transformers: true, renderers: true })
+    const expandedColumns = expandColumns(columns)
     const selectColumns = []
     const exprs = []
 
     for (const parsed of parsedCols) {
         const key = parsed.key
         key.transformers = parsed.transformers
-        const { column, path } = resolveColumn(key, columns)
+        const { column, path } = resolveColumn(key, expandedColumns)
 
         let sqlExpr = buildSelectExpr(column, path)
         if (key.transformers.length) {

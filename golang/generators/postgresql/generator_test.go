@@ -2,14 +2,14 @@ package postgresql
 
 import (
 	"encoding/json"
-	"github.com/iamtelescope/flyql/golang/flyqltype"
+	"github.com/iamtelescope/flyql/golang/v2/flyqltype"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 
-	flyql "github.com/iamtelescope/flyql/golang"
+	flyql "github.com/iamtelescope/flyql/golang/v2"
 )
 
 func getTestDataDir() string {

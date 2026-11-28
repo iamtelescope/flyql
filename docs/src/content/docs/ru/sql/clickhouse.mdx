@@ -8,6 +8,7 @@ import SqlExamplesTable from '../../../../components/SqlExamplesTable.astro'
 import { rows as basicExamples } from '../../../../snippets/sql/clickhouse/basic-examples.js'
 import { rows as booleanOperators } from '../../../../snippets/sql/clickhouse/boolean-operators.js'
 import { rows as listMembership } from '../../../../snippets/sql/clickhouse/list-membership.js'
+import { rows as truthyChecks } from '../../../../snippets/sql/clickhouse/truthy-checks.js'
 import { rows as containment } from '../../../../snippets/sql/clickhouse/containment.js'
 import { rows as jsonNative } from '../../../../snippets/sql/clickhouse/json-native.js'
 import { rows as jsonString } from '../../../../snippets/sql/clickhouse/json-string.js'
@@ -15,69 +16,91 @@ import { rows as mapColumns } from '../../../../snippets/sql/clickhouse/map-colu
 import { rows as arrayColumns } from '../../../../snippets/sql/clickhouse/array-columns.js'
 import { rows as transformers } from '../../../../snippets/sql/clickhouse/transformers.js'
 
-ClickHouse использует имена столбцов без кавычек, `match()` для регулярных выражений и `LIKE` для подстановочных символов.
+SQL для ClickHouse использует имена колонок без кавычек, `match()` для регулярных выражений и `LIKE` для подстановочных символов.
+
+Имя колонки остаётся без кавычек, только если это простой идентификатор ClickHouse: ASCII-буквы, ASCII-цифры и `_`, причём первой не может быть цифра. Все остальные имена заключаются в обратные кавычки, а вложенная обратная кавычка удваивается. Это относится и к именам с буквами не из ASCII: колонка `имя` выводится как `` `имя` ``.
 
 ## Базовые примеры
 
-<SqlExamplesTable rows={basicExamples} />
+<SqlExamplesTable rows={basicExamples} sqlHeader="Сгенерированный SQL" />
 
-## Логические операторы
+## Булевы операторы
 
-<SqlExamplesTable rows={booleanOperators} />
+<SqlExamplesTable rows={booleanOperators} sqlHeader="Сгенерированный SQL" />
 
 ## Принадлежность к списку
 
-<SqlExamplesTable rows={listMembership} />
+<SqlExamplesTable rows={listMembership} sqlHeader="Сгенерированный SQL" />
 
-## Содержимое (`has` / `not has`)
+## Проверки на истинность
 
-Оператор <FlyqlToken type="operator">has</FlyqlToken> генерирует различный SQL в зависимости от типа столбца:
+Отдельная ссылка на колонку (`active`, `not active`) генерирует SQL с учётом типа — единого выражения «является truthy» нет, потому что набор falsy-значений зависит от типа колонки.
+
+<SqlExamplesTable
+    rows={truthyChecks}
+    sqlHeader="Сгенерированный SQL"
+    metaHeader="Тип колонки"
+    metaLabels={['String', 'Int / Float', 'Bool', 'Date', 'String с отрицанием']}
+/>
+
+## Вхождение (`has` / `not has`)
+
+Оператор <FlyqlToken type="operator">has</FlyqlToken> генерирует разный SQL в зависимости от типа колонки:
 
 <SqlExamplesTable
     rows={containment}
-    metaHeader="Тип столбца"
-    metaLabels={["String", "String (с отрицанием)", "Array", "Array (с отрицанием)", "Map", "Map (с отрицанием)", "Native JSON", "JSON String"]}
+    sqlHeader="Сгенерированный SQL"
+    metaHeader="Тип колонки"
+    metaLabels={[
+        'String',
+        'String (с отрицанием)',
+        'Array',
+        'Array (с отрицанием)',
+        'Map',
+        'Map (с отрицанием)',
+        'Нативный JSON',
+        'JSON-строка',
+    ]}
 />
 
-## JSON-столбцы
+## JSON-колонки
 
-ClickHouse поддерживает два типа JSON-столбцов с различным генерируемым SQL.
+ClickHouse поддерживает два типа JSON-колонок с разным генерируемым SQL.
 
 ### Нативный тип JSON
 
-Столбцы, объявленные как `JSON`, используют точечную нотацию с сегментами в обратных кавычках:
+Колонки, объявленные как `JSON`, используют точечную нотацию с сегментами в обратных кавычках:
 
-<SqlExamplesTable rows={jsonNative} />
+<SqlExamplesTable rows={jsonNative} sqlHeader="Сгенерированный SQL" />
 
-### Тип JSON String
+### Тип «JSON-строка»
 
-Столбцы, хранящие JSON как строку (например, тип `String` с JSON-содержимым), используют функции `JSONExtract`, обёрнутые в `multiIf` для проверки типа:
+Колонки, хранящие JSON как строку (объявленные с синтетическим сырым типом `jsonstring`), используют функции `JSONExtract`, обёрнутые в `multiIf` для проверки типа:
 
-<SqlExamplesTable rows={jsonString} />
+<SqlExamplesTable rows={jsonString} sqlHeader="Сгенерированный SQL" />
 
-## Столбцы Map
+## Колонки Map
 
-Столбцы типа Map используют скобочную нотацию с функциями `equals()`/`notEquals()`:
+Колонки Map используют скобочную нотацию с функциями `equals()`/`notEquals()`:
 
-<SqlExamplesTable rows={mapColumns} />
+<SqlExamplesTable rows={mapColumns} sqlHeader="Сгенерированный SQL" />
 
-## Столбцы Array
+## Колонки Array
 
-Индексы массивов в FlyQL — 0-индексные; генератор ClickHouse прибавляет 1 при выводе SQL, поскольку массивы в ClickHouse на уровне SQL индексируются с единицы:
+Индексы массивов в FlyQL начинаются с 0; генератор ClickHouse прибавляет 1 при выводе SQL, поскольку массивы ClickHouse на уровне SQL индексируются с 1:
 
-<SqlExamplesTable rows={arrayColumns} />
+<SqlExamplesTable rows={arrayColumns} sqlHeader="Сгенерированный SQL" />
 
-### Настройка столбцов
+### Настройка колонок
 
-{/* TODO: native-speaker review */}
-Колонки text/varchar с содержимым JSON объявляются с синтетическим сырым типом `jsonstring`:
+Колонки text/varchar, содержимое которых — валидный JSON, объявляются с синтетическим сырым типом `jsonstring`:
 
 ```go
 // Go
 columns := map[string]*clickhouse.Column{
     "message": clickhouse.NewColumn(clickhouse.ColumnDef{Name: "message", Type: "String"}),
-    "data":    clickhouse.NewColumn(clickhouse.ColumnDef{Name: "data", Type: "JSON"}),      // native JSON
-    "log":     clickhouse.NewColumn(clickhouse.ColumnDef{Name: "log", Type: "jsonstring"}),       // JSON string
+    "data":    clickhouse.NewColumn(clickhouse.ColumnDef{Name: "data", Type: "JSON"}),       // native JSON
+    "log":     clickhouse.NewColumn(clickhouse.ColumnDef{Name: "log", Type: "jsonstring"}),  // JSON-in-text
 }
 ```
 
@@ -85,8 +108,8 @@ columns := map[string]*clickhouse.Column{
 // JavaScript
 const columns = {
     message: newColumn({ name: "message", type: "String" }),
-    data:    newColumn({ name: "data", type: "JSON" }),      // native JSON
-    log:     newColumn({ name: "log", type: "jsonstring" }),       // JSON string
+    data:    newColumn({ name: "data", type: "JSON" }),        // native JSON
+    log:     newColumn({ name: "log", type: "jsonstring" }),    // JSON-in-text
 }
 ```
 
@@ -94,4 +117,4 @@ const columns = {
 
 Трансформеры генерируют вызовы функций, специфичных для ClickHouse:
 
-<SqlExamplesTable rows={transformers} />
+<SqlExamplesTable rows={transformers} sqlHeader="Сгенерированный SQL" />

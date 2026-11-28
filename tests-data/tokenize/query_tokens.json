@@ -414,6 +414,39 @@
             ]
         },
         {
+            "name": "cyrillic_unquoted_key",
+            "input": "имя='алиса'",
+            "expected_tokens": [
+                { "text": "имя", "type": "flyqlKey", "start": 0, "end": 3 },
+                { "text": "=", "type": "flyqlOperator", "start": 3, "end": 4 },
+                { "text": "'алиса'", "type": "string", "start": 4, "end": 11 }
+            ]
+        },
+        {
+            "name": "cyrillic_unquoted_keys_compound",
+            "input": "имя='алиса' and счёт>15",
+            "expected_tokens": [
+                { "text": "имя", "type": "flyqlKey", "start": 0, "end": 3 },
+                { "text": "=", "type": "flyqlOperator", "start": 3, "end": 4 },
+                { "text": "'алиса'", "type": "string", "start": 4, "end": 11 },
+                { "text": " ", "type": "space", "start": 11, "end": 12 },
+                { "text": "and", "type": "flyqlOperator", "start": 12, "end": 15 },
+                { "text": " ", "type": "space", "start": 15, "end": 16 },
+                { "text": "счёт", "type": "flyqlKey", "start": 16, "end": 20 },
+                { "text": ">", "type": "flyqlOperator", "start": 20, "end": 21 },
+                { "text": "15", "type": "number", "start": 21, "end": 23 }
+            ]
+        },
+        {
+            "name": "cjk_unquoted_key_column_value",
+            "input": "名前=别名",
+            "expected_tokens": [
+                { "text": "名前", "type": "flyqlKey", "start": 0, "end": 2 },
+                { "text": "=", "type": "flyqlOperator", "start": 2, "end": 3 },
+                { "text": "别名", "type": "flyqlColumn", "start": 3, "end": 5 }
+            ]
+        },
+        {
             "name": "cyrillic_error_trailing",
             "input": "#плохо",
             "expected_tokens": [

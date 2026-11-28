@@ -32,8 +32,28 @@ class TestColumnFromSharedData:
     def test_load_all_columns(self, columns_data):
         for name, fd in columns_data["columns"].items():
             column = _make(fd)
-            assert column.name == fd["name"]
+            # A name that is not a bare ClickHouse identifier is put in
+            # backticks when the column is made.
+            expected = fd["name"] if fd["name"].isascii() else f"`{fd['name']}`"
+            assert column.name == expected
             assert column.raw_type == fd["type"]
+
+    @pytest.mark.parametrize(
+        "name,expected",
+        [
+            ("message", "message"),
+            ("_private1", "_private1"),
+            ("1st", "`1st`"),
+            ("user-id", "`user-id`"),
+            ("имя", "`имя`"),
+            ("名前", "`名前`"),
+            ("café", "`café`"),
+            ("a`b", "`a``b`"),
+        ],
+    )
+    def test_identifier_quoting(self, name, expected):
+        # ClickHouse accepts a bare identifier only if it is ASCII.
+        assert Column(name, "String").name == expected
 
     def test_string_column(self, columns_data):
         column = _make(columns_data["columns"]["message"])

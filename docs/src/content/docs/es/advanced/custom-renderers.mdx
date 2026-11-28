@@ -9,27 +9,27 @@ de interpretar `parsed_column.renderers` y renderizar el valor.
 :::
 
 :::note
-`metadata` es de formato libre y definido por el desarrollador. flyql core y
-el editor nunca leen ninguna clave específica de él. Si deseas campos
+`metadata` es de formato libre y lo define el desarrollador. El núcleo de flyql y
+el editor nunca leen ninguna clave específica de él. Si quieres campos
 estandarizados, defínelos en tu propia aplicación y documéntalos junto a
 tus renderers registrados.
 :::
 
-Consulta la [página de sintaxis de Renderers](/syntax/renderers/) para
-gramática y semántica. Esta página cubre la API de registro para añadir
+Consulta la [página de sintaxis de renderers](/es/syntax/renderers/) para ver la
+gramática y la semántica. Esta página cubre la API de registro para añadir
 tus propios renderers al validador y al editor.
 
 ## La interfaz Renderer
 
 Un `Renderer` declara:
 
-- **`name`** — el identificador que los usuarios escriben después de la pipe del alias
+- **`name`** — el identificador que los usuarios escriben después de la barra vertical del alias
 - **`arg_schema`** — una tupla de entradas `ArgSpec(type, required)` que
-  controlan la validación de cantidad y tipo de argumentos
+  controlan la validación del número y del tipo de argumentos
 - **`metadata`** — un dict/map/object opcional de formato libre para uso de la
   aplicación; flyql nunca inspecciona su contenido
 - **`diagnose(args, parsed_column)`** — un hook opcional por renderer que
-  devuelve `Diagnostic[]` para validación personalizada
+  devuelve `Diagnostic[]` para la validación personalizada
 
 ## Ejemplo en Python
 
@@ -95,17 +95,17 @@ registry.set_diagnose(chain_rule)
 ```
 
 El hook de cadena se ejecuta después de los hooks `diagnose` por renderer y
-después de las verificaciones integradas de nombre desconocido / cantidad de
+después de las comprobaciones integradas de nombre desconocido / número de
 argumentos / tipo de argumento.
 
 ## Ejemplo en Go
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang"
-    "github.com/iamtelescope/flyql/golang/columns"
-    "github.com/iamtelescope/flyql/golang/flyqltype"
-    "github.com/iamtelescope/flyql/golang/transformers"
+    flyql "github.com/iamtelescope/flyql/golang/v2"
+    "github.com/iamtelescope/flyql/golang/v2/columns"
+    "github.com/iamtelescope/flyql/golang/v2/flyqltype"
+    "github.com/iamtelescope/flyql/golang/v2/transformers"
 )
 
 type HrefRenderer struct{ columns.BaseRenderer }
@@ -157,8 +157,8 @@ const diags = diagnose(cols, schema, null, registry)
 ## Integración con el editor flyql-vue
 
 El componente Vue `FlyqlColumns` acepta una prop `rendererRegistry`. Cuando
-se proporciona, el editor activa el parseo de renderers post-alias, emite
-sugerencias de renderers y muestra diagnósticos de renderers:
+se proporciona, el editor activa el parseo de renderers posteriores al alias, emite
+sugerencias de renderers y muestra los diagnósticos de renderers:
 
 ```vue
 <template>
@@ -172,13 +172,13 @@ sugerencias de renderers y muestra diagnósticos de renderers:
 ```
 
 Cuando `rendererRegistry` se omite o es `null`, el parseo de renderers se
-desactiva completamente — los usuarios que escriban `|` post-alias verán un
+desactiva por completo — los usuarios que escriben `|` después del alias ven un
 rechazo a nivel de parser en lugar de diagnósticos `unknown_renderer` en cada
-pulsación de tecla. Consulta [Columns Component](/editor/columns-component/)
-para la referencia completa de props.
+pulsación de tecla. Consulta [Componente de columnas](/es/editor/columns-component/)
+para ver la referencia completa de props.
 
 ## Ver también
 
-- [Sintaxis de Renderers](/syntax/renderers/) — gramática y semántica
-- [Transformers personalizados](/advanced/custom-transformers/) — API de
+- [Sintaxis de renderers](/es/syntax/renderers/) — gramática y semántica
+- [Transformers personalizados](/es/advanced/custom-transformers/) — API de
   registro para el sistema hermano de transformers

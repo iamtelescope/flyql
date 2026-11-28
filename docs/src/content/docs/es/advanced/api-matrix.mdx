@@ -1,124 +1,141 @@
 ---
 title: Matriz de API entre lenguajes
-description: Mapeo completo de funciones y tipos de API pública en Go, Python y JavaScript
+description: Mapeo completo de funciones y tipos de la API pública en Go, Python y JavaScript
 ---
 
-FlyQL provides identical functionality across Go, Python, and JavaScript. This matrix maps every public API function and type across all three languages.
+FlyQL ofrece la misma funcionalidad en Go, Python y JavaScript. Esta matriz relaciona cada función y cada tipo de la API pública en los tres lenguajes.
 
-## Naming Convention
+## Convención de nombres
 
-| Convention | Go | Python | JavaScript |
+| Convención | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Functions | PascalCase | snake_case | camelCase |
-| Types/Classes | PascalCase | PascalCase | PascalCase |
-| Constants | PascalCase | UPPER_SNAKE (enum) | UPPER_SNAKE (frozen object) |
+| Funciones | PascalCase | snake_case | camelCase |
+| Tipos/Clases | PascalCase | PascalCase | PascalCase |
+| Constantes | PascalCase | UPPER_SNAKE (enum) | UPPER_SNAKE (objeto congelado) |
 
-**Rule:** Given an operation name and a language, the function name follows the convention above. For example, "parse key" → `ParseKey` (Go), `parse_key` (Python), `parseKey` (JavaScript).
+**Regla:** Dado el nombre de una operación y un lenguaje, el nombre de la función sigue la convención anterior. Por ejemplo, "parse key" → `ParseKey` (Go), `parse_key` (Python), `parseKey` (JavaScript).
 
-## Core — Parse & AST
+## Núcleo — Parseo y AST
 
-| Operation | Go | Python | JavaScript |
+| Operación | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Parse query | `Parse(query)` | `parse(query)` | `parse(query)` |
-| Parse key | `ParseKey(key)` | `parse_key(key)` | `parseKey(key)` |
-| Bind parameters | `BindParams(node, params)` | `bind_params(node, params)` | `bindParams(node, params)` |
-| **Types** | | | |
-| AST node | `Node` | `Node` | `Node` |
-| Expression | `Expression` | `Expression` | `Expression` |
-| Key | `Key` | `Key` | `Key` |
-| Parameter | `Parameter` | `Parameter` | `Parameter` |
+| Parsear una consulta | `Parse(query)` | `parse(query)` | `parse(query)` |
+| Parsear una clave | `ParseKey(key)` | `parse_key(key)` | `parseKey(key)` |
+| Asociar parámetros | `BindParams(node, params)` | `bind_params(node, params)` | `bindParams(node, params)` |
+| **Tipos** | | | |
+| Nodo del AST | `Node` | `Node` | `Node` |
+| Expresión | `Expression` | `Expression` | `Expression` |
+| Clave | `Key` | `Key` | `Key` |
+| Parámetro | `Parameter` | `Parameter` | `Parameter` |
 | FunctionCall | `FunctionCall` | `FunctionCall` | `FunctionCall` |
-| Column | `Column` | `Column` | `Column` |
-| Column schema | `ColumnSchema` | `ColumnSchema` | `ColumnSchema` |
-| Range | `Range` | `Range` | `Range` |
-| Operators | string constants | `Operator`, `BoolOperator` (enums) | `Operator`, `BoolOperator` |
-| Value types | `types.Integer`, etc. | `LiteralKind.INTEGER`, etc. | `LiteralKind.INTEGER`, etc. |
+| Columna | `Column` | `Column` | `Column` |
+| Esquema de columnas | `ColumnSchema` | `ColumnSchema` | `ColumnSchema` |
+| Rango | `Range` | `Range` | `Range` |
+| Operadores | constantes de tipo string | `Operator`, `BoolOperator` (enums) | `Operator`, `BoolOperator` |
+| Tipo de columna/valor ([`flyql.Type`](/es/advanced/column-types/)) | `flyql.Type` (`flyql.TypeString`, ...) | `Type` (`Type.String`, ...) | `Type` (`Type.String`, ...) |
+| Clase de literal del parser | `literal.Integer`, etc. | `LiteralKind.INTEGER`, etc. | `LiteralKind.INTEGER`, etc. |
 
-## Generators — WHERE Clause
+## Generadores — Cláusula WHERE
 
-| Operation | Go | Python | JavaScript |
+| Operación | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| AST → WHERE SQL | `ToSQLWhere(root, columns)` | `to_sql_where(root, columns)` | `generateWhere(root, columns)` |
-| Expression → SQL | `ExpressionToSQLWhere(expr, columns)` | `expression_to_sql_where(expr, columns)` | _(internal)_ |
-| Escape parameter | `EscapeParam(item)` | `escape_param(item)` | `escapeParam(item)` |
-| Escape identifier | `EscapeIdentifier(name)` _(PG only)_ | `escape_identifier(name)` _(PG only)_ | `escapeIdentifier(name)` _(PG only)_ |
+| AST → SQL WHERE | `ToSQLWhere(root, columns)` | `to_sql_where(root, columns)` | `generateWhere(root, columns)` |
+| Expresión → SQL | `ExpressionToSQLWhere(expr, columns)` | `expression_to_sql_where(expr, columns)` | _(interno)_ |
+| Escapar un parámetro | `EscapeParam(item)` | `escape_param(item)` | `escapeParam(item)` |
+| Escapar un identificador | `EscapeIdentifier(name)` _(solo PG)_ | `escape_identifier(name)` _(solo PG)_ | `escapeIdentifier(name)` _(solo PG)_ |
+| Entrecomillar un identificador | _(interno)_ | _(interno)_ | `quoteIdentifier(name)` _(solo StarRocks)_ |
 
-All three dialects (ClickHouse, PostgreSQL, StarRocks) expose the same function names. Import from the dialect-specific subpath:
+Los tres dialectos (ClickHouse, PostgreSQL, StarRocks) exponen los mismos nombres de función. Importa desde la subruta específica del dialecto:
 
-| Dialect | Go | Python | JavaScript |
+| Dialecto | Go | Python | JavaScript |
 |---------|------|--------|------------|
 | ClickHouse | `generators/clickhouse` | `flyql.generators.clickhouse.generator` | `flyql/generators/clickhouse` |
 | PostgreSQL | `generators/postgresql` | `flyql.generators.postgresql.generator` | `flyql/generators/postgresql` |
 | StarRocks | `generators/starrocks` | `flyql.generators.starrocks.generator` | `flyql/generators/starrocks` |
 
-## Generators — SELECT Clause
+## Generadores — Cláusula SELECT
 
-| Operation | Go | Python | JavaScript |
+| Operación | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Columns → SELECT SQL | `ToSQLSelect(text, columns)` | `to_sql_select(text, columns)` | `generateSelect(text, columns)` |
-| **Result types** | `SelectResult`, `SelectColumn` | `SelectResult`, `SelectColumn` | _(returned as object)_ |
+| Columnas → SQL SELECT | `ToSQLSelect(text, columns)` | `to_sql_select(text, columns)` | `generateSelect(text, columns)` |
+| **Tipos de resultado** | `SelectResult`, `SelectColumn` | `SelectResult`, `SelectColumn` | _(se devuelve como objeto)_ |
 
 ## Matcher
 
-| Operation | Go | Python | JavaScript |
+| Operación | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Evaluate AST | `evaluator.Evaluate(root, record)` | `evaluator.evaluate(root, record)` | `evaluator.evaluate(root, record)` |
-| Convenience match | `Match(query, data)` | _(use Evaluator)_ | `match(query, data)` |
-| **Types** | | | |
-| Evaluator | `NewEvaluator()` | `Evaluator()` | `Evaluator()` |
-| Record | `NewRecord(data)` | `Record(data=data)` | `Record(data)` |
+| Evaluar el AST | `evaluator.Evaluate(root, record)` | `evaluator.evaluate(root, record)` | `evaluator.evaluate(root, record)` |
+| Función de conveniencia de coincidencia | `Match(query, data)` | _(usa Evaluator)_ | `match(query, data)` |
+| Motor de regex para `~` / `!~` | `regexp` de la biblioteca estándar _(integrado)_ | `google-re2` _(el extra `[re2]`)_ | opción `regexEngine` _(obligatoria, sin valor por defecto)_ |
+| Límite de trabajo para `like` / `ilike` | — _(motor lineal)_ | — _(motor lineal)_ | opción `maxLikeSteps` _(por defecto `DEFAULT_MAX_LIKE_STEPS`)_ |
+| **Tipos** | | | |
+| Evaluador | `NewEvaluator()` | `Evaluator()` | `Evaluator()` |
+| Registro de datos | `NewRecord(data)` | `Record(data=data)` | `Record(data)` |
 
-## Columns (Schema Parser)
+## Columnas (parser de esquema)
 
-| Operation | Go | Python | JavaScript |
+| Operación | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Parse columns | `Parse(text)` | `parse(text)` | `parse(text)` |
-| Parse to dicts | _(N/A)_ | `parse_to_dicts(text)` | `parseToDicts(text)` |
-| Parse to JSON | `ParseToJSON(text)` | `parse_to_json(text)` | `parseToJson(text)` |
-| Validate | `Diagnose(parsed, schema)` | `diagnose(parsed, schema)` | `diagnose(parsed, schema)` |
-| **Types** | | | |
-| Parsed column | `ParsedColumn` | `ParsedColumn` | `ParsedColumn` |
+| Parsear columnas | `Parse(text)` | `parse(text)` | `parse(text)` |
+| Parsear a diccionarios | _(N/D)_ | `parse_to_dicts(text)` | `parseToDicts(text)` |
+| Parsear a JSON | `ParseToJSON(text)` | `parse_to_json(text)` | `parseToJson(text)` |
+| Validar | `Diagnose(parsed, schema)` | `diagnose(parsed, schema)` | `diagnose(parsed, schema)` |
+| **Tipos** | | | |
+| Columna parseada | `ParsedColumn` | `ParsedColumn` | `ParsedColumn` |
 
 ## Tokenizador
 
 El [tokenizador](/es/advanced/tokenize/) es una primitiva compartida que agrupa la salida por carácter del parser en tokens tipados con `{text, type, start, end}`. Úsalo para construir resaltadores o formateadores personalizados sobre FlyQL.
 
-| Operation | Go | Python | JavaScript |
+| Operación | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Tokenize query | `Tokenize(text, "query")` | `tokenize(text)` | `tokenize(text)` |
-| Tokenize columns | _(N/A)_ | _(lanza `ValueError`)_ | `tokenize(text, { mode: 'columns' })` |
-| **Types** | | | |
-| Token | `Token` (plain struct) | `Token` (frozen dataclass) | plain object |
+| Tokenizar una consulta | `Tokenize(text, "query")` | `tokenize(text)` | `tokenize(text)` |
+| Tokenizar columnas | _(N/D)_ | _(lanza `ValueError`)_ | `tokenize(text, { mode: 'columns' })` |
+| **Tipos** | | | |
+| Token | `Token` (struct simple) | `Token` (dataclass congelada) | objeto simple |
 
-El modo columns es exclusivo de JavaScript. Python lanza `ValueError` y Go retorna un error no-nil con el mensaje `columns mode is only available in the JavaScript package`.
+El modo columns es exclusivo de JavaScript. Python lanza `ValueError` y Go devuelve un error no nil con el mensaje `columns mode is only available in the JavaScript package`.
 
 ## Transformers
 
-| Operation | Go | Python | JavaScript |
+| Operación | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Registry | `DefaultRegistry()` | `default_registry()` | `defaultRegistry()` |
-| **Types** | | | |
-| Transformer interface | `Transformer` (interface) | `Transformer` (ABC) | `Transformer` (class) |
-| Transformer type | `Type` | `Type` | `Type` |
-| Arg spec | `ArgSpec` | `ArgSpec` | `ArgSpec` |
-| Registry type | `TransformerRegistry` | `TransformerRegistry` | `TransformerRegistry` |
+| Registro | `DefaultRegistry()` | `default_registry()` | `defaultRegistry()` |
+| Codificar un argumento de tipo string como literal SQL | `SQLStringLiteral(dialect, value)` | `sql_string_literal(dialect, value)` | `sqlStringLiteral(dialect, value)` |
+| **Tipos** | | | |
+| Interfaz del transformer | `Transformer` (interfaz) | `Transformer` (ABC) | `Transformer` (clase) |
+| Tipo de entrada/salida del transformer | `flyql.Type` | `Type` | `Type` |
+| Especificación de argumento | `ArgSpec` | `ArgSpec` | `ArgSpec` |
+| Tipo del registro | `TransformerRegistry` | `TransformerRegistry` | `TransformerRegistry` |
 
-## Validator / Diagnostics
+El método SQL de un transformer recibe sus argumentos del texto de la consulta. Usa el codificador de literales para cada argumento de tipo string; consulta [Transformers personalizados → Seguridad](/es/advanced/custom-transformers/#seguridad).
 
-| Operation | Go | Python | JavaScript |
+## Validador / Diagnósticos
+
+| Operación | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Diagnose AST | `Diagnose(root, schema)` | `diagnose(root, schema)` | `diagnose(root, schema)` |
-| Build schema from columns | `FromColumns(cols)` | `ColumnSchema.from_columns(cols)` | `ColumnSchema.fromColumns(cols)` |
-| Build schema from plain object | `FromPlainObject(obj)` | `ColumnSchema.from_plain_object(obj)` | `ColumnSchema.fromPlainObject(obj)` |
-| Resolve nested path | `schema.Resolve(segments)` | `schema.resolve(segments)` | `schema.resolve(segments)` |
-| **Types** | | | |
-| Diagnostic | `Diagnostic` | `Diagnostic` | `Diagnostic` |
-| Column schema | `*ColumnSchema` | `ColumnSchema` | `ColumnSchema` |
+| Diagnosticar el AST | `Diagnose(root, schema)` | `diagnose(root, schema)` | `diagnose(root, schema)` |
+| Construir el esquema a partir de columnas | `FromColumns(cols)` | `ColumnSchema.from_columns(cols)` | `ColumnSchema.fromColumns(cols)` |
+| Construir el esquema a partir de un objeto simple | `FromPlainObject(obj)` | `ColumnSchema.from_plain_object(obj)` | `ColumnSchema.fromPlainObject(obj)` |
+| Resolver una ruta anidada | `schema.Resolve(segments)` | `schema.resolve(segments)` | `schema.resolve(segments)` |
+| **Tipos** | | | |
+| Diagnóstico | `Diagnostic` | `Diagnostic` | `Diagnostic` |
+| Esquema de columnas | `*ColumnSchema` | `ColumnSchema` | `ColumnSchema` |
 
-## Top-Level Package Imports
+## Puentes de dialecto → flyql.ColumnSchema
 
-**Python** — `from flyql import parse, bind_params, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Diagnostic, diagnose, LiteralKind`
+Cada paquete de dialecto expone una función auxiliar que convierte una lista de columnas específicas del dialecto en un `flyql.ColumnSchema` canónico para usarlo con el validador. Consulta [Tipos de columna](/es/advanced/column-types/) para ver el contrato completo.
 
-**JavaScript** — `import { parse, bindParams, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, LiteralKind } from 'flyql'`
+| Dialecto | Go | Python | JavaScript |
+|---------|------|--------|------------|
+| ClickHouse | `clickhouse.ToFlyQLSchema(cols)` | `clickhouse.to_flyql_schema(cols)` | `toFlyQLSchema(cols)` |
+| PostgreSQL | `postgresql.ToFlyQLSchema(cols)` | `postgresql.to_flyql_schema(cols)` | `toFlyQLSchema(cols)` |
+| StarRocks | `starrocks.ToFlyQLSchema(cols)` | `starrocks.to_flyql_schema(cols)` | `toFlyQLSchema(cols)` |
 
-**Go** — `import "github.com/iamtelescope/flyql/golang"` (core), dialect-specific generator imports separately
+## Importaciones del paquete de nivel superior
+
+**Python** — `from flyql import parse, bind_params, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Diagnostic, diagnose, Type, LiteralKind`
+
+**JavaScript** — `import { parse, bindParams, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Type, LiteralKind } from 'flyql'`
+
+**Go** — `import "github.com/iamtelescope/flyql/golang/v2"` (núcleo, exporta `flyql.Type` y las constantes `flyql.Type*`); las importaciones de los generadores específicos de cada dialecto van por separado

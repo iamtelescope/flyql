@@ -1,21 +1,22 @@
 ---
 title: 自定义转换器
-description: 注册领域专用转换器，用自定义值变换扩展 FlyQL
+description: 注册领域专用的转换器，用自定义的值转换扩展 FlyQL
 ---
 
 import { Tabs, TabItem } from '@astrojs/starlight/components'
 
-FlyQL 的转换器系统是可扩展的。你可以注册自定义转换器，并让它们像内置转换器（`upper`、`lower`、`len`）一样，在解析器、SQL 生成器、内存匹配器和编辑器自动补全中统一工作。
+FlyQL 的转换器系统是可扩展的。你可以注册自定义转换器，它们在解析器、SQL 生成器、内存匹配器和编辑器自动补全中的工作方式与内置转换器（`upper`、`lower`、`len`）完全相同。
 
 ## 转换器接口
 
-每个转换器都需要实现 6 个成员：
+每个转换器都实现 7 个成员：
 
 | 成员 | 类型 | 说明 |
 |------|------|------|
 | `name` | string | 唯一的小写标识符（例如 `"firstoctet"`） |
-| `inputType` | Type | 期望的输入类型（`string`、`int`、`float`、`bool`、`array`），或 `any`（接受任何上游类型的通配符输入 — 参见 [Any 输入 transformer](#any-输入-transformer)） |
-| `outputType` | Type | 转换后的输出类型 |
+| `description` | string | 单行说明，显示在编辑器的建议中（默认：空；Go 必须实现该方法） |
+| `inputType` | [`Type`](/zh/advanced/column-types/) | 期望的输入类型（`string`、`int`、`float`、`bool`、`array`），或 `any`，表示接受任何上游类型的通配符输入——参见 [Any 输入转换器](#any-输入转换器) |
+| `outputType` | [`Type`](/zh/advanced/column-types/) | 转换后的输出类型 |
 | `argSchema` | ArgSpec[] | 声明的参数类型和数量（默认：空 = 无参数） |
 | `sql(dialect, columnRef, args)` | string | 生成特定方言的 SQL，包裹列引用 |
 | `apply(value, args)` | any | 在内存中转换运行时值 |
@@ -24,40 +25,41 @@ FlyQL 的转换器系统是可扩展的。你可以注册自定义转换器，�
 
 ### ArgSpec
 
-`argSchema` 中的每个条目声明一个预期参数：
+`argSchema` 中的每个条目声明一个期望的参数：
 
 | 字段 | 类型 | 默认值 | 说明 |
 |------|------|--------|------|
-| `type` | Type | — | 预期参数类型（`string`、`int`、`float`、`bool`） |
+| `type` | [`Type`](/zh/advanced/column-types/) | — | 期望的参数类型（`string`、`int`、`float`、`bool`） |
 | `required` | boolean | `true` | 是否必须提供该参数 |
 
-参数数量（arity）由 schema 长度决定：必需参数必须存在，末尾的可选参数可以省略。没有参数的转换器（如 `upper`、`lower`、`len`）继承默认的空 schema。
+参数数量由 schema 的长度得出：必需参数必须提供，末尾的可选参数可以省略。没有参数的转换器（如 `upper`、`lower`、`len`）继承默认的空 schema。
 
 ## 注册器 API
 
 | 方法 | 说明 |
 |------|------|
 | `defaultRegistry()` | 返回一个预加载了内置转换器的新注册器 |
-| `registry.register(transformer)` | 添加自定义转换器（如果名称已注册则报错） |
+| `registry.register(transformer)` | 添加自定义转换器（如果名称已注册则抛出错误） |
 | `registry.get(name)` | 按名称查找转换器（未找到时返回 null/None/nil） |
 | `registry.names()` | 列出所有已注册的转换器名称 |
 
-典型流程：获取默认注册器，注册自定义转换器，然后将注册器传给生成器和匹配器。
+使用模式：获取默认注册器，注册你的自定义转换器，然后把注册器传给生成器和匹配器。
 
 ## Python
 
 通过继承 `Transformer` 定义自定义转换器：
 
 ```python
-from flyql.transformers import Transformer, Type, default_registry
+from flyql import Type
+from flyql.transformers import Transformer, default_registry
 
 class FirstOctetTransformer(Transformer):
     @property
     def name(self): return "firstoctet"
     @property
-    def input_type(self): return Type.STRING
+    def input_type(self): return Type.String
     @property
-    def output_type(self): return Type.INT
+    def output_type(self): return Type.Int
     def sql(self, dialect, column_ref, args=None):
         if dialect == "clickhouse":
             return f"toUInt8(splitByChar('.', {column_ref})[1])"
@@ -74,8 +76,8 @@ from flyql.transformers.base import ArgSpec
 
 class SubstringTransformer(Transformer):
     arg_schema: ClassVar[Tuple[ArgSpec, ...]] = (
-        ArgSpec(type=Type.INT),                    # start (required)
-        ArgSpec(type=Type.INT, required=False),    # length (optional)
+        ArgSpec(type=Type.Int),                    # start (required)
+        ArgSpec(type=Type.Int, required=False),    # length (optional)
     )
     # ... name, input_type, output_type, sql, apply ...
 ```
@@ -92,7 +94,7 @@ registry.register(FirstOctetTransformer())
 result = parse("src_ip|firstoctet > 192")
 columns = {"src_ip": Column("src_ip", "text")}
 sql = to_sql_where(result.root, columns, registry=registry)
-# CAST(SPLIT_PART(src_ip, '.', 1) AS INTEGER) > 192
+# CAST(SPLIT_PART("src_ip", '.', 1) AS INTEGER) > 192
 ```
 
 用于内存匹配：
@@ -111,12 +113,13 @@ evaluator.evaluate(result.root, record)  # True (193 > 192)
 通过继承 `Transformer` 定义自定义转换器：
 
 ```javascript
-import { Transformer, Type, ArgSpec, defaultRegistry } from 'flyql/transformers'
+import { Type } from 'flyql'
+import { Transformer, ArgSpec, defaultRegistry } from 'flyql/transformers'
 
 class FirstOctetTransformer extends Transformer {
     get name() { return 'firstoctet' }
-    get inputType() { return Type.STRING }
-    get outputType() { return Type.INT }
+    get inputType() { return Type.String }
+    get outputType() { return Type.Int }
     sql(dialect, columnRef, args = []) {
         if (dialect === 'clickhouse') return `toUInt8(splitByChar('.', ${columnRef})[1])`
         return `CAST(SPLIT_PART(${columnRef}, '.', 1) AS INTEGER)`
@@ -131,8 +134,8 @@ class FirstOctetTransformer extends Transformer {
 class SubstringTransformer extends Transformer {
     get argSchema() {
         return [
-            new ArgSpec(Type.INT, true),     // start (required)
-            new ArgSpec(Type.INT, false),    // length (optional)
+            new ArgSpec(Type.Int, true),     // start (required)
+            new ArgSpec(Type.Int, false),    // length (optional)
         ]
     }
     // ... name, inputType, outputType, sql, apply ...
@@ -151,7 +154,7 @@ registry.register(new FirstOctetTransformer())
 const result = parse("src_ip|firstoctet > 192")
 const columns = { src_ip: newColumn({ name: 'src_ip', type: 'text' }) }
 const sql = generateWhere(result.root, columns, registry)
-// CAST(SPLIT_PART(src_ip, '.', 1) AS INTEGER) > 192
+// CAST(SPLIT_PART("src_ip", '.', 1) AS INTEGER) > 192
 ```
 
 用于内存匹配：
@@ -162,7 +165,7 @@ import { match } from 'flyql/matcher'
 match("src_ip|firstoctet > 192", { src_ip: "193.0.0.1" }, registry) // true
 ```
 
-用于编辑器自动补全 —— 自定义转换器会与内置转换器一起出现：
+用于编辑器自动补全——自定义转换器会与内置转换器一起出现：
 
 ```javascript
 import { EditorEngine } from 'flyql-vue'
@@ -182,15 +185,17 @@ import (
     "fmt"
     "strconv"
     "strings"
-    "github.com/iamtelescope/flyql/golang/transformers"
+    "github.com/iamtelescope/flyql/golang/v2/flyqltype"
+    "github.com/iamtelescope/flyql/golang/v2/transformers"
 )
 
 type FirstOctet struct{}
 
-func (f FirstOctet) Name() string               { return "firstoctet" }
-func (f FirstOctet) InputType() transformers.Type  { return transformers.TransformerTypeString }
-func (f FirstOctet) OutputType() transformers.Type { return transformers.TransformerTypeInt }
-func (f FirstOctet) ArgSchema() []transformers.ArgSpec        { return []transformers.ArgSpec{} }
+func (f FirstOctet) Name() string                      { return "firstoctet" }
+func (f FirstOctet) Description() string               { return "First octet of an IPv4 address" }
+func (f FirstOctet) InputType() flyqltype.Type         { return flyqltype.String }
+func (f FirstOctet) OutputType() flyqltype.Type        { return flyqltype.Int }
+func (f FirstOctet) ArgSchema() []transformers.ArgSpec { return []transformers.ArgSpec{} }
 func (f FirstOctet) SQL(dialect, colRef string, args []any) string {
     if dialect == "clickhouse" {
         return fmt.Sprintf("toUInt8(splitByChar('.', %s)[1])", colRef)
@@ -209,8 +214,8 @@ func (f FirstOctet) Apply(value interface{}, args []any) interface{} {
 ```go
 func (s Substring) ArgSchema() []transformers.ArgSpec {
     return []transformers.ArgSpec{
-        {Type: transformers.TransformerTypeInt, Required: true},   // start (required)
-        {Type: transformers.TransformerTypeInt, Required: false},  // length (optional)
+        {Type: flyqltype.Int, Required: true},   // start (required)
+        {Type: flyqltype.Int, Required: false},  // length (optional)
     }
 }
 ```
@@ -219,8 +224,8 @@ func (s Substring) ArgSchema() []transformers.ArgSpec {
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang"
-    postgresqlgen "github.com/iamtelescope/flyql/golang/generators/postgresql"
+    flyql "github.com/iamtelescope/flyql/golang/v2"
+    postgresqlgen "github.com/iamtelescope/flyql/golang/v2/generators/postgresql"
 )
 
 registry := transformers.DefaultRegistry()
@@ -228,30 +233,30 @@ registry.Register(FirstOctet{})
 
 result, _ := flyql.Parse("src_ip|firstoctet > 192")
 columns := map[string]*postgresqlgen.Column{
-    "src_ip": postgresqlgen.NewColumn("src_ip", "text", nil),
+    "src_ip": postgresqlgen.NewColumn(postgresqlgen.ColumnDef{Name: "src_ip", Type: "text"}),
 }
 sql, _ := postgresqlgen.ToSQLWhere(result.Root, columns, registry)
-// CAST(SPLIT_PART(src_ip, '.', 1) AS INTEGER) > 192
+// CAST(SPLIT_PART("src_ip", '.', 1) AS INTEGER) > 192
 ```
 
 用于内存匹配：
 
 ```go
-import "github.com/iamtelescope/flyql/golang/matcher"
+import "github.com/iamtelescope/flyql/golang/v2/matcher"
 
 matched, _ := matcher.Match("src_ip|firstoctet > 192", map[string]any{"src_ip": "193.0.0.1"}, registry)
 // matched == true
 ```
 
-## Any 输入 transformer
+## Any 输入转换器
 
-转换器可以声明 `inputType = Type.Any`（字符串值 `"any"`），以接受任何上游列或转换器输出类型。典型用例是与类型无关的操作 —— 例如一个返回列类型名的 `type` 转换器，无论该类型为何都能工作。
+转换器可以声明 `inputType = Type.Any`（字符串值 `"any"`），以接受任何上游列或转换器的输出类型。其动机是与类型无关的操作——例如一个 `type` 转换器，无论列是什么类型都返回该列的类型名。
 
 规则：
 
-- `Any` **仅**在 `inputType` 上有效。在 `outputType` 或任意 `ArgSpec.type` 上声明 `Any`，会在 `register()` 时被针对性报错拒绝。每个转换器都必须声明一个具体的输出类型。
-- 当链中使用 Any 输入 transformer 时，该步骤的输入类型相等性检查会被跳过。下游严格性仍然保留 —— 链中的下一个转换器仍会针对 Any 输入 transformer 的具体 `outputType` 进行检查。例如，`col|accepts_any_returning_array|upper` 仍然会在 `upper` 处报错，因为 `array` 不是 `upper` 的有效输入。
-- `parseFlyQLType("any")` 会报错：`any` 不是有效的列或值类型。它仅是一个 transformer 输入哨兵值。
+- `Any` **仅**在 `inputType` 上有效。把 `Any` 声明为 `outputType` 或用在任意 `ArgSpec.type` 上，会在 `register()` 时被拒绝并给出有针对性的错误。每个转换器仍然必须声明具体的输出类型。
+- 在链中使用 Any 输入转换器时，该步骤的输入类型相等性检查会被跳过。下游的严格性仍然保留——链中的下一个转换器仍会按 Any 输入转换器的具体 `outputType` 进行检查。例如，`col|accepts_any_returning_array|upper` 仍然会在 `upper` 处报错，因为 `array` 不是 `upper` 的有效输入。
+- `parseFlyQLType("any")` 会抛出错误：`any` 不是有效的列类型或值类型。它只是转换器输入的哨兵值。
 
 <Tabs syncKey="lang">
 <TabItem label="Python">
@@ -264,9 +269,9 @@ class TypeTransformer(Transformer):
     @property
     def name(self): return "type"
     @property
-    def input_type(self): return Type.Any      # 接受任何上游类型
+    def input_type(self): return Type.Any      # accepts any upstream type
     @property
-    def output_type(self): return Type.String  # 必须是具体类型
+    def output_type(self): return Type.String  # must be concrete
     def sql(self, dialect, column_ref, args=None):
         if dialect == "clickhouse":
             return f"toTypeName({column_ref})"
@@ -284,8 +289,8 @@ import { Transformer } from 'flyql/transformers'
 
 class TypeTransformer extends Transformer {
     get name() { return 'type' }
-    get inputType() { return Type.Any }         // 接受任何上游类型
-    get outputType() { return Type.String }     // 必须是具体类型
+    get inputType() { return Type.Any }         // accepts any upstream type
+    get outputType() { return Type.String }     // must be concrete
     sql(dialect, columnRef) {
         if (dialect === 'clickhouse') return `toTypeName(${columnRef})`
         return `pg_typeof(${columnRef})::text`
@@ -303,16 +308,16 @@ class TypeTransformer extends Transformer {
 import (
     "fmt"
     "reflect"
-    "github.com/iamtelescope/flyql/golang/flyqltype"
-    "github.com/iamtelescope/flyql/golang/transformers"
+    "github.com/iamtelescope/flyql/golang/v2/flyqltype"
+    "github.com/iamtelescope/flyql/golang/v2/transformers"
 )
 
 type TypeTransformer struct{}
 
 func (TypeTransformer) Name() string                      { return "type" }
 func (TypeTransformer) Description() string               { return "" }
-func (TypeTransformer) InputType() flyqltype.Type         { return flyqltype.Any }     // 通配符
-func (TypeTransformer) OutputType() flyqltype.Type        { return flyqltype.String }  // 具体类型
+func (TypeTransformer) InputType() flyqltype.Type         { return flyqltype.Any }     // wildcard
+func (TypeTransformer) OutputType() flyqltype.Type        { return flyqltype.String }  // concrete
 func (TypeTransformer) ArgSchema() []transformers.ArgSpec { return nil }
 func (TypeTransformer) SQL(dialect, columnRef string, args []any) string {
     if dialect == "clickhouse" {
@@ -333,21 +338,21 @@ func (TypeTransformer) Apply(value any, args []any) any {
 
 ## 类型兼容性
 
-自定义转换器参与与内置转换器相同的类型链校验。如果你链接 `field|firstoctet|upper`，系统会检测到 `firstoctet` 输出 `int` 而 `upper` 需要 `string`。
+自定义转换器与内置转换器一样参与类型链校验。如果你写出 `field|firstoctet|upper` 这样的链，系统会检测到 `firstoctet` 输出 `int`，而 `upper` 需要 `string`。
 
-可用类型：参见 [`flyql.Type`](/advanced/column-types/)。唯一的例外是 `Any`，它是 transformer 的输入通配符，不是有效的列或值类型。
+可用类型：参见 [`flyql.Type`](/zh/advanced/column-types/)。唯一的例外是 `Any`，它是转换器输入的通配符，不是有效的列类型或值类型。
 
 ## 使用 `diagnose()` 进行校验
 
-`diagnose()` 函数遍历已解析的 AST，根据列 schema 和转换器注册器进行校验，返回带位置信息的 `Diagnostic` 记录而不抛出异常。它检查：
+`diagnose()` 函数会对照列 schema 和转换器注册器遍历已解析的 AST，返回带位置信息的 `Diagnostic` 记录，而不抛出异常。它检查：
 
 - **未知列** — 基础键不在列列表中
 - **未知转换器** — 转换器名称不在注册器中
 - **参数数量错误** — 相对于 `argSchema`，参数过少或过多
-- **参数类型错误** — 参数值类型与声明的 `ArgSpec` 类型不匹配（允许 int 到 float 的隐式扩展）
-- **链式类型不匹配** — 前一个转换器的输出类型与下一个的输入类型不匹配，或列的规范化类型与第一个转换器的输入类型不匹配
+- **参数类型错误** — 参数值的类型与声明的 `ArgSpec` 类型不匹配（允许 int 到 float 的拓宽）
+- **链类型不匹配** — 一个转换器的输出类型与下一个转换器的输入类型不匹配，或列的规范化类型与第一个转换器的输入类型不匹配
 
-每个诊断信息包含 `range`（源码位置）、`message`、`severity`（`"error"`）和 `code`（`"unknown_column"`、`"unknown_transformer"`、`"arg_count"`、`"arg_type"`、`"chain_type"`）。
+每个诊断都带有 `range`（源位置）、`message`、`severity`（`"error"`）和 `code`（`"unknown_column"`、`"unknown_transformer"`、`"arg_count"`、`"arg_type"`、`"chain_type"`）。
 
 ```python
 # Python
@@ -355,7 +360,7 @@ from flyql import parse, Column, ColumnSchema, Type, diagnose
 
 ast = parse("hstt|upper=X").root
 columns = ColumnSchema.from_columns([Column(name="host", column_type=Type.String)])
-diags = diagnose(ast, columns)  # columns 是一个 ColumnSchema
+diags = diagnose(ast, columns)  # columns is a ColumnSchema
 # [Diagnostic(range=Range(0, 4), message="column 'hstt' is not defined", severity='error', code='unknown_column')]
 ```
 
@@ -364,28 +369,39 @@ diags = diagnose(ast, columns)  # columns 是一个 ColumnSchema
 import { parse, Column, ColumnSchema, Type, diagnose } from 'flyql'
 
 const ast = parse('hstt|upper=X').root
-const columns = ColumnSchema.fromColumns([new Column('host', false, Type.String)])
-const diags = diagnose(ast, columns)  // columns 是一个 ColumnSchema
+const columns = ColumnSchema.fromColumns([new Column('host', Type.String)])
+const diags = diagnose(ast, columns)  // columns is a ColumnSchema
 // [Diagnostic { range: Range(0, 4), message: "column 'hstt' is not defined", severity: 'error', code: 'unknown_column' }]
 ```
 
 ```go
 // Go
-import flyql "github.com/iamtelescope/flyql/golang"
+import flyql "github.com/iamtelescope/flyql/golang/v2"
 
 result, _ := flyql.Parse("hstt|upper=X")
 schema := flyql.FromColumns([]flyql.Column{flyql.NewColumn("host", flyql.TypeString)})
-diags := flyql.Diagnose(result.Root, schema, nil) // nil = 默认注册器
+diags := flyql.Diagnose(result.Root, schema, nil) // nil = default registry
 // []Diagnostic{{Range: {0, 4}, Message: "column 'hstt' is not defined", Severity: "error", Code: "unknown_column"}}
 ```
 
-如果你注册了自定义转换器，将自定义注册器作为第三个参数传入。传 `nil`/`None`/`null` 使用默认注册器。
+如果你注册了自定义转换器，请把自定义注册器作为第三个参数传入。传入 `nil`/`None`/`null` 则使用默认注册器。
 
 ## 安全性
 
-自定义转换器的 `sql()` 方法只会接收到列引用（来自模式定义），不会接收到用户提供的值。用户值由生成器负责转义/参数化。这保持了 FlyQL 的防注入保证 —— 自定义 SQL 包裹的是列名，而非用户输入。
+自定义转换器的 `sql()` 方法会接收到两类输入：
 
-## 另见
+- **`columnRef`** — 生成器根据你的 schema 生成的 SQL 片段。它已经加好引号，原样放入你的 SQL 即可。
+- **`args`** — 转换器参数。它们来自查询文本，因此属于**不可信的用户输入**。生成器只检查参数的数量，既不对其转义，也不检查其类型。
 
-- [自定义渲染器](/advanced/custom-renderers/) — 注册后置别名显示元数据描述符。
-  与转换器不同，渲染器不会影响生成的 SQL；它们仅描述你的应用应如何渲染值。
+在把参数放入 SQL 文本之前，请先对每个参数进行编码：
+
+- 对于字符串参数，使用能感知方言的字面量编码器：`sql_string_literal(dialect, value)`（Python，`flyql.transformers`）、`sqlStringLiteral(dialect, value)`（JavaScript，`flyql/transformers`）或 `transformers.SQLStringLiteral(dialect, value)`（Go）。不要自己编写引号转义逻辑。PostgreSQL 只在 `E'...'` 字面量中识别反斜杠转义，因此普通 `'...'` 字面量中的 `\'` 会结束该字符串。
+- 对于数值参数，先确认该值确实是数字（例如 `int(value)`），然后再格式化。
+
+内置的 `split` 转换器对其分隔符使用的也是同一个编码器。
+
+## 参见
+
+- [自定义渲染器](/zh/advanced/custom-renderers/) — 注册别名之后的显示元数据描述符。
+  与转换器不同，渲染器绝不会影响生成的 SQL；
+  它们只描述你的应用应如何渲染值。

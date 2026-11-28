@@ -1,6 +1,6 @@
 ---
 title: Transformers
-description: Transformiere Spaltenwerte vor dem Vergleich mit pipe-verketteten Funktionen
+description: Transformiere Spaltenwerte vor dem Vergleich mit Funktionen, die per Pipe verkettet sind
 ---
 
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
@@ -18,7 +18,7 @@ Dadurch wird der Wert von <FlyqlToken type="key">message</FlyqlToken> zuerst mit
 
 ## Verkettung
 
-Mehrere Transformer lassen sich mit weiteren Pipes verketten:
+Verkette mehrere Transformers mit weiteren Pipes:
 
 <FlyqlCode code={`message|lower|len > 100`} />
 
@@ -26,15 +26,15 @@ Transformers werden von links nach rechts angewendet: zuerst <FlyqlToken type="t
 
 ## Typsystem
 
-Jeder Transformer deklariert einen Eingabetyp und einen Ausgabetyp. Verkettete Transformer müssen typkompatibel sein – der Ausgabetyp des einen muss dem Eingabetyp des nächsten entsprechen.
+Jeder Transformer deklariert einen Eingabetyp und einen Ausgabetyp. Verkettete Transformers müssen typkompatibel sein — der Ausgabetyp des einen muss dem Eingabetyp des nächsten entsprechen.
 
 | Typ | Beschreibung |
 |-----|--------------|
 | `string` | Textwerte |
-| `int` | Ganze Zahlen |
+| `int` | Ganzzahlen |
 | `float` | Gleitkommazahlen |
 | `bool` | Boolesche Werte |
-| `array` | Werteliste (Mitgliedschaft wird typischerweise mit <FlyqlToken type="operator">has</FlyqlToken> geprüft) |
+| `array` | Array von Werten (prüfe die Zugehörigkeit mit dem Operator <FlyqlToken type="operator">has</FlyqlToken>) |
 
 ## Eingebaute Transformers
 
@@ -42,12 +42,12 @@ Jeder Transformer deklariert einen Eingabetyp und einen Ausgabetyp. Verkettete T
 |-------------|---------|---------|--------------|
 | <FlyqlToken type="transformer">upper</FlyqlToken> | string | string | In Großbuchstaben umwandeln |
 | <FlyqlToken type="transformer">lower</FlyqlToken> | string | string | In Kleinbuchstaben umwandeln |
-| <FlyqlToken type="transformer">len</FlyqlToken> | string | int | Zeichenkettenlänge ermitteln |
+| <FlyqlToken type="transformer">len</FlyqlToken> | string | int | Länge des Strings ermitteln |
 | <FlyqlToken type="transformer">split</FlyqlToken> | string | array | Nach Trennzeichen aufteilen: `split(".")` |
 
 ## SQL-Ausgabe nach Dialekt
 
-Transformers erzeugen dialektspezifische SQL-Funktionsaufrufe. Verkettete Transformer ergeben verschachtelte Aufrufe (innerster Aufruf zuerst):
+Transformers erzeugen dialektspezifische SQL-Funktionsaufrufe. Verkettete Transformers ergeben verschachtelte Aufrufe (der innerste zuerst):
 
 **Einzelner Transformer:** <FlyqlCode code={`status|upper = "ERROR"`} inline />
 
@@ -57,7 +57,7 @@ Transformers erzeugen dialektspezifische SQL-Funktionsaufrufe. Verkettete Transf
 | PostgreSQL | `UPPER(status) = 'ERROR'` |
 | StarRocks | `UPPER(\`status\`) = 'ERROR'` |
 
-**Verkettete Transformer:** <FlyqlCode code={`message|lower|len > 100`} inline />
+**Verkettete Transformers:** <FlyqlCode code={`message|lower|len > 100`} inline />
 
 | Dialekt | Generiertes SQL |
 |---------|-----------------|
@@ -75,11 +75,11 @@ Transformers erzeugen dialektspezifische SQL-Funktionsaufrufe. Verkettete Transf
 
 ## Typfehler
 
-Wenn eine Transformer-Kette inkompatible Typen enthält, zeigt der Editor einen Fehler an:
+Wenn eine Kette inkompatible Typen enthält, zeigt der Editor einen Fehler an:
 
 <FlyqlCode code={`message|len|upper`} />
 
-Das schlägt fehl, weil <FlyqlToken type="transformer">len</FlyqlToken> ein `int` ausgibt, <FlyqlToken type="transformer">upper</FlyqlToken> aber einen `string` als Eingabe benötigt. Der Editor zeigt: "len outputs int, upper requires string input".
+Das schlägt fehl, weil <FlyqlToken type="transformer">len</FlyqlToken> ein `int` ausgibt, <FlyqlToken type="transformer">upper</FlyqlToken> aber einen `string` als Eingabe benötigt. Der Editor zeigt an: „len outputs int, upper requires string input“.
 
 ## Beispiele
 
@@ -91,13 +91,12 @@ Das schlägt fehl, weil <FlyqlToken type="transformer">len</FlyqlToken> ein `int
 
 ## Transformers vs. Renderers
 
-Transformers werden **vor** dem Alias ausgeführt und ändern den Wert, den flyql
-im SQL ausgibt oder gegen den gematcht wird. [Renderers](/syntax/renderers/)
-werden **nach** dem Alias ausgeführt und hängen Anzeige-Metadaten an, ohne
-jemals das generierte SQL oder das Matcher-Ergebnis zu beeinflussen. Wenn du
-sagen willst "gib diesen Wert in Großbuchstaben zurück", verwende einen
-Transformer. Wenn du sagen willst "stelle diese Spalte als klickbaren Link
-in meiner App dar", verwende einen Renderer.
+Transformers werden **vor** dem Alias ausgeführt und ändern den Wert, den flyql im SQL
+ausgibt oder gegen den gematcht wird. [Renderers](/de/syntax/renderers/) werden **nach** dem
+Alias ausgeführt und hängen Anzeige-Metadaten an, ohne jemals das generierte SQL
+oder das Matcher-Ergebnis zu beeinflussen. Wenn du sagen willst „gib diesen Wert in Großbuchstaben zurück“,
+verwende einen Transformer. Wenn du sagen willst „stelle diese Spalte in meiner App als
+klickbaren Link dar“, verwende einen Renderer.
 
 | Aspekt                    | Transformer          | Renderer             |
 | ------------------------- | -------------------- | -------------------- |
@@ -106,6 +105,5 @@ in meiner App dar", verwende einen Renderer.
 | Beeinflusst Matcher-Ausgabe | ja                | **nein**             |
 | Standard-Registry         | 4 eingebaute         | leer                 |
 
-Siehe [Renderers](/syntax/renderers/) für die Post-Alias-Pipe-Syntax und
-[Benutzerdefinierte Renderers](/advanced/custom-renderers/) für die
-Registrierungs-API.
+Siehe [Renderers](/de/syntax/renderers/) für die Pipe-Syntax nach dem Alias und
+[Benutzerdefinierte Renderers](/de/advanced/custom-renderers/) für die Registrierungs-API.

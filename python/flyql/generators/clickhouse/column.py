@@ -232,10 +232,14 @@ def normalize_clickhouse_type(ch_type: str) -> Type:
     return Type.Unknown
 
 
+_BARE_IDENTIFIER_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
 def _escape_identifier(name: str) -> str:
-    needs_quoting = name[:1].isdigit() or any(
-        not (c.isalnum() or c == "_") for c in name
-    )
+    # ClickHouse accepts a bare identifier only if it is ASCII letters, ASCII
+    # digits and "_", and it does not start with a digit. All other names
+    # (a non-ASCII name included) must be in backticks.
+    needs_quoting = name != "" and _BARE_IDENTIFIER_RE.fullmatch(name) is None
     if not needs_quoting:
         return name
     escaped = name.replace("`", "``")
@@ -250,10 +254,11 @@ class Column:
     def __init__(
         self,
         name: str,
-        _type: str,
+        _type: Optional[str] = None,
         values: Optional[List[str]] = None,
         display_name: str = "",
         raw_identifier: str = "",
+        children: Optional[List["Column"]] = None,
     ):
         # Public attributes
         self.name = _escape_identifier(name)
@@ -261,9 +266,14 @@ class Column:
         self.values: List[str] = values or []
         self.display_name = display_name
         self.raw_identifier = raw_identifier
+        # Children, if set, make this column a group of nested columns. A key
+        # ``parent.child`` resolves to the child. The group has no SQL of its
+        # own, so its type, raw_identifier and values are not used.
+        self.children: List["Column"] = list(children) if children else []
         # Internal type fields
-        self._raw_type = _type
-        self._flyql_type: Type = normalize_clickhouse_type(_type)
+        # A group has no type: its raw type is the empty string.
+        self._raw_type: str = _type if _type is not None else ""
+        self._flyql_type: Type = normalize_clickhouse_type(self._raw_type)
 
     @property
     def raw_type(self) -> str:

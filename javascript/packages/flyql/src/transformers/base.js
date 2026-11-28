@@ -1,5 +1,49 @@
 import { Type } from '../flyql_type.js'
 
+const SQL_ESCAPE_CHARS_MAP = {
+    '\b': '\\b',
+    '\f': '\\f',
+    '\r': '\\r',
+    '\n': '\\n',
+    '\t': '\\t',
+    '\0': '\\0',
+    '\x07': '\\a',
+    '\v': '\\v',
+    '\\': '\\\\',
+    "'": "\\'",
+}
+
+/**
+ * Encode `value` as a SQL string literal for `dialect`.
+ *
+ * Transformer arguments come from the query text, thus they are untrusted
+ * input. Each `Transformer.sql()` implementation must use this function (or
+ * an equivalent dialect-aware encoder) before it puts an argument into the
+ * SQL text.
+ *
+ * ClickHouse and StarRocks read backslash escapes in a plain '...' literal.
+ * PostgreSQL reads them only in an escape-string literal (E'...'), so that
+ * prefix is added when the value needs an escape.
+ */
+export function sqlStringLiteral(dialect, value) {
+    const text = String(value)
+    let escaped = ''
+    let needsEscape = false
+    for (const ch of text) {
+        const replacement = SQL_ESCAPE_CHARS_MAP[ch]
+        if (replacement !== undefined) {
+            escaped += replacement
+            needsEscape = true
+        } else {
+            escaped += ch
+        }
+    }
+    if (dialect === 'postgresql' && needsEscape) {
+        return `E'${escaped}'`
+    }
+    return `'${escaped}'`
+}
+
 export class ArgSpec {
     constructor(type, required = true) {
         this.type = type

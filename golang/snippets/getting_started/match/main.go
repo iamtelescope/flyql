@@ -2,7 +2,7 @@ package main
 
 import (
 	"fmt"
-	"github.com/iamtelescope/flyql/golang/matcher"
+	"github.com/iamtelescope/flyql/golang/v2/matcher"
 )
 
 func main() {

@@ -57,7 +57,9 @@ from flyql.errors_generated import (
     ErrorEntry,
 )
 
-_VALID_COLUMN_NAME_RE = re.compile(r"^[a-zA-Z0-9_.:/@|\-]+$")
+# Letters and digits of any script (the same characters that the parser
+# accepts in an unquoted key), plus the key punctuation.
+_VALID_COLUMN_NAME_RE = re.compile(r"^[\w.:/@|\-]+$")
 
 # Lenient iso8601 matcher — same family accepted by the matcher's
 # _parse_iso_string_to_ms helper. Accepts T or space separator, optional

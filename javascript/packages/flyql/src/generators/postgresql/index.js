@@ -8,6 +8,14 @@ import { parse as parseColumns } from '../../columns/index.js'
 import { validateOperation, validateInListTypes } from './helpers.js'
 import { applyTransformerSQL, validateTransformerChain } from '../transformerHelpers.js'
 import { wrapChild } from '../paren.js'
+import {
+    assertNotGroup,
+    expandColumns,
+    hasChildren,
+    isResolvedNestedKey,
+    resolveNestedKey,
+    toFlyQLColumn,
+} from '../nested.js'
 import { defaultRegistry } from '../../transformers/index.js'
 import { Column, newColumn, normalizePostgreSQLType } from './column.js'
 import { Column as FCol, ColumnSchema } from '../../core/column.js'
@@ -18,6 +26,11 @@ export { Column, newColumn, normalizePostgreSQLType }
 export function toFlyQLSchema(cols) {
     const m = {}
     for (const c of cols) {
+        if (c == null) continue
+        if (hasChildren(c)) {
+            m[c.name] = toFlyQLColumn(c)
+            continue
+        }
         m[c.name] = new FCol(c.name, c.flyqlType(), { matchName: c.matchName, values: c.values })
     }
     return new ColumnSchema(m)
@@ -72,6 +85,12 @@ function extractQuotedSegments(raw) {
         }
     }
     return quoted
+}
+
+// A key from resolveNestedKey has its own list: its raw text is the key of
+// the caller, with more segments before the path.
+function quotedSegmentsOf(key) {
+    return isResolvedNestedKey(key) ? key.quotedSegments : extractQuotedSegments(key.raw)
 }
 
 function validateJSONPathPart(part, quoted) {
@@ -419,7 +438,7 @@ function expressionToSQLSegmented(expr, columns) {
     if (column.flyqlType() === Type.JSON || column.flyqlType() === Type.JSONString) {
         const castIdentifier = column.flyqlType() === Type.JSONString ? `(${identifier}::jsonb)` : identifier
         const jsonPath = expr.key.segments.slice(1)
-        const allQuoted = extractQuotedSegments(expr.key.raw)
+        const allQuoted = quotedSegmentsOf(expr.key)
         const jsonPathQuoted = allQuoted.slice(1)
         for (let i = 0; i < jsonPath.length; i++) {
             validateJSONPathPart(jsonPath[i], jsonPathQuoted[i])
@@ -576,7 +595,7 @@ function inExpressionToSQL(expr, columns) {
         if (column.flyqlType() === Type.JSON || column.flyqlType() === Type.JSONString) {
             const castIdentifier = column.flyqlType() === Type.JSONString ? `(${identifier}::jsonb)` : identifier
             const jsonPath = expr.key.segments.slice(1)
-            const allQuoted = extractQuotedSegments(expr.key.raw)
+            const allQuoted = quotedSegmentsOf(expr.key)
             const jsonPathQuoted = allQuoted.slice(1)
             for (let i = 0; i < jsonPath.length; i++) {
                 validateJSONPathPart(jsonPath[i], jsonPathQuoted[i])
@@ -632,7 +651,7 @@ function truthyExpressionToSQL(expr, columns) {
         if (column.flyqlType() === Type.JSON || column.flyqlType() === Type.JSONString) {
             const castIdentifier = column.flyqlType() === Type.JSONString ? `(${identifier}::jsonb)` : identifier
             const jsonPath = expr.key.segments.slice(1)
-            const allQuoted = extractQuotedSegments(expr.key.raw)
+            const allQuoted = quotedSegmentsOf(expr.key)
             const jsonPathQuoted = allQuoted.slice(1)
             for (let i = 0; i < jsonPath.length; i++) {
                 validateJSONPathPart(jsonPath[i], jsonPathQuoted[i])
@@ -691,7 +710,10 @@ function truthyExpressionToSQL(expr, columns) {
     }
 }
 
-function falsyExpressionToSQL(expr, columns) {
+// `columns` must come from expandColumns. The tree walk calls this function
+// directly, so it resolves the nested key itself.
+function falsyExpressionToSQL(sourceExpr, columns) {
+    const expr = resolveNestedKey(sourceExpr, columns)
     const columnName = expr.key.segments[0]
     const column = columns[columnName]
     if (!column) {
@@ -706,7 +728,7 @@ function falsyExpressionToSQL(expr, columns) {
         if (column.flyqlType() === Type.JSON || column.flyqlType() === Type.JSONString) {
             const castIdentifier = column.flyqlType() === Type.JSONString ? `(${identifier}::jsonb)` : identifier
             const jsonPath = expr.key.segments.slice(1)
-            const allQuoted = extractQuotedSegments(expr.key.raw)
+            const allQuoted = quotedSegmentsOf(expr.key)
             const jsonPathQuoted = allQuoted.slice(1)
             for (let i = 0; i < jsonPath.length; i++) {
                 validateJSONPathPart(jsonPath[i], jsonPathQuoted[i])
@@ -786,7 +808,7 @@ function hasExpressionToSQL(expr, columns) {
         if (column.flyqlType() === Type.JSON || column.flyqlType() === Type.JSONString) {
             const castIdentifier = column.flyqlType() === Type.JSONString ? `(${identifier}::jsonb)` : identifier
             const jsonPath = expr.key.segments.slice(1)
-            const allQuoted = extractQuotedSegments(expr.key.raw)
+            const allQuoted = quotedSegmentsOf(expr.key)
             const jsonPathQuoted = allQuoted.slice(1)
             for (let i = 0; i < jsonPath.length; i++) {
                 validateJSONPathPart(jsonPath[i], jsonPathQuoted[i])
@@ -885,7 +907,9 @@ function validateBoolOperator(op) {
     }
 }
 
-function expressionToSQL(expr, columns, registry = null, options = {}) {
+// Generates the SQL of one expression. `columns` must come from expandColumns.
+function expressionToSQL(sourceExpr, columns, registry = null, options = {}) {
+    const expr = resolveNestedKey(sourceExpr, columns)
     if (expr.valueType === LiteralKind.PARAMETER) {
         if (expr.value instanceof Parameter) {
             throw new FlyqlError(
@@ -1013,7 +1037,8 @@ export function generateWhere(root, columns, registry = null, options = {}) {
     if (!root) {
         return ''
     }
-    const [text] = walkWhere(root, columns, registry, normalizeOptions(options))
+    // The nested columns are expanded one time here, not for each expression.
+    const [text] = walkWhere(root, expandColumns(columns), registry, normalizeOptions(options))
     return text
 }
 
@@ -1025,6 +1050,7 @@ function resolveColumn(key, columns) {
         const candidateKey = segments.slice(0, i).join('.')
         const col = columns[candidateKey]
         if (col) {
+            assertNotGroup(col, segments, i)
             const allQuoted = extractQuotedSegments(key.raw)
             return { column: col, path: segments.slice(i), pathQuoted: allQuoted.slice(i) }
         }
@@ -1067,13 +1093,14 @@ export function generateSelect(text, columns, registry = null, options = {}) {
     // Use the canonical columns parser — see ClickHouse equivalent for rationale.
     const { format, indentUnit } = normalizeOptions(options)
     const parsedCols = parseColumns(text, { transformers: true, renderers: true })
+    const expandedColumns = expandColumns(columns)
     const selectColumns = []
     const exprs = []
 
     for (const parsed of parsedCols) {
         const key = parsed.key
         key.transformers = parsed.transformers
-        const { column, path, pathQuoted } = resolveColumn(key, columns)
+        const { column, path, pathQuoted } = resolveColumn(key, expandedColumns)
 
         const identifier = getIdentifier(column)
         let sqlExpr = buildSelectExpr(identifier, column, path, pathQuoted)

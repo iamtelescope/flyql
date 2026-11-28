@@ -1,5 +1,5 @@
 import { Type } from '../flyql_type.js'
-import { ArgSpec, Transformer } from './base.js'
+import { ArgSpec, Transformer, sqlStringLiteral } from './base.js'
 
 export class UpperTransformer extends Transformer {
     get name() {
@@ -82,7 +82,7 @@ export class SplitTransformer extends Transformer {
 
     sql(dialect, columnRef, args = []) {
         const delimiter = args[0] || ','
-        const escaped = "'" + delimiter.replace(/[\\']/g, (ch) => '\\' + ch) + "'"
+        const escaped = sqlStringLiteral(dialect, delimiter)
         if (dialect === 'clickhouse') {
             if (delimiter.length === 1) {
                 return `splitByChar(${escaped}, ${columnRef})`

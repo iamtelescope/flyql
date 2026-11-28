@@ -1,49 +1,50 @@
 ---
 title: Renderizadores
-description: Anexe metadados de exibicao a colunas SELECT com alias sem afetar o SQL gerado
+description: Anexe metadados de exibição a colunas SELECT com alias sem afetar o SQL gerado
 ---
 
-Os renderizadores anexam metadados de exibicao a colunas SELECT com alias. Eles sao
-analisados e validados pelo flyql, mas **nunca afetam o SQL ou a saida do matcher**. Diferente
-dos [transformadores](/syntax/transformers/), que alteram o que o banco de dados
-retorna, os renderizadores descrevem como sua aplicacao deve renderizar um valor --
-a interpretacao e inteiramente sua responsabilidade.
+Os renderizadores anexam metadados de exibição a colunas SELECT com alias. Eles são
+parseados e validados pelo flyql, mas **nunca afetam o SQL nem a saída do matcher**. Ao contrário
+dos [transformadores](/pt-br/syntax/transformers/), que alteram o que o banco de dados
+retorna, os renderizadores descrevem como a sua aplicação deve renderizar um valor —
+a interpretação é inteiramente responsabilidade sua.
 
-## Sintaxe de pipe pos-alias
+## Sintaxe de pipe pós-alias
 
-Uma cadeia de renderizadores vem **apos** o alias, separada por um pipe (`|`):
+Uma cadeia de renderizadores vem **após** o alias, separada por um pipe (`|`):
 
 ```
 url as link|href("http://{{value}}")
 ```
 
-O alias e obrigatorio. Uma coluna sem alias nao pode carregar renderizadores.
+O alias é obrigatório. Uma coluna sem alias não pode carregar renderizadores.
 
 ## Renderizadores encadeados
 
-Empilhe multiplos renderizadores com pipes adicionais:
+Empilhe múltiplos renderizadores com pipes adicionais:
 
 ```
 url as link|href("http://{{value}}")|badge("info")
 ```
 
-Os renderizadores sao analisados da esquerda para a direita em uma lista ordenada. A semantica
-do encadeamento e inteiramente definida pela sua aplicacao -- o flyql nao impoe um sistema de
-tipos de entrada/saida aos renderizadores.
+Os renderizadores são parseados da esquerda para a direita em uma lista ordenada. A semântica
+da cadeia é inteiramente definida pela sua aplicação — o flyql não impõe um sistema de
+tipos de entrada/saída aos renderizadores.
 
 ## Renderizadores e transformadores juntos
 
-Transformadores executam antes do alias; renderizadores executam depois:
+Os transformadores são executados antes do alias; os renderizadores, depois:
 
 ```
 url|upper as u|href("https://{{value}}")
 ```
 
-O transformador `upper` afeta o SQL gerado. O renderizador `href` nao afeta.
+O transformador `upper` afeta o SQL gerado. O renderizador `href` não
+afeta.
 
 ## Renderizadores sem argumentos
 
-Renderizadores sem argumentos sao analisados da mesma forma que transformadores sem argumentos:
+Renderizadores sem argumentos são parseados da mesma forma que transformadores sem argumentos:
 
 ```
 url as link|plain
@@ -51,7 +52,7 @@ url as link|plain
 
 ## Habilitando renderizadores
 
-A analise de renderizadores e opt-in via flag de capacidade do parser:
+O parse de renderizadores é opt-in, por meio de uma flag de capacidade do parser:
 
 **Python**
 ```python
@@ -62,7 +63,7 @@ cols = parse('url as link|href("/{{value}}")',
 
 **Go**
 ```go
-import "github.com/iamtelescope/flyql/golang/columns"
+import "github.com/iamtelescope/flyql/golang/v2/columns"
 caps := columns.Capabilities{Transformers: true, Renderers: true}
 cols, _ := columns.Parse(`url as link|href("/{{value}}")`, caps)
 ```
@@ -74,32 +75,32 @@ const cols = parse('url as link|href("/{{value}}")',
     { transformers: true, renderers: true })
 ```
 
-Quando `renderers` e `false` (o padrao), `|` pos-alias gera um
+Quando `renderers` é `false` (o padrão), um `|` pós-alias lança um
 `ParserError` com errno `11` e a mensagem `"renderers are not enabled"`.
 
-## Registro padrao vazio
+## Registro padrão vazio
 
-Diferente de [`TransformerRegistry.default_registry()`](/advanced/custom-transformers/),
-que inclui quatro transformadores integrados (`upper`, `lower`, `len`, `split`),
-`RendererRegistry.default_registry()` e **vazio por design**. O core do flyql
-nao faz suposicoes sobre sua tecnologia de renderizacao (HTML, markdown,
-React, Vue, etc.). Voce deve [registrar seus proprios renderizadores](/advanced/custom-renderers/)
-antes que o validador os reconheca.
+Ao contrário de [`TransformerRegistry.default_registry()`](/pt-br/advanced/custom-transformers/),
+que traz quatro transformadores integrados (`upper`, `lower`, `len`, `split`),
+`RendererRegistry.default_registry()` é **vazio por design**. O núcleo do flyql
+não faz suposições sobre a sua tecnologia de renderização (HTML, markdown,
+React, Vue, etc.). Você deve [registrar os seus próprios renderizadores](/pt-br/advanced/custom-renderers/)
+antes que o validador os reconheça.
 
-Isso significa que para os renderizadores serem uteis em um validador ou editor, voce
-deve fornecer um registro; caso contrario, todo renderizador referenciado produzira
-um diagnostico `unknown_renderer`.
+Isso significa que, para os renderizadores serem úteis em um validador ou editor, você
+deve fornecer um registro; caso contrário, todo renderizador referenciado produzirá
+um diagnóstico `unknown_renderer`.
 
 ## Renderizadores vs. transformadores
 
 | Aspecto                   | Transformadores      | Renderizadores       |
 | ------------------------- | -------------------- | -------------------- |
-| Posicao na sintaxe        | antes do alias       | **apos** o alias     |
-| Afeta o SQL gerado        | sim                  | **nao**              |
-| Afeta a saida do matcher  | sim                  | **nao**              |
-| Registro padrao           | 4 integrados         | vazio                |
-| Sistema de tipos E/S      | sim (tipagem em cadeia) | nao               |
-| Interpretacao             | flyql executa        | sua app executa      |
+| Posição na sintaxe        | antes do alias       | **após** o alias     |
+| Afeta o SQL gerado        | sim                  | **não**              |
+| Afeta a saída do matcher  | sim                  | **não**              |
+| Registro padrão           | 4 integrados         | vazio                |
+| Sistema de tipos de entrada/saída | sim (tipagem da cadeia) | não       |
+| Interpretação             | o flyql executa      | a sua aplicação executa |
 
-Consulte [Renderizadores Customizados](/advanced/custom-renderers/) para registro e
-hooks de validacao.
+Consulte [Renderizadores Customizados](/pt-br/advanced/custom-renderers/) para o registro e
+os hooks de validação.

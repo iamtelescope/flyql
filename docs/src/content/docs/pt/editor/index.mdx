@@ -3,7 +3,7 @@ title: Componente Editor
 description: Integrar o editor de consultas FlyQL na sua aplicação Vue 3
 ---
 
-O editor FlyQL é um componente Vue 3 que fornece uma entrada de consulta orientada por esquema com autocompletar, destaque de sintaxe e navegação por teclado.
+O editor FlyQL é um componente Vue 3 publicado como o pacote npm [`flyql-vue`](https://www.npmjs.com/package/flyql-vue). Fornece uma entrada de consulta orientada por esquema com autocompletar, realce de sintaxe e navegação por teclado.
 
 ## Configuração Rápida
 
@@ -48,25 +48,25 @@ Isto renderiza uma entrada de texto com sugestões de autocompletar para colunas
 npm install flyql-vue
 ```
 
-O editor requer Vue 3 como dependência peer:
+O `flyql-vue` instala automaticamente o pacote principal `flyql` como dependência normal, pelo que não precisa de o instalar em separado. O editor requer Vue 3 como dependência peer:
 
 ```bash
 npm install vue
 ```
 
-Importe a partir do subpath `flyql-vue`:
+Importe a partir de `flyql-vue`:
 
 ```javascript
 import { FlyqlEditor, FlyqlColumns } from 'flyql-vue'
 ```
 
-Ambos os componentes importam `flyql.css` internamente, o que fornece variáveis de tema, estilos do painel de sugestões e destaque de tokens. Com bundlers padrão (Vite, webpack, etc.), isto funciona automaticamente.
-
-Se a sua configuração não processar importações CSS a partir de JS, importe a folha de estilos manualmente:
+Os componentes não importam a folha de estilos automaticamente — importe `flyql.css` uma vez no ponto de entrada da sua aplicação:
 
 ```javascript
 import 'flyql-vue/flyql.css'
 ```
+
+Isto fornece variáveis de tema, estilos do painel de sugestões e realce de tokens.
 
 ## Props
 
@@ -79,22 +79,22 @@ import 'flyql-vue/flyql.css'
 | `placeholder` | `String` | `''` | Texto de placeholder |
 | `autofocus` | `Boolean` | `false` | Foco automático ao montar |
 | `debug` | `Boolean` | `false` | Registo de depuração |
-| `debounceMs` | `Number` | `300` | Atraso de debounce (ms) para chamadas assíncronas de autocompletar. Defina como `0` para desativar |
+| `debounceMs` | `Number` | `150` | Atraso de debounce (ms) para chamadas assíncronas de autocompletar. Defina como `0` para desativar |
 | `dark` | `Boolean` | `false` | Ativar tema escuro ([ver temas](/pt/editor/theming/)) |
 | `label` | `String` | `''` | Texto exibido dentro do campo, à esquerda da consulta |
 | `icon` | `String \| Object \| Function \| Boolean` | `null` | Ícone exibido antes do rótulo: uma string é renderizada como texto, um componente tal como está, `false` remove-o |
 | `multiline` | `Boolean` | `true` | Permitir entrada multilinha. Com `false`, as quebras de linha passam a espaços e o campo mantém-se numa linha |
 | `hasClear` | `Boolean` | `false` | Mostrar um botão de limpar na extremidade final; só aparece quando o campo tem valor |
 | `clearButtonLabel` | `String` | `'Clear'` | Nome acessível do botão de limpar |
-| `panelContainer` | `String \| Object` | `'body'` | Onde portar o painel de sugestões: um selector ou um elemento. Por omissão `body` |
+| `panelContainer` | `String \| Object` | `'body'` | Onde portar o painel de sugestões: um seletor ou um elemento. Por omissão, `body` |
 
 **Assinaturas dos callbacks:**
 - `onAutocomplete(key, value)` — devolve `Promise<{ items: string[], incomplete?: boolean }>`
 - `onKeyDiscovery(columnName, segments)` — devolve `Promise<Array<{ name, type?, hasChildren? }>>`
 
-Quando `incomplete` é `true` na resposta, o editor sabe que a lista devolvida é parcial e voltará a buscar no próximo toque de tecla. As chamadas assíncronas são debounced (predefinição 150ms) e os pedidos em curso são automaticamente cancelados quando um novo começa.
+Quando `incomplete` é `true` na resposta, o editor sabe que a lista devolvida é parcial e voltará a obtê-la no próximo toque de tecla. As chamadas assíncronas têm debounce (por omissão, 150ms) e os pedidos em curso são automaticamente cancelados quando um novo começa.
 
-## Rótulo e ícone
+## Rótulo e Ícone
 
 `label` e `icon` partilham o espaço à esquerda do campo, antes do texto da consulta. Clicar em qualquer um deles foca a entrada, e um rótulo demasiado longo é truncado com reticências a metade da largura do campo em vez de comprimir a entrada. Um `label` de texto passa também a ser o nome acessível da entrada, substituindo o `aria-label` predefinido do componente.
 
@@ -159,7 +159,7 @@ function checkStatus() {
 
 ## Autocompletar Assíncrono de Valores
 
-Forneça um callback `onAutocomplete` para buscar sugestões de valores da sua API:
+Forneça um callback `onAutocomplete` para obter sugestões de valores da sua API:
 
 ```vue
 <script setup>
@@ -190,9 +190,9 @@ O callback recebe a `key` da coluna e o prefixo `value` atual. Devolva `{ items:
 
 O editor utiliza um fluxo de autocompletar com estado que minimiza chamadas ao servidor:
 
-- **Carregamento inicial** — Ao entrar no contexto de valor (por exemplo, `service=`), o editor busca imediatamente sem debounce. Um spinner completo é mostrado até os resultados chegarem.
+- **Carregamento inicial** — Ao entrar no contexto de valor (por exemplo, `service=`), o editor obtém os valores imediatamente, sem debounce. Um spinner completo é mostrado até os resultados chegarem.
 - **Lista completa** (`incomplete: false`) — O editor armazena os itens devolvidos e muda para filtragem do lado do cliente. Os toques de tecla subsequentes filtram instantaneamente sem chamadas ao servidor, até o utilizador mudar para uma coluna diferente.
-- **Lista incompleta** (`incomplete: true`) — O editor continua a mostrar as sugestões atuais enquanto uma nova busca com debounce é executada em segundo plano. Um spinner inline aparece no cabeçalho. Quando os novos resultados chegam, substituem as sugestões atuais.
+- **Lista incompleta** (`incomplete: true`) — O editor continua a mostrar as sugestões atuais enquanto um novo pedido com debounce é executado em segundo plano. Um spinner inline aparece no cabeçalho. Quando os novos resultados chegam, substituem as sugestões atuais.
 
 Se o servidor devolver 0 itens, o editor apresenta "No matching values". Para filtragem do lado do cliente de uma lista completa, um resultado vazio simplesmente não mostra sugestões (o utilizador pode apagar para ver mais).
 
@@ -202,7 +202,7 @@ Colunas com `autocomplete: true` e `values` estáticos utilizam esses valores di
 
 | Tecla | Ação |
 |-----|--------|
-| Seta Cima/Baixo | Navegar sugestões |
+| Seta Cima/Baixo | Navegar nas sugestões |
 | Enter / Tab | Aceitar sugestão selecionada |
 | Escape | Fechar sugestões |
 | Ctrl/Cmd+Enter | Submeter consulta (emite evento `submit`) |

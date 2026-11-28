@@ -1,18 +1,18 @@
 ---
 title: Renderers
-description: Adjuntar metadatos de visualización a columnas SELECT con alias sin afectar el SQL generado
+description: Adjunta metadatos de visualización a columnas SELECT con alias sin afectar al SQL generado
 ---
 
 Los renderers adjuntan metadatos de visualización a columnas SELECT con alias.
-Son parseados y validados por flyql pero **nunca afectan la salida SQL ni la
-del matcher**. A diferencia de los [transformers](/syntax/transformers/), que
-cambian lo que devuelve la base de datos, los renderers describen cómo tu
-aplicación debería renderizar un valor — la interpretación es completamente
-tu responsabilidad.
+flyql los parsea y los valida, pero **nunca afectan al SQL ni a la salida
+del matcher**. A diferencia de los [transformers](/es/syntax/transformers/), que
+cambian lo que devuelve la base de datos, los renderers describen cómo debe
+renderizar un valor tu aplicación — la interpretación es por completo
+responsabilidad tuya.
 
-## Sintaxis de pipe post-alias
+## Sintaxis de barra vertical posterior al alias
 
-Una cadena de renderers viene **después** del alias, separada por una pipe (`|`):
+Una cadena de renderers va **después** del alias, separada por una barra vertical (`|`):
 
 ```
 url as link|href("http://{{value}}")
@@ -22,14 +22,14 @@ El alias es obligatorio. Una columna sin alias no puede llevar renderers.
 
 ## Renderers encadenados
 
-Apila varios renderers con pipes adicionales:
+Apila varios renderers con barras verticales adicionales:
 
 ```
 url as link|href("http://{{value}}")|badge("info")
 ```
 
 Los renderers se parsean de izquierda a derecha en una lista ordenada. La
-semántica de la cadena depende completamente de tu aplicación — flyql no
+semántica de la cadena depende por completo de tu aplicación — flyql no
 impone un sistema de tipos de entrada/salida a los renderers.
 
 ## Renderers y transformers juntos
@@ -40,7 +40,7 @@ Los transformers se ejecutan antes del alias; los renderers después:
 url|upper as u|href("https://{{value}}")
 ```
 
-El transformer `upper` afecta el SQL generado. El renderer `href` no.
+El transformer `upper` afecta al SQL generado. El renderer `href` no.
 
 ## Renderers sin argumentos
 
@@ -52,7 +52,7 @@ url as link|plain
 
 ## Activar renderers
 
-El parseo de renderers es opt-in mediante un flag de capacidad del parser:
+El parseo de renderers es opcional y se activa mediante un indicador de capacidad del parser:
 
 **Python**
 ```python
@@ -63,7 +63,7 @@ cols = parse('url as link|href("/{{value}}")',
 
 **Go**
 ```go
-import "github.com/iamtelescope/flyql/golang/columns"
+import "github.com/iamtelescope/flyql/golang/v2/columns"
 caps := columns.Capabilities{Transformers: true, Renderers: true}
 cols, _ := columns.Parse(`url as link|href("/{{value}}")`, caps)
 ```
@@ -75,16 +75,16 @@ const cols = parse('url as link|href("/{{value}}")',
     { transformers: true, renderers: true })
 ```
 
-Cuando `renderers` es `false` (el valor por defecto), un `|` post-alias lanza
+Cuando `renderers` es `false` (el valor por defecto), un `|` posterior al alias lanza
 un `ParserError` con errno `11` y el mensaje `"renderers are not enabled"`.
 
 ## Registro por defecto vacío
 
-A diferencia de [`TransformerRegistry.default_registry()`](/advanced/custom-transformers/),
+A diferencia de [`TransformerRegistry.default_registry()`](/es/advanced/custom-transformers/),
 que incluye cuatro transformers integrados (`upper`, `lower`, `len`, `split`),
-`RendererRegistry.default_registry()` está **vacío por diseño**. flyql core
-no asume nada sobre tu tecnología de renderizado (HTML, Markdown,
-React, Vue, etc.). Debes [registrar tus propios renderers](/advanced/custom-renderers/)
+`RendererRegistry.default_registry()` está **vacío por diseño**. El núcleo de flyql
+no asume nada sobre tu tecnología de renderizado (HTML, markdown,
+React, Vue, etc.). Debes [registrar tus propios renderers](/es/advanced/custom-renderers/)
 antes de que el validador los reconozca.
 
 Esto significa que para que los renderers sean útiles en un validador o editor,
@@ -96,11 +96,11 @@ producirá un diagnóstico `unknown_renderer`.
 | Aspecto                   | Transformers         | Renderers            |
 | ------------------------- | -------------------- | -------------------- |
 | Posición en la sintaxis   | antes del alias      | **después** del alias |
-| Afecta el SQL generado    | sí                   | **no**               |
-| Afecta la salida del matcher | sí                | **no**               |
+| Afecta al SQL generado    | sí                   | **no**               |
+| Afecta a la salida del matcher | sí                | **no**               |
 | Registro por defecto      | 4 integrados         | vacío                |
-| Sistema de tipos E/S      | sí (tipado de cadena) | no                  |
-| Interpretación            | flyql ejecuta        | tu app ejecuta       |
+| Sistema de tipos de entrada/salida | sí (tipado de cadena) | no                  |
+| Interpretación            | la ejecuta flyql     | la ejecuta tu aplicación |
 
-Consulta [Renderers personalizados](/advanced/custom-renderers/) para
-registro y hooks de validación.
+Consulta [Renderers personalizados](/es/advanced/custom-renderers/) para ver el
+registro y los hooks de validación.

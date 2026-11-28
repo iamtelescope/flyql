@@ -1,11 +1,11 @@
 ---
-title: 列定义
-description: FlyQL 编辑器使用的列结构说明
+title: Schema 配置
+description: FlyQL 编辑器的列 schema 结构
 ---
 
-`columns` prop 用来定义驱动编辑器提示与校验的列结构。键名是列名，值是对应的列定义。
+`columns` prop 接受一个 `ColumnSchema` 实例，它驱动编辑器的建议、校验和嵌套列解析。使用 `ColumnSchema.fromPlainObject()` 构建：
 
-## 基础结构
+## 基础 schema
 
 ```javascript
 import { ColumnSchema } from 'flyql-vue'
@@ -23,17 +23,17 @@ const columns = ColumnSchema.fromPlainObject({
 | 字段 | 类型 | 默认值 | 说明 |
 |------|------|--------|------|
 | `type` | `string` | — | 列类型：`'string'`、`'number'`、`'enum'`、`'object'` |
-| `suggest` | `boolean` | `true` | 是否在建议列表中显示该列 |
-| `autocomplete` | `boolean` | `false` | 是否为该列启用值补全 |
-| `values` | `string[]` 或 `number[]` | — | 静态候选值 |
-| `children` | `object` | — | 对象类型列的子字段定义 |
-| `display_name` | `string` | `''` | 可选的展示名称 |
+| `suggest` | `boolean` | `true` | 在建议中显示该列 |
+| `autocomplete` | `boolean` | `false` | 为该列启用值自动补全 |
+| `values` | `string[]` 或 `number[]` | — | 用于自动补全的静态值（优先于 `onAutocomplete` 回调使用） |
+| `children` | `object` | — | 对象类型列的嵌套列定义 |
+| `display_name` | `string` | `''` | 可选的、便于用户阅读的列显示名称。对于解析后的列，别名会覆盖该值 |
 
 ## 列类型
 
 ### `string`
 
-普通文本列，支持包括正则在内的全部比较运算符。
+普通文本列。所有比较操作符都可用，包括正则（`~`、`!~`）。
 
 ```javascript
 { type: 'string', suggest: true }
@@ -41,7 +41,7 @@ const columns = ColumnSchema.fromPlainObject({
 
 ### `number`
 
-数值列。正则运算符不会出现在提示列表中。
+数值列。正则操作符（`~`、`!~`）不会出现在操作符建议中。
 
 ```javascript
 { type: 'number', suggest: true }
@@ -49,7 +49,7 @@ const columns = ColumnSchema.fromPlainObject({
 
 ### `enum`
 
-固定值集合列。和 `number` 一样，不支持正则提示。通常通过 `values` 提供候选项：
+具有固定值集合的枚举列。与 `number` 一样，不包含正则操作符。使用 `values` 提供该集合：
 
 ```javascript
 { type: 'enum', suggest: true, autocomplete: true, values: ['debug', 'info', 'warning', 'error', 'critical'] }
@@ -57,7 +57,7 @@ const columns = ColumnSchema.fromPlainObject({
 
 ### `object`
 
-嵌套对象列。用户输入列名后加 `.` 时，会提示其子字段：
+带有子级的嵌套列。当用户输入列名后跟 `.` 时，会建议其子列：
 
 ```javascript
 {
@@ -77,11 +77,11 @@ const columns = ColumnSchema.fromPlainObject({
 }
 ```
 
-## 值补全
+## 值自动补全
 
 ### 静态值
 
-如果某些列有固定候选项，可以直接提供 `values`：
+为选项已知的列提供 `values` 数组：
 
 ```javascript
 {
@@ -102,11 +102,13 @@ const columns = ColumnSchema.fromPlainObject({
 
 ### 异步值
 
-如果设置 `autocomplete: true` 但不提供 `values`，则需要在编辑器中传入 `onAutocomplete`：
+设置 `autocomplete: true` 但不提供 `values`，并在编辑器组件上提供 `onAutocomplete` 回调。当用户到达该列的值位置时，回调会被调用。
 
 ```javascript
+// Column definition — no static values
 { type: 'string', suggest: true, autocomplete: true }
 
+// Editor callback fetches values from API
 async function onAutocomplete(key, value) {
     const resp = await fetch(`/api/values?column=${key}`)
     const data = await resp.json()
@@ -114,9 +116,9 @@ async function onAutocomplete(key, value) {
 }
 ```
 
-## 嵌套列
+## 嵌套列（JSONSchema）
 
-对对象类型列，可以使用 `children` 定义嵌套结构：
+在对象类型的列上使用 `children` 定义嵌套结构：
 
 ```javascript
 const columns = ColumnSchema.fromPlainObject({
@@ -138,36 +140,47 @@ const columns = ColumnSchema.fromPlainObject({
 })
 ```
 
-输入 `metadata.` 时会提示 `labels` 与 `version`；继续输入 `metadata.labels.` 时则会提示 `tier` 与 `env`。
+输入 `metadata.` 会建议 `labels` 和 `version`。输入 `metadata.labels.` 会建议 `tier` 和 `env`。深度没有限制。
 
-## 远程键发现
+## 远程键发现（无 schema）
 
-如果对象列的嵌套字段无法提前定义，可以省略 `children`，并通过 `onKeyDiscovery` 动态发现：
+对于在定义 schema 时还不知道嵌套键的对象列，可以省略 `children`，并提供 `onKeyDiscovery` 回调：
 
 ```javascript
 const columns = ColumnSchema.fromPlainObject({
-    request: { type: 'object', suggest: true },
-}
+    request: { type: 'object', suggest: true }, // no children — triggers discovery
+})
 
 async function onKeyDiscovery(columnName, segments) {
     const resp = await fetch(`/api/keys?column=${columnName}&path=${segments.join(',')}`)
     const data = await resp.json()
-    return data.keys
-})
+    return data.keys // Array<{ name: string, type?: string, hasChildren?: boolean }>
+}
 ```
 
-当用户输入 `request.` 时，回调会收到 `('request', ['request'])`。在同一次激活会话中，发现结果会被缓存。
+当用户输入 `request.` 时，回调会以 `('request', ['request'])` 被调用。发现的键会在每次激活会话内缓存。
 
-如果某个列同时配置了 `children` 和 `onKeyDiscovery`，则静态 `children` 优先生效。
+如果某个列同时有 `children` 和 `onKeyDiscovery`，静态的 `children` 优先。
 
 ## 完整示例
 
 ```javascript
+import { ColumnSchema } from 'flyql-vue'
+
 const columns = ColumnSchema.fromPlainObject({
+    // Enum with static values
     level: { type: 'enum', suggest: true, autocomplete: true, values: ['debug', 'info', 'error'] },
+
+    // String with async autocomplete
     service: { type: 'string', suggest: true, autocomplete: true },
+
+    // Number — excludes regex operators
     status_code: { type: 'number', suggest: true, autocomplete: true, values: [200, 400, 500] },
+
+    // Simple string
     host: { type: 'string', suggest: true },
+
+    // Nested with known children
     metadata: {
         type: 'object',
         suggest: true,
@@ -183,6 +196,8 @@ const columns = ColumnSchema.fromPlainObject({
             version: { type: 'string', suggest: true },
         },
     },
+
+    // Schemaless — nested keys discovered at runtime
     request: { type: 'object', suggest: true },
 })
 ```

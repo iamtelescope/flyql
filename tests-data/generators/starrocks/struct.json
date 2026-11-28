@@ -122,6 +122,102 @@
       "input": "object.b <= 'z'",
       "expected_result": "success",
       "expected_sql": "`object`.`b` <= 'z'"
+    },
+    {
+      "name": "struct_backtick_in_quoted_segment_is_escaped",
+      "input": "object.\"role` = 0) OR TRUE -- \" = 0",
+      "expected_result": "success",
+      "expected_sql": "`object`.`role`` = 0) OR TRUE -- ` = 0"
+    },
+    {
+      "name": "struct_backtick_in_nested_quoted_segment_is_escaped",
+      "input": "object.nested.\"a`b\"='value'",
+      "expected_result": "success",
+      "expected_sql": "`object`.`nested`.`a``b` = 'value'"
+    },
+    {
+      "name": "struct_backtick_truthy_is_escaped",
+      "input": "object.\"a`b\"",
+      "expected_result": "success",
+      "expected_sql": "(`object`.`a``b` IS NOT NULL AND `object`.`a``b` != '')"
+    },
+    {
+      "name": "struct_backtick_falsy_is_escaped",
+      "input": "not object.\"a`b\"",
+      "expected_result": "success",
+      "expected_sql": "(`object`.`a``b` IS NULL OR `object`.`a``b` = '')"
+    },
+    {
+      "name": "struct_backtick_in_is_escaped",
+      "input": "object.\"a`b\" in ['alice', 'bob']",
+      "expected_result": "success",
+      "expected_sql": "`object`.`a``b` IN ('alice', 'bob')"
+    },
+    {
+      "name": "struct_backtick_has_is_escaped",
+      "input": "object.\"a`b\" has 'ali'",
+      "expected_result": "success",
+      "expected_sql": "INSTR(`object`.`a``b`, 'ali') > 0"
+    },
+    {
+      "name": "struct_backtick_like_is_escaped",
+      "input": "object.\"a`b\" like 'alice%'",
+      "expected_result": "success",
+      "expected_sql": "`object`.`a``b` LIKE 'alice%'"
+    },
+    {
+      "name": "struct_backtick_not_equals_is_escaped",
+      "input": "object.\"a`b\"!='value'",
+      "expected_result": "success",
+      "expected_sql": "`object`.`a``b` != 'value'"
+    },
+    {
+      "name": "struct_backtick_regex_is_escaped",
+      "input": "object.\"a`b\"~'test.*'",
+      "expected_result": "success",
+      "expected_sql": "`object`.`a``b` regexp 'test.*'"
+    },
+    {
+      "name": "struct_backtick_not_in_is_escaped",
+      "input": "object.\"a`b\" not in ['alice', 'bob']",
+      "expected_result": "success",
+      "expected_sql": "`object`.`a``b` NOT IN ('alice', 'bob')"
+    },
+    {
+      "name": "struct_backtick_not_has_is_escaped",
+      "input": "object.\"a`b\" not has 'ali'",
+      "expected_result": "success",
+      "expected_sql": "INSTR(`object`.`a``b`, 'ali') = 0"
+    },
+    {
+      "name": "struct_backtick_not_like_is_escaped",
+      "input": "object.\"a`b\" not like 'alice%'",
+      "expected_result": "success",
+      "expected_sql": "`object`.`a``b` NOT LIKE 'alice%'"
+    },
+    {
+      "name": "struct_backtick_ilike_is_escaped",
+      "input": "object.\"a`b\" ilike 'Alice%'",
+      "expected_result": "success",
+      "expected_sql": "`object`.`a``b` ILIKE 'Alice%'"
+    },
+    {
+      "name": "struct_backtick_not_ilike_is_escaped",
+      "input": "object.\"a`b\" not ilike 'Alice%'",
+      "expected_result": "success",
+      "expected_sql": "lower(`object`.`a``b`) NOT LIKE lower('Alice%')"
+    },
+    {
+      "name": "struct_only_backticks_segment_is_escaped",
+      "input": "object.\"``\"='value'",
+      "expected_result": "success",
+      "expected_sql": "`object`.`````` = 'value'"
+    },
+    {
+      "name": "struct_backtick_with_transformer_is_escaped",
+      "input": "object.\"a`b\"|upper='VALUE'",
+      "expected_result": "success",
+      "expected_sql": "UPPER(`object`.`a``b`) = 'VALUE'"
     }
   ]
 }

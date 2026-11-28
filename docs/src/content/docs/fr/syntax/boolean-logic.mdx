@@ -1,90 +1,90 @@
 ---
-title: Logique booleenne
-description: Operateurs booleens, precedence standard (NOT > AND > OR) et regroupement par parentheses dans FlyQL
+title: Logique booléenne
+description: Opérateurs booléens, précédence standard (NOT > AND > OR) et regroupement par parenthèses dans FlyQL
 ---
 
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
 import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
-## Operateurs booleens
+## Opérateurs booléens
 
-FlyQL utilise trois operateurs booleens pour combiner les conditions :
+FlyQL utilise trois opérateurs booléens pour combiner les conditions :
 
-| Operateur | Signification | Exemple |
+| Opérateur | Signification | Exemple |
 |-----------|---------------|---------|
-| <FlyqlToken type="operator">and</FlyqlToken> | Les deux conditions doivent etre vraies | <FlyqlCode code={`status = 200 and active`} inline /> |
-| <FlyqlToken type="operator">or</FlyqlToken> | L'une ou l'autre condition peut etre vraie | <FlyqlCode code={`level = 'error' or level = 'critical'`} inline /> |
-| <FlyqlToken type="operator">not</FlyqlToken> | Inverse l'expression ou le groupe immediatement suivant | <FlyqlCode code={`not archived`} inline /> |
+| <FlyqlToken type="operator">and</FlyqlToken> | Les deux conditions doivent être vraies | <FlyqlCode code={`status = 200 and active`} inline /> |
+| <FlyqlToken type="operator">or</FlyqlToken> | L'une ou l'autre condition peut être vraie | <FlyqlCode code={`level = 'error' or level = 'critical'`} inline /> |
+| <FlyqlToken type="operator">not</FlyqlToken> | Nie l'expression ou le groupe immédiatement suivant | <FlyqlCode code={`not archived`} inline /> |
 
-### Negation combinee
+### Négation combinée
 
-<FlyqlToken type="operator">not</FlyqlToken> peut etre combine avec <FlyqlToken type="operator">and</FlyqlToken> et <FlyqlToken type="operator">or</FlyqlToken> :
+<FlyqlToken type="operator">not</FlyqlToken> peut être combiné avec <FlyqlToken type="operator">and</FlyqlToken> et <FlyqlToken type="operator">or</FlyqlToken> :
 
 <FlyqlCode code={`active and not archived`} />
 <FlyqlCode code={`level = 'error' or not healthy`} />
 
-## Precedence des operateurs
+## Précédence des opérateurs
 
-FlyQL suit la **precedence standard des operateurs** — les memes regles que SQL, Python, JavaScript, Go et tous les langages de requete courants :
+FlyQL suit la **précédence standard des opérateurs** — les mêmes règles que SQL, Python, JavaScript, Go et tous les langages de requête courants :
 
-| Precedence | Operateur | Liaison |
+| Précédence | Opérateur | Liaison |
 |-----------:|-----------|---------|
-| 1 (plus forte) | <FlyqlToken type="operator">not</FlyqlToken> | A son operande immediat — l'expression ou le groupe entre parentheses qui suit |
+| 1 (la plus forte) | <FlyqlToken type="operator">not</FlyqlToken> | À son opérande immédiat — l'expression ou le groupe entre parenthèses qui suit |
 | 2 | <FlyqlToken type="operator">and</FlyqlToken> | Plus forte que <FlyqlToken type="operator">or</FlyqlToken> |
-| 3 (plus faible) | <FlyqlToken type="operator">or</FlyqlToken> | La plus faible — combine des chaines entieres de AND |
+| 3 (la plus faible) | <FlyqlToken type="operator">or</FlyqlToken> | La plus faible — combine des chaînes entières de AND |
 
-Concretement :
+Concrètement :
 
 <FlyqlCode code={`a = 1 or b = 2 and c = 3`} />
 
-est interprete comme :
+est interprété comme :
 
 <FlyqlCode code={`a = 1 or (b = 2 and c = 3)`} />
 
-parce que <FlyqlToken type="operator">and</FlyqlToken> se lie plus etroitement que <FlyqlToken type="operator">or</FlyqlToken>. Les chaines d'operateurs de meme precedence sont associatives a gauche, donc <FlyqlCode code={`a = 1 and b = 2 and c = 3`} inline /> est interprete comme <FlyqlCode code={`(a = 1 and b = 2) and c = 3`} inline />.
+parce que <FlyqlToken type="operator">and</FlyqlToken> se lie plus étroitement que <FlyqlToken type="operator">or</FlyqlToken>. Les chaînes d'opérateurs de même précédence sont associatives à gauche, donc <FlyqlCode code={`a = 1 and b = 2 and c = 3`} inline /> est interprété comme <FlyqlCode code={`(a = 1 and b = 2) and c = 3`} inline />.
 
-<FlyqlToken type="operator">not</FlyqlToken> se lie le plus etroitement et ne s'applique qu'a l'expression ou au groupe qui le suit — jamais a l'expression qui le precede.
+<FlyqlToken type="operator">not</FlyqlToken> se lie le plus étroitement et ne s'applique qu'à l'expression ou au groupe qui le suit — jamais à toute l'expression qui le précède.
 
-## Regroupement par parentheses
+## Regroupement par parenthèses
 
-Utilisez des parentheses pour surcharger la precedence par defaut lorsque vous voulez que <FlyqlToken type="operator">or</FlyqlToken> soit evalue avant <FlyqlToken type="operator">and</FlyqlToken> :
+Utilisez des parenthèses pour surcharger la précédence par défaut lorsque vous voulez que <FlyqlToken type="operator">or</FlyqlToken> soit évalué avant <FlyqlToken type="operator">and</FlyqlToken> :
 
 <FlyqlCode code={`(status >= 400 or level = 'error') and service = 'api'`} />
 
-Sans les parentheses, le meme texte source
+Sans les parenthèses, le même texte source
 
 <FlyqlCode code={`status >= 400 or level = 'error' and service = 'api'`} />
 
-est interprete comme
+est interprété comme
 
 <FlyqlCode code={`status >= 400 or (level = 'error' and service = 'api')`} />
 
-ce qui constitue une requete differente. Lorsque vous voulez que <FlyqlToken type="operator">or</FlyqlToken> domine, utilisez explicitement des parentheses.
+ce qui constitue une requête différente. Lorsque vous voulez que <FlyqlToken type="operator">or</FlyqlToken> domine, utilisez explicitement des parenthèses.
 
-### Regroupement imbrique
+### Regroupement imbriqué
 
-Les parentheses peuvent etre imbriquees :
+Les parenthèses peuvent être imbriquées :
 
 <FlyqlCode code={`(a = 1 or b = 2) and not (c = 3 and d = 4)`} />
 
-### Negation de groupes
+### Négation de groupes
 
-<FlyqlToken type="operator">not</FlyqlToken> s'applique a l'ensemble du groupe :
+<FlyqlToken type="operator">not</FlyqlToken> s'applique à l'ensemble du groupe :
 
 <FlyqlCode code={`not (status = 200 and healthy)`} />
 
-Cela inverse la condition combinee — vrai uniquement lorsque <FlyqlToken type="key">status</FlyqlToken> n'est pas 200 ou que <FlyqlToken type="key">healthy</FlyqlToken> est faux.
+Cela nie la condition combinée — vrai uniquement lorsque <FlyqlToken type="key">status</FlyqlToken> n'est pas 200 ou que <FlyqlToken type="key">healthy</FlyqlToken> est faux.
 
-## Negation
+## Négation
 
-<FlyqlToken type="operator">not</FlyqlToken> inverse n'importe quelle expression — une verification de veracite, une comparaison ou un groupe :
+<FlyqlToken type="operator">not</FlyqlToken> nie n'importe quelle expression — une vérification truthy, une comparaison ou un groupe :
 
 <FlyqlCode code={`not active`} />
 <FlyqlCode code={`not status = 200`} />
 <FlyqlCode code={`not (a = 1 and b = 2)`} />
 <FlyqlCode code={`active and not archived`} />
 
-La double negation s'annule : <FlyqlCode code={`not not active`} inline /> est equivalent a <FlyqlCode code={`active`} inline />.
+La double négation s'annule : <FlyqlCode code={`not not active`} inline /> est équivalent à <FlyqlCode code={`active`} inline />.
 
 ## Exemples
 

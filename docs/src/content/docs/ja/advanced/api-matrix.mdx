@@ -3,122 +3,139 @@ title: 言語横断 API マトリクス
 description: Go、Python、JavaScript の公開 API 関数と型の完全なマッピング
 ---
 
-FlyQL provides identical functionality across Go, Python, and JavaScript. This matrix maps every public API function and type across all three languages.
+FlyQL は Go、Python、JavaScript で同一の機能を提供します。このマトリクスは、3 つの言語すべての公開 API 関数と型を対応付けたものです。
 
-## Naming Convention
+## 命名規則
 
-| Convention | Go | Python | JavaScript |
+| 規則 | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Functions | PascalCase | snake_case | camelCase |
-| Types/Classes | PascalCase | PascalCase | PascalCase |
-| Constants | PascalCase | UPPER_SNAKE (enum) | UPPER_SNAKE (frozen object) |
+| 関数 | PascalCase | snake_case | camelCase |
+| 型／クラス | PascalCase | PascalCase | PascalCase |
+| 定数 | PascalCase | UPPER_SNAKE（enum） | UPPER_SNAKE（凍結オブジェクト） |
 
-**Rule:** Given an operation name and a language, the function name follows the convention above. For example, "parse key" → `ParseKey` (Go), `parse_key` (Python), `parseKey` (JavaScript).
+**ルール:** 操作名と言語が決まれば、関数名は上記の規則に従います。たとえば「parse key」は `ParseKey`（Go）、`parse_key`（Python）、`parseKey`（JavaScript）になります。
 
-## Core — Parse & AST
+## コア — パースと AST
 
-| Operation | Go | Python | JavaScript |
+| 操作 | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Parse query | `Parse(query)` | `parse(query)` | `parse(query)` |
-| Parse key | `ParseKey(key)` | `parse_key(key)` | `parseKey(key)` |
-| Bind parameters | `BindParams(node, params)` | `bind_params(node, params)` | `bindParams(node, params)` |
-| **Types** | | | |
-| AST node | `Node` | `Node` | `Node` |
-| Expression | `Expression` | `Expression` | `Expression` |
-| Key | `Key` | `Key` | `Key` |
-| Parameter | `Parameter` | `Parameter` | `Parameter` |
-| FunctionCall | `FunctionCall` | `FunctionCall` | `FunctionCall` |
-| Column | `Column` | `Column` | `Column` |
-| Column schema | `ColumnSchema` | `ColumnSchema` | `ColumnSchema` |
-| Range | `Range` | `Range` | `Range` |
-| Operators | string constants | `Operator`, `BoolOperator` (enums) | `Operator`, `BoolOperator` |
-| Value types | `types.Integer`, etc. | `LiteralKind.INTEGER`, etc. | `LiteralKind.INTEGER`, etc. |
+| クエリをパースする | `Parse(query)` | `parse(query)` | `parse(query)` |
+| キーをパースする | `ParseKey(key)` | `parse_key(key)` | `parseKey(key)` |
+| パラメータをバインドする | `BindParams(node, params)` | `bind_params(node, params)` | `bindParams(node, params)` |
+| **型** | | | |
+| AST ノード | `Node` | `Node` | `Node` |
+| 式 | `Expression` | `Expression` | `Expression` |
+| キー | `Key` | `Key` | `Key` |
+| パラメータ | `Parameter` | `Parameter` | `Parameter` |
+| 関数呼び出し | `FunctionCall` | `FunctionCall` | `FunctionCall` |
+| カラム | `Column` | `Column` | `Column` |
+| カラムスキーマ | `ColumnSchema` | `ColumnSchema` | `ColumnSchema` |
+| 範囲 | `Range` | `Range` | `Range` |
+| 演算子 | 文字列定数 | `Operator`、`BoolOperator`（enum） | `Operator`、`BoolOperator` |
+| カラム／値の型（[`flyql.Type`](/ja/advanced/column-types/)） | `flyql.Type`（`flyql.TypeString`、...） | `Type`（`Type.String`、...） | `Type`（`Type.String`、...） |
+| parser のリテラル種別 | `literal.Integer` など | `LiteralKind.INTEGER` など | `LiteralKind.INTEGER` など |
 
-## Generators — WHERE Clause
+## Generators — WHERE 句
 
-| Operation | Go | Python | JavaScript |
+| 操作 | Go | Python | JavaScript |
 |-----------|------|--------|------------|
 | AST → WHERE SQL | `ToSQLWhere(root, columns)` | `to_sql_where(root, columns)` | `generateWhere(root, columns)` |
-| Expression → SQL | `ExpressionToSQLWhere(expr, columns)` | `expression_to_sql_where(expr, columns)` | _(internal)_ |
-| Escape parameter | `EscapeParam(item)` | `escape_param(item)` | `escapeParam(item)` |
-| Escape identifier | `EscapeIdentifier(name)` _(PG only)_ | `escape_identifier(name)` _(PG only)_ | `escapeIdentifier(name)` _(PG only)_ |
+| 式 → SQL | `ExpressionToSQLWhere(expr, columns)` | `expression_to_sql_where(expr, columns)` | _（内部）_ |
+| パラメータをエスケープする | `EscapeParam(item)` | `escape_param(item)` | `escapeParam(item)` |
+| 識別子をエスケープする | `EscapeIdentifier(name)` _（PG のみ）_ | `escape_identifier(name)` _（PG のみ）_ | `escapeIdentifier(name)` _（PG のみ）_ |
+| 識別子をクォートする | _（内部）_ | _（内部）_ | `quoteIdentifier(name)` _（StarRocks のみ）_ |
 
-All three dialects (ClickHouse, PostgreSQL, StarRocks) expose the same function names. Import from the dialect-specific subpath:
+3 つの方言（ClickHouse、PostgreSQL、StarRocks）はすべて同じ関数名を公開しています。方言ごとのサブパスからインポートしてください。
 
-| Dialect | Go | Python | JavaScript |
+| 方言 | Go | Python | JavaScript |
 |---------|------|--------|------------|
 | ClickHouse | `generators/clickhouse` | `flyql.generators.clickhouse.generator` | `flyql/generators/clickhouse` |
 | PostgreSQL | `generators/postgresql` | `flyql.generators.postgresql.generator` | `flyql/generators/postgresql` |
 | StarRocks | `generators/starrocks` | `flyql.generators.starrocks.generator` | `flyql/generators/starrocks` |
 
-## Generators — SELECT Clause
+## Generators — SELECT 句
 
-| Operation | Go | Python | JavaScript |
+| 操作 | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Columns → SELECT SQL | `ToSQLSelect(text, columns)` | `to_sql_select(text, columns)` | `generateSelect(text, columns)` |
-| **Result types** | `SelectResult`, `SelectColumn` | `SelectResult`, `SelectColumn` | _(returned as object)_ |
+| カラム → SELECT SQL | `ToSQLSelect(text, columns)` | `to_sql_select(text, columns)` | `generateSelect(text, columns)` |
+| **結果の型** | `SelectResult`, `SelectColumn` | `SelectResult`, `SelectColumn` | _（オブジェクトとして返される）_ |
 
 ## Matcher
 
-| Operation | Go | Python | JavaScript |
+| 操作 | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Evaluate AST | `evaluator.Evaluate(root, record)` | `evaluator.evaluate(root, record)` | `evaluator.evaluate(root, record)` |
-| Convenience match | `Match(query, data)` | _(use Evaluator)_ | `match(query, data)` |
-| **Types** | | | |
-| Evaluator | `NewEvaluator()` | `Evaluator()` | `Evaluator()` |
-| Record | `NewRecord(data)` | `Record(data=data)` | `Record(data)` |
+| AST を評価する | `evaluator.Evaluate(root, record)` | `evaluator.evaluate(root, record)` | `evaluator.evaluate(root, record)` |
+| 簡易マッチ | `Match(query, data)` | _（Evaluator を使用）_ | `match(query, data)` |
+| `~` / `!~` 用の regex エンジン | 標準ライブラリの `regexp` _（組み込み）_ | `google-re2` _（`[re2]` extra）_ | `regexEngine` オプション _（必須、デフォルトなし）_ |
+| `like` / `ilike` の処理量の上限 | — _（線形エンジン）_ | — _（線形エンジン）_ | `maxLikeSteps` オプション _（デフォルトは `DEFAULT_MAX_LIKE_STEPS`）_ |
+| **型** | | | |
+| エバリュエータ | `NewEvaluator()` | `Evaluator()` | `Evaluator()` |
+| レコード | `NewRecord(data)` | `Record(data=data)` | `Record(data)` |
 
-## Columns (Schema Parser)
+## カラム（スキーマ parser）
 
-| Operation | Go | Python | JavaScript |
+| 操作 | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Parse columns | `Parse(text)` | `parse(text)` | `parse(text)` |
-| Parse to dicts | _(N/A)_ | `parse_to_dicts(text)` | `parseToDicts(text)` |
-| Parse to JSON | `ParseToJSON(text)` | `parse_to_json(text)` | `parseToJson(text)` |
-| Validate | `Diagnose(parsed, schema)` | `diagnose(parsed, schema)` | `diagnose(parsed, schema)` |
-| **Types** | | | |
-| Parsed column | `ParsedColumn` | `ParsedColumn` | `ParsedColumn` |
+| カラムをパースする | `Parse(text)` | `parse(text)` | `parse(text)` |
+| dict にパースする | _（該当なし）_ | `parse_to_dicts(text)` | `parseToDicts(text)` |
+| JSON にパースする | `ParseToJSON(text)` | `parse_to_json(text)` | `parseToJson(text)` |
+| 検証する | `Diagnose(parsed, schema)` | `diagnose(parsed, schema)` | `diagnose(parsed, schema)` |
+| **型** | | | |
+| パース済みカラム | `ParsedColumn` | `ParsedColumn` | `ParsedColumn` |
 
 ## トークナイザー
 
 [トークナイザー](/ja/advanced/tokenize/) は、parser の文字単位の出力を `{text, type, start, end}` という型付きトークンにまとめる共有プリミティブです。FlyQL の上に独自のハイライターやフォーマッターを構築する際に使ってください。
 
-| Operation | Go | Python | JavaScript |
+| 操作 | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Tokenize query | `Tokenize(text, "query")` | `tokenize(text)` | `tokenize(text)` |
-| Tokenize columns | _(N/A)_ | _(`ValueError` を送出)_ | `tokenize(text, { mode: 'columns' })` |
-| **Types** | | | |
-| Token | `Token` (plain struct) | `Token` (frozen dataclass) | plain object |
+| クエリをトークン化する | `Tokenize(text, "query")` | `tokenize(text)` | `tokenize(text)` |
+| カラムをトークン化する | _（該当なし）_ | _（`ValueError` を送出）_ | `tokenize(text, { mode: 'columns' })` |
+| **型** | | | |
+| トークン | `Token`（プレーンな struct） | `Token`（frozen dataclass） | プレーンオブジェクト |
 
 columns モードは JavaScript 専用です。Python は `ValueError` を送出し、Go は `columns mode is only available in the JavaScript package` というメッセージで non-nil エラーを返します。
 
 ## Transformers
 
-| Operation | Go | Python | JavaScript |
+| 操作 | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Registry | `DefaultRegistry()` | `default_registry()` | `defaultRegistry()` |
-| **Types** | | | |
-| Transformer interface | `Transformer` (interface) | `Transformer` (ABC) | `Transformer` (class) |
-| Transformer type | `Type` | `Type` | `Type` |
-| Arg spec | `ArgSpec` | `ArgSpec` | `ArgSpec` |
-| Registry type | `TransformerRegistry` | `TransformerRegistry` | `TransformerRegistry` |
+| レジストリ | `DefaultRegistry()` | `default_registry()` | `defaultRegistry()` |
+| 文字列引数を SQL リテラルとしてエンコードする | `SQLStringLiteral(dialect, value)` | `sql_string_literal(dialect, value)` | `sqlStringLiteral(dialect, value)` |
+| **型** | | | |
+| transformer インターフェース | `Transformer`（interface） | `Transformer`（ABC） | `Transformer`（class） |
+| transformer の入力／出力型 | `flyql.Type` | `Type` | `Type` |
+| 引数仕様 | `ArgSpec` | `ArgSpec` | `ArgSpec` |
+| レジストリの型 | `TransformerRegistry` | `TransformerRegistry` | `TransformerRegistry` |
 
-## Validator / Diagnostics
+transformer の SQL メソッドは、引数をクエリ文字列から受け取ります。文字列引数には必ずリテラルエンコーダーを使ってください。詳しくは [カスタム Transformers → セキュリティ](/ja/advanced/custom-transformers/#セキュリティ) を参照してください。
 
-| Operation | Go | Python | JavaScript |
+## Validator / 診断
+
+| 操作 | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Diagnose AST | `Diagnose(root, schema)` | `diagnose(root, schema)` | `diagnose(root, schema)` |
-| Build schema from columns | `FromColumns(cols)` | `ColumnSchema.from_columns(cols)` | `ColumnSchema.fromColumns(cols)` |
-| Build schema from plain object | `FromPlainObject(obj)` | `ColumnSchema.from_plain_object(obj)` | `ColumnSchema.fromPlainObject(obj)` |
-| Resolve nested path | `schema.Resolve(segments)` | `schema.resolve(segments)` | `schema.resolve(segments)` |
-| **Types** | | | |
-| Diagnostic | `Diagnostic` | `Diagnostic` | `Diagnostic` |
-| Column schema | `*ColumnSchema` | `ColumnSchema` | `ColumnSchema` |
+| AST を診断する | `Diagnose(root, schema)` | `diagnose(root, schema)` | `diagnose(root, schema)` |
+| カラムからスキーマを構築する | `FromColumns(cols)` | `ColumnSchema.from_columns(cols)` | `ColumnSchema.fromColumns(cols)` |
+| プレーンオブジェクトからスキーマを構築する | `FromPlainObject(obj)` | `ColumnSchema.from_plain_object(obj)` | `ColumnSchema.fromPlainObject(obj)` |
+| ネストしたパスを解決する | `schema.Resolve(segments)` | `schema.resolve(segments)` | `schema.resolve(segments)` |
+| **型** | | | |
+| 診断 | `Diagnostic` | `Diagnostic` | `Diagnostic` |
+| カラムスキーマ | `*ColumnSchema` | `ColumnSchema` | `ColumnSchema` |
 
-## Top-Level Package Imports
+## 方言 → flyql.ColumnSchema ブリッジ
 
-**Python** — `from flyql import parse, bind_params, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Diagnostic, diagnose, LiteralKind`
+各方言パッケージは、方言固有の Column のリストを、validator で使う正規の `flyql.ColumnSchema` に橋渡しするヘルパーを公開しています。契約の全体は [カラム型](/ja/advanced/column-types/) を参照してください。
 
-**JavaScript** — `import { parse, bindParams, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, LiteralKind } from 'flyql'`
+| 方言 | Go | Python | JavaScript |
+|---------|------|--------|------------|
+| ClickHouse | `clickhouse.ToFlyQLSchema(cols)` | `clickhouse.to_flyql_schema(cols)` | `toFlyQLSchema(cols)` |
+| PostgreSQL | `postgresql.ToFlyQLSchema(cols)` | `postgresql.to_flyql_schema(cols)` | `toFlyQLSchema(cols)` |
+| StarRocks | `starrocks.ToFlyQLSchema(cols)` | `starrocks.to_flyql_schema(cols)` | `toFlyQLSchema(cols)` |
 
-**Go** — `import "github.com/iamtelescope/flyql/golang"` (core), dialect-specific generator imports separately
+## トップレベルパッケージのインポート
+
+**Python** — `from flyql import parse, bind_params, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Diagnostic, diagnose, Type, LiteralKind`
+
+**JavaScript** — `import { parse, bindParams, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Type, LiteralKind } from 'flyql'`
+
+**Go** — `import "github.com/iamtelescope/flyql/golang/v2"`（コア。`flyql.Type` と `flyql.Type*` 定数をエクスポートします）。方言ごとの generator は別途インポートします

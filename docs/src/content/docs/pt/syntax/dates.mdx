@@ -1,26 +1,26 @@
 ---
 title: Datas
-description: Comparações de data e datetime em FlyQL — literais string, funções temporais e coerção do matcher.
+description: Comparações de data e datetime em FlyQL — literais de string, funções temporais e coerção do matcher.
 ---
 
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
 import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
-FlyQL distingue **dias de calendário** (`Type.Date`) de **instantes no tempo** (`Type.DateTime`) nos esquemas de colunas, e usa essa distinção para orientar a coerção do matcher sobre literais string ISO-8601. Os geradores SQL, por outro lado, passam os literais string tal como estão — é a base de dados que os interpreta.
+O FlyQL distingue **dias de calendário** (`Type.Date`) de **instantes no tempo** (`Type.DateTime`) nos esquemas de colunas e usa essa distinção para orientar a coerção do matcher sobre literais de string ISO-8601. Os geradores SQL, por outro lado, passam os literais de string tal como estão — é a base de dados que os interpreta.
 
 ## Dia de calendário vs. instante
 
-`Type.Date` — apenas dia de calendário. As comparações são truncadas para `YYYYMMDD`. Absorve os tipos DB brutos `date` / `date32`.
+`Type.Date` — apenas dia de calendário. As comparações são truncadas para `YYYYMMDD`. Absorve os tipos brutos da base de dados `date` / `date32`.
 
 `Type.DateTime` — ponto na linha temporal com resolução de milissegundos. As comparações são feitas em milissegundos UTC. Absorve `datetime`, `datetime64`, `timestamp`, `timestamptz`, `year`.
 
 Declarar o tipo semântico é importante para o matcher: uma coluna `Date` comparada com `'2026-04-06T15:30:00Z'` trunca o valor do registo para a sua componente Y/M/D antes da comparação, enquanto uma coluna `DateTime` compara até ao milissegundo.
 
-Se uma coluna declarada como `Type.Date` receber um valor com forma de datetime (instância nativa `datetime` / `time.Time` / `Date`, ou string ISO com componente horária), FlyQL emite uma vez por coluna um `UserWarning` (Python) / linha de log (Go) / `console.warn` (JS) sugerindo migração para `Type.DateTime`.
+Se uma coluna declarada como `Type.Date` receber um valor com forma de datetime (instância nativa `datetime` / `time.Time` / `Date`, ou string ISO com componente horária), o FlyQL emite, uma única vez por coluna, um `UserWarning` (Python) / uma linha de log (Go) / um `console.warn` (JS) que sugere a migração para `Type.DateTime`.
 
-## Data como literal string
+## Data como literal de string
 
-Compare uma coluna date/datetime com um literal string ISO-8601. Os geradores passam o literal tal como está; a base de dados interpreta-o em tempo de execução.
+Compare uma coluna date/datetime com um literal de string ISO-8601. Os geradores passam o literal tal como está; a base de dados interpreta-o em tempo de execução.
 
 <FlyqlCode code={`due_date < '2023-12-31'`} />
 <FlyqlCode code={`created_at >= '2023-12-31T00:00:00Z'`} />
@@ -43,7 +43,7 @@ A família `iso8601` do matcher é permissiva:
 Uma declaração de coluna `DateTime` pode conter metadados opcionais:
 
 - `tz` — nome de fuso horário IANA usado para interpretar strings ISO naive. Recua para `default_timezone` do Evaluator e depois para `"UTC"`.
-- `unit` — `"ms"` (padrão), `"s"` ou `"ns"`. Aplicado a valores numéricos do registo; valores não numéricos ignoram-no.
+- `unit` — `"ms"` (predefinição), `"s"` ou `"ns"`. Aplica-se a valores numéricos do registo; os valores não numéricos ignoram-no.
 
 ```json
 {
@@ -52,13 +52,13 @@ Uma declaração de coluna `DateTime` pode conter metadados opcionais:
 }
 ```
 
-:::note[Strings devem estar entre aspas]
-Literais de data são strings e **devem** estar entre aspas. Sem aspas, FlyQL interpreta o valor como referência de coluna. <FlyqlCode code={`due_date < 2023-12-31`} inline /> seria interpretado como aritmética sobre uma coluna chamada `2023`, não como literal de data. Veja [Valores e Tipos — String](/pt/syntax/values/#string).
+:::note[As strings têm de estar entre aspas]
+Os literais de data são strings e **têm de estar entre aspas**. Sem aspas, o FlyQL interpreta o valor como uma referência de coluna. <FlyqlCode code={`due_date < 2023-12-31`} inline /> analisaria <FlyqlCode code={`2023-12-31`} inline /> como aritmética sobre uma coluna chamada `2023`, e não como um literal de data. Consulte [Valores e Tipos — String](/pt/syntax/values/#string).
 :::
 
 ## Funções temporais
 
-Para consultas de tempo relativo — "na última hora", "desde o início desta semana", "desde hoje" — FlyQL fornece funções temporais embutidas: <FlyqlCode code={`ago(...)`} inline />, <FlyqlCode code={`now()`} inline />, <FlyqlCode code={`today()`} inline /> e <FlyqlCode code={`startOf(...)`} inline />.
+Para consultas de tempo relativo — "na última hora", "desde o início desta semana", "desde hoje" — o FlyQL fornece funções temporais integradas: <FlyqlCode code={`ago(...)`} inline />, <FlyqlCode code={`now()`} inline />, <FlyqlCode code={`today()`} inline /> e <FlyqlCode code={`startOf(...)`} inline />.
 
 <FlyqlCode code={`created_at > ago(1h)`} />
 <FlyqlCode code={`updated_at >= ago(7d)`} />
@@ -66,20 +66,20 @@ Para consultas de tempo relativo — "na última hora", "desde o início desta s
 <FlyqlCode code={`event_time > startOf('day')`} />
 <FlyqlCode code={`scheduled_for >= today('Europe/Berlin')`} />
 
-A gramática completa (unidades, regras de ordem, argumentos de fuso horário) está coberta em [Valores e Tipos — Funções Temporais](/pt/syntax/values/#temporal-functions).
+A gramática completa (unidades, regras de ordem, argumentos de fuso horário) é descrita em [Valores e Tipos — Funções Temporais](/pt/syntax/values/#funções-temporais).
 
-## Hora de verão (DST)
+## Hora de verão
 
-Quando um literal datetime naive (sem offset, sem `Z`) é interpretado numa tz que observa DST, FlyQL escolhe a resolução inequívoca definida pela especificação:
+Quando um literal datetime naive (sem offset, sem `Z`) é interpretado numa tz que observa a hora de verão (DST), o FlyQL escolhe a resolução inequívoca definida pela especificação:
 
 - **Retrocesso (relógio de parede ambíguo)** — a ocorrência anterior é escolhida (`fold=0` na semântica Python). Exemplo: `'2026-11-01 01:30:00'` em `America/New_York` resolve para 05:30 UTC (EDT), não para 06:30 UTC (EST).
-- **Avanço (relógio de parede inexistente)** — o valor é rejeitado. O matcher devolve `false` para esse registo (é saltado). Exemplo: `'2026-03-08 02:30:00'` em `America/New_York` não existe.
+- **Avanço (relógio de parede inexistente)** — o valor é rejeitado. O matcher devolve `false` para esse registo (é ignorado). Exemplo: `'2026-03-08 02:30:00'` em `America/New_York` não existe.
 
 Os registos que caem na lacuna do avanço são tratados como não analisáveis, em vez de serem silenciosamente normalizados para a frente.
 
 ## Tipos de valor de registo suportados (Python)
 
-- `datetime.datetime` — tz-aware ou naive (naive usa a `tz` da coluna ou o predefinido do Evaluator).
+- `datetime.datetime` — tz-aware ou naive (o naive usa a `tz` da coluna ou a predefinição do Evaluator).
 - `datetime.date` — apenas dia de calendário.
 - `pandas.Timestamp` — funciona porque é subclasse de `datetime`.
 - Strings ISO-8601 — ver as formas aceites acima.
@@ -101,22 +101,22 @@ Os utilizadores que precisam de precisão em nanossegundos devem pré-processar 
 
 ## Numéricos sem esquema
 
-Valores numéricos de registo sem esquema de coluna são tratados como **milissegundos epoch**. Não há heurística de autodeteção — um registo `{"ts": 1712434800}` (segundos epoch, por convenção) é interpretado como `1970-01-20` e não como `2024`. Utilizadores com dados em segundos epoch DEVEM declarar `unit="s"`:
+Os valores numéricos de registo sem esquema de coluna são tratados como **milissegundos epoch**. Não há heurística de autodeteção — um registo `{"ts": 1712434800}` (segundos epoch, por convenção) é interpretado como `1970-01-20` e não como `2024`. Os utilizadores com dados em segundos epoch TÊM DE declarar `unit="s"`:
 
 ```json
 { "ts": { "type": "datetime", "unit": "s" } }
 ```
 
-É rigoroso por design: uma heurística de autodeteção (p. ex. `value < 10^10 → segundos`) falha na fronteira e em valores de datas antigas legítimos, por isso preferimos declarações explícitas a palpites silenciosos.
+Este rigor é intencional: uma heurística de autodeteção (por exemplo, `value < 10^10 → seconds`) falha na fronteira e em valores de datas antigas legítimos, por isso preferimos declarações explícitas a palpites silenciosos.
 
 ## Quando usar cada uma
 
 | Intenção | Use | Exemplo |
 |----------|-----|---------|
-| Comparar com data ou timestamp fixo | Literal string | <FlyqlCode code={`due_date < '2023-12-31'`} inline /> |
-| Comparar com janela temporal deslizante | <FlyqlCode code={`ago()`} inline /> | <FlyqlCode code={`created_at > ago(1h)`} inline /> |
+| Comparar com uma data de calendário ou um timestamp fixos | Literal de string | <FlyqlCode code={`due_date < '2023-12-31'`} inline /> |
+| Comparar com uma janela temporal deslizante | <FlyqlCode code={`ago()`} inline /> | <FlyqlCode code={`created_at > ago(1h)`} inline /> |
 | Comparar com o momento atual | <FlyqlCode code={`now()`} inline /> | <FlyqlCode code={`expires_at < now()`} inline /> |
-| Comparar com hoje (ciente do fuso horário) | <FlyqlCode code={`today()`} inline /> | <FlyqlCode code={`scheduled_for = today('UTC')`} inline /> |
-| Comparar com início do dia/semana/mês | <FlyqlCode code={`startOf()`} inline /> | <FlyqlCode code={`event_time > startOf('week')`} inline /> |
+| Comparar com o dia de hoje (tendo em conta o fuso horário) | <FlyqlCode code={`today()`} inline /> | <FlyqlCode code={`scheduled_for = today('UTC')`} inline /> |
+| Comparar com o início do dia / da semana / do mês | <FlyqlCode code={`startOf()`} inline /> | <FlyqlCode code={`event_time > startOf('week')`} inline /> |
 
-Literais string permanecem constantes — a mesma string de consulta devolve o mesmo SQL dia após dia. Funções temporais são avaliadas em tempo de execução, pelo que a mesma consulta FlyQL produz uma janela temporal diferente em cada execução.
+Os literais de string permanecem constantes — a mesma string de consulta devolve o mesmo SQL, dia após dia. As funções temporais são avaliadas em tempo de execução, pelo que a mesma consulta FlyQL produz uma janela temporal diferente em cada execução.

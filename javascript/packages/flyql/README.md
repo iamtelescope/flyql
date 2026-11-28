@@ -63,6 +63,19 @@ const matches = match("status = 200 and active", data)
 console.log(`Matches: ${matches}`) // true
 ```
 
+The regex operators (`~` and `!~`) need a regex engine. There is no default, because the built-in `RegExp` is not safe for patterns from users. Install an RE2 package and pass it in:
+
+```javascript
+import { RE2JS } from 're2js'
+import { match } from 'flyql/matcher'
+
+match('host ~ "^prod-"', data, null, { regexEngine: RE2JS }) // true
+```
+
+Use `{ regexEngine: 'native' }` to select `RegExp` if you trust the source of the patterns. All other operators, `like` included, work without an engine. See [Pattern Matching](https://docs.flyql.dev/syntax/pattern-matching/#javascript-regex-engine).
+
+`like` and `ilike` have a work limit, so a pattern from a user cannot block the event loop: the `maxLikeSteps` option (default 10,000,000 steps, `0` removes the limit). Usual patterns do not come near it. See [JavaScript LIKE Work Limit](https://docs.flyql.dev/syntax/pattern-matching/#javascript-like-work-limit).
+
 ### Transformers
 
 ```javascript

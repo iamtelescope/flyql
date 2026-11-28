@@ -18,7 +18,7 @@ FlyQL은 다음 비교 연산자를 지원합니다.
 <FlyqlCode code={`status = 200`} />
 <FlyqlCode code={`service != "api-gateway"`} />
 
-연산자의 양쪽에는 <FlyqlToken type="key">키</FlyqlToken>와 <FlyqlToken type="value">값</FlyqlToken>이 모두 필요합니다.
+연산자의 양쪽, 즉 <FlyqlToken type="key">key</FlyqlToken>와 <FlyqlToken type="value">value</FlyqlToken>가 모두 필요합니다.
 
 ## 숫자 비교
 
@@ -36,7 +36,7 @@ FlyQL은 다음 비교 연산자를 지원합니다.
 
 ## 문자열 비교
 
-같은 연산자 (<FlyqlToken type="operator">{'>'}</FlyqlToken>, <FlyqlToken type="operator">{'>='}</FlyqlToken>, <FlyqlToken type="operator">{'<'}</FlyqlToken>, <FlyqlToken type="operator">{'<='}</FlyqlToken>)는 문자열 값에도 동작하며, 이 경우 사전식(알파벳 순) 비교를 수행합니다:
+같은 연산자 (<FlyqlToken type="operator">{'>'}</FlyqlToken>, <FlyqlToken type="operator">{'>='}</FlyqlToken>, <FlyqlToken type="operator">{'<'}</FlyqlToken>, <FlyqlToken type="operator">{'<='}</FlyqlToken>)는 문자열 값에도 동작하며, 이 경우 사전식(알파벳순) 비교를 수행합니다.
 
 <FlyqlCode code={`name > 'm'`} />
 <FlyqlCode code={`path <= '/api/z'`} />
@@ -51,27 +51,27 @@ FlyQL은 다음 비교 연산자를 지원합니다.
 <FlyqlCode code={`message ~ "timeout|connection refused"`} />
 <FlyqlCode code={`host !~ "^test-.*"`} />
 
-Regex 패턴은 대상 데이터베이스 또는 런타임의 문법을 따릅니다. regex 플래그와 상세 정보는 [패턴 매칭](/ko/syntax/pattern-matching/)을 참고하세요.
+Regex 패턴은 대상 데이터베이스 또는 런타임의 구문을 따릅니다. regex 플래그와 상세 정보는 [패턴 매칭](/ko/syntax/pattern-matching/)을 참고하세요.
 
 :::note
-`~`와 `!~` 연산자는 시간 함수 값(예: `ago(1h)`, `now()`)과 함께 사용할 수 없습니다. 사용하면 parse error가 발생합니다. 마찬가지로 `in`, `has`, `like`, `ilike` 연산자도 함수 값과 호환되지 않습니다.
+`~`와 `!~` 연산자는 시간 함수 값(예: `ago(1h)`, `now()`)과 함께 사용할 수 없습니다. 사용하면 파싱 오류가 발생합니다. 마찬가지로 `in`, `has`, `like`, `ilike` 연산자도 함수 값과 호환되지 않습니다.
 :::
 
-## 리스트 포함 여부
+## 리스트 멤버십
 
 | 연산자 | 이름 | 예제 |
 |--------|------|------|
 | <FlyqlToken type="operator">in</FlyqlToken> | 리스트에 포함됨 | <FlyqlCode code={`status in [200, 201]`} inline /> |
 | <FlyqlToken type="operator">not in</FlyqlToken> | 리스트에 포함되지 않음 | <FlyqlCode code={`env not in ['dev', 'test']`} inline /> |
 
-리스트 구문 규칙은 [리스트](/ko/syntax/lists/) 페이지를 참고하세요.
+자세한 리스트 구문 규칙은 [리스트](/ko/syntax/lists/) 페이지를 참고하세요.
 
 ## 패턴 매칭 (LIKE)
 
 | 연산자 | 이름 | 예제 |
 |--------|------|------|
-| <FlyqlToken type="operator">like</FlyqlToken> | Like 패턴 | <FlyqlCode code={`message like 'error%'`} inline /> |
-| <FlyqlToken type="operator">not like</FlyqlToken> | Not like 패턴 | <FlyqlCode code={`host not like 'test%'`} inline /> |
+| <FlyqlToken type="operator">like</FlyqlToken> | like 패턴 | <FlyqlCode code={`message like 'error%'`} inline /> |
+| <FlyqlToken type="operator">not like</FlyqlToken> | not like 패턴 | <FlyqlCode code={`host not like 'test%'`} inline /> |
 | <FlyqlToken type="operator">ilike</FlyqlToken> | 대소문자 구분 없는 like | <FlyqlCode code={`message ilike 'Error%'`} inline /> |
 | <FlyqlToken type="operator">not ilike</FlyqlToken> | 대소문자 구분 없는 not like | <FlyqlCode code={`host not ilike 'TEST%'`} inline /> |
 
@@ -79,12 +79,12 @@ Regex 패턴은 대상 데이터베이스 또는 런타임의 문법을 따릅�
 <FlyqlCode code={`host not like '%-staging'`} />
 <FlyqlCode code={`path ilike '/API/%'`} />
 
-SQL 스타일의 패턴 매칭으로 두 가지 와일드카드를 사용합니다:
+두 가지 와일드카드를 사용하는 SQL 방식의 패턴 매칭입니다.
 
-- <FlyqlToken type="operator">%</FlyqlToken> — 임의의 문자열과 일치 (빈 문자열 포함)
+- <FlyqlToken type="operator">%</FlyqlToken> — 임의의 문자 시퀀스와 일치 (빈 시퀀스 포함)
 - <FlyqlToken type="operator">_</FlyqlToken> — 정확히 한 문자와 일치
 
-와일드카드를 리터럴로 매칭하려면 백슬래시로 이스케이프하세요: `\%`는 리터럴 `%`와, `\_`는 리터럴 `_`와 일치합니다.
+와일드카드를 리터럴로 매칭하려면 백슬래시로 이스케이프하세요. `\%`는 리터럴 `%`와, `\_`는 리터럴 `_`와 일치합니다.
 
 자세한 내용과 예제는 [패턴 매칭](/ko/syntax/pattern-matching/)을 참고하세요.
 
@@ -100,13 +100,13 @@ SQL 스타일의 패턴 매칭으로 두 가지 와일드카드를 사용합니�
 
 <FlyqlToken type="operator">has</FlyqlToken> 연산자는 타입에 따라 다른 포함 검사를 수행합니다.
 
-- **String** — 부분 문자열 매칭: <FlyqlCode code={`message has 'error'`} inline />는 <FlyqlToken type="key">message</FlyqlToken>에 <FlyqlToken type="string">"error"</FlyqlToken>가 포함되면 true
-- **Map** — 키 존재 검사: <FlyqlCode code={`metadata has 'region'`} inline />은 map에 <FlyqlToken type="string">"region"</FlyqlToken> 키가 있으면 true
-- **Array/List** — 항목 포함 검사: <FlyqlCode code={`tags has 'web'`} inline />은 array에 <FlyqlToken type="string">"web"</FlyqlToken>가 포함되면 true
-- **JSON** — 키 존재 검사: <FlyqlCode code={`data has 'name'`} inline />은 JSON 객체에 <FlyqlToken type="string">"name"</FlyqlToken> 키가 있으면 true
+- **String** — 부분 문자열 일치: <FlyqlCode code={`message has 'error'`} inline />는 <FlyqlToken type="key">message</FlyqlToken>에 <FlyqlToken type="string">"error"</FlyqlToken>가 포함되면 true
+- **Map** — 키 존재 여부: <FlyqlCode code={`metadata has 'region'`} inline />은 맵에 <FlyqlToken type="string">"region"</FlyqlToken> 키가 있으면 true
+- **Array/List** — 항목 멤버십: <FlyqlCode code={`tags has 'web'`} inline />은 배열에 <FlyqlToken type="string">"web"</FlyqlToken>가 포함되면 true
+- **JSON** — 키 존재 여부: <FlyqlCode code={`data has 'name'`} inline />은 JSON 객체에 <FlyqlToken type="string">"name"</FlyqlToken> 키가 있으면 true
 - **Null/빈 값** — <FlyqlToken type="operator">has</FlyqlToken>와 <FlyqlToken type="operator">not has</FlyqlToken> 모두 항상 false
 
-<FlyqlToken type="operator">has</FlyqlToken>는 단일 값만 받으며 리스트는 받지 않습니다. 값 집합에 대한 포함 여부를 확인하려면 <FlyqlToken type="operator">in</FlyqlToken>을 사용하세요.
+<FlyqlToken type="operator">has</FlyqlToken>는 단일 값만 받으며 리스트는 받지 않습니다. 값 집합에 대한 멤버십을 확인하려면 <FlyqlToken type="operator">in</FlyqlToken>을 사용하세요.
 
 ## 연산자 요약
 
@@ -124,7 +124,7 @@ SQL 스타일의 패턴 매칭으로 두 가지 와일드카드를 사용합니�
 | <FlyqlToken type="operator">not in</FlyqlToken> | 리스트에 포함되지 않음 | <FlyqlCode code={`s not in [3]`} inline /> |
 | <FlyqlToken type="operator">has</FlyqlToken> | 포함함 | <FlyqlCode code={`msg has 'err'`} inline /> |
 | <FlyqlToken type="operator">not has</FlyqlToken> | 포함하지 않음 | <FlyqlCode code={`msg not has 'ok'`} inline /> |
-| <FlyqlToken type="operator">like</FlyqlToken> | Like 패턴 | <FlyqlCode code={`msg like 'err%'`} inline /> |
-| <FlyqlToken type="operator">not like</FlyqlToken> | Not like | <FlyqlCode code={`msg not like 'ok%'`} inline /> |
-| <FlyqlToken type="operator">ilike</FlyqlToken> | Like (대소문자 구분 없음) | <FlyqlCode code={`msg ilike 'Err%'`} inline /> |
-| <FlyqlToken type="operator">not ilike</FlyqlToken> | Not like (대소문자 구분 없음) | <FlyqlCode code={`msg not ilike 'Ok%'`} inline /> |
+| <FlyqlToken type="operator">like</FlyqlToken> | like 패턴 | <FlyqlCode code={`msg like 'err%'`} inline /> |
+| <FlyqlToken type="operator">not like</FlyqlToken> | not like | <FlyqlCode code={`msg not like 'ok%'`} inline /> |
+| <FlyqlToken type="operator">ilike</FlyqlToken> | like (대소문자 구분 없음) | <FlyqlCode code={`msg ilike 'Err%'`} inline /> |
+| <FlyqlToken type="operator">not ilike</FlyqlToken> | not like (대소문자 구분 없음) | <FlyqlCode code={`msg not ilike 'Ok%'`} inline /> |

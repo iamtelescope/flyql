@@ -3,43 +3,44 @@ title: SQL 방언
 description: FlyQL이 ClickHouse, PostgreSQL, StarRocks용 SQL을 생성하는 방식
 ---
 
+import { Tabs, TabItem } from '@astrojs/starlight/components'
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
 import FlyqlToken from '../../../../components/FlyqlToken.astro'
 import SqlExamplesTable from '../../../../components/SqlExamplesTable.astro'
 import { rows as mapAccess } from '../../../../snippets/sql/shared/map-access.js'
 import { rows as arrayAccess } from '../../../../snippets/sql/shared/array-access.js'
 
-FlyQL generator는 모든 값을 포함한(escape된) 일반 SQL 문자열 형태의 WHERE 절 fragment를 생성합니다. 동일한 FlyQL 쿼리라도 대상 dialect에 따라 서로 다른 SQL이 생성됩니다.
+FlyQL 생성기는 모든 값이 (이스케이프되어) 포함된 일반 SQL 문자열 형태의 WHERE 절 조각을 만듭니다. 동일한 FlyQL 쿼리라도 대상 방언에 따라 서로 다른 SQL이 생성됩니다.
 
 ## 지원하는 방언
 
-- [ClickHouse](/ko/sql/clickhouse/) — column quoting 없음, regex에는 `match()`, JSON 문자열에는 `JSONExtract` 함수 사용
-- [PostgreSQL](/ko/sql/postgresql/) — 큰따옴표 identifier, regex에는 `~`, JSONB operator 사용
-- [StarRocks](/ko/sql/starrocks/) — 백틱 identifier, regex에는 `regexp()`, JSON 문자열에는 `parse_json()` 사용
+- [ClickHouse](/ko/sql/clickhouse/) — 컬럼에 따옴표 없음, regex에는 `match()`, JSON 문자열에는 `JSONExtract` 함수 사용
+- [PostgreSQL](/ko/sql/postgresql/) — 큰따옴표로 감싼 식별자, regex에는 `~`, JSONB 연산자 사용
+- [StarRocks](/ko/sql/starrocks/) — 백틱으로 감싼 식별자, regex에는 `regexp()`, JSON 문자열에는 `parse_json()` 사용
 
 ## 주요 차이점
 
 | 기능 | ClickHouse | PostgreSQL | StarRocks |
 |---------|-----------|-----------|-----------|
-| Column quoting | 없음 | `"name"` | `` `name` `` |
+| 컬럼 따옴표 | 없음 | `"name"` | `` `name` `` |
 | Regex | `match(col, 'pat')` | `"col" ~ 'pat'` | `` regexp(`col`, 'pat') `` |
-| Negated regex | `NOT match(col, 'pat')` | `"col" !~ 'pat'` | `` NOT regexp(`col`, 'pat') `` |
-| Wildcard | `col LIKE 'val%'` | `"col" LIKE 'val%'` | `` `col` LIKE 'val%' `` |
-| Boolean ops | `AND` / `OR` | `AND` / `OR` | `AND` / `OR` |
-| Empty `IN []` | `0` | `FALSE` | `0` |
-| Empty `NOT IN []` | `1` | `TRUE` | `1` |
-| String <FlyqlToken type="operator">has</FlyqlToken> | `position(col, 'v') > 0` | `position('v' in "col") > 0` | `` INSTR(`col`, 'v') > 0 `` |
-| Array <FlyqlToken type="operator">has</FlyqlToken> | `has(col, 'v')` | `'v' = ANY("col")` | `` array_contains(`col`, 'v') `` |
+| 부정 regex | `NOT match(col, 'pat')` | `"col" !~ 'pat'` | `` NOT regexp(`col`, 'pat') `` |
+| 와일드카드 | `col LIKE 'val%'` | `"col" LIKE 'val%'` | `` `col` LIKE 'val%' `` |
+| 불리언 연산자 | `AND` / `OR` | `AND` / `OR` | `AND` / `OR` |
+| 빈 `IN []` | `0` | `FALSE` | `0` |
+| 빈 `NOT IN []` | `1` | `TRUE` | `1` |
+| 문자열 <FlyqlToken type="operator">has</FlyqlToken> | `position(col, 'v') > 0` | `position('v' in "col") > 0` | `` INSTR(`col`, 'v') > 0 `` |
+| 배열 <FlyqlToken type="operator">has</FlyqlToken> | `has(col, 'v')` | `'v' = ANY("col")` | `` array_contains(`col`, 'v') `` |
 | Map <FlyqlToken type="operator">has</FlyqlToken> | `mapContains(col, 'k')` | `"col" ? 'k'` | `` array_contains(map_keys(`col`), 'k') `` |
 | JSON <FlyqlToken type="operator">has</FlyqlToken> | `JSONHas(toJSONString(col), 'k')` | `"col" ? 'k'` | `json_exists(...)` |
 
-## JSON 접근: 가장 큰 차이점
+## JSON 접근 — 가장 큰 차이점
 
-각 dialect는 중첩 JSON column을 매우 다르게 처리합니다.
+각 방언은 중첩 JSON 컬럼을 매우 다르게 처리합니다.
 
 **FlyQL 입력:** <FlyqlCode code={`data.user.name = 'john'`} inline />
 
-**ClickHouse** (native JSON column):
+**ClickHouse** (네이티브 JSON 컬럼):
 ```sql
 data.`user`.`name` = 'john'
 ```
@@ -56,46 +57,146 @@ multiIf(JSONType(data, 'user', 'name') = 'String',
   AND "data"->'user'->>'name' = 'john')
 ```
 
-**StarRocks** (native JSON):
+**StarRocks** (네이티브 JSON):
 ```sql
 `data`->'\"user\"'->'\"name\"' = 'john'
 ```
 
-전체 예제는 각 dialect 페이지를 참고하세요.
+전체 예제는 각 방언 페이지를 참고하세요.
 
 ## Map 접근
 
-**FlyQL 입력:** <FlyqlCode code={`metadata.key1 = 'value1'`} inline />
-
 <SqlExamplesTable
     rows={mapAccess}
-    metaHeader="Dialect"
+    sqlHeader="생성된 SQL"
+    metaHeader="방언"
     metaLabels={['ClickHouse', 'PostgreSQL', 'StarRocks']}
 />
 
-ClickHouse는 Map 접근에 `equals()`/`notEquals()` 함수를 사용합니다. PostgreSQL은 hstore `->` operator를 사용합니다. StarRocks는 bracket 표기를 직접 사용합니다.
+ClickHouse는 Map 접근에 `equals()`/`notEquals()` 함수를 사용합니다. PostgreSQL은 hstore `->` 연산자를 사용합니다. StarRocks는 대괄호 표기법을 그대로 사용합니다.
 
 ## Array 접근
 
-**FlyQL 입력:** <FlyqlCode code={`tags.0 = 'first'`} inline /> (FlyQL에서는 0-based index)
+FlyQL의 배열 인덱스는 어디서나 0부터 시작합니다. 세 방언 모두 SQL 계층에서 1부터 시작하는 배열을 사용하므로, 생성기는 출력하기 전에 flyql 인덱스에 1을 더합니다.
 
 <SqlExamplesTable
     rows={arrayAccess}
-    metaHeader="Dialect"
+    sqlHeader="생성된 SQL"
+    metaHeader="방언"
     metaLabels={['ClickHouse', 'PostgreSQL', 'StarRocks']}
 />
 
-FlyQL의 배열 인덱스는 모든 방언에서 일관되게 0 기반입니다. 세 방언 모두 SQL 계층에서 1 기반 배열을 사용하므로, 생성기는 출력하기 전에 flyql 인덱스에 1을 더합니다. 동일한 FlyQL 표현식은 방언마다 서로 다른 SQL 문자열을 생성하지만(식별자 인용 및 함수 구문의 차이), 동일한 기반 데이터에 대해 동일한 결과로 평가됩니다.
+동일한 FlyQL 표현식은 방언마다 서로 다른 SQL 문자열을 만들지만(식별자 따옴표와 함수 구문의 차이 때문), 같은 기반 데이터에 대해서는 같은 결과로 평가됩니다.
+
+## 중첩 컬럼
+
+생성기의 컬럼은 **자식**을 가질 수 있습니다. 자식이 있는 컬럼은 그룹입니다. 그룹에는 자체 SQL이 없으며, 각 자식은 자체 타입, SQL 표현식, 허용 값을 가진 완전한 컬럼입니다. 이때 <FlyqlCode code={`subject.kind`} inline /> 같은 키는 한 컬럼 안의 경로가 아니라 컬럼 `subject`의 자식 `kind`를 뜻합니다.
+
+쿼리가 API 응답이나 중첩 메시지의 이름을 그대로 써야 하고, 각 리프가 별개의 컬럼 또는 SQL 표현식일 때 사용하세요.
+
+<Tabs syncKey="lang">
+<TabItem label="Go">
+
+```go
+import (
+    flyql "github.com/iamtelescope/flyql/golang/v2"
+    postgresqlgen "github.com/iamtelescope/flyql/golang/v2/generators/postgresql"
+)
+
+columns := map[string]*postgresqlgen.Column{
+    "subject": postgresqlgen.NewColumn(postgresqlgen.ColumnDef{
+        Name: "subject",
+        Children: []postgresqlgen.ColumnDef{
+            {Name: "kind", Type: "text", RawIdentifier: "rb.subject_kind", Values: []string{"user", "group"}},
+            {Name: "name", Type: "text", RawIdentifier: "coalesce(u.username, g.slug)"},
+        },
+    }),
+}
+
+result, _ := flyql.Parse("subject.kind = 'user' and subject.name ~ '^ops'")
+sql, _ := postgresqlgen.ToSQLWhere(result.Root, columns)
+// rb.subject_kind = 'user' AND coalesce(u.username, g.slug) ~ '^ops'
+```
+
+</TabItem>
+<TabItem label="Python">
+
+```python
+from flyql import parse
+from flyql.generators.postgresql import Column, to_sql_where
+
+columns = {
+    "subject": Column(
+        "subject",
+        children=[
+            Column("kind", "text", ["user", "group"], raw_identifier="rb.subject_kind"),
+            Column("name", "text", raw_identifier="coalesce(u.username, g.slug)"),
+        ],
+    ),
+}
+
+result = parse("subject.kind = 'user' and subject.name ~ '^ops'")
+sql = to_sql_where(result.root, columns)
+# rb.subject_kind = 'user' AND coalesce(u.username, g.slug) ~ '^ops'
+```
+
+</TabItem>
+<TabItem label="JavaScript">
+
+```javascript
+import { parse } from 'flyql'
+import { generateWhere, newColumn } from 'flyql/generators/postgresql'
+
+const columns = {
+    subject: newColumn({
+        name: 'subject',
+        children: [
+            { name: 'kind', type: 'text', rawIdentifier: 'rb.subject_kind', values: ['user', 'group'] },
+            { name: 'name', type: 'text', rawIdentifier: 'coalesce(u.username, g.slug)' },
+        ],
+    }),
+}
+
+const result = parse("subject.kind = 'user' and subject.name ~ '^ops'")
+const sql = generateWhere(result.root, columns)
+// rb.subject_kind = 'user' AND coalesce(u.username, g.slug) ~ '^ops'
+```
+
+</TabItem>
+</Tabs>
+
+규칙은 세 방언 모두에서 같으며, `WHERE`, `SELECT`, 그리고 값 쪽의 컬럼 참조에 똑같이 적용됩니다.
+
+- **해석.** 생성기는 다음 키 세그먼트가 자식의 이름인 동안 자식을 따라 내려갑니다. 자식 이름은 대소문자까지 정확히 일치해야 합니다. 자식도 자신의 자식을 가질 수 있습니다.
+- **자식은 일반 컬럼입니다.** 키가 도달한 컬럼은 최상위 컬럼처럼 사용됩니다. SQL 식별자, 타입 검사, 허용 값, transformer, 모든 연산자가 그대로 적용됩니다.
+- **리프 뒤의 경로.** 리프 뒤에 남은 세그먼트는 리프의 타입에 따라 그 리프 안의 경로가 됩니다. <FlyqlCode code={`subject.details.reason`} inline />은 JSON 자식 `details`의 키 `reason`을 읽습니다.
+- **식별자.** 원시 식별자가 있는 자식은 그 텍스트를 SQL에 그대로 넣습니다. 원시 식별자가 없는 자식은 자신의 이름을 방언에 맞게 따옴표 처리해 사용합니다.
+- **그룹에는 타입이 없습니다.** 자식이 있는 컬럼의 타입, 원시 식별자, 허용 값은 사용되지 않습니다.
+
+중첩 컬럼에만 해당하는 오류는 두 가지입니다.
+
+| 쿼리 | 오류 |
+|---|---|
+| <FlyqlCode code={`subject.foo = 1`} inline /> | `unknown column: subject.foo` |
+| <FlyqlCode code={`subject = 1`} inline /> | `subject has columns of its own: kind, name` |
+
+컬럼 맵에 `"subject.kind"`처럼 점이 들어간 명시적인 키도 있으면, 같은 경로의 자식이 아니라 그 항목이 사용됩니다.
+
+스키마 브리지(`ToFlyQLSchema` / `to_flyql_schema` / `toFlyQLSchema`)는 자식을 함께 전달하므로, 검증기와 에디터는 <FlyqlCode code={`subject.kind`} inline />를 그 타입 및 값과 함께 인식합니다. [컬럼 타입](/ko/advanced/column-types/#방언-컬럼에서-flyqlcolumnschema로-연결하기)을 참고하세요.
+
+:::caution[원시 식별자는 SQL 텍스트입니다]
+생성기는 원시 식별자를 이스케이프 없이 SQL에 넣습니다. 그래서 `coalesce(u.username, g.slug)` 같은 표현식도 원시 식별자가 될 수 있습니다. 원시 식별자는 코드에 직접 작성하세요. 사용자 입력으로 만들어서는 절대 안 됩니다.
+:::
 
 ## 출력 형식
 
-Generator는 WHERE 절 fragment를 반환합니다. `WHERE` 키워드도 없고, parameterized placeholder도 없습니다. 모든 값은 escape되어 직접 포함됩니다.
+생성기는 WHERE 절 조각을 반환합니다. `WHERE` 키워드도 없고, 파라미터화된 placeholder도 없습니다. 모든 값은 이스케이프되어 직접 포함됩니다.
 
 ```
-message = 'hello' and count > 10
+message = 'hello' AND count > 10
 ```
 
-다음과 같은 형태가 아닙니다:
+다음과 같은 형태가 아닙니다.
 
 ```
 WHERE message = ? AND count > ?

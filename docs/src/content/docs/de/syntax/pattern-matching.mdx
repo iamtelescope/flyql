@@ -1,5 +1,5 @@
 ---
-title: Pattern Matching
+title: Musterabgleich
 description: Regex- und Wildcard-Matching in FlyQL
 ---
 
@@ -8,7 +8,7 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
 ## Regex-Matching
 
-Verwende <FlyqlToken type="operator">{'~'}</FlyqlToken>, um einen Wert gegen einen regulären Ausdruck zu prüfen, und <FlyqlToken type="operator">{'!~'}</FlyqlToken>, um das Matching zu negieren:
+Verwende <FlyqlToken type="operator">{'~'}</FlyqlToken>, um einen Wert gegen eine Regex zu matchen, und <FlyqlToken type="operator">{'!~'}</FlyqlToken>, um den Match zu negieren:
 
 <FlyqlCode code={`message ~ "error.*timeout"`} />
 <FlyqlCode code={`path !~ "^/health"`} />
@@ -22,10 +22,38 @@ Verwende <FlyqlToken type="operator">{'~'}</FlyqlToken>, um einen Wert gegen ein
 
 Die Regex-Syntax hängt vom Ziel-Backend ab:
 
-- **ClickHouse** – verwendet die Funktion `match()` (RE2-Syntax)
-- **PostgreSQL** – verwendet die Operatoren <FlyqlToken type="operator">{'~'}</FlyqlToken> und <FlyqlToken type="operator">{'!~'}</FlyqlToken> (POSIX-Regex)
-- **StarRocks** – verwendet die Funktion `regexp`
-- **In-Memory-Matcher** – verwendet die Regex-Engine der Host-Sprache (Go `regexp`, Python `re2`, JS `RegExp`)
+- **ClickHouse** — verwendet die Funktion `match()` (RE2-Syntax)
+- **PostgreSQL** — verwendet die Operatoren <FlyqlToken type="operator">{'~'}</FlyqlToken> und <FlyqlToken type="operator">{'!~'}</FlyqlToken> (POSIX-Regex)
+- **StarRocks** — verwendet die Funktion `regexp`
+- **In-Memory-Matcher** — verwendet die Regex-Engine der Host-Sprache:
+  - Go: `regexp` aus der Standardbibliothek (RE2-basiert, immer verfügbar)
+  - Python: `google-re2` über das optionale Extra `[re2]` (erforderlich für `~` und die LIKE-Operatoren; andernfalls wird `ERR_RE2_MISSING` ausgelöst)
+  - JavaScript: die Engine, die du mit der Option `regexEngine` auswählst. Es gibt keine Standard-Engine; siehe [JavaScript-Regex-Engine](#javascript-regex-engine)
+
+  Portable Muster sollten auf Rückwärtsreferenzen und Lookahead verzichten. Eine RE2-Engine lehnt beides ab, in allen drei Sprachen. Nur die JavaScript-Engine `'native'` akzeptiert sie.
+
+### JavaScript-Regex-Engine
+
+Das in JavaScript eingebaute `RegExp` arbeitet mit Backtracking. Schon ein kurzes Muster wie `(a+)+$` kann die Event-Loop sehr lange blockieren, daher ist `RegExp` für ein Muster, das von einem Benutzer stammt, nicht sicher. Aus diesem Grund hat der JavaScript-Matcher keine Standard-Regex-Engine: Du wählst eine mit der Option `regexEngine` von `match()` oder `Evaluator` aus. Ohne sie werfen <FlyqlToken type="operator">{'~'}</FlyqlToken> und <FlyqlToken type="operator">{'!~'}</FlyqlToken> einen `FlyqlError` (Code `regex_engine_missing`). Es gibt keinen stillschweigenden Fallback auf `RegExp`. Alle anderen Operatoren, einschließlich `like` und `ilike`, funktionieren ohne Engine.
+
+Die empfohlene Engine ist RE2, die in linearer Zeit matcht. Sie verwendet denselben Regex-Dialekt wie die Matcher in Python und Go. FlyQL hat keine Abhängigkeit von einem RE2-Paket: Installiere eines und übergib es. [`re2js`](https://www.npmjs.com/package/re2js) ist eine reine JavaScript-Portierung, die in Node.js und im Browser funktioniert:
+
+```javascript
+import { RE2JS } from 're2js'
+import { match, Evaluator } from 'flyql/matcher'
+
+match('message ~ "error.*timeout"', data, null, { regexEngine: RE2JS })
+
+const evaluator = new Evaluator({ regexEngine: RE2JS })
+```
+
+`regexEngine` akzeptiert einen dieser Werte:
+
+| Wert | Verwendung |
+|------|------------|
+| Eine RE2-Implementierung mit einer Funktion `compile(pattern)`, etwa `RE2JS` | Empfohlen. Lineare Zeit, sicher für Muster von Benutzern. |
+| Eine Funktion `(pattern, flags) => compiled` | Für andere Engines. `flags` enthält null oder mehr der Buchstaben `i`, `m`, `s`, `u`. `compiled` muss eine Funktion `test(text)` haben, die im gesamten Text sucht. Beispiel für das native Add-on [`re2`](https://www.npmjs.com/package/re2): `(pattern, flags) => new RE2(pattern, flags)`. |
+| `'native'` | Das Opt-out: das eingebaute `RegExp`. Verwende es nur, wenn du der Quelle der Muster vertraust. |
 
 Setze das Muster in Anführungszeichen, wenn es Leerzeichen oder Sonderzeichen enthält:
 
@@ -38,28 +66,28 @@ Du kannst das Verhalten von Regex-Mustern mit Inline-Flags am Anfang des Musters
 
 #### `(?i)` — Groß-/Kleinschreibung ignorieren
 
-Das Muster gleicht unabhängig von Groß- und Kleinschreibung ab:
+Das Muster matcht unabhängig von der Groß-/Kleinschreibung:
 
 <FlyqlCode code={`message ~ "(?i)error"`} />
 <FlyqlCode code={`level ~ "(?i)^(warn|error|fatal)$"`} />
 
-`(?i)error` passt auf „Error", „ERROR", „error" usw.
+`(?i)error` passt auf „Error“, „ERROR“, „error“ usw.
 
 #### `(?m)` — Mehrzeilig
 
-Ändert das Verhalten von `^` und `$`, sodass sie den Anfang und das Ende jeder **Zeile** abgleichen statt den Anfang und das Ende der gesamten Zeichenkette:
+Ändert das Verhalten von `^` und `$`, sodass sie auf den Anfang und das Ende jeder **Zeile** passen statt auf den Anfang und das Ende des gesamten Strings:
 
 <FlyqlCode code={`log ~ "(?m)^ERROR"`} />
 
-Ohne `(?m)`, `^ERROR` greift nur, wenn die gesamte Zeichenkette mit „ERROR" beginnt. Mit `(?m)` wird auch „INFO first\nERROR second" gefunden, weil „ERROR" am Anfang einer Zeile steht.
+Ohne `(?m)` passt `^ERROR` nur, wenn der gesamte String mit „ERROR“ beginnt. Mit `(?m)` passt es auch auf „INFO first\nERROR second“, weil „ERROR“ am Anfang einer Zeile steht.
 
 #### `(?s)` — Dotall
 
-Lässt `.` **jedes** Zeichen einschließlich Zeilenumbrüche abgleichen. Standardmäßig gleicht `.` kein `\n` ab:
+Lässt `.` auf **jedes** Zeichen einschließlich Zeilenumbrüchen passen. Standardmäßig passt `.` nicht auf `\n`:
 
 <FlyqlCode code={`log ~ "(?s)start.*end"`} />
 
-Ohne `(?s)` matcht `start.*end` nicht auf „start\nend", da `.` den Zeilenumbruch nicht überquert. Mit `(?s)` wird es gefunden.
+Ohne `(?s)` passt `start.*end` nicht auf „start\nend“, da `.` den Zeilenumbruch nicht überschreitet. Mit `(?s)` passt es.
 
 #### Flags kombinieren
 
@@ -74,20 +102,20 @@ Alle drei Flags funktionieren in jedem FlyQL-Backend:
 
 | Backend | `(?i)` | `(?m)` | `(?s)` |
 |---------|--------|--------|--------|
-| **ClickHouse** | Yes | Yes | Yes |
-| **PostgreSQL** | Yes | Yes | Yes |
-| **StarRocks** | Yes | Yes | Yes |
-| **Go Matcher** | Yes | Yes | Yes |
-| **Python Matcher** | Yes | Yes | Yes |
-| **JavaScript Matcher** | Yes | Yes | Yes |
+| **ClickHouse** | Ja | Ja | Ja |
+| **PostgreSQL** | Ja | Ja | Ja |
+| **StarRocks** | Ja | Ja | Ja |
+| **Go-Matcher** | Ja | Ja | Ja |
+| **Python-Matcher** | Ja | Ja | Ja |
+| **JavaScript-Matcher** | Ja | Ja | Ja |
 
-Case-insensitives Matching kann mit Negation kombiniert werden, um Muster unabhängig von der Groß-/Kleinschreibung auszuschließen:
+Kombiniere Matching ohne Beachtung der Groß-/Kleinschreibung mit Negation, um Muster unabhängig von der Groß-/Kleinschreibung auszuschließen:
 
 <FlyqlCode code={`message ~ "(?i)error" and message !~ "(?i)warning"`} />
 
 ## LIKE-Matching
 
-Verwende <FlyqlToken type="operator">like</FlyqlToken> und <FlyqlToken type="operator">ilike</FlyqlToken> für SQL-artiges Muster-Matching mit Wildcards:
+Verwende <FlyqlToken type="operator">like</FlyqlToken> und <FlyqlToken type="operator">ilike</FlyqlToken> für Musterabgleich im SQL-Stil mit Wildcards:
 
 <FlyqlCode code={`host like 'prod%'`} />
 <FlyqlCode code={`service like 'api-%'`} />
@@ -95,16 +123,16 @@ Verwende <FlyqlToken type="operator">like</FlyqlToken> und <FlyqlToken type="ope
 
 | Operator | Bedeutung |
 |----------|-----------|
-| <FlyqlToken type="operator">like</FlyqlToken> | Wert passt auf das Muster (Groß-/Kleinschreibung beachten) |
+| <FlyqlToken type="operator">like</FlyqlToken> | Wert passt auf das Muster (Groß-/Kleinschreibung wird beachtet) |
 | <FlyqlToken type="operator">not like</FlyqlToken> | Wert passt nicht auf das Muster |
-| <FlyqlToken type="operator">ilike</FlyqlToken> | Wert passt auf das Muster (Groß-/Kleinschreibung ignorieren) |
-| <FlyqlToken type="operator">not ilike</FlyqlToken> | Wert passt nicht auf das Muster (Groß-/Kleinschreibung ignorieren) |
+| <FlyqlToken type="operator">ilike</FlyqlToken> | Wert passt auf das Muster (ohne Beachtung der Groß-/Kleinschreibung) |
+| <FlyqlToken type="operator">not ilike</FlyqlToken> | Wert passt nicht auf das Muster (ohne Beachtung der Groß-/Kleinschreibung) |
 
 ### Wildcards
 
 Zwei Wildcard-Zeichen stehen in <FlyqlToken type="operator">like</FlyqlToken> / <FlyqlToken type="operator">ilike</FlyqlToken>-Mustern zur Verfügung:
 
-| Wildcard | Bedeutung | Beispiel | Trifft zu |
+| Wildcard | Bedeutung | Beispiel | Passt auf |
 |----------|-----------|----------|-----------|
 | `%` | Beliebige Zeichenfolge (auch leer) | <FlyqlCode code={`host like 'prod%'`} inline /> | `prod`, `prod-1`, `production` |
 | `_` | Genau ein Zeichen | <FlyqlCode code={`code like 'E__'`} inline /> | `E01`, `Exx`, aber nicht `E1` oder `Error` |
@@ -122,11 +150,11 @@ Um ein literales `%` oder `_` zu matchen, escape es mit einem Backslash:
 <FlyqlCode code={`value like '100\\%'`} />
 <FlyqlCode code={`col like 'foo\\_bar'`} />
 
-`100\%` matcht den literalen String „100%", nicht „100" gefolgt von beliebigem Text.
+`100\%` passt auf den literalen String „100%“, nicht auf „100“ gefolgt von beliebigem Text.
 
-### Groß-/Kleinschreibung ignorieren
+### Matching ohne Beachtung der Groß-/Kleinschreibung
 
-Verwende <FlyqlToken type="operator">ilike</FlyqlToken> für Muster-Matching ohne Berücksichtigung der Groß-/Kleinschreibung:
+Verwende <FlyqlToken type="operator">ilike</FlyqlToken> für Musterabgleich ohne Beachtung der Groß-/Kleinschreibung:
 
 <FlyqlCode code={`message ilike '%error%'`} />
 <FlyqlCode code={`host not ilike 'TEST%'`} />
@@ -143,11 +171,29 @@ Verwende <FlyqlToken type="operator">like</FlyqlToken> für einfaches Wildcard-M
 
 ### Backend-Unterstützung
 
-Alle SQL-Backends (ClickHouse, PostgreSQL, StarRocks) erzeugen native `LIKE` / `ILIKE` / `NOT LIKE` / `NOT ILIKE` SQL-Operatoren. Der In-Memory-Matcher konvertiert das Muster intern in eine Regex.
+Alle SQL-Backends (ClickHouse, PostgreSQL, StarRocks) erzeugen die nativen SQL-Operatoren `LIKE` / `ILIKE` / `NOT LIKE` / `NOT ILIKE`. Der In-Memory-Matcher konvertiert das Muster in Python und Go intern in eine Regex (beide verwenden eine RE2-Engine). Der JavaScript-Matcher verwendet für `LIKE` kein `RegExp`: Er hat einen eigenen Matcher ohne Backtracking, sodass ein Muster mit vielen `%`-Wildcards die Event-Loop nicht blockieren kann, siehe [JavaScript-LIKE-Arbeitslimit](#javascript-like-arbeitslimit). `LIKE` benötigt keine Regex-Engine. Die Operatoren `~` und `!~` verwenden in JavaScript die Engine, die du auswählst, siehe [JavaScript-Regex-Engine](#javascript-regex-engine).
 
 :::note
-StarRocks `ILIKE` erfordert Version 2.5 oder höher.
+`ILIKE` in StarRocks erfordert Version 2.5 oder höher.
 :::
+
+### JavaScript-LIKE-Arbeitslimit
+
+Der JavaScript-Matcher teilt ein Muster an jedem `%` und sucht die Teile von links nach rechts. Für fast alle Muster ist der Aufwand linear in der Länge des Werts plus der Länge des Musters. Dazu gehört jedes Muster, in dem ein Teil nur aus literalem Text oder nur aus `_` besteht, etwa `%error%`, `api-%-prod` oder `E__`, und jedes Muster ohne `%`.
+
+Eine Art von Muster kann mehr Aufwand erfordern: ein Teil, der literalen Text und `_` mischt und zwischen zwei `%` steht, etwa `%a_b%`, wenn sein Text im Wert viele Male vorkommt. Der Matcher zählt die Zeichenvergleiche dieser Suche. Wenn ein Vergleich eines Werts mehr als `maxLikeSteps` davon benötigt, wirft der Matcher einen `FlyqlError` (Code `like_work_limit_exceeded`), sodass ein Muster von einem Benutzer die Event-Loop nicht blockieren kann. Der Standard ist `DEFAULT_MAX_LIKE_STEPS`, also 10,000,000, das sind einige zehn Millisekunden Arbeit. Übliche Muster und Werte kommen nicht in die Nähe dieses Limits.
+
+Setze das Limit mit der Option `maxLikeSteps` von `match()` oder `Evaluator`. Null oder weniger hebt das Limit auf; tu das nur, wenn du der Quelle der Muster vertraust.
+
+```javascript
+import { match, DEFAULT_MAX_LIKE_STEPS } from 'flyql/matcher'
+
+match("message like '%a_b%'", data) // limit: DEFAULT_MAX_LIKE_STEPS
+match("message like '%a_b%'", data, null, { maxLikeSteps: 100_000 }) // lower limit
+match("message like '%a_b%'", data, null, { maxLikeSteps: 0 }) // no limit
+```
+
+Die Matcher in Python und Go werten `LIKE` mit einer RE2-Engine aus, die linear ist, und haben keine solche Option.
 
 ## Beispiele
 

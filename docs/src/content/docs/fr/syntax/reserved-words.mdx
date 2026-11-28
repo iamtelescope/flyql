@@ -1,18 +1,18 @@
 ---
-title: Mots reserves
-description: Comment FlyQL gere les colonnes nommees comme des mots-cles et quand les guillemets sont necessaires
+title: Mots réservés
+description: Comment FlyQL gère les colonnes nommées comme des mots-clés et quand les guillemets sont nécessaires
 ---
 
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
 import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
-FlyQL utilise plusieurs mots-cles comme operateurs : <FlyqlToken type="operator">and</FlyqlToken>, <FlyqlToken type="operator">or</FlyqlToken>, <FlyqlToken type="operator">not</FlyqlToken>, <FlyqlToken type="operator">in</FlyqlToken>, <FlyqlToken type="operator">has</FlyqlToken>, <FlyqlToken type="operator">like</FlyqlToken>, <FlyqlToken type="operator">ilike</FlyqlToken>. Les valeurs <FlyqlToken type="value">true</FlyqlToken>, <FlyqlToken type="value">false</FlyqlToken> et <FlyqlToken type="value">null</FlyqlToken> sont egalement reservees.
+FlyQL utilise plusieurs mots-clés comme opérateurs : <FlyqlToken type="operator">and</FlyqlToken>, <FlyqlToken type="operator">or</FlyqlToken>, <FlyqlToken type="operator">not</FlyqlToken>, <FlyqlToken type="operator">in</FlyqlToken>, <FlyqlToken type="operator">has</FlyqlToken>, <FlyqlToken type="operator">like</FlyqlToken>, <FlyqlToken type="operator">ilike</FlyqlToken>. Les valeurs <FlyqlToken type="value">true</FlyqlToken>, <FlyqlToken type="value">false</FlyqlToken> et <FlyqlToken type="value">null</FlyqlToken> sont également réservées.
 
-Si votre schema comporte des colonnes portant ces noms, vous pouvez toujours les interroger. Le parseur desambiguise par le contexte — un mot-cle n'est traite comme operateur que lorsqu'il apparait en position d'operateur.
+Si votre schéma comporte des colonnes portant ces noms, vous pouvez toujours les interroger. Le parseur désambiguïse par le contexte — un mot-clé n'est traité comme opérateur que lorsqu'il apparaît en position d'opérateur.
 
-## Mots-cles comme noms de colonnes
+## Mots-clés comme noms de colonnes
 
-La plupart des mots-cles fonctionnent comme noms de colonnes sans syntaxe particuliere :
+La plupart des mots-clés fonctionnent comme noms de colonnes sans syntaxe particulière :
 
 <FlyqlCode code={`has = 1`} />
 <FlyqlCode code={`in = 'yes'`} />
@@ -23,36 +23,36 @@ La plupart des mots-cles fonctionnent comme noms de colonnes sans syntaxe partic
 <FlyqlCode code={`and = 1`} />
 <FlyqlCode code={`or = 1`} />
 
-Ils fonctionnent egalement dans les expressions composees :
+Ils fonctionnent également dans les expressions composées :
 
 <FlyqlCode code={`status = 200 and has = 1`} />
 <FlyqlCode code={`status = 200 and null = 0`} />
 
 ## L'exception `not`
 
-<FlyqlToken type="operator">not</FlyqlToken> est le seul mot-cle qui entre en conflit avec les noms de colonnes lorsqu'il est suivi d'un espace :
+<FlyqlToken type="operator">not</FlyqlToken> est le seul mot-clé qui entre en conflit avec les noms de colonnes lorsqu'il est suivi d'un espace :
 
 <FlyqlCode code={`not = 1`} />
 
-Cela echoue car le parseur lit <FlyqlToken type="operator">not</FlyqlToken> comme prefixe de negation, puis attend une cle ou `(` — pas `=`.
+Cela échoue car le parseur lit <FlyqlToken type="operator">not</FlyqlToken> comme préfixe de négation, puis attend une clé ou `(` — pas `=`.
 
 Sans espace, cela fonctionne :
 
 <FlyqlCode code={`not=1`} />
 
-Mais se fier aux espaces pour la correction est fragile. Utilisez plutot des identifiants entre guillemets :
+Mais se fier aux espaces pour obtenir un résultat correct est fragile. Utilisez plutôt des identifiants entre guillemets :
 
 <FlyqlCode code={`"not" = 1`} />
 <FlyqlCode code={`'not' = 1`} />
 
-Cela fonctionne aussi dans les expressions composees :
+Cela fonctionne aussi dans les expressions composées :
 
 <FlyqlCode code={`status = 200 and "not" = 1`} />
 
 ## Recommandation
 
-Si vos colonnes portent des noms de mots-cles FlyQL, **mettez-les entre guillemets** pour plus de clarte et de securite — meme lorsque le parseur peut desambiguiser sans guillemets :
+Si vos colonnes portent des noms de mots-clés FlyQL, **mettez-les entre guillemets** pour plus de clarté et de sécurité — même lorsque le parseur peut désambiguïser sans guillemets :
 
 <FlyqlCode code={`"has" = 1 and "in" = 'yes' and "not" = 0`} />
 
-Cela rend l'intention evidente pour quiconque lit la requete et evite les surprises en cas de changement d'espacement.
+Cela rend l'intention évidente pour quiconque lit la requête et évite les surprises en cas de changement d'espacement.

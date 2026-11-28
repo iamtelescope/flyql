@@ -71,9 +71,9 @@ bind_params(ast.root, {"code": 200, "env": "prod"})
 <FlyqlCode code={`env in [$current, 'staging', 'dev']`} />
 <FlyqlCode code={`code not in [$banned, 401, 403]`} />
 
-### टेम्पोरल फ़ंक्शन तर्क
+### टेम्पोरल फ़ंक्शन आर्गुमेंट
 
-पैरामीटर `ago()` के अंदर अवधि मानों, और `today()` तथा `startOf()` के अंदर टाइमज़ोन तर्कों को प्रतिस्थापित कर सकते हैं:
+पैरामीटर `ago()` के अंदर अवधि मानों, और `today()` तथा `startOf()` के अंदर टाइमज़ोन आर्गुमेंट को प्रतिस्थापित कर सकते हैं:
 
 <FlyqlCode code={`created > ago($duration)`} />
 <FlyqlCode code={`date = today($tz)`} />
@@ -81,9 +81,9 @@ bind_params(ast.root, {"code": 200, "env": "prod"})
 
 `ago()` पैरामीटर के लिए बाउंड मान एक अवधि स्ट्रिंग होनी चाहिए जैसे `"5m"`, `"1h"`, या `"7d"`।
 
-### ट्रांसफ़ॉर्मर तर्क
+### ट्रांसफ़ॉर्मर आर्गुमेंट
 
-पैरामीटर ट्रांसफ़ॉर्मर तर्क स्थितियों के अंदर दिखाई दे सकते हैं:
+पैरामीटर ट्रांसफ़ॉर्मर आर्गुमेंट की स्थितियों में दिखाई दे सकते हैं:
 
 <FlyqlCode code={`tags|split($sep) has $needle`} />
 
@@ -112,7 +112,7 @@ bindParams(ast.root, { code: 200, env: 'prod' })
 ### Go
 
 ```go
-import flyql "github.com/iamtelescope/flyql/golang"
+import flyql "github.com/iamtelescope/flyql/golang/v2"
 
 ast, _ := flyql.Parse(`status = $code and env = $env`)
 err := flyql.BindParams(ast.Root, map[string]any{
@@ -190,7 +190,7 @@ bind_params(parse("a = $x").root, {"x": 1, "y": 2})
 
 ### स्थितीय पैरामीटर
 
-स्थितीय पैरामीटर के लिए, `1` से अधिकतम संदर्भित सूचकांक तक के प्रत्येक सूचकांक को प्रदान किया जाना चाहिए। अंतरालों की अनुमति नहीं है:
+स्थितीय पैरामीटर के लिए, `1` से अधिकतम संदर्भित इंडेक्स तक के प्रत्येक इंडेक्स को प्रदान किया जाना चाहिए। अंतरालों की अनुमति नहीं है:
 
 ```python
 bind_params(parse("a = $1 and b = $3").root, {"1": 1, "3": 3})

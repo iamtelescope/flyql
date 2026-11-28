@@ -109,7 +109,7 @@ BoolOperator.OR       // "or"
 
 ```go
 // Go
-import flyql "github.com/iamtelescope/flyql/golang"
+import flyql "github.com/iamtelescope/flyql/golang/v2"
 
 flyql.OpEquals          // "="
 flyql.OpNotEquals       // "!="
@@ -238,7 +238,7 @@ Node (leaf)
     operator: "in"
     value: ""
     values: [200, 201, 204]
-    valuesType: "number"
+    valuesTypes: ["int", "int", "int"]
 ```
 
 ### Verificação truthy
@@ -342,10 +342,10 @@ function generateElasticsearch(node) {
   let result
 
   if (node.expression) {
-    // Nó folha — converter a expressão
+    // Leaf node — convert the expression
     result = expressionToES(node.expression)
   } else {
-    // Nó branch — recursão e combinação
+    // Branch node — recurse and combine
     const left = generateElasticsearch(node.left)
     const right = generateElasticsearch(node.right)
 
@@ -356,7 +356,7 @@ function generateElasticsearch(node) {
     }
   }
 
-  // Tratar negação
+  // Handle negation
   if (node.negated) {
     result = { bool: { must_not: [result] } }
   }
@@ -412,7 +412,7 @@ function expressionToES(expr) {
   }
 }
 
-// Uso
+// Usage
 const result = parse('status = 200 and message ~ "error.*" and env in ["prod", "staging"]')
 const esQuery = generateElasticsearch(result.root)
 console.log(JSON.stringify(esQuery, null, 2))
@@ -426,7 +426,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	flyql "github.com/iamtelescope/flyql/golang"
+	flyql "github.com/iamtelescope/flyql/golang/v2"
 )
 
 func generateElasticsearch(node *flyql.Node) map[string]any {
@@ -437,10 +437,10 @@ func generateElasticsearch(node *flyql.Node) map[string]any {
 	var result map[string]any
 
 	if node.Expression != nil {
-		// Nó folha — converter a expressão
+		// Leaf node — convert the expression
 		result = expressionToES(node.Expression)
 	} else {
-		// Nó branch — recursão e combinação
+		// Branch node — recurse and combine
 		left := generateElasticsearch(node.Left)
 		right := generateElasticsearch(node.Right)
 
@@ -455,7 +455,7 @@ func generateElasticsearch(node *flyql.Node) map[string]any {
 		}
 	}
 
-	// Tratar negação
+	// Handle negation
 	if node.Negated {
 		result = map[string]any{
 			"bool": map[string]any{"must_not": []any{result}},
@@ -513,10 +513,10 @@ def generate_elasticsearch(node):
         return {"match_all": {}}
 
     if node.expression is not None:
-        # Nó folha — converter a expressão
+        # Leaf node — convert the expression
         result = expression_to_es(node.expression)
     else:
-        # Nó branch — recursão e combinação
+        # Branch node — recurse and combine
         left = generate_elasticsearch(node.left)
         right = generate_elasticsearch(node.right)
 
@@ -525,7 +525,7 @@ def generate_elasticsearch(node):
         else:
             result = {"bool": {"should": [left, right], "minimum_should_match": 1}}
 
-    # Tratar negação
+    # Handle negation
     if node.negated:
         result = {"bool": {"must_not": [result]}}
 
@@ -561,7 +561,7 @@ def expression_to_es(expr):
         raise ValueError(f"unsupported operator: {op}")
 
 
-# Uso
+# Usage
 result = parse('status = 200 and message ~ "error.*" and env in ["prod", "staging"]')
 es_query = generate_elasticsearch(result.root)
 print(es_query)
@@ -572,7 +572,7 @@ print(es_query)
 Os geradores SQL integrados seguem o mesmo padrão recursivo mostrado acima. Cada gerador:
 
 1. **Recebe o `Node` raiz** e um mapa de schema de colunas.
-2. {/* TODO: native-speaker review */} **Percorre a árvore recursivamente:** nós branch combinam `left OP right`; parênteses são adicionados apenas quando a precedência SQL exige (por exemplo, uma sub-árvore `OR` sob um pai `AND` permanece envolvida como `a AND (b OR c)`, enquanto cadeias de mesma precedência como `a AND b AND c` saem planas). `NOT (...)` sempre envolve seu operando conforme a convenção SQL. Nós folha se tornam condições SQL.
+2. **Percorre a árvore recursivamente:** nós branch combinam `left OP right`; parênteses são adicionados apenas quando a precedência SQL exige (por exemplo, uma subárvore `OR` sob um pai `AND` permanece envolvida como `a AND (b OR c)`, enquanto cadeias de mesma precedência como `a AND b AND c` saem planas). `NOT (...)` sempre envolve seu operando conforme a convenção SQL. Nós folha se tornam condições SQL.
 3. **Trata cada operador** fazendo switch em `expression.operator` e emitindo SQL específico do dialeto.
 4. **Envolve nós negados** em `NOT (...)`.
 
@@ -584,47 +584,47 @@ A diferença principal em relação a um gerador customizado é que os geradores
 
 ```javascript
 import {
-  parse,               // Parsear uma string de consulta em uma AST
-  bindParams,          // Resolver placeholders de parâmetros: bindParams(node, params)
-  Parser,              // Classe Parser (uso avançado)
-  Node,                // Nó branch/folha da AST
-  Expression,          // Condição folha
-  Parameter,           // Placeholder de parâmetro ($name / $1)
-  FunctionCall,        // Valor de função temporal (ago, now, today, startOf)
-  Key,                 // Caminho do campo
-  Range,               // Intervalo de posição no fonte [start, end)
-  Column,              // Tipo de coluna principal para o validador
-  ColumnSchema,        // Container de schema de colunas com resolução aninhada
-  Operator,            // Constantes de operadores de comparação
-  BoolOperator,        // Constantes de operadores booleanos ("and", "or")
-  FlyqlError,          // Classe base de erro
-  ParserError,         // Erro de parse (estende FlyqlError, inclui errno)
-  diagnose,            // Validador de AST: diagnose(ast, schema, registry?) → Diagnostic[]
-  Diagnostic,          // Registro de diagnóstico com posição
+  parse,               // Parse a query string into an AST
+  bindParams,          // Resolve parameter placeholders: bindParams(node, params)
+  Parser,              // Parser class (advanced usage)
+  Node,                // AST branch/leaf node
+  Expression,          // Leaf condition
+  Parameter,           // Parameter placeholder ($name / $1)
+  FunctionCall,        // Temporal function value (ago, now, today, startOf)
+  Key,                 // Field path
+  Range,               // Source position range [start, end)
+  Column,              // Core column type for validator
+  ColumnSchema,        // Column schema container with nested resolution
+  Operator,            // Comparison operator constants
+  BoolOperator,        // Boolean operator constants ("and", "or")
+  FlyqlError,          // Base error class
+  ParserError,         // Parse error (extends FlyqlError, includes errno)
+  diagnose,            // AST validator: diagnose(ast, schema, registry?) → Diagnostic[]
+  Diagnostic,          // Positioned diagnostic record
 } from 'flyql'
 ```
 
 ### Go
 
 ```go
-import flyql "github.com/iamtelescope/flyql/golang"
+import flyql "github.com/iamtelescope/flyql/golang/v2"
 
 // flyql.Parse(query string) (*ParseResult, error)
-// flyql.BindParams(node *Node, params map[string]any) error — resolve placeholders de parâmetros
-// flyql.Node         — struct de nó da AST
-// flyql.Expression   — struct de condição folha
-// flyql.Parameter    — struct de placeholder de parâmetro ($name / $1)
-// flyql.FunctionCall — struct de valor de função temporal
-// flyql.Key          — struct de caminho do campo
-// flyql.Range        — intervalo de posição no fonte [Start, End)
-// flyql.Column       — tipo de coluna principal para o validador
-// flyql.ColumnSchema — container de schema de colunas com resolução aninhada
-// flyql.FromColumns(cols) *ColumnSchema — constrói schema a partir de slice plano de colunas
-// flyql.Diagnose(ast, schema, registry) []Diagnostic — validador de AST
-// flyql.Diagnostic   — registro de diagnóstico com posição
+// flyql.BindParams(node *Node, params map[string]any) error — resolve parameter placeholders
+// flyql.Node         — AST node struct
+// flyql.Expression   — leaf condition struct
+// flyql.Parameter    — parameter placeholder struct ($name / $1)
+// flyql.FunctionCall — temporal function value struct
+// flyql.Key          — field path struct
+// flyql.Range        — source position range [Start, End)
+// flyql.Column       — core column type for validator
+// flyql.ColumnSchema — column schema container with nested resolution
+// flyql.FromColumns(cols) *ColumnSchema — build schema from flat column slice
+// flyql.Diagnose(ast, schema, registry) []Diagnostic — AST validator
+// flyql.Diagnostic   — positioned diagnostic record
 //
-// Constantes de operadores: flyql.OpEquals, flyql.OpIn, flyql.OpTruthy, etc.
-// Constantes de operadores booleanos: flyql.BoolOpAnd, flyql.BoolOpOr
+// Operator constants: flyql.OpEquals, flyql.OpIn, flyql.OpTruthy, etc.
+// Bool operator constants: flyql.BoolOpAnd, flyql.BoolOpOr
 ```
 
 ### Python

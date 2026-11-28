@@ -1,31 +1,32 @@
 ---
 title: Dialectes SQL
-description: Comment FlyQL genere du SQL pour ClickHouse, PostgreSQL et StarRocks
+description: Comment FlyQL génère du SQL pour ClickHouse, PostgreSQL et StarRocks
 ---
 
+import { Tabs, TabItem } from '@astrojs/starlight/components'
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
 import FlyqlToken from '../../../../components/FlyqlToken.astro'
 import SqlExamplesTable from '../../../../components/SqlExamplesTable.astro'
 import { rows as mapAccess } from '../../../../snippets/sql/shared/map-access.js'
 import { rows as arrayAccess } from '../../../../snippets/sql/shared/array-access.js'
 
-Les generateurs FlyQL produisent un fragment de clause WHERE sous forme de chaine SQL brute avec toutes les valeurs embarquees (echappees). La meme requete FlyQL genere un SQL different selon le dialecte cible.
+Les générateurs FlyQL produisent un fragment de clause WHERE sous forme de chaîne SQL brute avec toutes les valeurs embarquées (échappées). La même requête FlyQL génère un SQL différent selon le dialecte cible.
 
-## Dialectes supportes
+## Dialectes supportés
 
-- [ClickHouse](/fr/sql/clickhouse/) — pas de guillemets sur les colonnes, `match()` pour les regex, fonctions `JSONExtract` pour les chaines JSON
-- [PostgreSQL](/fr/sql/postgresql/) — identifiants entre guillemets doubles, `~` pour les regex, operateurs JSONB
-- [StarRocks](/fr/sql/starrocks/) — identifiants entre backticks, `regexp()` pour les regex, `parse_json()` pour les chaines JSON
+- [ClickHouse](/fr/sql/clickhouse/) — pas de guillemets sur les colonnes, `match()` pour les regex, fonctions `JSONExtract` pour les chaînes JSON
+- [PostgreSQL](/fr/sql/postgresql/) — identifiants entre guillemets doubles, `~` pour les regex, opérateurs JSONB
+- [StarRocks](/fr/sql/starrocks/) — identifiants entre backticks, `regexp()` pour les regex, `parse_json()` pour les chaînes JSON
 
-## Differences principales
+## Différences principales
 
-| Fonctionnalite | ClickHouse | PostgreSQL | StarRocks |
+| Fonctionnalité | ClickHouse | PostgreSQL | StarRocks |
 |---------|-----------|-----------|-----------|
-| Guillemets colonnes | Aucun | `"name"` | `` `name` `` |
+| Guillemets des colonnes | Aucun | `"name"` | `` `name` `` |
 | Regex | `match(col, 'pat')` | `"col" ~ 'pat'` | `` regexp(`col`, 'pat') `` |
-| Regex inverse | `NOT match(col, 'pat')` | `"col" !~ 'pat'` | `` NOT regexp(`col`, 'pat') `` |
+| Regex niée | `NOT match(col, 'pat')` | `"col" !~ 'pat'` | `` NOT regexp(`col`, 'pat') `` |
 | Joker | `col LIKE 'val%'` | `"col" LIKE 'val%'` | `` `col` LIKE 'val%' `` |
-| Operateurs booleens | `AND` / `OR` | `AND` / `OR` | `AND` / `OR` |
+| Opérateurs booléens | `AND` / `OR` | `AND` / `OR` | `AND` / `OR` |
 | `IN []` vide | `0` | `FALSE` | `0` |
 | `NOT IN []` vide | `1` | `TRUE` | `1` |
 | <FlyqlToken type="operator">has</FlyqlToken> sur String | `position(col, 'v') > 0` | `position('v' in "col") > 0` | `` INSTR(`col`, 'v') > 0 `` |
@@ -33,18 +34,18 @@ Les generateurs FlyQL produisent un fragment de clause WHERE sous forme de chain
 | <FlyqlToken type="operator">has</FlyqlToken> sur Map | `mapContains(col, 'k')` | `"col" ? 'k'` | `` array_contains(map_keys(`col`), 'k') `` |
 | <FlyqlToken type="operator">has</FlyqlToken> sur JSON | `JSONHas(toJSONString(col), 'k')` | `"col" ? 'k'` | `json_exists(...)` |
 
-## Acces JSON — La plus grande difference
+## Accès JSON — la plus grande différence
 
-Chaque dialecte gere les colonnes JSON imbriquees de maniere tres differente :
+Chaque dialecte gère les colonnes JSON imbriquées de manière très différente :
 
-**Entree FlyQL :** <FlyqlCode code={`data.user.name = 'john'`} inline />
+**Entrée FlyQL :** <FlyqlCode code={`data.user.name = 'john'`} inline />
 
 **ClickHouse** (colonne JSON native) :
 ```sql
 data.`user`.`name` = 'john'
 ```
 
-**ClickHouse** (JSON stocke comme chaine) :
+**ClickHouse** (JSON stocké comme chaîne) :
 ```sql
 multiIf(JSONType(data, 'user', 'name') = 'String',
   equals(JSONExtractString(data, 'user', 'name'), 'john'), 0)
@@ -63,36 +64,136 @@ multiIf(JSONType(data, 'user', 'name') = 'String',
 
 Consultez la page de chaque dialecte pour des exemples complets.
 
-## Acces aux Maps
-
-**Entree FlyQL :** <FlyqlCode code={`metadata.key1 = 'value1'`} inline />
+## Accès aux Maps
 
 <SqlExamplesTable
     rows={mapAccess}
-    metaHeader="Dialect"
+    sqlHeader="SQL généré"
+    metaHeader="Dialecte"
     metaLabels={['ClickHouse', 'PostgreSQL', 'StarRocks']}
 />
 
-ClickHouse utilise les fonctions `equals()`/`notEquals()` pour l'acces aux Maps. PostgreSQL utilise l'operateur hstore `->`. StarRocks utilise directement la notation entre crochets.
+ClickHouse utilise les fonctions `equals()`/`notEquals()` pour l'accès aux Maps. PostgreSQL utilise l'opérateur hstore `->`. StarRocks utilise directement la notation entre crochets.
 
-## Acces aux tableaux
+## Accès aux tableaux
 
-**Entree FlyQL :** <FlyqlCode code={`tags.0 = 'first'`} inline /> (index base 0 en FlyQL)
+Les indices de tableau FlyQL sont uniformément en base 0. Les trois dialectes utilisent des tableaux en base 1 au niveau SQL, les générateurs ajoutent donc 1 à l'index flyql avant de l'émettre.
 
 <SqlExamplesTable
     rows={arrayAccess}
-    metaHeader="Dialect"
+    sqlHeader="SQL généré"
+    metaHeader="Dialecte"
     metaLabels={['ClickHouse', 'PostgreSQL', 'StarRocks']}
 />
 
-Les indices de tableau FlyQL sont uniformement en base 0. Les trois dialectes utilisent des tableaux base 1 au niveau SQL, les generateurs ajoutent donc 1 a l'index flyql avant de l'emettre. La meme expression FlyQL produit des chaines SQL differentes par dialecte (a cause de la mise entre guillemets des identifiants et de la syntaxe des fonctions), mais s'evalue au meme resultat sur les memes donnees sous-jacentes.
+La même expression FlyQL produit des chaînes SQL différentes selon le dialecte (à cause de la mise entre guillemets des identifiants et de la syntaxe des fonctions), mais s'évalue au même résultat sur les mêmes données sous-jacentes.
+
+## Colonnes imbriquées
+
+Une colonne d'un générateur peut avoir des **enfants**. Une colonne avec des enfants est un groupe : elle n'a pas de SQL propre, et chaque enfant est une colonne à part entière, avec son propre type, sa propre expression SQL et ses propres valeurs autorisées. Une clé comme <FlyqlCode code={`subject.kind`} inline /> désigne alors l'enfant `kind` de la colonne `subject`, et non un chemin à l'intérieur d'une seule colonne.
+
+Utilisez cette possibilité lorsqu'une requête doit reprendre les noms d'une réponse d'API ou d'un message imbriqué, et que chaque feuille est une colonne ou une expression SQL distincte :
+
+<Tabs syncKey="lang">
+<TabItem label="Go">
+
+```go
+import (
+    flyql "github.com/iamtelescope/flyql/golang/v2"
+    postgresqlgen "github.com/iamtelescope/flyql/golang/v2/generators/postgresql"
+)
+
+columns := map[string]*postgresqlgen.Column{
+    "subject": postgresqlgen.NewColumn(postgresqlgen.ColumnDef{
+        Name: "subject",
+        Children: []postgresqlgen.ColumnDef{
+            {Name: "kind", Type: "text", RawIdentifier: "rb.subject_kind", Values: []string{"user", "group"}},
+            {Name: "name", Type: "text", RawIdentifier: "coalesce(u.username, g.slug)"},
+        },
+    }),
+}
+
+result, _ := flyql.Parse("subject.kind = 'user' and subject.name ~ '^ops'")
+sql, _ := postgresqlgen.ToSQLWhere(result.Root, columns)
+// rb.subject_kind = 'user' AND coalesce(u.username, g.slug) ~ '^ops'
+```
+
+</TabItem>
+<TabItem label="Python">
+
+```python
+from flyql import parse
+from flyql.generators.postgresql import Column, to_sql_where
+
+columns = {
+    "subject": Column(
+        "subject",
+        children=[
+            Column("kind", "text", ["user", "group"], raw_identifier="rb.subject_kind"),
+            Column("name", "text", raw_identifier="coalesce(u.username, g.slug)"),
+        ],
+    ),
+}
+
+result = parse("subject.kind = 'user' and subject.name ~ '^ops'")
+sql = to_sql_where(result.root, columns)
+# rb.subject_kind = 'user' AND coalesce(u.username, g.slug) ~ '^ops'
+```
+
+</TabItem>
+<TabItem label="JavaScript">
+
+```javascript
+import { parse } from 'flyql'
+import { generateWhere, newColumn } from 'flyql/generators/postgresql'
+
+const columns = {
+    subject: newColumn({
+        name: 'subject',
+        children: [
+            { name: 'kind', type: 'text', rawIdentifier: 'rb.subject_kind', values: ['user', 'group'] },
+            { name: 'name', type: 'text', rawIdentifier: 'coalesce(u.username, g.slug)' },
+        ],
+    }),
+}
+
+const result = parse("subject.kind = 'user' and subject.name ~ '^ops'")
+const sql = generateWhere(result.root, columns)
+// rb.subject_kind = 'user' AND coalesce(u.username, g.slug) ~ '^ops'
+```
+
+</TabItem>
+</Tabs>
+
+Les règles sont les mêmes dans les trois dialectes, pour `WHERE`, pour `SELECT` et pour une référence de colonne du côté de la valeur :
+
+- **Résolution.** Le générateur parcourt les enfants tant que le segment de clé suivant désigne un enfant. Les noms des enfants sont comparés en respectant strictement la casse. Un enfant peut avoir ses propres enfants.
+- **Un enfant est une colonne normale.** La colonne atteinte par la clé est utilisée comme une colonne de premier niveau : son identifiant SQL, ses vérifications de type, ses valeurs autorisées, les transformateurs et tous les opérateurs.
+- **Chemin après une feuille.** Les segments qui restent après une feuille forment un chemin à l'intérieur de cette feuille, selon le type de la feuille : <FlyqlCode code={`subject.details.reason`} inline /> lit la clé `reason` de l'enfant JSON `details`.
+- **Identifiant.** Un enfant doté d'un identifiant brut insère ce texte tel quel dans le SQL. Un enfant qui n'en a pas utilise son propre nom, mis entre guillemets selon le dialecte.
+- **Un groupe n'a pas de type.** Le type, l'identifiant brut et les valeurs autorisées d'une colonne avec des enfants ne sont pas utilisés.
+
+Deux erreurs sont propres aux colonnes imbriquées :
+
+| Requête | Erreur |
+|---|---|
+| <FlyqlCode code={`subject.foo = 1`} inline /> | `unknown column: subject.foo` |
+| <FlyqlCode code={`subject = 1`} inline /> | `subject has columns of its own: kind, name` |
+
+Si la table des colonnes contient aussi une clé pointée explicite, comme `"subject.kind"`, c'est cette entrée qui est utilisée, et non l'enfant de même chemin.
+
+La passerelle de schéma (`ToFlyQLSchema` / `to_flyql_schema` / `toFlyQLSchema`) transmet les enfants, de sorte que le validateur et l'éditeur voient <FlyqlCode code={`subject.kind`} inline /> avec son type et ses valeurs. Voir [Types de colonnes](/fr/advanced/column-types/#passerelle-dune-colonne-de-dialecte-vers-flyqlcolumnschema).
+
+:::caution[L'identifiant brut est du texte SQL]
+Le générateur insère un identifiant brut dans le SQL sans échappement, ce qui lui permet d'être une expression comme `coalesce(u.username, g.slug)`. Écrivez-le dans votre code. Ne le construisez jamais à partir d'une saisie utilisateur.
+:::
 
 ## Format de sortie
 
-Les generateurs retournent un fragment de clause WHERE — pas de mot-cle `WHERE`, pas de parametres substitues. Toutes les valeurs sont echappees et embarquees directement :
+Les générateurs retournent un fragment de clause WHERE — pas de mot-clé `WHERE`, pas d'espaces réservés paramétrés. Toutes les valeurs sont échappées et embarquées directement :
 
 ```
-message = 'hello' and count > 10
+message = 'hello' AND count > 10
 ```
 
 Et non :

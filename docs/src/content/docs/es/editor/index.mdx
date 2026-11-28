@@ -3,7 +3,7 @@ title: Componente del editor
 description: Integra el editor de consultas FlyQL en tu aplicación Vue 3
 ---
 
-El editor de FlyQL es un componente de Vue 3 que ofrece una entrada de consultas basada en esquema con autocompletado, resaltado de sintaxis y navegación por teclado.
+El editor de FlyQL es un componente de Vue 3 publicado como el paquete npm [`flyql-vue`](https://www.npmjs.com/package/flyql-vue). Ofrece una entrada de consultas basada en un esquema con autocompletado, resaltado de sintaxis y navegación por teclado.
 
 ## Configuración rápida
 
@@ -40,7 +40,7 @@ function onParseError(error) {
 </template>
 ```
 
-Esto renderiza un campo de texto con sugerencias de autocompletado para columnas, operadores adaptados al tipo y operadores booleanos, todo ello impulsado por el esquema `columns`.
+Esto renderiza un campo de texto con sugerencias de autocompletado para columnas, operadores adaptados al tipo y operadores booleanos — todo ello a partir del esquema `columns`.
 
 ## Instalación
 
@@ -48,55 +48,55 @@ Esto renderiza un campo de texto con sugerencias de autocompletado para columnas
 npm install flyql-vue
 ```
 
-El editor requiere Vue 3 como dependencia `peer`:
+`flyql-vue` incluye automáticamente el paquete principal `flyql` como dependencia normal, así que no necesitas instalarlo por separado. El editor requiere Vue 3 como peer dependency:
 
 ```bash
 npm install vue
 ```
 
-Importa desde la subruta `flyql-vue`:
+Importa desde `flyql-vue`:
 
 ```javascript
 import { FlyqlEditor, FlyqlColumns } from 'flyql-vue'
 ```
 
-Ambos componentes importan internamente `flyql.css`, que proporciona variables de tema, estilos del panel de sugerencias y resaltado de tokens. Con bundlers habituales como Vite o webpack, esto funciona automáticamente.
-
-Si tu entorno no procesa importaciones CSS desde JS, importa la hoja de estilos manualmente:
+Los componentes no importan la hoja de estilos automáticamente — importa `flyql.css` una vez en el punto de entrada de tu aplicación:
 
 ```javascript
 import 'flyql-vue/flyql.css'
 ```
 
+Esto proporciona las variables de tema, los estilos del panel de sugerencias y el resaltado de tokens.
+
 ## Props
 
 | Prop | Tipo | Valor por defecto | Descripción |
 |------|------|-------------------|-------------|
-| `modelValue` | `String` | `''` | Texto de la consulta (`v-model`) |
+| `modelValue` | `String` | `''` | Texto de la consulta (v-model) |
 | `columns` | `Object` | `{}` | [Esquema](/es/editor/schema/) de columnas |
 | `onAutocomplete` | `Function` | `null` | Callback asíncrono para valores |
-| `onKeyDiscovery` | `Function` | `null` | Callback para descubrir claves remotas |
+| `onKeyDiscovery` | `Function` | `null` | Callback para el descubrimiento remoto de claves |
 | `placeholder` | `String` | `''` | Texto del placeholder |
-| `autofocus` | `Boolean` | `false` | Enfoca automáticamente al montar |
+| `autofocus` | `Boolean` | `false` | Enfoca automáticamente al montar el componente |
 | `debug` | `Boolean` | `false` | Logging de depuración |
-| `debounceMs` | `Number` | `300` | Retardo de debounce en ms para llamadas de autocompletado asíncronas. Usa `0` para desactivarlo |
-| `dark` | `Boolean` | `false` | Activa el tema oscuro ([ver temas](/es/editor/theming/)) |
-| `label` | `String` | `''` | Texto mostrado dentro del campo, a la izquierda de la consulta |
-| `icon` | `String \| Object \| Function \| Boolean` | `null` | Icono mostrado antes de la etiqueta: una cadena se renderiza como texto, un componente tal cual, `false` lo elimina |
-| `multiline` | `Boolean` | `true` | Permitir entrada multilínea. Con `false`, los saltos de línea se convierten en espacios y el campo se mantiene en una línea |
-| `hasClear` | `Boolean` | `false` | Mostrar un botón de borrado en el extremo final; solo aparece cuando el campo tiene valor |
+| `debounceMs` | `Number` | `150` | Retardo de debounce (ms) para las llamadas asíncronas de autocompletado. Usa `0` para desactivarlo |
+| `dark` | `Boolean` | `false` | Activa el tema oscuro ([consulta los temas](/es/editor/theming/)) |
+| `label` | `String` | `''` | Texto que se muestra dentro del campo, a la izquierda de la consulta |
+| `icon` | `String \| Object \| Function \| Boolean` | `null` | Icono que se muestra antes de la etiqueta: un string se renderiza como texto, un componente se renderiza tal cual, `false` lo elimina |
+| `multiline` | `Boolean` | `true` | Permite la entrada multilínea. Con `false`, los saltos de línea se convierten en espacios y el campo se mantiene en una sola línea |
+| `hasClear` | `Boolean` | `false` | Muestra un botón de borrado en el extremo final; solo aparece cuando el campo tiene un valor |
 | `clearButtonLabel` | `String` | `'Clear'` | Nombre accesible del botón de borrado |
-| `panelContainer` | `String \| Object` | `'body'` | Dónde se porta el panel de sugerencias: un selector o un elemento. Por defecto `body` |
+| `panelContainer` | `String \| Object` | `'body'` | Dónde se monta mediante un portal el panel de sugerencias: un selector o un elemento. Por defecto, `body` |
 
 **Firmas de los callbacks:**
-- `onAutocomplete(key, value)`: devuelve `Promise<{ items: string[], incomplete?: boolean }>`
-- `onKeyDiscovery(columnName, segments)`: devuelve `Promise<Array<{ name, type?, hasChildren? }>>`
+- `onAutocomplete(key, value)` — devuelve `Promise<{ items: string[], incomplete?: boolean }>`
+- `onKeyDiscovery(columnName, segments)` — devuelve `Promise<Array<{ name, type?, hasChildren? }>>`
 
-Cuando `incomplete` es `true` en la respuesta, el editor entiende que la lista devuelta es parcial y volverá a pedir datos en la siguiente pulsación. Las llamadas asíncronas usan debounce y las peticiones en curso se cancelan automáticamente cuando empieza una nueva.
+Cuando `incomplete` es `true` en la respuesta, el editor entiende que la lista devuelta es parcial y volverá a pedir datos en la siguiente pulsación. Las llamadas asíncronas usan debounce (150 ms por defecto) y las peticiones en curso se cancelan automáticamente cuando empieza una nueva.
 
 ## Etiqueta e icono
 
-`label` e `icon` comparten el espacio a la izquierda del campo, delante del texto de la consulta. Al hacer clic en cualquiera de los dos se enfoca la entrada, y una etiqueta demasiado larga se trunca con puntos suspensivos a la mitad del ancho del campo en lugar de comprimir la entrada. Un `label` de texto también pasa a ser el nombre accesible de la entrada, reemplazando el `aria-label` predeterminado del componente.
+`label` e `icon` comparten el espacio a la izquierda del campo, delante del texto de la consulta. Al hacer clic en cualquiera de los dos se enfoca la entrada, y una etiqueta demasiado larga se trunca con puntos suspensivos a la mitad del ancho del campo en lugar de comprimir la entrada. Un `label` de texto también pasa a ser el nombre accesible de la entrada, y reemplaza el `aria-label` por defecto del componente.
 
 ```vue
 <template>
@@ -122,10 +122,10 @@ Los slots `icon` y `label` tienen prioridad sobre las props cuando necesitas con
 
 | Evento | Payload | Descripción |
 |--------|---------|-------------|
-| `update:modelValue` | `string` | El texto de la consulta cambió (`v-model`) |
+| `update:modelValue` | `string` | El texto de la consulta cambió (v-model) |
 | `submit` | — | El usuario pulsó Ctrl/Cmd+Enter |
 | `parse-error` | `string` | Mensaje de error de parseo cuando la consulta no es válida |
-| `focus` | — | El editor recibió foco |
+| `focus` | — | El editor recibió el foco |
 | `blur` | — | El editor perdió el foco |
 
 ## Métodos expuestos
@@ -190,11 +190,11 @@ El callback recibe la `key` de la columna y el prefijo actual de `value`. Devuel
 
 El editor usa un flujo de autocompletado con estado para reducir las llamadas al servidor:
 
-- **Carga inicial**: al entrar en el contexto de valor, por ejemplo `service=`, el editor consulta inmediatamente y sin debounce. Se muestra un spinner completo hasta que llegan los resultados.
-- **Lista completa** (`incomplete: false`): el editor guarda los elementos devueltos y pasa a filtrar en cliente. Las siguientes pulsaciones se filtran al instante sin llamadas al servidor, hasta que el usuario cambie de columna.
-- **Lista incompleta** (`incomplete: true`): el editor sigue mostrando las sugerencias actuales mientras lanza una nueva consulta con debounce en segundo plano. Aparece un spinner inline en la cabecera. Cuando llegan los nuevos resultados, sustituyen a los actuales.
+- **Carga inicial** — al entrar en el contexto de valor (p. ej., `service=`), el editor consulta de inmediato y sin debounce. Se muestra un spinner completo hasta que llegan los resultados.
+- **Lista completa** (`incomplete: false`) — el editor guarda los elementos devueltos y pasa a filtrar en cliente. Las siguientes pulsaciones se filtran al instante sin llamadas al servidor, hasta que el usuario cambie de columna.
+- **Lista incompleta** (`incomplete: true`) — el editor sigue mostrando las sugerencias actuales mientras lanza una nueva consulta con debounce en segundo plano. Aparece un spinner en línea en la cabecera. Cuando llegan los nuevos resultados, sustituyen a los actuales.
 
-Si el servidor devuelve 0 elementos, el editor muestra "No matching values". En el filtrado en cliente de una lista completa, un resultado vacío simplemente deja de mostrar sugerencias; el usuario puede borrar caracteres para ver más.
+Si el servidor devuelve 0 elementos, el editor muestra "No matching values". En el filtrado en cliente de una lista completa, un resultado vacío simplemente no muestra sugerencias (el usuario puede borrar caracteres para ver más).
 
 Las columnas con `autocomplete: true` y `values` estáticos usan esos valores directamente sin llamar al callback. Las columnas con `autocomplete: true` pero sin `values` sí disparan el callback.
 
@@ -205,5 +205,5 @@ Las columnas con `autocomplete: true` y `values` estáticos usan esos valores di
 | Flecha arriba/abajo | Navegar por las sugerencias |
 | Enter / Tab | Aceptar la sugerencia seleccionada |
 | Escape | Cerrar las sugerencias |
-| Ctrl/Cmd+Enter | Enviar la consulta, emite el evento `submit` |
+| Ctrl/Cmd+Enter | Enviar la consulta (emite el evento `submit`) |
 | Shift+Enter | Insertar un salto de línea (salvo que `multiline` sea `false`) |

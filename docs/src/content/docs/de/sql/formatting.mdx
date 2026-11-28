@@ -5,7 +5,7 @@ description: Optionale Whitespace-Formatierung für WHERE- und SELECT-Klauseln i
 
 import { Tabs, TabItem, Code } from '@astrojs/starlight/components'
 
-Die Generatoren geben standardmäßig einspaltiges SQL aus. Für lesbare Vorschauen und Debug-Logs bricht `format: true` WHERE-Klauseln an booleschen Operatoren um und setzt jede SELECT-Spalte auf eine eigene Zeile. Die Ausgabe unterscheidet sich nur durch Whitespace — gleiche Klammern, gleiche Semantik, gleiches Ausführungsergebnis.
+Die Generatoren geben standardmäßig einzeiliges SQL aus. Für gut lesbare Vorschauen und Debug-Logs bricht `format: true` WHERE-Klauseln an booleschen Operatoren um und setzt jede SELECT-Spalte auf eine eigene Zeile. Die Ausgabe unterscheidet sich von der unformatierten nur durch Whitespace — gleiche Klammern, gleiche Semantik, gleiches Ausführungsergebnis.
 
 ## Optionen
 
@@ -17,7 +17,7 @@ Drei Optionen, in Python, Go und JS identisch (jeweils in der sprachüblichen Na
 | `indent_char` / `IndentChar` / `indentChar` | `" "` | Das Zeichen für eine Einrückungseinheit. |
 | `indent_count` / `IndentCount` / `indentCount` | `2` | Wie viele `indent_char` eine Einheit bilden. |
 
-Negative Werte von `indent_count` werden in jedem Port auf `0` geklemmt; der Wert `0` erzeugt mehrzeilige Ausgabe ohne Einrückung.
+Negative Werte von `indent_count` werden in jedem Port auf `0` begrenzt; der Wert `0` erzeugt mehrzeilige Ausgabe ohne Einrückung.
 
 ## Aufruf der formatierten Generatoren
 
@@ -50,8 +50,8 @@ package main
 import (
     "fmt"
 
-    flyql "github.com/iamtelescope/flyql/golang"
-    "github.com/iamtelescope/flyql/golang/generators/clickhouse"
+    flyql "github.com/iamtelescope/flyql/golang/v2"
+    "github.com/iamtelescope/flyql/golang/v2/generators/clickhouse"
 )
 
 func main() {
@@ -94,7 +94,7 @@ console.log(generateSelect('a, b, count', columns, null, options).sql)
 
 ## Wie WHERE umbricht
 
-Blätter werden nie umbrochen. Atomare Paare (`a AND b`) bleiben einzeilig. Umbrüche treten bei jeder Komposition auf, die verschachtelte Operatoren oder mehrzeilige Kinder enthält.
+Blätter werden nie umbrochen. Paare atomarer Blätter (`a AND b`) bleiben einzeilig. Umbrüche treten bei jeder Komposition auf, die verschachtelte Operatoren oder mehrzeilige Kinder enthält.
 
 ### Atomares Paar — bleibt einzeilig
 
@@ -104,7 +104,7 @@ Blätter werden nie umbrochen. Atomare Paare (`a AND b`) bleiben einzeilig. Umbr
 a = 1 AND b = 2
 ```
 
-### Gemischte Präzedenz — Umbruch beim niederpräzedenten Operator
+### Gemischte Präzedenz — Umbruch am Operator mit der niedrigeren Präzedenz
 
 **Eingabe:** `a = 1 and b = 2 or count = 3`
 
@@ -122,7 +122,7 @@ a = 1
 AND (b = 2 OR count = 3)
 ```
 
-### Erzwungene Klammer, mehrzeiliger Körper — Klammer explodiert über Zeilen
+### Erzwungene Klammer, mehrzeiliger Körper — Klammer wird auf mehrere Zeilen verteilt
 
 **Eingabe:** `a = 1 and (b = 2 or (count = 3 and status = 4))`
 
@@ -147,7 +147,7 @@ NOT (
 
 ## Wie SELECT umbricht
 
-SELECT setzt die erste Spalte bündig links (das aufrufende Programm stellt `SELECT` voran) und rückt den Rest um eine Einheit ein. Trailing-Comma-Stil, kein Komma nach der letzten Spalte.
+SELECT setzt die erste Spalte bündig links (das aufrufende Programm stellt `SELECT` voran) und rückt den Rest um eine Einheit ein. Stil mit nachgestelltem Komma, kein Komma nach der letzten Spalte.
 
 **Eingabe:** `message, count, price, active, created_at`
 
@@ -161,6 +161,6 @@ message,
 
 ## Semantische Garantie
 
-Die formatierte Ausgabe unterscheidet sich von der unformatierten nur durch Whitespace — Klammerstruktur ist identisch, Operatoren sind identisch, Werte sind identisch. Der Formatter fügt niemals Klammern hinzu oder entfernt sie. Interne SQL-Fragmente (`multiIf(...)`, `ago(...)`, Transformer-Ausgaben, JSON-/Map-Pfadzugriff) werden unverändert durchgereicht.
+Die formatierte Ausgabe unterscheidet sich von der unformatierten nur durch Whitespace — die Klammerstruktur ist identisch, die Operatoren sind identisch, die Werte sind identisch. Der Formatter fügt niemals Klammern hinzu oder entfernt sie. Interne SQL-Fragmente (`multiIf(...)`, `ago(...)`, von Transformers erzeugte Ausdrücke, JSON-/Map-Pfadzugriffe) werden unverändert durchgereicht.
 
-Die Baumstruktur bestimmt das visuelle Layout, nicht die ursprüngliche Formatierung der Quelle. Gleichpräzedente Ketten wie `a AND b AND c` werden flach dargestellt, da der Parser keine Nutzer-Klammern um assoziativitäts-äquivalente Gruppen erhält.
+Die Baumstruktur bestimmt das visuelle Layout, nicht die ursprüngliche Formatierung der Quelle. Ketten gleicher Präzedenz wie `a AND b AND c` werden flach dargestellt, da der Parser keine vom Benutzer gesetzten Klammern um Gruppen erhält, die durch die Assoziativität äquivalent sind.

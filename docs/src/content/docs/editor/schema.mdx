@@ -147,9 +147,9 @@ Typing `metadata.` suggests `labels` and `version`. Typing `metadata.labels.` su
 For object columns where the nested keys are not known at schema definition time, omit `children` and provide an `onKeyDiscovery` callback:
 
 ```javascript
-const columns = {
+const columns = ColumnSchema.fromPlainObject({
     request: { type: 'object', suggest: true }, // no children — triggers discovery
-}
+})
 
 async function onKeyDiscovery(columnName, segments) {
     const resp = await fetch(`/api/keys?column=${columnName}&path=${segments.join(',')}`)

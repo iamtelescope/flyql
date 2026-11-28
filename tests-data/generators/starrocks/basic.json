@@ -122,6 +122,30 @@
       "input": "enum_column~'val.*'",
       "expected_result": "success",
       "expected_sql": "regexp(`enum_column`, 'val.*')"
+    },
+    {
+      "name": "non_ascii_column_unquoted_key",
+      "input": "имя='алиса'",
+      "expected_result": "success",
+      "expected_sql": "`имя` = 'алиса'"
+    },
+    {
+      "name": "non_ascii_column_quoted_key",
+      "input": "'имя'='алиса'",
+      "expected_result": "success",
+      "expected_sql": "`имя` = 'алиса'"
+    },
+    {
+      "name": "non_ascii_column_not_equals",
+      "input": "имя!='алиса'",
+      "expected_result": "success",
+      "expected_sql": "`имя` != 'алиса'"
+    },
+    {
+      "name": "non_ascii_column_as_value",
+      "input": "message=имя",
+      "expected_result": "success",
+      "expected_sql": "`message` = `имя`"
     }
   ]
 }

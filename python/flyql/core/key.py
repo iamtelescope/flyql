@@ -3,6 +3,7 @@ from typing import Any, List, Optional, Tuple
 
 from flyql.core.exceptions import FlyqlError, KeyParseError
 from flyql.core.range import Range
+from flyql.core._token_buffer import TokenBuffer
 
 
 @dataclass
@@ -55,6 +56,8 @@ class Key:
 
 
 class KeyParser:
+    current_segment = TokenBuffer()
+
     def __init__(self) -> None:
         self.input = ""
         self.pos = 0
@@ -118,14 +121,14 @@ class KeyParser:
             char = self.peek()
 
             if char == "\\":
-                self.current_segment += self.parse_escape_sequence()
+                KeyParser.current_segment.append(self, self.parse_escape_sequence())
             elif char == quote_char:
                 self.advance()  # Skip closing quote
                 return
             else:
                 char = self.advance()
                 if char is not None:
-                    self.current_segment += char
+                    KeyParser.current_segment.append(self, char)
 
         raise KeyParseError(
             f"Key parsing error: Unterminated quoted segment starting at position {self.pos}",
@@ -156,14 +159,14 @@ class KeyParser:
             elif char == "\\":
                 if self.current_segment_start == -1:
                     self.current_segment_start = self.pos
-                self.current_segment += self.parse_escape_sequence()
+                KeyParser.current_segment.append(self, self.parse_escape_sequence())
                 self.current_segment_has_content = True
             else:
                 if self.current_segment_start == -1:
                     self.current_segment_start = self.pos
                 char = self.advance()
                 if char is not None:
-                    self.current_segment += char
+                    KeyParser.current_segment.append(self, char)
                 self.current_segment_has_content = True
 
     def parse(self, key_string: str, base_offset: int = 0) -> Key:

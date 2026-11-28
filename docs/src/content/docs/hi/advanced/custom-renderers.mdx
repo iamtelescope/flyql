@@ -4,23 +4,31 @@ description: अपने एप्लिकेशन के लिए रें
 ---
 
 :::note
-रेंडरर flyql के अंदर कभी निष्पादित नहीं होते — आपका ऐप `parsed_column.renderers` की व्याख्या करने और मान को रेंडर करने के लिए ज़िम्मेदार है।
+रेंडरर flyql के अंदर कभी निष्पादित नहीं होते — `parsed_column.renderers` की
+व्याख्या करने और मान को रेंडर करने की ज़िम्मेदारी आपके ऐप की है।
 :::
 
 :::note
-`metadata` फ्रीफ़ॉर्म और डेवलपर-परिभाषित है। flyql कोर और एडिटर इससे कोई विशिष्ट कुंजी नहीं पढ़ते। यदि आप मानकीकृत फ़ील्ड चाहते हैं, तो उन्हें अपने ऐप में परिभाषित करें और अपने पंजीकृत रेंडरर के साथ दस्तावेज़ित करें।
+`metadata` फ़्रीफ़ॉर्म और डेवलपर-परिभाषित है। flyql कोर और एडिटर इससे कभी
+कोई विशिष्ट कुंजी नहीं पढ़ते। यदि आप मानकीकृत फ़ील्ड चाहते हैं, तो उन्हें
+अपने ऐप में परिभाषित करें और अपने पंजीकृत रेंडरर के साथ उनका दस्तावेज़ीकरण करें।
 :::
 
-व्याकरण और शब्दार्थ के लिए [रेंडरर सिंटैक्स पेज](/syntax/renderers/) देखें। यह पेज वैलिडेटर और एडिटर में अपने रेंडरर जोड़ने के लिए पंजीकरण API को कवर करता है।
+व्याकरण और सिमेंटिक्स के लिए [रेंडरर सिंटैक्स पृष्ठ](/hi/syntax/renderers/) देखें।
+यह पृष्ठ वैलिडेटर और एडिटर में अपने रेंडरर जोड़ने के लिए
+पंजीकरण API को कवर करता है।
 
 ## Renderer इंटरफ़ेस
 
 एक `Renderer` घोषित करता है:
 
 - **`name`** — वह आइडेंटिफ़ायर जो उपयोगकर्ता एलियास पाइप के बाद टाइप करते हैं
-- **`arg_schema`** — `ArgSpec(type, required)` प्रविष्टियों का एक टपल जो आर्गुमेंट-काउंट और आर्गुमेंट-प्रकार मान्यकरण को संचालित करता है
-- **`metadata`** — एप्लिकेशन उपयोग के लिए एक वैकल्पिक फ्रीफ़ॉर्म dict/map/object; flyql कभी इसकी सामग्री की जाँच नहीं करता
-- **`diagnose(args, parsed_column)`** — कस्टम मान्यकरण के लिए `Diagnostic[]` लौटाने वाला एक वैकल्पिक प्रति-रेंडरर हुक
+- **`arg_schema`** — `ArgSpec(type, required)` प्रविष्टियों का एक टपल जो
+  आर्गुमेंट-संख्या और आर्गुमेंट-प्रकार मान्यकरण को संचालित करता है
+- **`metadata`** — एप्लिकेशन के उपयोग के लिए एक वैकल्पिक फ़्रीफ़ॉर्म dict/map/object;
+  flyql कभी इसकी सामग्री की जाँच नहीं करता
+- **`diagnose(args, parsed_column)`** — कस्टम मान्यकरण के लिए `Diagnostic[]`
+  लौटाने वाला एक वैकल्पिक प्रति-रेंडरर हुक
 
 ## Python उदाहरण
 
@@ -60,13 +68,14 @@ registry.register(HrefRenderer())
 cols = parse('url as link|href("/users/{{value}}")',
              capabilities={"transformers": True, "renderers": True})
 
-# ...फिर दोनों रजिस्ट्रियों के साथ वैलिडेटर चलाएँ:
+# ...then run the validator with both registries:
 diags = diagnose(cols, schema, renderer_registry=registry)
 ```
 
 ## रजिस्ट्री-स्तरीय चेन हुक
 
-चेन-स्तरीय नियमों के लिए (जैसे "`truncate` के बाद `href` को मना करें") `set_diagnose` का उपयोग करें:
+चेन-स्तरीय नियमों के लिए (जैसे "`truncate` के बाद `href` को मना करें")
+`set_diagnose` का उपयोग करें:
 
 ```python
 def chain_rule(parsed_column, chain):
@@ -84,16 +93,17 @@ def chain_rule(parsed_column, chain):
 registry.set_diagnose(chain_rule)
 ```
 
-चेन हुक प्रति-रेंडरर `diagnose` हुक के बाद और अंतर्निहित अज्ञात-नाम / आर्गुमेंट-काउंट / आर्गुमेंट-प्रकार जाँचों के बाद चलता है।
+चेन हुक प्रति-रेंडरर `diagnose` हुक के बाद और अंतर्निहित
+अज्ञात-नाम / आर्गुमेंट-संख्या / आर्गुमेंट-प्रकार जाँचों के बाद चलता है।
 
 ## Go उदाहरण
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang"
-    "github.com/iamtelescope/flyql/golang/columns"
-    "github.com/iamtelescope/flyql/golang/flyqltype"
-    "github.com/iamtelescope/flyql/golang/transformers"
+    flyql "github.com/iamtelescope/flyql/golang/v2"
+    "github.com/iamtelescope/flyql/golang/v2/columns"
+    "github.com/iamtelescope/flyql/golang/v2/flyqltype"
+    "github.com/iamtelescope/flyql/golang/v2/transformers"
 )
 
 type HrefRenderer struct{ columns.BaseRenderer }
@@ -144,7 +154,9 @@ const diags = diagnose(cols, schema, null, registry)
 
 ## flyql-vue एडिटर में वायरिंग
 
-`FlyqlColumns` Vue कम्पोनेंट एक `rendererRegistry` prop स्वीकार करता है। प्रदान किए जाने पर, एडिटर पोस्ट-एलियास रेंडरर पार्सिंग सक्षम करता है, रेंडरर सुझाव प्रदर्शित करता है, और रेंडरर डायग्नोस्टिक्स दिखाता है:
+`FlyqlColumns` Vue कम्पोनेंट एक `rendererRegistry` प्रॉप स्वीकार करता है। यह
+दिए जाने पर, एडिटर पोस्ट-एलियास रेंडरर पार्सिंग सक्षम करता है, रेंडरर सुझाव
+देता है, और रेंडरर डायग्नोस्टिक दिखाता है:
 
 ```vue
 <template>
@@ -157,9 +169,13 @@ const diags = diagnose(cols, schema, null, registry)
 </template>
 ```
 
-जब `rendererRegistry` छोड़ दिया जाता है या `null` होता है, तो रेंडरर पार्सिंग पूरी तरह अक्षम हो जाती है — उपयोगकर्ता पोस्ट-एलियास `|` टाइप करने पर हर कीस्ट्रोक पर `unknown_renderer` डायग्नोस्टिक्स के बजाय पार्सर-स्तरीय अस्वीकृति देखते हैं। पूर्ण prop संदर्भ के लिए [Columns Component](/editor/columns-component/) देखें।
+जब `rendererRegistry` छोड़ दिया जाता है या `null` होता है, तो रेंडरर पार्सिंग पूरी तरह
+अक्षम हो जाती है — पोस्ट-एलियास `|` टाइप करने वाले उपयोगकर्ता हर कीस्ट्रोक पर
+`unknown_renderer` डायग्नोस्टिक के बजाय पार्सर-स्तरीय अस्वीकृति देखते हैं। पूर्ण प्रॉप संदर्भ के लिए
+[कॉलम कम्पोनेंट](/hi/editor/columns-component/) देखें।
 
 ## यह भी देखें
 
-- [रेंडरर सिंटैक्स](/syntax/renderers/) — व्याकरण और शब्दार्थ
-- [कस्टम ट्रांसफ़ॉर्मर](/advanced/custom-transformers/) — सहोदर ट्रांसफ़ॉर्मर सिस्टम के लिए पंजीकरण API
+- [रेंडरर सिंटैक्स](/hi/syntax/renderers/) — व्याकरण और सिमेंटिक्स
+- [कस्टम ट्रांसफ़ॉर्मर](/hi/advanced/custom-transformers/) — सहयोगी ट्रांसफ़ॉर्मर
+  सिस्टम के लिए पंजीकरण API

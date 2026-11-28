@@ -3,185 +3,65 @@ title: Go 빠른 시작
 description: Go 프로젝트에서 FlyQL 설치 및 사용
 ---
 
+import { Code } from '@astrojs/starlight/components'
+import parseSnippet from '@snippets/go/getting_started/parse/main.go?raw'
+import generateSnippet from '@snippets/go/getting_started/generate_clickhouse/main.go?raw'
+import matchSnippet from '@snippets/go/getting_started/match/main.go?raw'
+import columnsSnippet from '@snippets/go/getting_started/columns/main.go?raw'
+import transformersSnippet from '@snippets/go/getting_started/transformers/main.go?raw'
+import parametersSnippet from '@snippets/go/getting_started/parameters/main.go?raw'
+
 ## 설치
 
 ```bash
-go get github.com/iamtelescope/flyql/golang
+go get github.com/iamtelescope/flyql/golang/v2
 ```
 
-## 쿼리 parse하기
+## 쿼리 파싱하기
 
-```go
-package main
-
-import (
-	"fmt"
-	flyql "github.com/iamtelescope/flyql/golang"
-)
-
-func main() {
-	result, err := flyql.Parse("status = 200 and active")
-	if err != nil {
-		panic(err)
-	}
-	fmt.Printf("Parsed: %+v\n", result.Root)
-}
-```
+<Code code={parseSnippet.trim()} lang="go" />
 
 `Parse`는 AST를 나타내는 `Root` 노드를 가진 `*ParseResult`를 반환합니다.
 
-## SQL 생성
+## SQL 생성하기
 
-Generator를 사용하면 AST를 파라미터화된 WHERE 절로 바꿀 수 있습니다. 각 데이터베이스 방언에는 방언별 컬럼 타입을 처리하는 전용 generator가 있습니다.
+생성기를 사용해 AST를 WHERE 절로 바꿉니다. 각 데이터베이스 방언에는 방언별 컬럼 타입을 가진 전용 생성기가 있습니다.
 
 ### ClickHouse
 
-```go
-package main
+<Code code={generateSnippet.trim()} lang="go" />
 
-import (
-	"fmt"
-	flyql "github.com/iamtelescope/flyql/golang"
-	"github.com/iamtelescope/flyql/golang/generators/clickhouse"
-)
-
-func main() {
-	result, err := flyql.Parse("status >= 400 and host like 'prod%'")
-	if err != nil {
-		panic(err)
-	}
-
-	columns := map[string]*clickhouse.Column{
-		"status": clickhouse.NewColumn(clickhouse.ColumnDef{Name: "status", Type: "UInt32"}),
-		"host":   clickhouse.NewColumn(clickhouse.ColumnDef{Name: "host", Type: "String"}),
-	}
-
-	sql, err := clickhouse.ToSQLWhere(result.Root, columns)
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(sql)
-}
-```
-
-PostgreSQL과 StarRocks generator도 같은 패턴을 따릅니다. 대신 `generators/postgresql` 또는 `generators/starrocks`를 import하세요.
+PostgreSQL과 StarRocks 생성기도 같은 패턴을 따릅니다. 대신 `generators/postgresql` 또는 `generators/starrocks`에서 import하세요.
 
 ## 메모리에서 매칭하기
 
-SQL을 생성하지 않고 데이터 레코드에 대해 쿼리를 평가할 수 있습니다.
+SQL을 생성하지 않고 데이터 레코드에 대해 쿼리를 평가합니다.
 
-```go
-package main
+<Code code={matchSnippet.trim()} lang="go" />
 
-import (
-	"fmt"
-	"github.com/iamtelescope/flyql/golang/matcher"
-)
+## 컬럼 표현식 파싱하기
 
-func main() {
-	data := map[string]any{
-		"status": 200,
-		"active": true,
-		"host":   "prod-api-01",
-	}
-
-	matches, err := matcher.Match("status = 200 and active", data)
-	if err != nil {
-		panic(err)
-	}
-	fmt.Printf("Matches: %v\n", matches) // true
-}
-```
-
-## 컬럼 표현식 parse하기
-
-컬럼 표현식을 segments, transformers, aliases를 포함하는 구조화된 데이터로 parse할 수 있습니다.
+컬럼 표현식을 세그먼트, transformer, 별칭을 포함하는 구조화된 데이터로 파싱합니다.
 두 번째 인수는 어떤 기능을 활성화할지 제어하는 `Capabilities` 구조체입니다.
-Transformers는 기본적으로 비활성화되어 있습니다.
+Transformer는 기본적으로 비활성화되어 있습니다.
 
-```go
-package main
-
-import (
-	"fmt"
-	"github.com/iamtelescope/flyql/golang/columns"
-)
-
-func main() {
-	// 기본 컬럼 parse (transformers는 기본적으로 비활성화)
-	parsed, err := columns.Parse("message, status", columns.Capabilities{})
-	if err != nil {
-		panic(err)
-	}
-	for _, col := range parsed {
-		fmt.Printf("%s (display: %q, segments: %v)\n", col.Name, col.DisplayName, col.Segments)
-	}
-
-	// capabilities로 transformers 활성화
-	caps := columns.Capabilities{Transformers: true}
-	withTransforms, err := columns.Parse("message|chars(25) as msg, status", caps)
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(withTransforms[0].Transformers)
-
-	// 또는 API 응답용으로 직접 JSON으로 직렬화
-	jsonBytes, _ := columns.ParseToJSON("message, status|upper", caps)
-	fmt.Println(string(jsonBytes))
-}
-```
+<Code code={columnsSnippet.trim()} lang="go" />
 
 ## 파라미터화된 쿼리
 
-`$name` 및 `$1` placeholder를 사용하고, 런타임에 `BindParams()`로 해석할 수 있습니다.
+`$name`과 `$1` placeholder를 사용한 다음, 런타임에 `BindParams()`로 값을 채웁니다.
 
-```go
-package main
+<Code code={parametersSnippet.trim()} lang="go" />
 
-import (
-	"fmt"
-	flyql "github.com/iamtelescope/flyql/golang"
-)
+전체 참조는 [파라미터](/ko/syntax/parameters/)를 참고하세요.
 
-func main() {
-	ast, _ := flyql.Parse(`status = $code and env = $env`)
-	err := flyql.BindParams(ast.Root, map[string]any{
-		"code": 200,
-		"env":  "prod",
-	})
-	if err != nil {
-		panic(err)
-	}
-	fmt.Printf("%+v\n", ast.Root)
-}
-```
+## 쿼리에서 transformer 사용하기
 
-전체 레퍼런스는 [파라미터](/ko/syntax/parameters/)를 참고하세요.
+transformer가 포함된 쿼리를 파싱하고 SQL을 생성합니다.
 
-## 쿼리에서 Transformers 사용하기
+<Code code={transformersSnippet.trim()} lang="go" />
 
-transformer가 포함된 쿼리를 parse하고 SQL을 생성할 수 있습니다.
-
-```go
-package main
-
-import (
-	"fmt"
-	flyql "github.com/iamtelescope/flyql/golang"
-	clickhousegen "github.com/iamtelescope/flyql/golang/generators/clickhouse"
-)
-
-func main() {
-	result, _ := flyql.Parse("message|upper = 'ERROR'")
-	columns := map[string]*clickhousegen.Column{
-		"message": clickhousegen.NewColumn(clickhousegen.ColumnDef{Name: "message", Type: "String"}),
-	}
-	sql, _ := clickhousegen.ToSQLWhere(result.Root, columns)
-	fmt.Println(sql) // equals(upper(message), 'ERROR')
-}
-```
-
-전체 문법은 [Transformers](/ko/syntax/transformers/)를 참고하세요.
+전체 구문 참조는 [Transformers](/ko/syntax/transformers/)를 참고하세요.
 
 ## 다음 단계
 

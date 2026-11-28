@@ -49,6 +49,38 @@ function buildColumns() {
     return columns
 }
 
+// The shared files use JSON keys (`raw_identifier`). The column options of
+// JavaScript use camelCase names.
+function toColumnDefinition(def) {
+    const out = { name: def.name }
+    if (def.type !== undefined) out.type = def.type
+    if (def.values !== undefined) out.values = def.values
+    if (def.raw_identifier !== undefined) out.rawIdentifier = def.raw_identifier
+    if (def.children !== undefined) out.children = def.children.map(toColumnDefinition)
+    return out
+}
+
+// The columns of the main WHERE test: the flat columns plus the nested
+// columns. The other tests do not get the nested columns.
+function buildWhereColumns() {
+    const columns = buildColumns()
+    const colData = loadJSON(path.join(testDataDir, 'clickhouse', 'nested_columns.json'))
+    for (const [key, def] of Object.entries(colData.columns)) {
+        columns[key] = newColumn(toColumnDefinition(def))
+    }
+    return columns
+}
+
+// The WHERE cases for nested columns. They need the columns of
+// nested_columns.json: see buildWhereColumns.
+function loadNestedTestCases() {
+    const tests = loadJSON(path.join(testDataDir, 'nested_test_cases.json')).tests
+    if (!Array.isArray(tests) || tests.length === 0) {
+        throw new Error('nested_test_cases.json has no tests')
+    }
+    return tests
+}
+
 function buildJoinColumns() {
     const colData = loadJSON(path.join(testDataDir, 'clickhouse', 'join_columns.json'))
     const columns = {}
@@ -64,11 +96,13 @@ function buildJoinColumns() {
 
 describe('ClickHouse E2E', () => {
     let columns
+    let whereColumns
     let joinColumns
     let chAvailable = false
 
     beforeAll(async () => {
         columns = buildColumns()
+        whereColumns = buildWhereColumns()
         joinColumns = buildJoinColumns()
         try {
             const rows = await chQuery('SELECT 1 AS ok')
@@ -97,8 +131,8 @@ describe('ClickHouse E2E', () => {
 
     describe('WHERE clause parity', () => {
         it.each(
-            loadJSON(path.join(testDataDir, 'test_cases.json'))
-                .tests.filter((tc) => tc.databases.includes('clickhouse'))
+            [...loadJSON(path.join(testDataDir, 'test_cases.json')).tests, ...loadNestedTestCases()]
+                .filter((tc) => tc.databases.includes('clickhouse'))
                 .map((tc) => [tc.name, tc.flyql, tc.expected_ids]),
         )('%s: %s', async (name, flyql, expectedIds) => {
             const result = {
@@ -128,7 +162,7 @@ describe('ClickHouse E2E', () => {
                     return
                 }
 
-                const sqlWhere = generateWhere(parsed.root, columns)
+                const sqlWhere = generateWhere(parsed.root, whereColumns)
                 result.sql = sqlWhere
 
                 const query = `SELECT id FROM flyql_e2e_test WHERE ${sqlWhere} ORDER BY id`

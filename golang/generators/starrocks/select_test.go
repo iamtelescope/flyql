@@ -121,3 +121,41 @@ func TestToSQLSelect_AcceptsLeadingDigitAlias(t *testing.T) {
 		t.Errorf("got %q, want \"`message` AS `123abc`\"", result.SQL)
 	}
 }
+
+// The SELECT column parser rejects a backtick, so a SELECT text cannot bring a
+// backtick to the generator. These tests call the quoting code directly, to
+// keep the SELECT path safe if the column parser accepts more characters later.
+func TestQuoteIdentifier(t *testing.T) {
+	tests := []struct {
+		name string
+		want string
+	}{
+		{"role", "`role`"},
+		{"a`b", "`a``b`"},
+		{"`", "````"},
+		{"role` = 0) OR TRUE -- ", "`role`` = 0) OR TRUE -- `"},
+		{"", "``"},
+	}
+	for _, tt := range tests {
+		if got := quoteIdentifier(tt.name); got != tt.want {
+			t.Errorf("quoteIdentifier(%q) = %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}
+
+func TestQuoteStructPathQuotesEachSegment(t *testing.T) {
+	if got, want := quoteStructPath([]string{"a", "b`c", "d"}), "`a`.`b``c`.`d`"; got != want {
+		t.Errorf("quoteStructPath = %q, want %q", got, want)
+	}
+}
+
+func TestBuildSelectExprEscapesStructPath(t *testing.T) {
+	column := NewColumn(ColumnDef{Name: "object", Type: "struct<a int, b varchar(64)>"})
+	got, err := buildSelectExpr(column, []string{"role` FROM t -- ", "x"})
+	if err != nil {
+		t.Fatalf("buildSelectExpr failed: %v", err)
+	}
+	if want := "`object`.`role`` FROM t -- `.`x`"; got != want {
+		t.Errorf("buildSelectExpr = %q, want %q", got, want)
+	}
+}

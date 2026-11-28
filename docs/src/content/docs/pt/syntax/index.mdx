@@ -1,20 +1,20 @@
 ---
-title: Visao Geral da Sintaxe
-description: Estrutura basica de consultas e regras de sintaxe do FlyQL
+title: Visão Geral da Sintaxe
+description: Estrutura básica de consultas e regras de sintaxe do FlyQL
 ---
 
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
 import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
-As consultas FlyQL consistem em uma ou mais condicoes ligadas por <FlyqlToken type="operator">and</FlyqlToken> / <FlyqlToken type="operator">or</FlyqlToken>, opcionalmente negadas com <FlyqlToken type="operator">not</FlyqlToken>. Cada condicao e uma comparacao ou uma verificacao truthy.
+As consultas FlyQL consistem em uma ou mais condições ligadas por <FlyqlToken type="operator">and</FlyqlToken> / <FlyqlToken type="operator">or</FlyqlToken>, opcionalmente negadas com <FlyqlToken type="operator">not</FlyqlToken>. Cada condição é uma comparação ou uma verificação truthy.
 
-## Estrutura Basica de uma Consulta
+## Estrutura Básica de uma Consulta
 
 <FlyqlCode code={`status = 200 and active and not archived`} />
 
-- <FlyqlCode code={`status = 200`} inline /> — o campo <FlyqlToken type="key">status</FlyqlToken> e igual a <FlyqlToken type="value">200</FlyqlToken>
+- <FlyqlCode code={`status = 200`} inline /> — o campo <FlyqlToken type="key">status</FlyqlToken> é igual a <FlyqlToken type="value">200</FlyqlToken>
 - <FlyqlCode code={`active`} inline /> — o campo <FlyqlToken type="key">active</FlyqlToken> tem um valor truthy
-- <FlyqlCode code={`not archived`} inline /> — o campo <FlyqlToken type="key">archived</FlyqlToken> e falsy (null, vazio, zero ou false)
+- <FlyqlCode code={`not archived`} inline /> — o campo <FlyqlToken type="key">archived</FlyqlToken> é falsy (null, vazio, zero ou false)
 
 ## Mais Exemplos
 
@@ -30,22 +30,23 @@ As consultas FlyQL consistem em uma ou mais condicoes ligadas por <FlyqlToken ty
 
 ## Regras Gerais
 
-- **Chaves isoladas** — Uma chave sem operador e tratada como [verificacao truthy](/pt/syntax/values/#expressoes-truthyfalsy): <FlyqlCode code={`active`} inline />
-- **Comparacoes** — Uma chave com operador deve ter um valor correspondente: <FlyqlCode code={`status = 200`} inline />
-- **Espacos em branco** — Espacos a volta dos operadores sao opcionais: <FlyqlCode code={`status=200`} inline /> e <FlyqlCode code={`status = 200`} inline /> sao equivalentes
-- **Precedencia padrao de operadores** — <FlyqlToken type="operator">not</FlyqlToken> tem a ligacao mais forte, depois <FlyqlToken type="operator">and</FlyqlToken> e por fim <FlyqlToken type="operator">or</FlyqlToken> (igual ao SQL, Python, JavaScript, Go): <FlyqlCode code={`a = 1 or b = 2 and c = 3`} inline /> e interpretado como <FlyqlCode code={`a = 1 or (b = 2 and c = 3)`} inline />
-- **Parenteses** — Use <FlyqlToken type="operator">( )</FlyqlToken> para sobrepor a precedencia padrao: <FlyqlCode code={`(a = 1 or b = 2) and c = 3`} inline />
+- **Chaves isoladas** — Uma chave sem operador é tratada como uma [verificação truthy](/pt/syntax/values/#expressões-truthyfalsy): <FlyqlCode code={`active`} inline />
+- **Comparações** — Uma chave com operador tem de ter um valor correspondente: <FlyqlCode code={`status = 200`} inline />
+- **Nomes de chave** — Uma chave sem aspas pode ter letras e dígitos de qualquer sistema de escrita, além de `_`, `-`, `:`, `/`, `@` e do separador de caminho `.`: <FlyqlCode code={`имя = 'алиса'`} inline />. Coloque entre aspas um nome com outros caracteres. Consulte [Caracteres em Nomes de Chave](/pt/syntax/nested-keys/#caracteres-em-nomes-de-chave)
+- **Espaços em branco** — Os espaços à volta dos operadores são opcionais: <FlyqlCode code={`status=200`} inline /> e <FlyqlCode code={`status = 200`} inline /> são equivalentes
+- **Precedência convencional de operadores** — <FlyqlToken type="operator">not</FlyqlToken> tem a ligação mais forte, depois <FlyqlToken type="operator">and</FlyqlToken> e por fim <FlyqlToken type="operator">or</FlyqlToken> (tal como em SQL, Python, JavaScript, Go): <FlyqlCode code={`a = 1 or b = 2 and c = 3`} inline /> é analisado como <FlyqlCode code={`a = 1 or (b = 2 and c = 3)`} inline />
+- **Parênteses** — Use <FlyqlToken type="operator">( )</FlyqlToken> para substituir a precedência predefinida: <FlyqlCode code={`(a = 1 or b = 2) and c = 3`} inline />
 
-## Seccoes de Sintaxe
+## Secções de Sintaxe
 
-- [Operadores](/pt/syntax/operators/) — Comparacao, regex, pertenca a listas, correspondencia de padroes e contencao
-- [Logica Booleana](/pt/syntax/boolean-logic/) — <FlyqlToken type="operator">and</FlyqlToken>, <FlyqlToken type="operator">or</FlyqlToken>, <FlyqlToken type="operator">not</FlyqlToken>, precedencia padrao, agrupamento com parenteses
-- [Correspondencia de Padroes](/pt/syntax/pattern-matching/) — Regex (<FlyqlToken type="operator">{'~'}</FlyqlToken>, <FlyqlToken type="operator">{'!~'}</FlyqlToken>) e <FlyqlToken type="operator">like</FlyqlToken>/<FlyqlToken type="operator">ilike</FlyqlToken> com wildcards SQL (<FlyqlToken type="operator">{'%'}</FlyqlToken>, <FlyqlToken type="operator">{'_'}</FlyqlToken>)
+- [Operadores](/pt/syntax/operators/) — Comparação, regex, pertença a listas, correspondência de padrões e contenção
+- [Lógica Booleana](/pt/syntax/boolean-logic/) — <FlyqlToken type="operator">and</FlyqlToken>, <FlyqlToken type="operator">or</FlyqlToken>, <FlyqlToken type="operator">not</FlyqlToken>, precedência convencional, agrupamento com parênteses
+- [Correspondência de Padrões](/pt/syntax/pattern-matching/) — Regex (<FlyqlToken type="operator">{'~'}</FlyqlToken>, <FlyqlToken type="operator">{'!~'}</FlyqlToken>) e <FlyqlToken type="operator">like</FlyqlToken>/<FlyqlToken type="operator">ilike</FlyqlToken> com wildcards SQL (<FlyqlToken type="operator">{'%'}</FlyqlToken>, <FlyqlToken type="operator">{'_'}</FlyqlToken>)
 - [Listas](/pt/syntax/lists/) — <FlyqlToken type="operator">in</FlyqlToken> e <FlyqlToken type="operator">not in</FlyqlToken> com valores em lista
-- [Contencao](/pt/syntax/operators/#containment-check) — <FlyqlToken type="operator">has</FlyqlToken> e <FlyqlToken type="operator">not has</FlyqlToken> para substrings, existencia de chaves e pertenca a conjuntos
-- [Valores e Expressoes](/pt/syntax/values/) — Truthy/falsy, strings, numeros, booleanos, null, colunas, arrays, funcoes temporais
+- [Contenção](/pt/syntax/operators/#verificação-de-contenção) — <FlyqlToken type="operator">has</FlyqlToken> e <FlyqlToken type="operator">not has</FlyqlToken> para substrings, existência de chaves e pertença de elementos
+- [Valores e Tipos](/pt/syntax/values/) — Truthy/falsy, strings, números, booleanos, null, colunas, arrays, funções temporais
 - [Chaves Aninhadas](/pt/syntax/nested-keys/) — Caminhos separados por pontos e segmentos de chave entre aspas
-- [Parâmetros](/pt/syntax/parameters/) — Marcadores `$name` e `$1` resolvidos em tempo de execução via `bindParams()`
-- [Palavras Reservadas](/pt/syntax/reserved-words/) — Colunas nomeadas como palavras-chave e quando as aspas sao necessarias
-- [Datas](/pt/syntax/dates/) — Comparações de data com literais string e quando usar funções temporais
-- [Receitas de Consultas](/pt/syntax/recipes/) — Padrões comuns de consulta com exemplos completos parse → generate → run em Python, Go e JavaScript
+- [Parâmetros](/pt/syntax/parameters/) — Marcadores `$name` e `$1` resolvidos em tempo de execução através de `bindParams()`
+- [Palavras Reservadas](/pt/syntax/reserved-words/) — Utilização de colunas com nomes de palavras-chave (<FlyqlToken type="operator">not</FlyqlToken>, <FlyqlToken type="operator">has</FlyqlToken>, <FlyqlToken type="operator">in</FlyqlToken>, etc.) e quando as aspas são necessárias
+- [Datas](/pt/syntax/dates/) — Comparações de datas com literais de string e quando recorrer, em vez disso, às funções temporais
+- [Receitas de Consultas](/pt/syntax/recipes/) — Padrões de consulta comuns com exemplos completos de análise → geração → execução em Python, Go e JavaScript

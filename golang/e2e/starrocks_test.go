@@ -4,11 +4,12 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 
 	_ "github.com/go-sql-driver/mysql"
-	flyql "github.com/iamtelescope/flyql/golang"
-	starrocksgen "github.com/iamtelescope/flyql/golang/generators/starrocks"
+	flyql "github.com/iamtelescope/flyql/golang/v2"
+	starrocksgen "github.com/iamtelescope/flyql/golang/v2/generators/starrocks"
 )
 
 func starRocksDSN() string {
@@ -32,7 +33,8 @@ func TestStarRocksE2E(t *testing.T) {
 	}
 
 	columns := loadStarRocksColumns(t)
-	testCases := loadTestCases(t)
+	addStarRocksNestedColumns(t, columns)
+	testCases := append(loadTestCases(t), loadNestedTestCases(t)...)
 
 	for _, tc := range testCases {
 		tc := tc
@@ -94,6 +96,90 @@ func TestStarRocksE2E(t *testing.T) {
 
 			if !r.Passed {
 				t.Errorf("expected %v, got %v", tc.ExpectedIDs, ids)
+			}
+		})
+	}
+}
+
+// TestStarRocksWhereErrorE2E runs the cases where the database must reject the
+// generated SQL. A query that succeeds is a failure: it means that the input
+// was read as SQL.
+func TestStarRocksWhereErrorE2E(t *testing.T) {
+	dsn := starRocksDSN()
+
+	db, err := sql.Open("mysql", dsn)
+	if err != nil {
+		t.Skipf("StarRocks not available: %v", err)
+	}
+	defer db.Close()
+
+	if err := db.Ping(); err != nil {
+		t.Skipf("StarRocks ping failed: %v", err)
+	}
+
+	columns := loadStarRocksColumns(t)
+
+	for _, tc := range loadErrorTestCases(t) {
+		tc := tc
+		if !containsDB(tc.Databases, "starrocks") {
+			continue
+		}
+		t.Run(tc.Name, func(t *testing.T) {
+			r := testResult{
+				Kind:          "where_error",
+				Database:      "starrocks",
+				Name:          tc.Name,
+				FlyQL:         tc.FlyQL,
+				ExpectedError: tc.ExpectedErrorContains,
+			}
+
+			parsed, err := flyql.Parse(tc.FlyQL)
+			if err != nil {
+				r.Error = fmt.Sprintf("parse: %v", err)
+				addResult(r)
+				t.Fatal(r.Error)
+			}
+
+			sqlWhere, err := starrocksgen.ToSQLWhere(parsed.Root, columns)
+			if err != nil {
+				r.Error = fmt.Sprintf("generate SQL: %v", err)
+				addResult(r)
+				t.Fatal(r.Error)
+			}
+			r.SQL = sqlWhere
+
+			query := fmt.Sprintf("SELECT id FROM flyql_e2e_test WHERE %s ORDER BY id", sqlWhere)
+			queryErr := func() error {
+				rows, err := db.Query(query)
+				if err != nil {
+					return err
+				}
+				defer rows.Close()
+				for rows.Next() {
+					var id int32
+					if err := rows.Scan(&id); err != nil {
+						return err
+					}
+					r.ReturnedIDs = append(r.ReturnedIDs, int(id))
+				}
+				return rows.Err()
+			}()
+
+			if queryErr == nil {
+				r.Error = fmt.Sprintf("query succeeded and returned ids %s, expected a database error with %q",
+					formatIDs(r.ReturnedIDs), tc.ExpectedErrorContains)
+				addResult(r)
+				t.Fatal(r.Error)
+			}
+
+			r.DatabaseError = queryErr.Error()
+			r.Passed = strings.Contains(strings.ToLower(r.DatabaseError), strings.ToLower(tc.ExpectedErrorContains))
+			if !r.Passed {
+				r.Error = fmt.Sprintf("database error does not contain %q: %s", tc.ExpectedErrorContains, r.DatabaseError)
+			}
+			addResult(r)
+			if !r.Passed {
+				t.Error(r.Error)
 			}
 		})
 	}

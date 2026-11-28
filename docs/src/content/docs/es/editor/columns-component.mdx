@@ -3,7 +3,7 @@ title: Componente de columnas
 description: Componente FlyqlColumns para editar expresiones de columnas
 ---
 
-El componente `FlyqlColumns` ofrece una entrada específica para expresiones de columnas: seleccionar, filtrar y aplicar transformers a columnas.
+El componente `FlyqlColumns` ofrece una entrada específica para expresiones de columnas — seleccionar, filtrar y aplicar transformers a las columnas.
 
 ## Configuración rápida
 
@@ -40,24 +40,48 @@ function onParsed(parsed) {
 
 | Prop | Tipo | Valor por defecto | Descripción |
 |------|------|-------------------|-------------|
-| `modelValue` | `String` | `''` | Texto de la expresión (`v-model`) |
+| `modelValue` | `String` | `''` | Texto de la expresión (v-model) |
 | `columns` | `Object` | `{}` | [Esquema](/es/editor/schema/) de columnas |
-| `capabilities` | `Object` | `null` | Capacidades del parser, por ejemplo `{ transformers: true }` |
-| `onKeyDiscovery` | `Function` | `null` | Callback para descubrir claves remotas |
+| `capabilities` | `Object` | `null` | Capacidades del parser (p. ej., `{ transformers: true }`) |
+| `registry` | `TransformerRegistry` | `null` | Registro de transformers personalizados (consulta [Transformers personalizados](/es/advanced/custom-transformers/)) |
+| `rendererRegistry` | `RendererRegistry` | `null` | Registro de renderers personalizados (consulta [Renderers personalizados](/es/advanced/custom-renderers/)). Cuando es `null`, el editor desactiva por completo el parseo de renderers; proporcionar cualquier registro (incluso uno vacío) activa la gramática `\|` posterior al alias. |
+| `onKeyDiscovery` | `Function` | `null` | Callback para el descubrimiento remoto de claves |
 | `placeholder` | `String` | `''` | Texto del placeholder |
-| `autofocus` | `Boolean` | `false` | Enfoca automáticamente al montar |
+| `autofocus` | `Boolean` | `false` | Enfoca automáticamente al montar el componente |
 | `debug` | `Boolean` | `false` | Logging de depuración |
-| `dark` | `Boolean` | `false` | Activa el tema oscuro ([ver temas](/es/editor/theming/)) |
-| `label` | `String` | `''` | Texto mostrado dentro del campo, a la izquierda de la consulta |
-| `icon` | `String \| Object \| Function \| Boolean` | `null` | Icono mostrado antes de la etiqueta: una cadena se renderiza como texto, un componente tal cual, `false` lo elimina |
-| `multiline` | `Boolean` | `true` | Permitir entrada multilínea. Con `false`, los saltos de línea se convierten en espacios y el campo se mantiene en una línea |
-| `hasClear` | `Boolean` | `false` | Mostrar un botón de borrado en el extremo final; solo aparece cuando el campo tiene valor |
+| `dark` | `Boolean` | `false` | Activa el tema oscuro ([consulta los temas](/es/editor/theming/)) |
+| `label` | `String` | `''` | Texto que se muestra dentro del campo, a la izquierda de la consulta |
+| `icon` | `String \| Object \| Function \| Boolean` | `null` | Icono que se muestra antes de la etiqueta: un string se renderiza como texto, un componente se renderiza tal cual, `false` lo elimina |
+| `multiline` | `Boolean` | `true` | Permite la entrada multilínea. Con `false`, los saltos de línea se convierten en espacios y el campo se mantiene en una sola línea |
+| `hasClear` | `Boolean` | `false` | Muestra un botón de borrado en el extremo final; solo aparece cuando el campo tiene un valor |
 | `clearButtonLabel` | `String` | `'Clear'` | Nombre accesible del botón de borrado |
-| `panelContainer` | `String \| Object` | `'body'` | Dónde se porta el panel de sugerencias: un selector o un elemento. Por defecto `body` |
+| `panelContainer` | `String \| Object` | `'body'` | Dónde se monta mediante un portal el panel de sugerencias: un selector o un elemento. Por defecto, `body` |
+
+### Ejemplo — con registro de renderers
+
+```vue
+<script setup>
+import { FlyqlColumns } from 'flyql-vue'
+import { Renderer, RendererRegistry, ArgSpec } from 'flyql/renderers'
+import { Type } from 'flyql'
+
+class HrefRenderer extends Renderer {
+    get name() { return 'href' }
+    get argSchema() { return [new ArgSpec(Type.String, true)] }
+}
+
+const rendererRegistry = new RendererRegistry()
+rendererRegistry.register(new HrefRenderer())
+</script>
+
+<template>
+  <FlyqlColumns v-model="query" :columns="schema" :renderer-registry="rendererRegistry" />
+</template>
+```
 
 ## Etiqueta e icono
 
-`label` e `icon` comparten el espacio a la izquierda del campo, delante del texto de la consulta. Al hacer clic en cualquiera de los dos se enfoca la entrada, y una etiqueta demasiado larga se trunca con puntos suspensivos a la mitad del ancho del campo en lugar de comprimir la entrada. Un `label` de texto también pasa a ser el nombre accesible de la entrada, reemplazando el `aria-label` predeterminado del componente.
+`label` e `icon` comparten el espacio a la izquierda del campo, delante del texto de la consulta. Al hacer clic en cualquiera de los dos se enfoca la entrada, y una etiqueta demasiado larga se trunca con puntos suspensivos a la mitad del ancho del campo en lugar de comprimir la entrada. Un `label` de texto también pasa a ser el nombre accesible de la entrada, y reemplaza el `aria-label` por defecto del componente.
 
 ```vue
 <template>
@@ -83,11 +107,11 @@ Los slots `icon` y `label` tienen prioridad sobre las props cuando necesitas con
 
 | Evento | Payload | Descripción |
 |--------|---------|-------------|
-| `update:modelValue` | `string` | El texto de la expresión cambió (`v-model`) |
+| `update:modelValue` | `string` | El texto de la expresión cambió (v-model) |
 | `update:parsed` | `ParsedColumn[]` | Se actualizó el array de columnas parseadas |
 | `submit` | — | El usuario pulsó Ctrl/Cmd+Enter |
 | `parse-error` | `string` | Mensaje de error de parseo |
-| `focus` | — | El componente recibió foco |
+| `focus` | — | El componente recibió el foco |
 | `blur` | — | El componente perdió el foco |
 
 ## Métodos expuestos

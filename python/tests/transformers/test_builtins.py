@@ -1,6 +1,7 @@
 import pytest
 
 from flyql.flyql_type import Type
+from flyql.transformers import sql_string_literal
 from flyql.transformers.builtins import (
     LenTransformer,
     LowerTransformer,
@@ -145,3 +146,38 @@ class TestSplitTransformerSQLEscaping:
         sql = self.t.sql("clickhouse", "col", ["\\'"])
         # Backslash escaped first (\\), then quote (\') => \\\'
         assert "\\\\\\'" in sql
+
+    def test_postgresql_plain_delimiter_stays_plain_literal(self) -> None:
+        assert self.t.sql("postgresql", "col", [","]) == "STRING_TO_ARRAY(col, ',')"
+
+    def test_postgresql_quote_uses_escape_string(self) -> None:
+        # With standard_conforming_strings=on, a backslash is a literal
+        # character in a plain '...' literal. Thus \' must be in E'...'.
+        sql = self.t.sql("postgresql", "col", ["'))) OR TRUE --"])
+        assert sql == "STRING_TO_ARRAY(col, E'\\'))) OR TRUE --')"
+
+    def test_postgresql_backslash_uses_escape_string(self) -> None:
+        sql = self.t.sql("postgresql", "col", ["\\"])
+        assert sql == "STRING_TO_ARRAY(col, E'\\\\')"
+
+    def test_starrocks_quote_is_escaped(self) -> None:
+        sql = self.t.sql("starrocks", "col", ["'"])
+        assert sql == "SPLIT(col, '\\'')"
+
+
+class TestSqlStringLiteral:
+    def test_plain_value(self) -> None:
+        for dialect in ("clickhouse", "postgresql", "starrocks"):
+            assert sql_string_literal(dialect, "a,b") == "'a,b'"
+
+    def test_quote_and_backslash(self) -> None:
+        assert sql_string_literal("clickhouse", "a'b\\") == "'a\\'b\\\\'"
+        assert sql_string_literal("starrocks", "a'b\\") == "'a\\'b\\\\'"
+        assert sql_string_literal("postgresql", "a'b\\") == "E'a\\'b\\\\'"
+
+    def test_control_characters(self) -> None:
+        assert sql_string_literal("postgresql", "a\nb") == "E'a\\nb'"
+        assert sql_string_literal("clickhouse", "a\nb") == "'a\\nb'"
+
+    def test_non_string_value(self) -> None:
+        assert sql_string_literal("postgresql", 5) == "'5'"

@@ -3,204 +3,66 @@ title: Быстрый старт с Go
 description: Установка и использование FlyQL в проекте на Go
 ---
 
+import { Code } from '@astrojs/starlight/components'
+import parseSnippet from '@snippets/go/getting_started/parse/main.go?raw'
+import generateSnippet from '@snippets/go/getting_started/generate_clickhouse/main.go?raw'
+import matchSnippet from '@snippets/go/getting_started/match/main.go?raw'
+import columnsSnippet from '@snippets/go/getting_started/columns/main.go?raw'
+import transformersSnippet from '@snippets/go/getting_started/transformers/main.go?raw'
+import parametersSnippet from '@snippets/go/getting_started/parameters/main.go?raw'
+
 ## Установка
 
 ```bash
-go get github.com/iamtelescope/flyql/golang
+go get github.com/iamtelescope/flyql/golang/v2
 ```
 
 ## Разбор запроса
 
-```go
-package main
+<Code code={parseSnippet.trim()} lang="go" />
 
-import (
-	"fmt"
-	flyql "github.com/iamtelescope/flyql/golang"
-)
-
-func main() {
-	result, err := flyql.Parse("status = 200 and active")
-	if err != nil {
-		panic(err)
-	}
-	fmt.Printf("Parsed: %+v\n", result.Root)
-}
-```
-
-`Parse` возвращает `*ParseResult`, а узел `Root` представляет AST запроса.
+`Parse` возвращает `*ParseResult` с узлом `Root`, который представляет AST.
 
 ## Генерация SQL
 
-С помощью генератора можно превратить AST в фрагмент `WHERE`. Для каждого диалекта SQL есть свой генератор и свои типы колонок.
+С помощью генератора можно превратить AST во фрагмент WHERE. Для каждого диалекта базы данных есть свой генератор со своими типами колонок.
 
 ### ClickHouse
 
-```go
-package main
+<Code code={generateSnippet.trim()} lang="go" />
 
-import (
-	"fmt"
-	flyql "github.com/iamtelescope/flyql/golang"
-	"github.com/iamtelescope/flyql/golang/generators/clickhouse"
-)
-
-func main() {
-	result, err := flyql.Parse("status >= 400 and host like 'prod%'")
-	if err != nil {
-		panic(err)
-	}
-
-	columns := map[string]*clickhouse.Column{
-		"status": clickhouse.NewColumn(clickhouse.ColumnDef{Name: "status", Type: "UInt32"}),
-		"host":   clickhouse.NewColumn(clickhouse.ColumnDef{Name: "host", Type: "String"}),
-	}
-
-	sql, err := clickhouse.ToSQLWhere(result.Root, columns)
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(sql)
-}
-```
-
-Генераторы для PostgreSQL и StarRocks используются аналогично, только импортируются из `generators/postgresql` или `generators/starrocks`.
+Генераторы для PostgreSQL и StarRocks используются по тому же шаблону — достаточно импортировать их из `generators/postgresql` или `generators/starrocks`.
 
 ## Сопоставление в памяти
 
-Запрос можно выполнить и без генерации SQL, прямо по структуре данных:
+Запрос можно вычислить для записи данных без генерации SQL:
 
-```go
-package main
+<Code code={matchSnippet.trim()} lang="go" />
 
-import (
-	"fmt"
-	"github.com/iamtelescope/flyql/golang/matcher"
-)
+## Разбор выражений колонок
 
-func main() {
-	data := map[string]any{
-		"status": 200,
-		"active": true,
-		"host":   "prod-api-01",
-	}
+Выражение колонок можно разобрать в структурированные данные с сегментами, трансформерами и алиасами.
+Второй аргумент — структура `Capabilities`, которая определяет, какие возможности включены.
+По умолчанию трансформеры отключены.
 
-	matches, err := matcher.Match("status = 200 and active", data)
-	if err != nil {
-		panic(err)
-	}
-	fmt.Printf("Matches: %v\n", matches) // true
-}
-```
-
-## Разбор выражений списка колонок
-
-Выражение колонок можно разобрать в структурированный вид с сегментами, трансформерами и алиасами. Второй аргумент — структура `Capabilities`, управляющая включёнными возможностями. По умолчанию трансформеры отключены.
-
-```go
-package main
-
-import (
-	"fmt"
-	"github.com/iamtelescope/flyql/golang/columns"
-)
-
-func main() {
-	parsed, err := columns.Parse("message, status", columns.Capabilities{})
-	if err != nil {
-		panic(err)
-	}
-	for _, col := range parsed {
-		fmt.Printf("%s (display: %q, segments: %v)\n", col.Name, col.DisplayName, col.Segments)
-	}
-
-	withTransforms, err := columns.Parse("message|chars(25) as msg, status", columns.Capabilities{
-		Transformers: true,
-	})
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(withTransforms)
-}
-```
+<Code code={columnsSnippet.trim()} lang="go" />
 
 ## Параметризованные запросы
 
 Используйте плейсхолдеры `$name` и `$1`, а затем разрешайте их во время выполнения с помощью `BindParams()`:
 
-```go
-package main
-
-import (
-	"fmt"
-	flyql "github.com/iamtelescope/flyql/golang"
-	"github.com/iamtelescope/flyql/golang/generators/clickhouse"
-)
-
-func main() {
-	// Парсим запрос с плейсхолдерами параметров
-	result, err := flyql.Parse(`status = $code and env in [$env, 'staging']`)
-	if err != nil {
-		panic(err)
-	}
-
-	// Связываем конкретные значения с параметрами
-	if err := flyql.BindParams(result.Root, map[string]any{
-		"code": 200,
-		"env":  "prod",
-	}); err != nil {
-		panic(err)
-	}
-
-	// Генерируем SQL
-	columns := map[string]*clickhouse.Column{
-		"status": clickhouse.NewColumn(clickhouse.ColumnDef{Name: "status", Type: "Int32"}),
-		"env":    clickhouse.NewColumn(clickhouse.ColumnDef{Name: "env", Type: "String"}),
-	}
-
-	sql, err := clickhouse.ToSQLWhere(result.Root, columns)
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(sql)
-	// (status = 200 AND env IN ('prod', 'staging'))
-}
-```
+<Code code={parametersSnippet.trim()} lang="go" />
 
 Полный справочник см. в разделе [Параметры](/ru/syntax/parameters/).
 
-## Запросы с трансформерами
+## Трансформеры в запросах
 
-```go
-package main
+Разбор запроса с трансформерами и генерация SQL:
 
-import (
-	"fmt"
-	flyql "github.com/iamtelescope/flyql/golang"
-	"github.com/iamtelescope/flyql/golang/generators/clickhouse"
-)
+<Code code={transformersSnippet.trim()} lang="go" />
 
-func main() {
-	result, err := flyql.Parse("message|upper = 'ERROR'")
-	if err != nil {
-		panic(err)
-	}
-
-	columns := map[string]*clickhouse.Column{
-		"message": clickhouse.NewColumn(clickhouse.ColumnDef{Name: "message", Type: "String"}),
-	}
-
-	sql, err := clickhouse.ToSQLWhere(result.Root, columns)
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(sql) // equals(upper(message), 'ERROR')
-}
-```
-
-Полный синтаксис см. в разделе [Трансформеры](/ru/syntax/transformers/).
+Полный справочник по синтаксису см. в разделе [Трансформеры](/ru/syntax/transformers/).
 
 ## Что дальше
 
-- [Справочник по синтаксису](/ru/syntax/)
-- [Диалекты SQL](/ru/sql/)
+- [Справочник по синтаксису](/ru/syntax/) — все операторы, булева логика, шаблоны и многое другое

@@ -3,152 +3,91 @@ title: JavaScript 빠른 시작
 description: JavaScript 프로젝트에서 FlyQL 설치 및 사용
 ---
 
+import { Code } from '@astrojs/starlight/components'
+import Snippet from '../../../../components/Snippet.astro'
+import parseSnippet from '@snippets/javascript/getting-started/parse.mjs?raw'
+import otherGeneratorsSnippet from '@snippets/javascript/getting-started/other-generators.mjs?raw'
+import parseErrorSnippet from '@snippets/javascript/getting-started/parse-error.mjs?raw'
+import generateSnippet from '@snippets/javascript/getting-started/generate-clickhouse.mjs?raw'
+import matchSnippet from '@snippets/javascript/getting-started/match.mjs?raw'
+import columnsSnippet from '@snippets/javascript/getting-started/columns.mjs?raw'
+import transformersSnippet from '@snippets/javascript/getting-started/transformers.mjs?raw'
+import parametersSnippet from '@snippets/javascript/getting-started/parameters.mjs?raw'
+
 ## 설치
 
 ```bash
 npm install flyql
 ```
 
-**요구 사항:** Node.js 16+. 모든 import는 ES modules를 사용합니다.
+**요구 사항:** Node.js 16+. 모든 import는 ES 모듈을 사용합니다.
 
-## 쿼리 parse하기
+## 쿼리 파싱하기
 
-```javascript
-import { parse } from 'flyql'
+<Code code={parseSnippet.trim()} lang="javascript" />
 
-const result = parse("status = 200 and active")
-console.log(result.root)
-```
+`parse()`는 AST를 나타내는 `root` 노드를 가진 `ParseResult` 객체를 반환합니다. 입력이 잘못되면 `ParserError`를 던집니다.
 
-`parse()`는 AST를 나타내는 `root` 노드를 가진 `ParseResult` 객체를 반환합니다. 입력이 잘못되면 `ParserError`를 throw합니다.
+<Code code={parseErrorSnippet.trim()} lang="javascript" />
 
-```javascript
-import { parse, ParserError } from 'flyql'
+## SQL 생성하기
 
-try {
-    const result = parse("status = 200 and active")
-    console.log(result.root)
-} catch (err) {
-    if (err instanceof ParserError) {
-        console.error(`Parse error: ${err.message}`)
-    }
-}
-```
-
-## SQL 생성
-
-Generator를 사용하면 AST를 파라미터화된 WHERE 절로 바꿀 수 있습니다. 각 데이터베이스 방언은 별도의 하위 경로에서 import합니다.
+생성기를 사용해 AST를 WHERE 절로 바꿉니다. 각 데이터베이스 방언은 별도의 하위 경로에서 import합니다.
 
 ### ClickHouse
 
-```javascript
-import { parse } from 'flyql'
-import { generateWhere, newColumn } from 'flyql/generators/clickhouse'
-
-const result = parse("status >= 400 and host like 'prod%'")
-
-const columns = {
-    status: newColumn({ name: "status", type: "UInt32" }),
-    host: newColumn({ name: "host", type: "String" }),
-}
-
-const sql = generateWhere(result.root, columns)
-console.log(sql)
-```
+<Code code={generateSnippet.trim()} lang="javascript" />
 
 ### 다른 방언
 
-PostgreSQL과 StarRocks generator도 같은 패턴을 따릅니다.
+PostgreSQL과 StarRocks 생성기도 같은 패턴을 따릅니다.
 
-```javascript
-import { generateWhere, newColumn } from 'flyql/generators/postgresql'
-import { generateWhere, newColumn } from 'flyql/generators/starrocks'
-```
+<Snippet code={otherGeneratorsSnippet} lang="javascript" />
 
-참고: 세 가지 `newColumn` 팩토리는 모두 같은 형태 — `newColumn({ name, type, values? })`를 사용합니다.
+세 방언의 `newColumn` 팩토리는 모두 같은 옵션 객체 형태인 `newColumn({ name, type, values? })`를 사용합니다. text/varchar 필드에 JSON을 저장하는 컬럼은 `type: "jsonstring"`으로 선언합니다.
 
 ## 메모리에서 매칭하기
 
-SQL을 생성하지 않고 데이터 레코드에 대해 쿼리를 평가할 수 있습니다.
+SQL을 생성하지 않고 데이터 레코드에 대해 쿼리를 평가합니다.
 
-```javascript
-import { match } from 'flyql/matcher'
+<Code code={matchSnippet.trim()} lang="javascript" />
 
-const data = {
-    status: 200,
-    active: true,
-    host: "prod-api-01",
-}
+## 컬럼 표현식 파싱하기
 
-const matches = match("status = 200 and active", data)
-console.log(`Matches: ${matches}`) // true
-```
+컬럼 표현식을 세그먼트, transformer, 별칭을 포함하는 구조화된 데이터로 파싱합니다.
 
-## 컬럼 표현식 parse하기
-
-컬럼 표현식을 segments, transformers, aliases를 포함하는 구조화된 데이터로 parse할 수 있습니다.
-
-```javascript
-import { parse, parseToJson } from 'flyql/columns'
-
-// 기본 컬럼 parse (transformers는 기본적으로 비활성화)
-const parsed = parse("message, status")
-for (const col of parsed) {
-    console.log(`${col.name} (display: ${JSON.stringify(col.displayName)}, segments: ${col.segments})`)
-}
-
-// capabilities로 transformers 활성화
-const withTransforms = parse("message|chars(25) as msg, status", { transformers: true })
-
-// 또는 API 응답용으로 직접 JSON으로 직렬화
-const json = parseToJson("message, status|upper", { transformers: true })
-console.log(json)
-```
+<Code code={columnsSnippet.trim()} lang="javascript" />
 
 ## 파라미터화된 쿼리
 
-`$name` 및 `$1` placeholder를 사용하고, 런타임에 `bindParams()`로 해석할 수 있습니다.
+`$name`과 `$1` placeholder를 사용한 다음, 런타임에 `bindParams()`로 값을 채웁니다.
 
-```javascript
-import { parse, bindParams } from 'flyql'
+<Code code={parametersSnippet.trim()} lang="javascript" />
 
-const ast = parse('status = $code and env = $env')
-bindParams(ast.root, { code: 200, env: 'prod' })
-```
+전체 참조는 [파라미터](/ko/syntax/parameters/)를 참고하세요.
 
-전체 레퍼런스는 [파라미터](/ko/syntax/parameters/)를 참고하세요.
+## 쿼리에서 transformer 사용하기
 
-## 쿼리에서 Transformers 사용하기
+transformer가 포함된 쿼리를 파싱하고 SQL을 생성합니다.
 
-transformer가 포함된 쿼리를 parse하고 SQL을 생성할 수 있습니다.
+<Code code={transformersSnippet.trim()} lang="javascript" />
 
-```javascript
-import { parse } from 'flyql'
-import { generateWhere, newColumn } from 'flyql/generators/clickhouse'
-
-// transformer가 포함된 쿼리 parse
-const result = parse("message|upper = 'ERROR'")
-
-// ClickHouse용 SQL 생성
-const columns = { message: newColumn({ name: 'message', type: 'String' }) }
-const sql = generateWhere(result.root, columns)
-console.log(sql) // equals(upper(message), 'ERROR')
-```
-
-전체 문법은 [Transformers](/ko/syntax/transformers/)를 참고하세요.
+전체 구문 참조는 [Transformers](/ko/syntax/transformers/)를 참고하세요.
 
 ## 사용 가능한 하위 경로 import
 
 | Import 경로 | 내용 |
-|-------------|------|
-| `flyql` | Core parser (`parse`, `ParserError`, 연산자, 상수) |
-| `flyql/core` | Core parser 모듈 직접 사용 |
-| `flyql/columns` | 컬럼 표현식 parser |
-| `flyql/generators/clickhouse` | ClickHouse SQL generator |
-| `flyql/generators/postgresql` | PostgreSQL SQL generator |
-| `flyql/generators/starrocks` | StarRocks SQL generator |
-| `flyql/matcher` | In-memory record matcher |
-| `flyql/tokenize` | 순수 [토크나이저](/ko/advanced/tokenize/) 프리미티브 — 커스텀 포매터를 위한 평면 타입 토큰 |
+|-------------|----------|
+| `flyql` | 코어 파서(`parse`, `ParserError`, 연산자, 상수) |
+| `flyql/core` | 코어 파서 모듈 직접 사용 |
+| `flyql/columns` | 컬럼 표현식 파서 |
+| `flyql/generators/clickhouse` | ClickHouse SQL 생성기 |
+| `flyql/generators/postgresql` | PostgreSQL SQL 생성기 |
+| `flyql/generators/starrocks` | StarRocks SQL 생성기 |
+| `flyql/matcher` | 메모리 내 레코드 매처 |
+| `flyql/transformers` | Transformer 레지스트리와 내장 transformer |
+| `flyql/highlight` | HTML 구문 강조기(`tokenize`를 감쌈) |
+| `flyql/tokenize` | 순수 [토크나이저](/ko/advanced/tokenize/) 프리미티브 — 사용자 정의 포매터를 위한 평면적인 타입 지정 토큰 |
 
 ## 다음 단계
 

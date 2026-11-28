@@ -17,6 +17,12 @@ from flyql.core.constants import (
 )
 from flyql.core.tree import Node
 
+from flyql.generators._nested import (
+    expand_columns,
+    group_column_error,
+    has_children,
+    resolve_nested_key,
+)
 from flyql.generators._paren import wrap_child
 from flyql.generators.starrocks.column import Column
 from flyql.generators.starrocks.helpers import (
@@ -66,6 +72,22 @@ def get_identifier(column: Column) -> str:
 def _quote_alias(alias: str) -> str:
     escaped = alias.replace("`", "``")
     return f"`{escaped}`"
+
+
+def _quote_identifier(name: str) -> str:
+    """Quote one StarRocks identifier. Embedded backticks are doubled, so the
+    name cannot close the quoted identifier."""
+    escaped = name.replace("`", "``")
+    return f"`{escaped}`"
+
+
+def _quote_struct_path(path: List[str]) -> str:
+    """Quote each STRUCT field of a key path and join them with dots.
+
+    The path segments come from the query text (a quoted segment can hold any
+    character), so each segment must be quoted separately.
+    """
+    return ".".join(_quote_identifier(part) for part in path)
 
 
 JSON_KEY_PATTERN = re.compile(r"^[a-zA-Z_][.a-zA-Z0-9_-]*$")
@@ -218,8 +240,8 @@ def truthy_expression_to_sql_where(
             return f"(array_length({col_id}) >= {sql_index} AND " f"{leaf_expr} != '')"
         elif column.flyql_type == Type.Struct:
             struct_path = expression.key.segments[1:]
-            struct_column = "`.`".join(struct_path)
-            leaf_expr = f"{col_id}.`{struct_column}`"
+            struct_column = _quote_struct_path(struct_path)
+            leaf_expr = f"{col_id}.{struct_column}"
             if expression.key.transformers:
                 leaf_expr = apply_transformer_sql(
                     leaf_expr, expression.key.transformers, "starrocks"
@@ -271,6 +293,13 @@ def truthy_expression_to_sql_where(
 def falsy_expression_to_sql_where(
     expression: Expression, columns: Mapping[str, Column]
 ) -> str:
+    """Generate SQL for a falsy check (the negation of a truthy check)."""
+    return _falsy_expression_to_sql_where(expression, expand_columns(columns))
+
+
+def _falsy_expression_to_sql_where(
+    expression: Expression, columns: Mapping[str, Column]
+) -> str:
     """Generate SQL for falsy check (null or falsy value).
 
     Type-aware falsy checks (negation of truthy):
@@ -279,6 +308,9 @@ def falsy_expression_to_sql_where(
     - Bool: NOT column (handles NULL correctly in ClickHouse)
     - Date: column IS NULL
     """
+    # The tree walk calls this function directly for `not <truthy>`, so the
+    # key is not resolved yet. `columns` must come from expand_columns.
+    expression = resolve_nested_key(expression, columns)
     column_name = expression.key.segments[0]
     if column_name not in columns:
         raise FlyqlError(f"unknown column: {column_name}")
@@ -331,8 +363,8 @@ def falsy_expression_to_sql_where(
             return f"(array_length({col_id}) < {sql_index} OR " f"{leaf_expr} = '')"
         elif column.flyql_type == Type.Struct:
             struct_path = expression.key.segments[1:]
-            struct_column = "`.`".join(struct_path)
-            leaf_expr = f"{col_id}.`{struct_column}`"
+            struct_column = _quote_struct_path(struct_path)
+            leaf_expr = f"{col_id}.{struct_column}"
             if expression.key.transformers:
                 leaf_expr = apply_transformer_sql(
                     leaf_expr, expression.key.transformers, "starrocks"
@@ -484,8 +516,8 @@ def in_expression_to_sql_where(
             return f"{leaf_expr} {sql_op} ({values_sql})"
         elif column.flyql_type == Type.Struct:
             struct_path = expression.key.segments[1:]
-            struct_column = "`.`".join(struct_path)
-            leaf_expr = f"{col_id}.`{struct_column}`"
+            struct_column = _quote_struct_path(struct_path)
+            leaf_expr = f"{col_id}.{struct_column}"
             if expression.key.transformers:
                 leaf_expr = apply_transformer_sql(
                     leaf_expr, expression.key.transformers, "starrocks"
@@ -574,8 +606,8 @@ def has_expression_to_sql_where(
             return f"INSTR({leaf_expr}, {value}) > 0"
         elif column.flyql_type == Type.Struct:
             struct_path = expression.key.segments[1:]
-            struct_column = "`.`".join(struct_path)
-            leaf_expr = f"{col_id}.`{struct_column}`"
+            struct_column = _quote_struct_path(struct_path)
+            leaf_expr = f"{col_id}.{struct_column}"
             if expression.key.transformers:
                 leaf_expr = apply_transformer_sql(
                     leaf_expr, expression.key.transformers, "starrocks"
@@ -713,8 +745,8 @@ def like_expression_to_sql_where(
             return _format_like_sql(leaf_expr, expression.operator, value)
         elif column.flyql_type == Type.Struct:
             struct_path = expression.key.segments[1:]
-            struct_column = "`.`".join(struct_path)
-            leaf_expr = f"{col_id}.`{struct_column}`"
+            struct_column = _quote_struct_path(struct_path)
+            leaf_expr = f"{col_id}.{struct_column}"
             if expression.key.transformers:
                 leaf_expr = apply_transformer_sql(
                     leaf_expr, expression.key.transformers, "starrocks"
@@ -802,6 +834,23 @@ def expression_to_sql_where(
     registry: Optional[TransformerRegistry] = None,
     default_timezone: str = "UTC",
 ) -> str:
+    return _expression_to_sql_where(
+        expression,
+        expand_columns(columns),
+        registry=registry,
+        default_timezone=default_timezone,
+    )
+
+
+def _expression_to_sql_where(
+    expression: Expression,
+    columns: Mapping[str, Column],
+    registry: Optional[TransformerRegistry] = None,
+    default_timezone: str = "UTC",
+) -> str:
+    """Generate the SQL of one expression. ``columns`` must come from
+    expand_columns."""
+    expression = resolve_nested_key(expression, columns)
     if expression.value_type == LiteralKind.PARAMETER:
         if isinstance(expression.value, Parameter):
             raise FlyqlError(
@@ -950,12 +999,12 @@ def expression_to_sql_where(
             text = f"{column_exp} {reverse_operator}{operator} {value}"
         elif column.flyql_type == Type.Struct:
             struct_path = expression.key.segments[1:]
-            struct_column = "`.`".join(struct_path)
+            struct_column = _quote_struct_path(struct_path)
             rhs_ref = None
             if expression.value_type == LiteralKind.COLUMN:
                 rhs_ref = _resolve_rhs_column_ref(str(expression.value), columns)
             value = rhs_ref if rhs_ref is not None else escape_param(expression.value)
-            column_exp = f"{col_id}.`{struct_column}`"
+            column_exp = f"{col_id}.{struct_column}"
             if expression.key.transformers:
                 column_exp = apply_transformer_sql(
                     column_exp, expression.key.transformers, "starrocks"
@@ -1108,12 +1157,12 @@ def _walk_where(
     if root.expression is not None:
         # For negated truthy expressions, generate falsy SQL directly
         if is_negated and root.expression.operator == Operator.TRUTHY.value:
-            text = falsy_expression_to_sql_where(
+            text = _falsy_expression_to_sql_where(
                 expression=root.expression, columns=columns
             )
             is_negated = False  # Already handled
         else:
-            text = expression_to_sql_where(
+            text = _expression_to_sql_where(
                 expression=root.expression,
                 columns=columns,
                 registry=registry,
@@ -1128,7 +1177,7 @@ def _walk_where(
         leaf_expr = _find_single_leaf_expression(child)
         if leaf_expr is not None and leaf_expr.operator == Operator.TRUTHY.value:
             return (
-                falsy_expression_to_sql_where(expression=leaf_expr, columns=columns),
+                _falsy_expression_to_sql_where(expression=leaf_expr, columns=columns),
                 "",
             )
 
@@ -1210,9 +1259,11 @@ def to_sql_where_with_options(
     registry: Optional[TransformerRegistry] = None,
 ) -> str:
     """Returns StarRocks WHERE clause honoring ``options`` (formatting + tz)."""
+    # The walk gets the expanded map, so that the expansion occurs one time
+    # for the tree and not one time for each expression.
     text, _ = _walk_where(
         root,
-        columns,
+        expand_columns(columns),
         registry=registry,
         default_timezone=options.default_timezone,
         options=options,
@@ -1261,8 +1312,12 @@ def _resolve_column(
     segments = key.segments
     for i in range(len(segments), 0, -1):
         candidate_key = ".".join(segments[:i])
-        if candidate_key in columns:
-            return columns[candidate_key], segments[i:]
+        if candidate_key not in columns:
+            continue
+        column = columns[candidate_key]
+        if has_children(column):
+            raise group_column_error(segments, i, column)
+        return column, segments[i:]
     raise FlyqlError(f"unknown column: {key.raw}")
 
 
@@ -1311,8 +1366,8 @@ def _build_select_expr(column: Column, path: List[str]) -> str:
         return f"{col_id}[{sql_index}]"
 
     if column.flyql_type == Type.Struct:
-        struct_column = "`.`".join(path)
-        return f"{col_id}.`{struct_column}`"
+        struct_column = _quote_struct_path(path)
+        return f"{col_id}.{struct_column}"
 
     raise FlyqlError(f"path access on non-composite column type: {column.name}")
 
@@ -1336,6 +1391,7 @@ def to_sql_select_with_options(
     registry: Optional[TransformerRegistry] = None,
 ) -> SelectResult:
     """Generate a StarRocks SELECT clause honoring ``options`` (formatting)."""
+    columns = expand_columns(columns)
     parsed_cols = parse_columns(
         text, capabilities={"transformers": True, "renderers": True}
     )

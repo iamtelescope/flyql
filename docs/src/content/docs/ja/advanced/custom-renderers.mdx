@@ -1,26 +1,26 @@
 ---
 title: カスタム Renderers
-description: アプリケーション用の renderer 定義とバリデーションフックを登録する
+description: アプリケーション用の renderer 定義と検証フックを登録する
 ---
 
 :::note
-Renderers は flyql 内部で実行されません。`parsed_column.renderers` を解釈して値をレンダリングするのはアプリケーションの責任です。
+renderer は flyql 内部では決して実行されません。`parsed_column.renderers` を解釈して値をレンダリングするのはアプリケーションの責任です。
 :::
 
 :::note
-`metadata` は自由形式で開発者が定義します。flyql コアと editor は特定のキーを一切参照しません。標準化されたフィールドが必要な場合は、アプリケーション側で定義し、登録した renderers のドキュメントに記載してください。
+`metadata` は自由形式で、開発者が定義します。flyql コアとエディタは、そこから特定のキーを読み取ることは一切ありません。標準化されたフィールドが必要な場合は、アプリケーション側で定義し、登録した renderer とあわせてドキュメント化してください。
 :::
 
-[Renderers 構文ページ](/syntax/renderers/)で文法とセマンティクスを確認してください。このページでは、バリデーターと editor に独自の renderers を追加するための登録 API について説明します。
+文法とセマンティクスについては [Renderers 構文ページ](/ja/syntax/renderers/) を参照してください。このページでは、validator とエディタに独自の renderer を追加するための登録 API について説明します。
 
 ## Renderer インターフェース
 
 `Renderer` は以下を宣言します。
 
 - **`name`** — ユーザーがエイリアスパイプの後に入力する識別子
-- **`arg_schema`** — 引数の数と引数の型のバリデーションを駆動する `ArgSpec(type, required)` エントリのタプル
-- **`metadata`** — アプリケーション用のオプショナルな自由形式の dict/map/object。flyql はその内容を検査しません
-- **`diagnose(args, parsed_column)`** — カスタムバリデーション用の `Diagnostic[]` を返すオプショナルな renderer ごとのフック
+- **`arg_schema`** — 引数の個数と引数の型の検証を駆動する `ArgSpec(type, required)` エントリのタプル
+- **`metadata`** — アプリケーション用の、オプションの自由形式 dict/map/object。flyql はその内容を検査しません
+- **`diagnose(args, parsed_column)`** — カスタム検証用に `Diagnostic[]` を返す、オプションの renderer ごとのフック
 
 ## Python の例
 
@@ -60,7 +60,7 @@ registry.register(HrefRenderer())
 cols = parse('url as link|href("/users/{{value}}")',
              capabilities={"transformers": True, "renderers": True})
 
-# ...その後、両方のレジストリでバリデーターを実行します:
+# ...then run the validator with both registries:
 diags = diagnose(cols, schema, renderer_registry=registry)
 ```
 
@@ -84,16 +84,16 @@ def chain_rule(parsed_column, chain):
 registry.set_diagnose(chain_rule)
 ```
 
-チェーンフックは、renderer ごとの `diagnose` フックの後、および組み込みの名前不明／引数数／引数型チェックの後に実行されます。
+チェーンフックは、renderer ごとの `diagnose` フックの後、および組み込みの未知の名前／引数の個数／引数の型のチェックの後に実行されます。
 
 ## Go の例
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang"
-    "github.com/iamtelescope/flyql/golang/columns"
-    "github.com/iamtelescope/flyql/golang/flyqltype"
-    "github.com/iamtelescope/flyql/golang/transformers"
+    flyql "github.com/iamtelescope/flyql/golang/v2"
+    "github.com/iamtelescope/flyql/golang/v2/columns"
+    "github.com/iamtelescope/flyql/golang/v2/flyqltype"
+    "github.com/iamtelescope/flyql/golang/v2/transformers"
 )
 
 type HrefRenderer struct{ columns.BaseRenderer }
@@ -142,9 +142,9 @@ const cols = parse('url as link|href("/users/{{value}}")',
 const diags = diagnose(cols, schema, null, registry)
 ```
 
-## flyql-vue editor への組み込み
+## flyql-vue エディタへの組み込み
 
-`FlyqlColumns` Vue コンポーネントは `rendererRegistry` prop を受け付けます。指定すると、editor はエイリアス後の renderer パースを有効にし、renderer のサジェストを表示し、renderer の診断を表示します。
+`FlyqlColumns` Vue コンポーネントは `rendererRegistry` prop を受け付けます。指定すると、エディタはエイリアス後の renderer のパースを有効にし、renderer の候補を提示し、renderer の診断を表示します。
 
 ```vue
 <template>
@@ -157,9 +157,9 @@ const diags = diagnose(cols, schema, null, registry)
 </template>
 ```
 
-`rendererRegistry` を省略するか `null` にすると、renderer パースは完全に無効になります。ユーザーがエイリアス後に `|` を入力すると、キーストロークごとの `unknown_renderer` 診断ではなく、parser レベルの拒否が表示されます。完全な prop リファレンスは [Columns Component](/editor/columns-component/) を参照してください。
+`rendererRegistry` を省略するか `null` にすると、renderer のパースは完全に無効になります。ユーザーがエイリアス後に `|` を入力すると、キーストロークごとの `unknown_renderer` 診断ではなく、parser レベルの拒否が表示されます。完全な prop リファレンスは [Columns コンポーネント](/ja/editor/columns-component/) を参照してください。
 
 ## 関連項目
 
-- [Renderers 構文](/syntax/renderers/) — 文法とセマンティクス
-- [カスタム Transformers](/advanced/custom-transformers/) — 兄弟システムである transformer の登録 API
+- [Renderers 構文](/ja/syntax/renderers/) — 文法とセマンティクス
+- [カスタム Transformers](/ja/advanced/custom-transformers/) — 兄弟システムである transformer の登録 API

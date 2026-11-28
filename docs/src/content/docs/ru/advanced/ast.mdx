@@ -34,7 +34,7 @@ AST состоит из трёх типов: **Node** (древовидная с
 |------|-----|----------|
 | `key` | `Key` | Поле, которое проверяется (например, <FlyqlToken type="key">status</FlyqlToken>, <FlyqlToken type="key">user.metadata.role</FlyqlToken>). |
 | `operator` | `string` | Один из: <FlyqlToken type="operator">=</FlyqlToken>, <FlyqlToken type="operator">!=</FlyqlToken>, <FlyqlToken type="operator">{'~'}</FlyqlToken>, <FlyqlToken type="operator">{'!~'}</FlyqlToken>, <FlyqlToken type="operator">{'>'}</FlyqlToken>, <FlyqlToken type="operator">{'<'}</FlyqlToken>, <FlyqlToken type="operator">{'>='}</FlyqlToken>, <FlyqlToken type="operator">{'<='}</FlyqlToken>, <FlyqlToken type="operator">truthy</FlyqlToken>, <FlyqlToken type="operator">in</FlyqlToken>, <FlyqlToken type="operator">not in</FlyqlToken>, <FlyqlToken type="operator">has</FlyqlToken>, <FlyqlToken type="operator">not has</FlyqlToken>. |
-| `value` | `any` | Значение для сравнения. Строка, число, Boolean, Null, `FunctionCall` или `Parameter` для скалярных операторов. Пустое для <FlyqlToken type="operator">in</FlyqlToken> и <FlyqlToken type="operator">not in</FlyqlToken>. |
+| `value` | `any` | Значение для сравнения. Строка, число, булево значение, null, `FunctionCall` или `Parameter` для скалярных операторов. Пустое для <FlyqlToken type="operator">in</FlyqlToken> и <FlyqlToken type="operator">not in</FlyqlToken>. |
 | `valueType` | `string` или `null` | Явный тип `value`: `"int"`, `"bigint"`, `"float"`, `"string"`, `"bool"`, `"null"`, `"function"` или `"parameter"`. `null` для <FlyqlToken type="operator">in</FlyqlToken>/<FlyqlToken type="operator">not in</FlyqlToken>. |
 | `values` | `array` или `null` | Список значений для операторов <FlyqlToken type="operator">in</FlyqlToken> и <FlyqlToken type="operator">not in</FlyqlToken>. Может быть гетерогенным и может содержать элементы `Parameter`. `null` для остальных операторов. |
 | `valuesTypes` | `string[]` или `null` | Массив типов для каждого элемента, параллельный `values`. Каждый элемент — одна из констант типов (включая `"parameter"`). `null`, если `values` не используется. |
@@ -72,7 +72,7 @@ AST состоит из трёх типов: **Node** (древовидная с
 | Поле | Тип | Описание |
 |------|-----|----------|
 | `name` | `string` | Одно из `"ago"`, `"now"`, `"today"`, `"startOf"`. |
-| `durationArgs` | `Duration[]` | Разобранные аргументы продолжительности (например, `[{value: 5, unit: "m"}]`). |
+| `durationArgs` | `Duration[]` | Разобранные аргументы длительности (например, `[{value: 5, unit: "m"}]`). |
 | `unit` | `string` | Аргумент единицы для `startOf` (`"day"`, `"week"` или `"month"`). |
 | `timezone` | `string` | Аргумент часового пояса для `today` и `startOf`. |
 | `parameterArgs` | `Parameter[]` | Плейсхолдеры параметров, которые заполнят `durationArgs`/`unit`/`timezone` во время связывания. |
@@ -109,7 +109,7 @@ BoolOperator.OR       // "or"
 
 ```go
 // Go
-import flyql "github.com/iamtelescope/flyql/golang"
+import flyql "github.com/iamtelescope/flyql/golang/v2"
 
 flyql.OpEquals          // "="
 flyql.OpNotEquals       // "!="
@@ -238,7 +238,7 @@ Node (leaf)
     operator: "in"
     value: ""
     values: [200, 201, 204]
-    valuesType: "number"
+    valuesTypes: ["int", "int", "int"]
 ```
 
 ### Проверка truthy
@@ -426,7 +426,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	flyql "github.com/iamtelescope/flyql/golang"
+	flyql "github.com/iamtelescope/flyql/golang/v2"
 )
 
 func generateElasticsearch(node *flyql.Node) map[string]any {
@@ -571,12 +571,12 @@ print(es_query)
 
 Встроенные SQL-генераторы следуют тому же рекурсивному шаблону, что показан выше. Каждый генератор:
 
-1. **Получает корневой `Node`** и карту схемы столбцов.
-2. {/* TODO: native-speaker review */} **Рекурсивно обходит дерево:** узлы-ветви объединяются как `left OP right`; скобки добавляются только тогда, когда этого требует приоритет SQL (например, поддерево `OR` под родителем `AND` остаётся обёрнутым как `a AND (b OR c)`, тогда как цепочки одинакового приоритета вида `a AND b AND c` выводятся плоскими). `NOT (...)` всегда оборачивает свой операнд согласно SQL-конвенции. Листовые узлы становятся SQL-условиями.
-3. **Обрабатывает каждый оператор**, переключаясь по `expression.operator` и генерируя SQL, специфичный для диалекта.
-4. **Оборачивает отрицённые узлы** в `NOT (...)`.
+1. **Получает корневой `Node`** и карту схемы колонок.
+2. **Рекурсивно обходит дерево:** узлы-ветви объединяются как `left OP right`; скобки добавляются только тогда, когда этого требует приоритет SQL (например, поддерево `OR` под родителем `AND` остаётся обёрнутым как `a AND (b OR c)`, тогда как цепочки одинакового приоритета вида `a AND b AND c` выводятся плоскими). `NOT (...)` всегда оборачивает свой операнд по соглашению SQL. Листовые узлы становятся SQL-условиями.
+3. **Обрабатывает каждый оператор**, переключаясь по `expression.operator` и выдавая SQL для конкретного диалекта.
+4. **Оборачивает узлы с отрицанием** в `NOT (...)`.
 
-Ключевое отличие от пользовательского генератора в том, что SQL-генераторы также валидируют выражения по схеме столбцов (проверяя типы, допустимые значения и существование столбца). Пользовательский генератор может пропустить этот шаг или реализовать собственную логику валидации.
+Ключевое отличие от пользовательского генератора в том, что SQL-генераторы также валидируют выражения по схеме колонок (проверяя типы, допустимые значения и существование колонки). Пользовательский генератор может пропустить этот шаг или реализовать собственную логику валидации.
 
 ## Справочник экспортируемых типов
 
@@ -607,7 +607,7 @@ import {
 ### Go
 
 ```go
-import flyql "github.com/iamtelescope/flyql/golang"
+import flyql "github.com/iamtelescope/flyql/golang/v2"
 
 // flyql.Parse(query string) (*ParseResult, error)
 // flyql.BindParams(node *Node, params map[string]any) error — resolve parameter placeholders
@@ -616,12 +616,12 @@ import flyql "github.com/iamtelescope/flyql/golang"
 // flyql.Parameter    — parameter placeholder struct ($name / $1)
 // flyql.FunctionCall — temporal function value struct
 // flyql.Key          — field path struct
-// flyql.Range       — source position range [Start, End)
-// flyql.Column      — core column type for validator
+// flyql.Range        — source position range [Start, End)
+// flyql.Column       — core column type for validator
 // flyql.ColumnSchema — column schema container with nested resolution
 // flyql.FromColumns(cols) *ColumnSchema — build schema from flat column slice
 // flyql.Diagnose(ast, schema, registry) []Diagnostic — AST validator
-// flyql.Diagnostic  — positioned diagnostic record
+// flyql.Diagnostic   — positioned diagnostic record
 //
 // Operator constants: flyql.OpEquals, flyql.OpIn, flyql.OpTruthy, etc.
 // Bool operator constants: flyql.BoolOpAnd, flyql.BoolOpOr

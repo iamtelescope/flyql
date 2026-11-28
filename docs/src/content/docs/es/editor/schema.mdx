@@ -3,7 +3,7 @@ title: Configuración del esquema
 description: Estructura del esquema de columnas para el editor de FlyQL
 ---
 
-La prop `columns` define el esquema de datos que alimenta las sugerencias del editor. Las claves son nombres de columna y los valores son definiciones de columna.
+La prop `columns` acepta una instancia de `ColumnSchema` que controla las sugerencias del editor, la validación y la resolución de columnas anidadas. Crea una con `ColumnSchema.fromPlainObject()`:
 
 ## Esquema básico
 
@@ -25,15 +25,15 @@ const columns = ColumnSchema.fromPlainObject({
 | `type` | `string` | — | Tipo de columna: `'string'`, `'number'`, `'enum'`, `'object'` |
 | `suggest` | `boolean` | `true` | Muestra esta columna en las sugerencias |
 | `autocomplete` | `boolean` | `false` | Activa el autocompletado de valores para esta columna |
-| `values` | `string[]` o `number[]` | — | Valores estáticos para autocompletado, usados antes del callback `onAutocomplete` |
+| `values` | `string[]` o `number[]` | — | Valores estáticos para el autocompletado (se usan antes del callback `onAutocomplete`) |
 | `children` | `object` | — | Definiciones de columnas anidadas para columnas de tipo objeto |
-| `display_name` | `string` | `''` | Nombre opcional legible para mostrar. En las columnas parseadas, el alias sobrescribe este valor |
+| `display_name` | `string` | `''` | Nombre opcional de la columna, fácil de leer, para mostrar al usuario. En las columnas parseadas, el alias sobrescribe este valor |
 
 ## Tipos de columna
 
 ### `string`
 
-Columna de texto general. Todos los operadores de comparación están disponibles, incluidos los regex `~` y `!~`.
+Columna de texto general. Todos los operadores de comparación están disponibles, incluidos los de regex (`~`, `!~`).
 
 ```javascript
 { type: 'string', suggest: true }
@@ -41,7 +41,7 @@ Columna de texto general. Todos los operadores de comparación están disponible
 
 ### `number`
 
-Columna numérica. Los operadores regex `~` y `!~` se excluyen de las sugerencias de operadores.
+Columna numérica. Los operadores de regex (`~`, `!~`) se excluyen de las sugerencias de operadores.
 
 ```javascript
 { type: 'number', suggest: true }
@@ -49,7 +49,7 @@ Columna numérica. Los operadores regex `~` y `!~` se excluyen de las sugerencia
 
 ### `enum`
 
-Columna enumerada con un conjunto fijo de valores. Igual que `number`, excluye operadores regex. Usa `values` para proporcionar el conjunto:
+Columna enumerada con un conjunto fijo de valores. Igual que en `number`, los operadores de regex se excluyen. Usa `values` para proporcionar el conjunto:
 
 ```javascript
 { type: 'enum', suggest: true, autocomplete: true, values: ['debug', 'info', 'warning', 'error', 'critical'] }
@@ -105,10 +105,10 @@ Proporciona un array `values` para columnas con opciones conocidas:
 Define `autocomplete: true` sin `values` y proporciona un callback `onAutocomplete` en el componente del editor. El callback se llama cuando el usuario llega a la posición del valor para esa columna.
 
 ```javascript
-// Definición de columna: sin valores estáticos
+// Column definition — no static values
 { type: 'string', suggest: true, autocomplete: true }
 
-// El callback del editor obtiene valores desde la API
+// Editor callback fetches values from API
 async function onAutocomplete(key, value) {
     const resp = await fetch(`/api/values?column=${key}`)
     const data = await resp.json()
@@ -149,36 +149,38 @@ Para columnas de tipo objeto cuyas claves anidadas no se conocen al definir el e
 ```javascript
 const columns = ColumnSchema.fromPlainObject({
     request: { type: 'object', suggest: true }, // no children — triggers discovery
-}
+})
 
 async function onKeyDiscovery(columnName, segments) {
     const resp = await fetch(`/api/keys?column=${columnName}&path=${segments.join(',')}`)
     const data = await resp.json()
     return data.keys // Array<{ name: string, type?: string, hasChildren?: boolean }>
-})
+}
 ```
 
-Cuando el usuario escribe `request.`, el callback se invoca con `('request', ['request'])`. Las claves descubiertas se almacenan en caché por sesión de activación.
+Cuando el usuario escribe `request.`, el callback se llama con `('request', ['request'])`. Las claves descubiertas se almacenan en caché por sesión de activación.
 
 Si una columna tiene tanto `children` como `onKeyDiscovery`, los `children` estáticos tienen prioridad.
 
 ## Ejemplo completo
 
 ```javascript
+import { ColumnSchema } from 'flyql-vue'
+
 const columns = ColumnSchema.fromPlainObject({
-    // Enum con valores estáticos
+    // Enum with static values
     level: { type: 'enum', suggest: true, autocomplete: true, values: ['debug', 'info', 'error'] },
 
-    // String con autocompletado asíncrono
+    // String with async autocomplete
     service: { type: 'string', suggest: true, autocomplete: true },
 
-    // Number: excluye operadores regex
+    // Number — excludes regex operators
     status_code: { type: 'number', suggest: true, autocomplete: true, values: [200, 400, 500] },
 
-    // String simple
+    // Simple string
     host: { type: 'string', suggest: true },
 
-    // Anidado con hijos conocidos
+    // Nested with known children
     metadata: {
         type: 'object',
         suggest: true,
@@ -195,7 +197,7 @@ const columns = ColumnSchema.fromPlainObject({
         },
     },
 
-    // Sin esquema: claves anidadas descubiertas en tiempo de ejecución
+    // Schemaless — nested keys discovered at runtime
     request: { type: 'object', suggest: true },
 })
 ```

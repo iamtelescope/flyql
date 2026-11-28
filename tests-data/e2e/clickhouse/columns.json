@@ -17,6 +17,11 @@
       "type": "Int64",
       "values": null
     },
+    "город": {
+      "name": "город",
+      "type": "String",
+      "values": null
+    },
     "price": {
       "name": "price",
       "type": "Float64",

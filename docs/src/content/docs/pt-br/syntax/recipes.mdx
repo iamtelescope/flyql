@@ -107,11 +107,11 @@ Duas comparações numéricas de intervalo unidas por <FlyqlToken type="operator
 </TabItem>
 </Tabs>
 
-**Veja também:** [Operadores de Comparação](/pt-br/syntax/operators/) e [Valores e Tipos](/pt-br/syntax/values/) para regras de tipagem de literais.
+**Veja também:** [Operadores de Comparação](/pt-br/syntax/operators/#comparação-numérica) e [Valores e Tipos](/pt-br/syntax/values/) para regras de tipagem de literais.
 
 ## Filtrar registros onde `event_type` é `'login'` ou `'logout'`
 
-Duas verificações de igualdade contra a mesma coluna unidas por <FlyqlToken type="operator">or</FlyqlToken>. Note as **aspas simples obrigatórias** ao redor de <FlyqlCode code={`'login'`} inline /> e <FlyqlCode code={`'logout'`} inline />: sem aspas, FlyQL interpretaria <FlyqlCode code={`login`} inline /> como referência de coluna, não como literal de string.
+Duas verificações de igualdade contra a mesma coluna unidas por <FlyqlToken type="operator">or</FlyqlToken>. Note as **aspas simples obrigatórias** ao redor de <FlyqlCode code={`'login'`} inline /> e <FlyqlCode code={`'logout'`} inline />: sem aspas, o FlyQL interpretaria <FlyqlCode code={`login`} inline /> como referência de coluna, não como literal string.
 
 <FlyqlCode code={`event_type = 'login' or event_type = 'logout'`} />
 
@@ -133,7 +133,7 @@ Para listas de valores, prefira a forma <FlyqlToken type="operator">in</FlyqlTok
 
 ## Filtrar contas habilitadas, não suspensas e com último login
 
-Três condições truthy/falsy encadeadas com <FlyqlToken type="operator">and</FlyqlToken>. Uma chave isolada (sem operador nem valor) é uma [verificação truthy](/pt-br/syntax/values/); <FlyqlCode code={`not suspended`} inline /> inverte a verificação truthy em verificação falsy.
+Três condições truthy/falsy encadeadas com <FlyqlToken type="operator">and</FlyqlToken>. Uma chave isolada (sem operador nem valor) é uma [verificação truthy](/pt-br/syntax/values/#expressões-truthyfalsy); <FlyqlCode code={`not suspended`} inline /> inverte a verificação truthy em verificação falsy.
 
 <FlyqlCode code={`enabled and not suspended and last_login`} />
 
@@ -149,7 +149,7 @@ Três condições truthy/falsy encadeadas com <FlyqlToken type="operator">and</F
 </TabItem>
 </Tabs>
 
-**Veja também:** [Valores e Tipos — Truthy/Falsy](/pt-br/syntax/values/).
+**Veja também:** [Valores e Tipos — Truthy/Falsy](/pt-br/syntax/values/#expressões-truthyfalsy).
 
 ## Mensagens que correspondem a `(?i)error` mas não a `(?i)warning`
 
@@ -211,9 +211,9 @@ Combina três tipos de operadores em uma única consulta: uma verificação trut
 
 **Veja também:** [Listas](/pt-br/syntax/lists/) para a semântica de `in` / `not in`.
 
-## Percorrer a AST para emitir um gerador personalizado (não-SQL)
+## Percorrer a AST para emitir um gerador customizado (não-SQL)
 
-A mesma AST analisada que alimenta os geradores SQL pode ser percorrida para produzir qualquer destino — JSON, Elasticsearch DSL, filtros MongoDB, comandos grep para logs etc. Esta receita percorre <FlyqlCode code={`status = 200 and env in ['prod', 'staging']`} inline /> e emite um objeto Elasticsearch Query DSL.
+A mesma AST parseada que alimenta os geradores SQL pode ser percorrida para produzir qualquer destino — JSON, Elasticsearch DSL, filtros MongoDB, comandos grep para logs etc. Esta receita percorre <FlyqlCode code={`status = 200 and env in ['prod', 'staging']`} inline /> e emite um objeto Elasticsearch Query DSL.
 
 <FlyqlCode code={`status = 200 and env in ['prod', 'staging']`} />
 
@@ -229,7 +229,7 @@ A mesma AST analisada que alimenta os geradores SQL pode ser percorrida para pro
 </TabItem>
 </Tabs>
 
-**Veja também:** [AST e Geradores Personalizados](/pt-br/advanced/ast/) para a referência completa de tipos de nó e um percurso mais longo.
+**Veja também:** [AST e Geradores Customizados](/pt-br/advanced/ast/) para a referência completa de tipos de nó e um percurso mais longo.
 
 ## Consistência de Tipos em Listas IN
 

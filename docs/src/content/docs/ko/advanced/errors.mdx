@@ -1,68 +1,68 @@
 ---
-title: 에러 레퍼런스
-description: flyql 진단과 파서 에러를 읽는 방법
+title: 오류 참조
+description: flyql 진단과 파서 오류를 읽는 방법
 ---
-
-{/* generated translation; review pending */}
 
 import { Tabs, TabItem } from '@astrojs/starlight/components'
 
-flyql은 모든 진단 코드와 파서 errno의 단일 레지스트리를 제공합니다. 이 레지스트리는 Python, JavaScript, Go를 동기화 상태로 유지하는 단일 진실 공급원이며, 소비자가 보는 모든 `Diagnostic` 또는 파서 오류는 그것에 대한 선택적 참조를 가집니다.
+flyql은 모든 진단 코드와 파서 errno를 담은 단일 레지스트리를 제공합니다. 이 레지스트리는 Python, JavaScript, Go를 서로 일치하게 유지하는 단일 진실 공급원이며, 소비자가 보는 모든 `Diagnostic`이나 파서 오류는 이 레지스트리를 가리키는 선택적 참조를 가집니다.
 
-## 에러 레지스트리
+## 오류 레지스트리
 
-The file `errors/registry.json` enumerates every error flyql can raise or report. Each entry has:
+`errors/registry.json` 파일은 flyql이 발생시키거나 보고할 수 있는 모든 오류를 열거합니다. 각 항목에는 다음이 있습니다.
 
-- a `name` (symbolic, e.g. `ERR_KEY_PARSE_FAILED`, `CODE_UNKNOWN_COLUMN`)
-- a canonical `message` template
-- an optional `description` (human-readable context)
-- an optional `dynamic_message` flag (true when the runtime message interpolates context the template doesn't show)
+- `name` (기호 이름, 예: `ERR_KEY_PARSE_FAILED`, `CODE_UNKNOWN_COLUMN`)
+- 표준 `message` 템플릿
+- 선택적 `description` (사람이 읽을 수 있는 설명)
+- 선택적 `dynamic_message` 플래그 (런타임 메시지가 템플릿에 나타나지 않는 컨텍스트를 끼워 넣을 때 true)
 
-A codegen step (`make generate-errors`) produces per-language modules from the registry — constants, message maps, and a `REGISTRY` map of `ErrorEntry` records — so consumers never read the JSON at runtime.
+코드 생성 단계(`make generate-errors`)가 레지스트리로부터 언어별 모듈(상수, 메시지 맵, `ErrorEntry` 레코드의 `REGISTRY` 맵)을 만들어 내므로, 소비자가 런타임에 JSON을 읽는 일은 없습니다.
 
-The registry has four categories:
+레지스트리에는 네 가지 카테고리가 있습니다.
 
-| Category | Code type | Used by |
+| 카테고리 | 코드 타입 | 사용처 |
 |---|---|---|
-| `core_parser` | int | `Parser.parse()` errors |
-| `columns_parser` | int | `columns.Parser.parse()` errors |
-| `validator` | string | `diagnose()` (core + columns validators) |
-| `matcher` | string | `Evaluator` runtime errors (Python only — JS uses native `RegExp`, Go uses stdlib `regexp`) |
+| `core_parser` | int | `Parser.parse()` 오류 |
+| `columns_parser` | int | `columns.Parser.parse()` 오류 |
+| `validator` | string | `diagnose()` (코어 + columns 검증기) |
+| `matcher` | string | `Evaluator` 런타임 오류: `re2_missing` (Python, `[re2]` extra 없음), `regex_engine_missing` (JavaScript, `regexEngine` 옵션 없음), `like_work_limit_exceeded` (JavaScript, `like` 비교 하나가 `maxLikeSteps`보다 많은 단계를 사용함). Go는 표준 라이브러리 `regexp`를 사용하므로 해당 오류가 없습니다 |
 
-The `matcher` category does **not** ship a `REGISTRY` map — matcher raises plain `FlyqlError`, not `Diagnostic` or `ParserError`. Other categories all expose `*_REGISTRY` (Py/JS) or `*Registry` (Go).
+`matcher` 카테고리는 `REGISTRY` 맵을 제공하지 **않습니다**. 매처는 `Diagnostic`이나 `ParserError`가 아니라 일반 `FlyqlError`를 발생시킵니다. 다른 카테고리는 모두 `*_REGISTRY` (Py/JS) 또는 `*Registry` (Go)를 노출합니다.
 
 ## Diagnostic 읽기
 
-Validators return `Diagnostic` instances. The shape is identical across languages, with the registry entry on the `error` field (Py/JS) or `Entry` field (Go — the rename avoids a clash with the `Error()` method on Go error types).
+검증기는 `Diagnostic` 인스턴스를 반환합니다. 형태는 모든 언어에서 동일하며, 레지스트리 항목은 `error` 필드(Py/JS) 또는 `Entry` 필드(Go — Go 오류 타입의 `Error()` 메서드와 충돌하지 않도록 이름을 바꿨습니다)에 있습니다.
 
-| Field | Type | Meaning |
+| 필드 | 타입 | 의미 |
 |---|---|---|
-| `range` | `Range` | source span the user must edit to fix the issue |
-| `message` | `string` | rich, interpolated message (e.g. `"column 'foo' is not defined"`) |
-| `severity` | `"error" \| "warning"` | severity level decided at the emit site |
-| `code` | `string` | short identifier (e.g. `"unknown_column"`) |
-| `error` / `Entry` | `ErrorEntry?` | registry entry for this `code`, or `null`/zero-value if the code isn't in the registry |
+| `range` | `Range` | 문제를 고치려면 사용자가 수정해야 하는 소스 구간 |
+| `message` | `string` | 컨텍스트가 채워진 상세 메시지 (예: `"column 'foo' is not defined"`) |
+| `severity` | `"error" \| "warning"` | 진단을 내보내는 지점에서 결정되는 심각도 |
+| `code` | `string` | 짧은 식별자 (예: `"unknown_column"`) |
+| `error` / `Entry` | `ErrorEntry?` | 이 `code`의 레지스트리 항목. 코드가 레지스트리에 없으면 `null`/제로 값 |
 
-The nested `ErrorEntry` shape:
+`range` 값은 모든 언어에서 유니코드 코드 포인트 오프셋입니다. [토크나이저](/ko/advanced/tokenize/)와 같은 단위이며, 문자 하나마다 오프셋이 1씩 증가합니다. 비ASCII 문자가 포함된 키 안의 키 세그먼트와 transformer의 범위, 그리고 Go 컬럼 목록 파서가 보고하는 범위도 마찬가지입니다.
 
-| Field | Type | Meaning |
+중첩된 `ErrorEntry`의 형태는 다음과 같습니다.
+
+| 필드 | 타입 | 의미 |
 |---|---|---|
-| `code` | `int \| string` | same as the parent diagnostic's `code` (parsers use ints) |
-| `name` | `string` | symbolic name for static lookup (e.g. `"CODE_UNKNOWN_COLUMN"`) |
-| `message` | `string` | canonical registry template (un-interpolated) |
-| `description` | `string` | longer human-readable context (often empty until backfilled) |
-| `dynamic_message` / `dynamicMessage` / `DynamicMessage` | `bool` | true when the runtime message carries context the template doesn't |
+| `code` | `int \| string` | 상위 진단의 `code`와 같음 (파서는 int를 사용) |
+| `name` | `string` | 정적 조회를 위한 기호 이름 (예: `"CODE_UNKNOWN_COLUMN"`) |
+| `message` | `string` | 표준 레지스트리 템플릿 (컨텍스트를 채우지 않은 상태) |
+| `description` | `string` | 사람이 읽을 수 있는 더 긴 설명 (채워지기 전에는 비어 있는 경우가 많음) |
+| `dynamic_message` / `dynamicMessage` / `DynamicMessage` | `bool` | 런타임 메시지가 템플릿에 없는 컨텍스트를 담을 때 true |
 
 ## ParserError 읽기
 
-`ParserError` (Py/JS) and `*ParseError` / `*ParserError` (Go) carry the same registry pointer:
+`ParserError` (Py/JS)와 `*ParseError` / `*ParserError` (Go)도 같은 레지스트리 참조를 가집니다.
 
-| Field | Type | Meaning |
+| 필드 | 타입 | 의미 |
 |---|---|---|
-| `errno` (Py/JS) / `Code` (Go) | `int` | numeric error code |
-| `message` (Py/JS) / `Message` (Go) | `string` | rich runtime message |
-| `range` (Py/JS) / `Range` (Go) | `Range?` | source span (core parser only — columns parser does not report a range) |
-| `error` (Py/JS) / `Entry` (Go) | `ErrorEntry` (`?` in Py/JS) | registry entry, populated at the terminal raise/return site |
+| `errno` (Py/JS) / `Code` (Go) | `int` | 숫자 오류 코드 |
+| `message` (Py/JS) / `Message` (Go) | `string` | 상세 런타임 메시지 |
+| `range` (Py/JS) / `Range` (Go) | `Range?` | 소스 구간 (코어 파서만 해당 — columns 파서는 범위를 보고하지 않음) |
+| `error` (Py/JS) / `Entry` (Go) | `ErrorEntry` (Py/JS에서는 `?`) | 레지스트리 항목. 최종 raise/return 지점에서 채워짐 |
 
 ## 소비자 예제
 
@@ -125,7 +125,7 @@ for (const d of diagnose(parse("foo='X'").root, schema)) {
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang"
+    flyql "github.com/iamtelescope/flyql/golang/v2"
 )
 
 result, err := flyql.Parse("a=")
@@ -153,32 +153,32 @@ for _, d := range flyql.Diagnose(ast.Root, schema, nil) {
 </TabItem>
 </Tabs>
 
-Note the field-name asymmetry: Go uses `Entry`; Python and JavaScript use `error`. Go convention reserves the field/method name `Error` for the `Error() string` method on error types, so the registry pointer lives under `Entry`.
+필드 이름이 비대칭이라는 점에 유의하세요. Go는 `Entry`를, Python과 JavaScript는 `error`를 사용합니다. Go 관례상 필드/메서드 이름 `Error`는 오류 타입의 `Error() string` 메서드를 위해 예약되어 있으므로, 레지스트리 참조는 `Entry` 아래에 있습니다.
 
 ## 동적 메시지 코드
 
-Some entries carry `dynamic_message: true`. For these, the runtime `message` interpolates context the registry template doesn't capture. Examples:
+일부 항목에는 `dynamic_message: true`가 있습니다. 이런 항목에서는 런타임 `message`가 레지스트리 템플릿에 담기지 않는 컨텍스트를 끼워 넣습니다. 예:
 
-- `ERR_UNEXPECTED_EOF` template: `"unexpected EOF"`. Runtime: `"unexpected EOF after 'not'"`.
-- `ERR_KEY_PARSE_FAILED` template: `"key parsing failed"`. Runtime: the wrapped key parser's specific message.
+- `ERR_UNEXPECTED_EOF` 템플릿: `"unexpected EOF"`. 런타임: `"unexpected EOF after 'not'"`.
+- `ERR_KEY_PARSE_FAILED` 템플릿: `"key parsing failed"`. 런타임: 감싸고 있는 키 파서의 구체적인 메시지.
 
-Consumer contract:
+소비자 계약:
 
-- **Tooltips and human-facing display**: prefer the runtime `message`. Use `error.description` (when non-empty) as supplementary context.
-- **Aggregation, grouping, structured logging**: use `error.code` as the key. Use `error.message` only when you need the canonical template for log fingerprints.
-- **Static analysis or doc deep-linking**: use `error.name` (symbolic) — the most stable identifier across releases.
+- **툴팁과 사람에게 보여 주는 표시**: 런타임 `message`를 우선 사용하세요. `error.description`(비어 있지 않을 때)은 보조 설명으로 사용하세요.
+- **집계, 그룹화, 구조화된 로깅**: `error.code`를 키로 사용하세요. `error.message`는 로그 핑거프린트용 표준 템플릿이 필요할 때만 사용하세요.
+- **정적 분석이나 문서 딥 링크**: `error.name`(기호 이름)을 사용하세요. 릴리스가 바뀌어도 가장 안정적인 식별자입니다.
 
 ## 선택적 `error` 필드
 
-The `error` / `Entry` field is **optional** — it can be missing (`null` in Py/JS, zero-value `ErrorEntry{}` in Go) when:
+`error` / `Entry` 필드는 **선택적**입니다. 다음과 같은 경우 없을 수 있습니다(Py/JS에서는 `null`, Go에서는 제로 값 `ErrorEntry{}`).
 
-- User code constructs a `Diagnostic` directly with a code that isn't in the registry (e.g. flyql-vue editor wiring with codes like `"syntax"` or `"deprecated"`).
-- Renderer extension hooks return user-supplied diagnostics with custom codes.
-- External callers construct a `ParserError` without passing the new arg.
+- 사용자 코드가 레지스트리에 없는 코드로 `Diagnostic`을 직접 만드는 경우 (예: `"syntax"`나 `"deprecated"` 같은 코드를 쓰는 flyql-vue 에디터 연결 코드).
+- Renderer 확장 훅이 사용자 정의 코드를 가진 사용자 제공 진단을 반환하는 경우.
+- 외부 호출자가 새 인수를 넘기지 않고 `ParserError`를 만드는 경우.
 
-Internal validators and parsers always populate the field via centralized helpers (`make_diag` Py / `makeDiag` JS / `MakeDiag` Go). On registry miss the helpers return the diagnostic with `error=None` / `error=null` / zero-value `Entry` rather than panicking. Drift between code constants and the registry is caught at build time by the parity tests.
+내부 검증기와 파서는 중앙 집중식 헬퍼(`make_diag` Py / `makeDiag` JS / `MakeDiag` Go)를 통해 항상 이 필드를 채웁니다. 레지스트리에 항목이 없으면 헬퍼는 패닉을 일으키는 대신 `error=None` / `error=null` / 제로 값 `Entry`를 가진 진단을 반환합니다. 코드 상수와 레지스트리가 어긋나는 문제는 빌드 시점에 패리티 테스트가 잡아냅니다.
 
-Defensive consumer pattern:
+방어적인 소비자 패턴:
 
 <Tabs syncKey="lang">
 <TabItem label="Python">
@@ -214,13 +214,13 @@ if d.Entry.Name != "" {
 
 ## 카테고리 한눈에 보기
 
-| Category | Code type | Holds | REGISTRY emitted |
+| 카테고리 | 코드 타입 | 담는 내용 | REGISTRY 생성 여부 |
 |---|---|---|---|
-| `core_parser` | `int` | parser errnos surfaced by `ParserError` / `*ParseError` | yes |
-| `columns_parser` | `int` | columns parser errnos | yes |
-| `validator` | `string` | validator diagnostic codes (12 entries) | yes |
-| `matcher` | `string` | matcher runtime errors (Python only) | no — matcher raises `FlyqlError` |
+| `core_parser` | `int` | `ParserError` / `*ParseError`로 드러나는 파서 errno | 예 |
+| `columns_parser` | `int` | columns 파서 errno | 예 |
+| `validator` | `string` | 검증기 진단 코드 (항목 12개) | 예 |
+| `matcher` | `string` | 매처 런타임 오류 (Python `re2_missing`, JavaScript `regex_engine_missing`과 `like_work_limit_exceeded`) | 아니요 — 매처는 `FlyqlError`를 발생시킴 |
 
 ## 전체 코드 목록
 
-The complete list of names, messages, and descriptions lives in [`errors/registry.json`](https://github.com/iamtelescope/flyql/blob/main/errors/registry.json) in the repository. Auto-rendering this list from the registry at docs build time is planned future work.
+이름, 메시지, 설명의 전체 목록은 저장소의 [`errors/registry.json`](https://github.com/iamtelescope/flyql/blob/main/errors/registry.json)에 있습니다. 문서 빌드 시점에 레지스트리로부터 이 목록을 자동으로 렌더링하는 작업은 앞으로의 계획입니다.

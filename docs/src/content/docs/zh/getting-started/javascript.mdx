@@ -3,156 +3,92 @@ title: JavaScript 快速开始
 description: 在 JavaScript 项目中安装并使用 FlyQL
 ---
 
+import { Code } from '@astrojs/starlight/components'
+import Snippet from '../../../../components/Snippet.astro'
+import parseSnippet from '@snippets/javascript/getting-started/parse.mjs?raw'
+import otherGeneratorsSnippet from '@snippets/javascript/getting-started/other-generators.mjs?raw'
+import parseErrorSnippet from '@snippets/javascript/getting-started/parse-error.mjs?raw'
+import generateSnippet from '@snippets/javascript/getting-started/generate-clickhouse.mjs?raw'
+import matchSnippet from '@snippets/javascript/getting-started/match.mjs?raw'
+import columnsSnippet from '@snippets/javascript/getting-started/columns.mjs?raw'
+import transformersSnippet from '@snippets/javascript/getting-started/transformers.mjs?raw'
+import parametersSnippet from '@snippets/javascript/getting-started/parameters.mjs?raw'
+
 ## 安装
 
 ```bash
 npm install flyql
 ```
 
-**要求：** Node.js 16+。所有导入都基于 ES Modules。
+**要求：** Node.js 16+。所有导入都使用 ES 模块。
 
 ## 解析查询
 
-```javascript
-import { parse } from 'flyql'
+<Code code={parseSnippet.trim()} lang="javascript" />
 
-const result = parse("status = 200 and active")
-console.log(result.root)
-```
+`parse()` 返回一个 `ParseResult` 对象，其中的 `root` 节点表示 AST。输入无效时会抛出 `ParserError`：
 
-`parse()` 返回一个包含 `root` 节点的解析结果对象。输入非法时会抛出 `ParserError`：
-
-```javascript
-import { parse, ParserError } from 'flyql'
-
-try {
-    const result = parse("status = 200 and active")
-    console.log(result.root)
-} catch (err) {
-    if (err instanceof ParserError) {
-        console.error(`Parse error: ${err.message}`)
-    }
-}
-```
+<Code code={parseErrorSnippet.trim()} lang="javascript" />
 
 ## 生成 SQL
 
-可以通过生成器把 AST 转换为 WHERE 条件片段。每种数据库方言都通过独立的子路径导入。
+使用生成器可以把 AST 转换为 WHERE 子句。每种数据库方言都通过单独的子路径导入。
 
 ### ClickHouse
 
-```javascript
-import { parse } from 'flyql'
-import { generateWhere, newColumn } from 'flyql/generators/clickhouse'
-
-const result = parse("status >= 400 and host like 'prod%'")
-
-const columns = {
-    status: newColumn({ name: "status", type: "UInt32" }),
-    host: newColumn({ name: "host", type: "String" }),
-}
-
-const sql = generateWhere(result.root, columns)
-console.log(sql)
-```
+<Code code={generateSnippet.trim()} lang="javascript" />
 
 ### 其他方言
 
-PostgreSQL 和 StarRocks 的用法也相同：
+PostgreSQL 和 StarRocks 的生成器遵循相同的模式：
 
-```javascript
-import { generateWhere, newColumn } from 'flyql/generators/postgresql'
-import { generateWhere, newColumn } from 'flyql/generators/starrocks'
-```
+<Snippet code={otherGeneratorsSnippet} lang="javascript" />
 
-注意：三个方言的 `newColumn` 工厂共享相同的形态 —— `newColumn({ name, type, values? })`。
+三种方言的 `newColumn` 工厂函数都使用相同形式的选项对象：`newColumn({ name, type, values? })`。在 text/varchar 字段中存储 JSON 的列用 `type: "jsonstring"` 声明。
 
 ## 内存匹配
 
-可以直接对 JavaScript 对象执行匹配，而无需生成 SQL：
+不生成 SQL，直接针对一条数据记录对查询求值：
 
-```javascript
-import { match } from 'flyql/matcher'
-
-const data = {
-    status: 200,
-    active: true,
-    host: "prod-api-01",
-}
-
-const matches = match("status = 200 and active", data)
-console.log(`Matches: ${matches}`) // true
-```
+<Code code={matchSnippet.trim()} lang="javascript" />
 
 ## 解析列表达式
 
-列表达式可以被解析为带有字段段、转换器和别名的结构化数据：
+把列表达式解析为包含片段、转换器和别名的结构化数据：
 
-```javascript
-import { parse, parseToJson } from 'flyql/columns'
-
-const parsed = parse("message, status")
-for (const col of parsed) {
-    console.log(`${col.name} (display: ${JSON.stringify(col.displayName)}, segments: ${col.segments})`)
-}
-
-const withTransforms = parse("message|chars(25) as msg, status", { transformers: true })
-
-const json = parseToJson("message, status|upper", { transformers: true })
-console.log(json)
-```
+<Code code={columnsSnippet.trim()} lang="javascript" />
 
 ## 参数化查询
 
 使用 `$name` 和 `$1` 占位符，然后在运行时通过 `bindParams()` 解析它们：
 
-```javascript
-import { parse, bindParams } from 'flyql'
-import { generateWhere, newColumn } from 'flyql/generators/clickhouse'
-
-const ast = parse('status = $code and env = $env')
-bindParams(ast.root, { code: 200, env: 'prod' })
-
-const columns = {
-    status: newColumn({ name: 'status', type: 'UInt32' }),
-    env: newColumn({ name: 'env', type: 'String' }),
-}
-const sql = generateWhere(ast.root, columns)
-console.log(sql)
-```
+<Code code={parametersSnippet.trim()} lang="javascript" />
 
 完整参考见[参数](/zh/syntax/parameters/)。
 
-## 带转换器的查询
+## 在查询中使用转换器
 
-```javascript
-import { parse } from 'flyql'
-import { generateWhere, newColumn } from 'flyql/generators/clickhouse'
+解析带转换器的查询并生成 SQL：
 
-const result = parse("message|upper = 'ERROR'")
+<Code code={transformersSnippet.trim()} lang="javascript" />
 
-const columns = { message: newColumn({ name: 'message', type: 'String' }) }
-const sql = generateWhere(result.root, columns)
-console.log(sql)
-```
-
-完整语法见[转换器](/zh/syntax/transformers/)。
+完整的语法参考见[转换器](/zh/syntax/transformers/)。
 
 ## 可用的子路径导入
 
 | 导入路径 | 内容 |
 |----------|------|
 | `flyql` | 核心解析器（`parse`、`ParserError`、操作符、常量） |
-| `flyql/core` | 核心解析器模块 |
+| `flyql/core` | 直接导入核心解析器模块 |
 | `flyql/columns` | 列表达式解析器 |
 | `flyql/generators/clickhouse` | ClickHouse SQL 生成器 |
 | `flyql/generators/postgresql` | PostgreSQL SQL 生成器 |
 | `flyql/generators/starrocks` | StarRocks SQL 生成器 |
 | `flyql/matcher` | 内存记录匹配器 |
-| `flyql/tokenize` | 纯 [分词器](/zh/advanced/tokenize/) 原语 —— 供自定义格式化器使用的扁平类型化 token |
+| `flyql/transformers` | 转换器注册器与内置转换器 |
+| `flyql/highlight` | HTML 语法高亮器（封装 `tokenize`） |
+| `flyql/tokenize` | 纯[分词器](/zh/advanced/tokenize/)原语 — 供自定义格式化器使用的扁平带类型 token |
 
 ## 下一步
 
-- [语法参考](/zh/syntax/)：查看所有操作符、布尔逻辑、模式匹配等内容
-- [SQL 方言](/zh/sql/)：了解不同数据库的 SQL 生成差异
-
+- [语法参考](/zh/syntax/) — 所有操作符、布尔逻辑、模式匹配等内容

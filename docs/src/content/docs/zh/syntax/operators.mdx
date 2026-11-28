@@ -18,7 +18,7 @@ FlyQL 支持以下比较操作符：
 <FlyqlCode code={`status = 200`} />
 <FlyqlCode code={`service != "api-gateway"`} />
 
-操作符两侧都必须存在——<FlyqlToken type="key">字段</FlyqlToken>和<FlyqlToken type="value">值</FlyqlToken>。
+操作符两侧都必须存在——<FlyqlToken type="key">键</FlyqlToken>和<FlyqlToken type="value">值</FlyqlToken>。
 
 ## 数值比较
 
@@ -46,12 +46,12 @@ FlyQL 支持以下比较操作符：
 | 操作符 | 名称 | 示例 |
 |--------|------|------|
 | <FlyqlToken type="operator">{'~'}</FlyqlToken> | 正则匹配 | <FlyqlCode code={`message ~ "error.*"`} inline /> |
-| <FlyqlToken type="operator">{'!~'}</FlyqlToken> | 不匹配正则 | <FlyqlCode code={`path !~ "^/health"`} inline /> |
+| <FlyqlToken type="operator">{'!~'}</FlyqlToken> | 正则不匹配 | <FlyqlCode code={`path !~ "^/health"`} inline /> |
 
 <FlyqlCode code={`message ~ "timeout|connection refused"`} />
 <FlyqlCode code={`host !~ "^test-.*"`} />
 
-正则语法依赖目标数据库或运行时环境。详见[模式匹配](/zh/syntax/pattern-matching/)。
+正则模式遵循目标数据库或运行时的语法。正则标志及更多细节见[模式匹配](/zh/syntax/pattern-matching/)。
 
 :::note
 `~` 和 `!~` 操作符不能与时间函数值（如 `ago(1h)`、`now()`）一起使用，否则会产生解析错误。同样，`in`、`has`、`like` 和 `ilike` 操作符也与函数值不兼容。
@@ -86,7 +86,7 @@ SQL 风格的模式匹配，支持两个通配符：
 
 使用反斜杠转义通配符以进行字面匹配：`\%` 匹配字面 `%`，`\_` 匹配字面 `_`。
 
-详见[模式匹配](/zh/syntax/pattern-matching/)。
+更多细节与示例见[模式匹配](/zh/syntax/pattern-matching/)。
 
 ## 包含检查
 
@@ -98,15 +98,15 @@ SQL 风格的模式匹配，支持两个通配符：
 <FlyqlCode code={`message has 'timeout'`} />
 <FlyqlCode code={`tags not has 'deprecated'`} />
 
-<FlyqlToken type="operator">has</FlyqlToken> 会根据字段类型执行不同的检查：
+<FlyqlToken type="operator">has</FlyqlToken> 操作符执行的包含检查取决于类型：
 
 - **字符串** — 子串匹配：<FlyqlCode code={`message has 'error'`} inline /> 当 <FlyqlToken type="key">message</FlyqlToken> 包含 <FlyqlToken type="string">"error"</FlyqlToken> 时为 true
 - **Map** — 键是否存在：<FlyqlCode code={`metadata has 'region'`} inline /> 当 map 有 <FlyqlToken type="string">"region"</FlyqlToken> 键时为 true
 - **数组/列表** — 元素是否存在：<FlyqlCode code={`tags has 'web'`} inline /> 当数组包含 <FlyqlToken type="string">"web"</FlyqlToken> 时为 true
-- **JSON** — 对象是否包含某个键：<FlyqlCode code={`data has 'name'`} inline /> 当 JSON 对象有 <FlyqlToken type="string">"name"</FlyqlToken> 键时为 true
-- **空值/空内容** — 对 <FlyqlToken type="operator">has</FlyqlToken> 和 <FlyqlToken type="operator">not has</FlyqlToken> 来说都恒为假
+- **JSON** — 键是否存在：<FlyqlCode code={`data has 'name'`} inline /> 当 JSON 对象有 <FlyqlToken type="string">"name"</FlyqlToken> 键时为 true
+- **Null/空值** — 对 <FlyqlToken type="operator">has</FlyqlToken> 和 <FlyqlToken type="operator">not has</FlyqlToken> 来说都恒为 false
 
-<FlyqlToken type="operator">has</FlyqlToken> 接收的是单个值，而不是列表。若需要判断某值是否属于多个候选值，请使用 <FlyqlToken type="operator">in</FlyqlToken>。
+<FlyqlToken type="operator">has</FlyqlToken> 接收的是单个值，而不是列表。若需要判断某值是否属于一组值，请使用 <FlyqlToken type="operator">in</FlyqlToken>。
 
 ## 操作符汇总
 
@@ -119,12 +119,12 @@ SQL 风格的模式匹配，支持两个通配符：
 | <FlyqlToken type="operator">{'<'}</FlyqlToken> | 小于 | <FlyqlCode code={`count < 100`} inline /> |
 | <FlyqlToken type="operator">{'<='}</FlyqlToken> | 小于等于 | <FlyqlCode code={`count <= 100`} inline /> |
 | <FlyqlToken type="operator">{'~'}</FlyqlToken> | 正则匹配 | <FlyqlCode code={`msg ~ "err.*"`} inline /> |
-| <FlyqlToken type="operator">{'!~'}</FlyqlToken> | 非正则匹配 | <FlyqlCode code={`msg !~ "^ok"`} inline /> |
+| <FlyqlToken type="operator">{'!~'}</FlyqlToken> | 正则不匹配 | <FlyqlCode code={`msg !~ "^ok"`} inline /> |
 | <FlyqlToken type="operator">in</FlyqlToken> | 在列表中 | <FlyqlCode code={`s in [1, 2]`} inline /> |
 | <FlyqlToken type="operator">not in</FlyqlToken> | 不在列表中 | <FlyqlCode code={`s not in [3]`} inline /> |
 | <FlyqlToken type="operator">has</FlyqlToken> | 包含 | <FlyqlCode code={`msg has 'err'`} inline /> |
 | <FlyqlToken type="operator">not has</FlyqlToken> | 不包含 | <FlyqlCode code={`msg not has 'ok'`} inline /> |
 | <FlyqlToken type="operator">like</FlyqlToken> | Like 模式 | <FlyqlCode code={`msg like 'err%'`} inline /> |
-| <FlyqlToken type="operator">not like</FlyqlToken> | Not like | <FlyqlCode code={`msg not like 'ok%'`} inline /> |
+| <FlyqlToken type="operator">not like</FlyqlToken> | Not like 模式 | <FlyqlCode code={`msg not like 'ok%'`} inline /> |
 | <FlyqlToken type="operator">ilike</FlyqlToken> | Like（不区分大小写） | <FlyqlCode code={`msg ilike 'Err%'`} inline /> |
 | <FlyqlToken type="operator">not ilike</FlyqlToken> | Not like（不区分大小写） | <FlyqlCode code={`msg not ilike 'Ok%'`} inline /> |

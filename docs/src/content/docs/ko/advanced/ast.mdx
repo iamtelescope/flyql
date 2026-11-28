@@ -1,12 +1,12 @@
 ---
-title: AST와 사용자 정의 Generator
-description: FlyQL Abstract Syntax Tree를 이해하고 원하는 대상 언어나 데이터 구조를 위한 사용자 정의 코드 generator를 만듭니다
+title: AST와 사용자 정의 생성기
+description: FlyQL 추상 구문 트리(AST)를 이해하고 원하는 대상 언어나 데이터 구조를 위한 사용자 정의 코드 생성기를 만듭니다
 ---
 
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
 import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
-FlyQL parser는 **Abstract Syntax Tree (AST)** 를 생성합니다. AST는 쿼리를 구조화해 표현한 것으로, 어떤 대상이든 출력 생성을 위해 순회할 수 있습니다. 내장 SQL generator(ClickHouse, PostgreSQL, StarRocks)는 모두 이 동일한 AST를 순회하며 구현됩니다. Elasticsearch 쿼리, MongoDB filter, Prometheus selector, 로그 grep 명령, 또는 다른 어떤 대상이든 직접 generator를 만들 수 있습니다.
+FlyQL 파서는 **추상 구문 트리(AST)** 를 생성합니다. AST는 쿼리를 구조화해 표현한 것으로, 이를 순회하여 어떤 대상에 대한 출력이든 생성할 수 있습니다. 내장 SQL 생성기(ClickHouse, PostgreSQL, StarRocks)는 모두 이 동일한 AST를 순회하는 방식으로 구현되어 있습니다. Elasticsearch 쿼리, MongoDB 필터, Prometheus 셀렉터, 로그 grep 명령, 또는 다른 어떤 대상이든 직접 생성기를 만들 수 있습니다.
 
 ## AST 노드 타입
 
@@ -14,30 +14,30 @@ AST는 세 가지 타입으로 구성됩니다: **Node**(트리 구조), **Expre
 
 ### Node
 
-`Node`는 **branch**(두 개의 서브트리를 불리언 연산자로 결합) 또는 **leaf**(단일 expression 보유) 중 하나입니다. AST의 기본 구성 요소입니다.
+`Node`는 **브랜치**(두 개의 서브트리를 불리언 연산자로 결합) 또는 **리프**(단일 표현식 보유) 중 하나입니다. AST의 기본 구성 요소입니다.
 
 | 필드 | 타입 | 설명 |
 |-------|------|-------------|
-| `boolOperator` | `string` | <FlyqlToken type="operator">and</FlyqlToken> 또는 <FlyqlToken type="operator">or</FlyqlToken>입니다. `left`와 `right`를 어떻게 결합할지 나타냅니다. leaf 노드에서는 비어 있습니다. |
-| `expression` | `Expression` 또는 `null` | leaf 노드인 경우 조건입니다. branch 노드에서는 `null`입니다. |
-| `left` | `Node` 또는 `null` | 왼쪽 자식 서브트리입니다. leaf 노드에서는 `null`입니다. |
-| `right` | `Node` 또는 `null` | 오른쪽 자식 서브트리입니다. leaf 노드에서는 `null`입니다. |
+| `boolOperator` | `string` | <FlyqlToken type="operator">and</FlyqlToken> 또는 <FlyqlToken type="operator">or</FlyqlToken>입니다. `left`와 `right`를 어떻게 결합할지 나타냅니다. 리프 노드에서는 비어 있습니다. |
+| `expression` | `Expression` 또는 `null` | 리프 노드인 경우 조건입니다. 브랜치 노드에서는 `null`입니다. |
+| `left` | `Node` 또는 `null` | 왼쪽 자식 서브트리입니다. 리프 노드에서는 `null`입니다. |
+| `right` | `Node` 또는 `null` | 오른쪽 자식 서브트리입니다. 리프 노드에서는 `null`입니다. |
 | `negated` | `boolean` | 이 노드가 <FlyqlToken type="operator">not</FlyqlToken>으로 감싸져 있으면 `true`입니다. |
 
-노드는 **leaf**(`expression`이 설정되고 `left`/`right`는 `null`)이거나 **branch**(`left`/`right`가 설정되고 `expression`은 `null`) 중 **하나만** 될 수 있습니다. 둘 다인 경우는 없습니다.
+노드는 리프(`expression`이 설정되고 `left`/`right`는 null)이거나 브랜치(`left`/`right`가 설정되고 `expression`은 null), **둘 중 하나**입니다. 둘 다인 경우는 없습니다.
 
 ### Expression
 
-`Expression`은 단일 조건을 나타냅니다. key, operator, value로 구성됩니다.
+`Expression`은 단일 조건을 나타냅니다. 키, 연산자, 값으로 구성됩니다.
 
 | 필드 | 타입 | 설명 |
 |-------|------|-------------|
-| `key` | `Key` | 검사할 필드입니다. 예: <FlyqlToken type="key">status</FlyqlToken>, <FlyqlToken type="key">user.metadata.role</FlyqlToken> |
+| `key` | `Key` | 검사할 필드입니다(예: <FlyqlToken type="key">status</FlyqlToken>, <FlyqlToken type="key">user.metadata.role</FlyqlToken>). |
 | `operator` | `string` | 다음 중 하나입니다: <FlyqlToken type="operator">=</FlyqlToken>, <FlyqlToken type="operator">!=</FlyqlToken>, <FlyqlToken type="operator">{'~'}</FlyqlToken>, <FlyqlToken type="operator">{'!~'}</FlyqlToken>, <FlyqlToken type="operator">{'>'}</FlyqlToken>, <FlyqlToken type="operator">{'<'}</FlyqlToken>, <FlyqlToken type="operator">{'>='}</FlyqlToken>, <FlyqlToken type="operator">{'<='}</FlyqlToken>, <FlyqlToken type="operator">truthy</FlyqlToken>, <FlyqlToken type="operator">in</FlyqlToken>, <FlyqlToken type="operator">not in</FlyqlToken>, <FlyqlToken type="operator">has</FlyqlToken>, <FlyqlToken type="operator">not has</FlyqlToken>. |
-| `value` | `any` | 비교 값입니다. 스칼라 연산자에서는 문자열, 숫자, boolean, null, `FunctionCall`, 또는 `Parameter`입니다. <FlyqlToken type="operator">in</FlyqlToken>, <FlyqlToken type="operator">not in</FlyqlToken>에서는 비어 있습니다. |
+| `value` | `any` | 비교 값입니다. 스칼라 연산자에서는 문자열, 숫자, 불리언, null, `FunctionCall`, 또는 `Parameter`입니다. <FlyqlToken type="operator">in</FlyqlToken>, <FlyqlToken type="operator">not in</FlyqlToken>에서는 비어 있습니다. |
 | `valueType` | `string` 또는 `null` | `value`의 명시적 타입입니다: `"int"`, `"bigint"`, `"float"`, `"string"`, `"bool"`, `"null"`, `"function"`, 또는 `"parameter"`. <FlyqlToken type="operator">in</FlyqlToken>/<FlyqlToken type="operator">not in</FlyqlToken>에서는 `null`입니다. |
-| `values` | `array` 또는 `null` | <FlyqlToken type="operator">in</FlyqlToken>, <FlyqlToken type="operator">not in</FlyqlToken> 연산자용 값 목록입니다. 서로 다른 타입이 섞일 수 있고, `Parameter` 항목을 포함할 수 있습니다. 다른 연산자에서는 `null`입니다. |
-| `valuesTypes` | `string[]` 또는 `null` | `values`와 병렬인 요소별 타입 배열입니다. 각 요소는 타입 상수 중 하나입니다(`"parameter"` 포함). `values`를 사용하지 않을 때는 `null`입니다. |
+| `values` | `array` 또는 `null` | <FlyqlToken type="operator">in</FlyqlToken>, <FlyqlToken type="operator">not in</FlyqlToken> 연산자용 값 리스트입니다. 서로 다른 타입이 섞일 수 있고, `Parameter` 항목을 포함할 수 있습니다. 다른 연산자에서는 `null`입니다. |
+| `valuesTypes` | `string[]` 또는 `null` | `values`와 나란히 대응하는 요소별 타입 배열입니다. 각 요소는 타입 상수 중 하나입니다(`"parameter"` 포함). `values`를 사용하지 않을 때는 `null`입니다. |
 
 ### Key
 
@@ -45,21 +45,21 @@ AST는 세 가지 타입으로 구성됩니다: **Node**(트리 구조), **Expre
 
 | 필드 | 타입 | 설명 |
 |-------|------|-------------|
-| `segments` | `string[]` | 경로 세그먼트입니다. 단순 키는 `["status"]`, 중첩 키는 `["user", "metadata", "role"]` 입니다. |
-| `raw` | `string` | 쿼리에 작성된 원래 key 문자열입니다. |
-| `isSegmented` | `boolean` | key가 둘 이상의 세그먼트를 가지면(`.` 표기 사용) `true`입니다. |
+| `segments` | `string[]` | 경로 세그먼트입니다. 단순 키는 `["status"]`, 중첩 키는 `["user", "metadata", "role"]`입니다. |
+| `raw` | `string` | 쿼리에 작성된 원래 키 문자열입니다. |
+| `isSegmented` | `boolean` | 키가 둘 이상의 세그먼트를 가지면(즉, 점 표기법을 사용하면) `true`입니다. |
 
 ### Parameter
 
-`Parameter`는 SQL 생성이나 매칭 전에 `bindParams()`로 치환될 해석되지 않은 placeholder(`$name` 또는 `$1`)를 나타냅니다.
+`Parameter`는 SQL 생성이나 매칭 전에 `bindParams()`로 치환될, 아직 해석되지 않은 placeholder(`$name` 또는 `$1`)를 나타냅니다.
 
 | 필드 | 타입 | 설명 |
 |-------|------|-------------|
-| `name` | `string` | `$` 접두사를 제외한 placeholder 식별자입니다. Named의 경우 `"code"`, positional의 경우 `"1"`입니다. |
-| `positional` | `boolean` | 파라미터가 positional(숫자만 포함된 이름)이면 `true`입니다. |
+| `name` | `string` | `$` 접두사를 제외한 placeholder 식별자입니다. 이름 기반: `"code"`. 위치 기반: `"1"`. |
+| `positional` | `boolean` | 파라미터가 위치 기반(숫자로만 된 이름)이면 `true`입니다. |
 
 `Parameter`는 다음 위치에 나타날 수 있습니다.
-- `expression.value`이며 `valueType === "parameter"` (스칼라 위치)
+- `valueType === "parameter"`인 `expression.value` (스칼라 위치)
 - `expression.values` 안의 항목 (IN 리스트 위치)
 - `FunctionCall.parameterArgs` 안의 항목 (시간 함수 인수 위치)
 
@@ -72,14 +72,14 @@ AST는 세 가지 타입으로 구성됩니다: **Node**(트리 구조), **Expre
 | 필드 | 타입 | 설명 |
 |-------|------|-------------|
 | `name` | `string` | `"ago"`, `"now"`, `"today"`, `"startOf"` 중 하나입니다. |
-| `durationArgs` | `Duration[]` | parse된 duration 인수들입니다(예: `[{value: 5, unit: "m"}]`). |
-| `unit` | `string` | `startOf`의 unit 인수입니다(`"day"`, `"week"`, `"month"`). |
-| `timezone` | `string` | `today`와 `startOf`의 타임존 인수입니다. |
-| `parameterArgs` | `Parameter[]` | 바인드 시점에 `durationArgs`/`unit`/`timezone`을 채울 파라미터 placeholder들입니다. |
+| `durationArgs` | `Duration[]` | 파싱된 기간 인수입니다(예: `[{value: 5, unit: "m"}]`). |
+| `unit` | `string` | `startOf`의 단위 인수입니다(`"day"`, `"week"`, 또는 `"month"`). |
+| `timezone` | `string` | `today`와 `startOf`의 시간대 인수입니다. |
+| `parameterArgs` | `Parameter[]` | 바인드 시점에 `durationArgs`/`unit`/`timezone`을 채울 파라미터 placeholder입니다. |
 
-### Operators
+### 연산자
 
-모든 operator는 import 가능한 상수로 제공됩니다.
+모든 연산자는 import할 수 있는 상수로 제공됩니다.
 
 ```javascript
 // JavaScript
@@ -109,7 +109,7 @@ BoolOperator.OR       // "or"
 
 ```go
 // Go
-import flyql "github.com/iamtelescope/flyql/golang"
+import flyql "github.com/iamtelescope/flyql/golang/v2"
 
 flyql.OpEquals          // "="
 flyql.OpNotEquals       // "!="
@@ -163,7 +163,7 @@ BoolOperator.OR       # "or"
 
 ### 단순 조건
 
-Query: <FlyqlCode code="status = 200" inline />
+쿼리: <FlyqlCode code="status = 200" inline />
 
 ```
 Node (leaf)
@@ -175,7 +175,7 @@ Node (leaf)
 
 ### 불리언 조합
 
-Query: <FlyqlCode code='status = 200 and method = "GET"' inline />
+쿼리: <FlyqlCode code='status = 200 and method = "GET"' inline />
 
 ```
 Node (branch, boolOperator: "and")
@@ -193,7 +193,7 @@ Node (branch, boolOperator: "and")
 
 ### 부정
 
-Query: <FlyqlCode code="not status = 500" inline />
+쿼리: <FlyqlCode code="not status = 500" inline />
 
 ```
 Node (leaf, negated: true)
@@ -205,7 +205,7 @@ Node (leaf, negated: true)
 
 ### 괄호가 있는 중첩 불리언
 
-Query: <FlyqlCode code="env='prod' and (status=500 or level = 'error')" inline />
+쿼리: <FlyqlCode code="env='prod' and (status=500 or level = 'error')" inline />
 
 ```
 Node (branch, boolOperator: "and")
@@ -229,7 +229,7 @@ Node (branch, boolOperator: "and")
 
 ### 리스트 멤버십
 
-Query: <FlyqlCode code="status in [200, 201, 204]" inline />
+쿼리: <FlyqlCode code="status in [200, 201, 204]" inline />
 
 ```
 Node (leaf)
@@ -238,12 +238,12 @@ Node (leaf)
     operator: "in"
     value: ""
     values: [200, 201, 204]
-    valuesType: "number"
+    valuesTypes: ["int", "int", "int"]
 ```
 
 ### Truthy 검사
 
-Query: <FlyqlCode code="active" inline />
+쿼리: <FlyqlCode code="active" inline />
 
 ```
 Node (leaf)
@@ -255,7 +255,7 @@ Node (leaf)
 
 ### 파라미터 placeholder
 
-Query: <FlyqlCode code="status = $code" inline />
+쿼리: <FlyqlCode code="status = $code" inline />
 
 ```
 Node (leaf)
@@ -279,7 +279,7 @@ Node (leaf)
 
 ### IN 리스트 안의 파라미터
 
-Query: <FlyqlCode code="status in [$x, 'ok']" inline />
+쿼리: <FlyqlCode code="status in [$x, 'ok']" inline />
 
 ```
 Node (leaf)
@@ -292,7 +292,7 @@ Node (leaf)
 
 ### 시간 함수 안의 파라미터
 
-Query: <FlyqlCode code="created > ago($d)" inline />
+쿼리: <FlyqlCode code="created > ago($d)" inline />
 
 ```
 Node (leaf)
@@ -308,7 +308,7 @@ Node (leaf)
 
 ### 중첩 키
 
-Query: <FlyqlCode code='user.metadata.role = "admin"' inline />
+쿼리: <FlyqlCode code='user.metadata.role = "admin"' inline />
 
 ```
 Node (leaf)
@@ -322,13 +322,13 @@ Node (leaf)
 
 AST는 이진 트리입니다. 처리할 때는 재귀 순회를 사용합니다.
 
-1. 노드에 `expression`이 있으면(leaf 노드) 조건을 처리합니다.
-2. 노드에 `left`/`right`가 있으면(branch 노드) 자식으로 재귀 호출하고 `boolOperator`로 결합합니다.
+1. 노드에 `expression`이 있으면(리프 노드) 조건을 처리합니다.
+2. 노드에 `left`/`right`가 있으면(브랜치 노드) 자식으로 재귀하고 `boolOperator`로 결합합니다.
 3. `negated`가 true이면 결과를 부정으로 감쌉니다.
 
-## 사용자 정의 Generator 만들기
+## 사용자 정의 생성기 만들기
 
-다음은 FlyQL AST를 **Elasticsearch Query DSL** 객체로 변환하는 사용자 정의 generator의 완전한 예제입니다.
+다음은 FlyQL AST를 **Elasticsearch Query DSL** 객체로 변환하는 사용자 정의 생성기의 완전한 예제입니다.
 
 ### JavaScript
 
@@ -342,10 +342,10 @@ function generateElasticsearch(node) {
   let result
 
   if (node.expression) {
-    // leaf node를 expression으로 변환
+    // Leaf node — convert the expression
     result = expressionToES(node.expression)
   } else {
-    // branch node를 재귀적으로 결합
+    // Branch node — recurse and combine
     const left = generateElasticsearch(node.left)
     const right = generateElasticsearch(node.right)
 
@@ -356,7 +356,7 @@ function generateElasticsearch(node) {
     }
   }
 
-  // 부정 처리
+  // Handle negation
   if (node.negated) {
     result = { bool: { must_not: [result] } }
   }
@@ -412,7 +412,7 @@ function expressionToES(expr) {
   }
 }
 
-// 사용 예제
+// Usage
 const result = parse('status = 200 and message ~ "error.*" and env in ["prod", "staging"]')
 const esQuery = generateElasticsearch(result.root)
 console.log(JSON.stringify(esQuery, null, 2))
@@ -426,7 +426,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	flyql "github.com/iamtelescope/flyql/golang"
+	flyql "github.com/iamtelescope/flyql/golang/v2"
 )
 
 func generateElasticsearch(node *flyql.Node) map[string]any {
@@ -437,10 +437,10 @@ func generateElasticsearch(node *flyql.Node) map[string]any {
 	var result map[string]any
 
 	if node.Expression != nil {
-		// leaf node를 expression으로 변환
+		// Leaf node — convert the expression
 		result = expressionToES(node.Expression)
 	} else {
-		// branch node를 재귀적으로 결합
+		// Branch node — recurse and combine
 		left := generateElasticsearch(node.Left)
 		right := generateElasticsearch(node.Right)
 
@@ -455,7 +455,7 @@ func generateElasticsearch(node *flyql.Node) map[string]any {
 		}
 	}
 
-	// 부정 처리
+	// Handle negation
 	if node.Negated {
 		result = map[string]any{
 			"bool": map[string]any{"must_not": []any{result}},
@@ -513,10 +513,10 @@ def generate_elasticsearch(node):
         return {"match_all": {}}
 
     if node.expression is not None:
-        # leaf node를 expression으로 변환
+        # Leaf node — convert the expression
         result = expression_to_es(node.expression)
     else:
-        # branch node를 재귀적으로 결합
+        # Branch node — recurse and combine
         left = generate_elasticsearch(node.left)
         right = generate_elasticsearch(node.right)
 
@@ -525,7 +525,7 @@ def generate_elasticsearch(node):
         else:
             result = {"bool": {"should": [left, right], "minimum_should_match": 1}}
 
-    # 부정 처리
+    # Handle negation
     if node.negated:
         result = {"bool": {"must_not": [result]}}
 
@@ -533,7 +533,7 @@ def generate_elasticsearch(node):
 
 def expression_to_es(expr):
     field = expr.key.raw
-    op = expr.operator  # operator는 문자열 값으로 저장됩니다. 예: "=", "!=", "~"
+    op = expr.operator  # operator is stored as a string value, e.g. "=", "!=", "~"
 
     if op == Operator.EQUALS.value:
         return {"term": {field: expr.value}}
@@ -561,22 +561,22 @@ def expression_to_es(expr):
         raise ValueError(f"unsupported operator: {op}")
 
 
-# 사용 예제
+# Usage
 result = parse('status = 200 and message ~ "error.*" and env in ["prod", "staging"]')
 es_query = generate_elasticsearch(result.root)
 print(es_query)
 ```
 
-## 내장 Generator가 동작하는 방식
+## 내장 생성기가 동작하는 방식
 
-내장 SQL generator는 위에서 본 것과 같은 재귀 패턴을 따릅니다. 각 generator는 다음과 같이 동작합니다.
+내장 SQL 생성기는 위에서 본 것과 같은 재귀 패턴을 따릅니다. 각 생성기는 다음과 같이 동작합니다.
 
-1. 루트 `Node`와 column schema map을 받습니다.
-2. {/* TODO: native-speaker review */} **트리를 재귀적으로 순회합니다:** branch 노드는 `left OP right`로 결합되며, 괄호는 SQL 우선순위가 필요로 하는 경우에만 추가됩니다(예: `AND` 부모 아래의 `OR` 서브트리는 `a AND (b OR c)`로 래핑된 채 남고, `a AND b AND c`처럼 동일 우선순위 체인은 평평하게 출력됨). `NOT (...)`은 SQL 관례에 따라 항상 피연산자를 감쌉니다. leaf 노드는 SQL 조건이 됩니다.
-3. `expression.operator`를 기준으로 각 operator를 처리하고, 방언별 SQL을 생성합니다.
-4. 부정된 노드를 `NOT (...)`로 감쌉니다.
+1. **루트 `Node`를 받습니다.** 컬럼 스키마 맵도 함께 받습니다.
+2. **트리를 재귀적으로 순회합니다.** 브랜치 노드는 `left OP right`로 결합하며, 괄호는 SQL 우선순위상 필요할 때만 추가합니다(예를 들어 `AND` 부모 아래의 `OR` 서브트리는 `a AND (b OR c)`처럼 괄호로 감싼 채 남고, `a AND b AND c`처럼 우선순위가 같은 체인은 괄호 없이 평탄하게 출력됩니다). `NOT (...)`은 SQL 관례에 따라 항상 피연산자를 감쌉니다. 리프 노드는 SQL 조건이 됩니다.
+3. `expression.operator`를 기준으로 분기하여 **각 연산자를 처리**하고 방언별 SQL을 출력합니다.
+4. **부정된 노드를** `NOT (...)`로 **감쌉니다.**
 
-사용자 정의 generator와의 핵심 차이는 SQL generator가 column schema를 기준으로 expression도 검증한다는 점입니다. 타입, 허용 값, column 존재 여부를 확인합니다. 사용자 정의 generator는 이 단계를 생략하거나 자체 검증 로직을 구현할 수 있습니다.
+사용자 정의 생성기와의 핵심 차이는 SQL 생성기가 컬럼 스키마를 기준으로 표현식도 검증한다는 점입니다(타입, 허용 값, 컬럼 존재 여부 확인). 사용자 정의 생성기는 이 단계를 생략하거나 자체 검증 로직을 구현할 수 있습니다.
 
 ## export된 타입 참조
 
@@ -584,46 +584,46 @@ print(es_query)
 
 ```javascript
 import {
-  parse,               // 쿼리 문자열을 AST로 parse
-  bindParams,          // 파라미터 placeholder 해석: bindParams(node, params)
-  Parser,              // Parser 클래스 (고급 사용)
-  Node,                // AST branch/leaf 노드
-  Expression,          // leaf 조건
-  Parameter,           // 파라미터 placeholder ($name / $1)
-  FunctionCall,        // 시간 함수 값 (ago, now, today, startOf)
-  Key,                 // 필드 경로
-  Range,               // 소스 위치 범위 [start, end)
-  Column,              // validator용 핵심 column 타입
-  ColumnSchema,        // 중첩 해석이 가능한 column schema 컨테이너
-  Operator,            // 비교 operator 상수
-  BoolOperator,        // 불리언 operator 상수 ("and", "or")
-  FlyqlError,          // 기본 에러 클래스
-  ParserError,         // parse 에러 (FlyqlError를 확장하며 errno 포함)
+  parse,               // Parse a query string into an AST
+  bindParams,          // Resolve parameter placeholders: bindParams(node, params)
+  Parser,              // Parser class (advanced usage)
+  Node,                // AST branch/leaf node
+  Expression,          // Leaf condition
+  Parameter,           // Parameter placeholder ($name / $1)
+  FunctionCall,        // Temporal function value (ago, now, today, startOf)
+  Key,                 // Field path
+  Range,               // Source position range [start, end)
+  Column,              // Core column type for validator
+  ColumnSchema,        // Column schema container with nested resolution
+  Operator,            // Comparison operator constants
+  BoolOperator,        // Boolean operator constants ("and", "or")
+  FlyqlError,          // Base error class
+  ParserError,         // Parse error (extends FlyqlError, includes errno)
   diagnose,            // AST validator: diagnose(ast, schema, registry?) → Diagnostic[]
-  Diagnostic,          // 위치 포함 진단 레코드
+  Diagnostic,          // Positioned diagnostic record
 } from 'flyql'
 ```
 
 ### Go
 
 ```go
-import flyql "github.com/iamtelescope/flyql/golang"
+import flyql "github.com/iamtelescope/flyql/golang/v2"
 
 // flyql.Parse(query string) (*ParseResult, error)
-// flyql.BindParams(node *Node, params map[string]any) error — 파라미터 placeholder 해석
-// flyql.Node         — AST 노드 struct
-// flyql.Expression   — leaf 조건 struct
-// flyql.Parameter    — 파라미터 placeholder struct ($name / $1)
-// flyql.FunctionCall — 시간 함수 값 struct
-// flyql.Key          — 필드 경로 struct
-// flyql.Range        — 소스 위치 범위 [Start, End)
-// flyql.Column       — validator용 핵심 column 타입
-// flyql.ColumnSchema — 중첩 해석이 가능한 column schema 컨테이너
-// flyql.FromColumns(cols) *ColumnSchema — 플랫 column slice에서 schema 생성
+// flyql.BindParams(node *Node, params map[string]any) error — resolve parameter placeholders
+// flyql.Node         — AST node struct
+// flyql.Expression   — leaf condition struct
+// flyql.Parameter    — parameter placeholder struct ($name / $1)
+// flyql.FunctionCall — temporal function value struct
+// flyql.Key          — field path struct
+// flyql.Range        — source position range [Start, End)
+// flyql.Column       — core column type for validator
+// flyql.ColumnSchema — column schema container with nested resolution
+// flyql.FromColumns(cols) *ColumnSchema — build schema from flat column slice
 // flyql.Diagnose(ast, schema, registry) []Diagnostic — AST validator
-// flyql.Diagnostic   — 위치 포함 진단 레코드
+// flyql.Diagnostic   — positioned diagnostic record
 //
-// Operator constants: flyql.OpEquals, flyql.OpIn, flyql.OpTruthy 등
+// Operator constants: flyql.OpEquals, flyql.OpIn, flyql.OpTruthy, etc.
 // Bool operator constants: flyql.BoolOpAnd, flyql.BoolOpOr
 ```
 

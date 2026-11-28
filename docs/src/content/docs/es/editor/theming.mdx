@@ -3,7 +3,7 @@ title: Temas
 description: Personaliza la apariencia del editor de FlyQL con propiedades personalizadas de CSS
 ---
 
-El editor de FlyQL usa propiedades personalizadas de CSS para todo el estilo visual. Sobrescribe cualquier variable `--flyql-*` para adaptarlo al diseño de tu aplicación.
+El editor de FlyQL usa propiedades personalizadas de CSS (variables) para todo el estilo visual. Sobrescribe cualquier variable `--flyql-*` para adaptarlo al diseño de tu aplicación.
 
 ## Propiedades personalizadas de CSS
 
@@ -15,7 +15,7 @@ El editor de FlyQL usa propiedades personalizadas de CSS para todo el estilo vis
 | `--flyql-text` | `#1e1e1e` | `#d4d4d4` | Color del texto |
 | `--flyql-border` | `#d4d4d4` | `#525252` | Color del borde |
 | `--flyql-border-focus` | `#075985` | `#0369a1` | Color del borde al enfocar |
-| `--flyql-border-hover` | `var(--flyql-border)` | `var(--flyql-border)` | Color del borde al pasar el cursor; por defecto es el color en reposo, así que no hace nada hasta definirlo |
+| `--flyql-border-hover` | `var(--flyql-border)` | `var(--flyql-border)` | Color del borde al pasar el cursor; por defecto es el borde en reposo, así que el efecto al pasar el cursor no hace nada hasta que se define |
 | `--flyql-placeholder-color` | `#a0a0a0` | `#676767` | Texto del placeholder |
 | `--flyql-label-color` | `#6b6b6b` | `#9d9d9d` | Texto de la etiqueta en el campo |
 | `--flyql-error-color` | `#ff0000` | `#f48771` | Resaltado de errores |
@@ -24,9 +24,9 @@ El editor de FlyQL usa propiedades personalizadas de CSS para todo el estilo vis
 
 | Variable | Valor claro por defecto | Valor oscuro por defecto | Descripción |
 |----------|-------------------------|--------------------------|-------------|
-| `--flyql-key-color` | `#0451a5` | `#6e9fff` | Nombres de columnas o claves |
+| `--flyql-key-color` | `#0451a5` | `#6e9fff` | Nombres de columnas/claves |
 | `--flyql-operator-color` | `#0089ab` | `#0089ab` | Operadores (`=`, `!=`, `and`, etc.) |
-| `--flyql-value-color` | `#8b0000` | `#ce9178` | Valores string |
+| `--flyql-value-color` | `#8b0000` | `#ce9178` | Valores de tipo string |
 | `--flyql-number-color` | `#098658` | `#b5cea8` | Valores numéricos |
 
 ### Panel de sugerencias
@@ -35,7 +35,7 @@ El editor de FlyQL usa propiedades personalizadas de CSS para todo el estilo vis
 |----------|-------------------------|--------------------------|-------------|
 | `--flyql-dropdown-bg` | `#ffffff` | `#252526` | Fondo del panel |
 | `--flyql-dropdown-border` | `#d4d4d4` | `#454545` | Borde del panel |
-| `--flyql-dropdown-item-hover` | `#f7f7f7` | `#2e3132` | Elemento al pasar el ratón |
+| `--flyql-dropdown-item-hover` | `#f7f7f7` | `#2e3132` | Elemento al pasar el cursor |
 | `--flyql-dropdown-item-active` | `#eef4fb` | `#1a2a3a` | Elemento seleccionado |
 | `--flyql-panel-z-index` | `100` | `100` | Posición del panel de sugerencias en el orden de apilamiento |
 
@@ -44,12 +44,12 @@ El editor de FlyQL usa propiedades personalizadas de CSS para todo el estilo vis
 | Variable | Valor por defecto | Descripción |
 |----------|-------------------|-------------|
 | `--flyql-font-family` | `'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif` | Fuente de la interfaz |
-| `--flyql-code-font-family` | `ui-monospace, SFMono-Regular, Menlo, Consolas, monospace` | Fuente de código o consultas |
+| `--flyql-code-font-family` | `ui-monospace, SFMono-Regular, Menlo, Consolas, monospace` | Fuente de código/consultas |
 | `--flyql-font-size` | `13px` | Tamaño base de fuente |
 | `--flyql-line-height` | `18px` | Altura de línea de la entrada y de su capa de resaltado |
-| `--flyql-icon-offset` | `-1px` | Ajuste óptico que centra el icono en la altura de mayúsculas (negativo lo sube) |
+| `--flyql-icon-offset` | `-1px` | Ajuste óptico que centra el icono del prefijo en la altura de las mayúsculas (un valor negativo lo sube) |
 | `--flyql-prefix-gap` | `9px` | Espacio entre el icono, la etiqueta y el texto de la consulta |
-| `--flyql-label-offset` | `-1.5px` | Corrección de línea base de la etiqueta, que usa la fuente de la interfaz (negativo la sube) |
+| `--flyql-label-offset` | `-1.5px` | Corrección de la línea base de la etiqueta, que usa la fuente de la interfaz (un valor negativo la sube) |
 | `--flyql-label-font-weight` | `inherit` | Grosor de la fuente de la etiqueta |
 
 ### Disposición
@@ -57,11 +57,11 @@ El editor de FlyQL usa propiedades personalizadas de CSS para todo el estilo vis
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `--flyql-border-radius` | `8px` | Radio de las esquinas del campo |
-| `--flyql-padding-block` | `6px` | Relleno vertical: mueve a la vez la entrada, su capa de resaltado y el prefijo |
+| `--flyql-padding-block` | `6px` | Relleno vertical — mueve a la vez la entrada, su capa de resaltado y el prefijo |
 
 ## Tema claro
 
-El tema claro es el predeterminado. No hace falta añadir clases extra:
+El tema claro es el tema por defecto. No hacen falta clases adicionales:
 
 ```html
 <FlyqlEditor v-model="query" :columns="columns" />
@@ -76,7 +76,7 @@ Usa la prop `dark` para activar el tema oscuro integrado:
 <FlyqlColumns v-model="expr" :columns="columns" :dark="isDark" />
 ```
 
-La prop `dark` aplica la clase `flyql-dark` al panel de sugerencias, que se teletransporta a `<body>` y no puede heredar de contenedores ancestros. La entrada del editor sí sigue heredando las variables CSS de sus ancestros con normalidad, por lo que las sobrescrituras en un wrapper siguen funcionando.
+La prop `dark` aplica la clase `flyql-dark` al panel de sugerencias, que se teletransporta a `<body>` y no puede heredar de los contenedores ancestros. La entrada del editor sí sigue heredando las variables CSS de sus ancestros con normalidad, por lo que las sobrescrituras a nivel de contenedor siguen funcionando.
 
 Como alternativa, puedes aplicar la clase `flyql-dark` a `<html>` o `<body>`, lo que alcanzará tanto al editor como al panel teletransportado gracias a la herencia de variables CSS:
 
@@ -107,7 +107,7 @@ Sobrescribe variables concretas en tu CSS:
 }
 ```
 
-## Tematización acotada
+## Temas con ámbito
 
 Aplica un tema a una instancia concreta del editor envolviéndola en un contenedor con sobrescrituras:
 
@@ -125,4 +125,4 @@ Aplica un tema a una instancia concreta del editor envolviéndola en un contened
 </style>
 ```
 
-Las propiedades personalizadas de CSS se heredan, así que las sobrescrituras en cualquier ancestro se aplican a todos los componentes FlyQL dentro de él.
+Las propiedades personalizadas de CSS se propagan en cascada, así que las sobrescrituras en cualquier ancestro se aplican a todos los componentes FlyQL dentro de él.

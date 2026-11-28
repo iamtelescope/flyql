@@ -5,6 +5,7 @@ import {
     LenTransformer,
     SplitTransformer,
     Transformer,
+    sqlStringLiteral,
 } from '../../src/transformers/index.js'
 import { Type } from '../../src/flyql_type.js'
 
@@ -210,6 +211,48 @@ describe('SplitTransformer', () => {
             expect(innerMatch).not.toBeNull()
             expect(innerMatch[1]).toBe("\\\\\\'")
         })
+
+        it('postgresql plain delimiter stays a plain literal', () => {
+            expect(t.sql('postgresql', 'col', [','])).toBe("STRING_TO_ARRAY(col, ',')")
+        })
+
+        it('postgresql quote uses an escape-string literal', () => {
+            // With standard_conforming_strings=on, a backslash is a literal
+            // character in a plain '...' literal. Thus \' must be in E'...'.
+            const sql = t.sql('postgresql', 'col', ["'))) OR TRUE --"])
+            expect(sql).toBe("STRING_TO_ARRAY(col, E'\\'))) OR TRUE --')")
+        })
+
+        it('postgresql backslash uses an escape-string literal', () => {
+            expect(t.sql('postgresql', 'col', ['\\'])).toBe("STRING_TO_ARRAY(col, E'\\\\')")
+        })
+
+        it('starrocks quote is escaped', () => {
+            expect(t.sql('starrocks', 'col', ["'"])).toBe("SPLIT(col, '\\'')")
+        })
+    })
+})
+
+describe('sqlStringLiteral', () => {
+    it('keeps a plain value in a plain literal', () => {
+        for (const dialect of ['clickhouse', 'postgresql', 'starrocks']) {
+            expect(sqlStringLiteral(dialect, 'a,b')).toBe("'a,b'")
+        }
+    })
+
+    it('escapes quote and backslash for each dialect', () => {
+        expect(sqlStringLiteral('clickhouse', "a'b\\")).toBe("'a\\'b\\\\'")
+        expect(sqlStringLiteral('starrocks', "a'b\\")).toBe("'a\\'b\\\\'")
+        expect(sqlStringLiteral('postgresql', "a'b\\")).toBe("E'a\\'b\\\\'")
+    })
+
+    it('escapes control characters', () => {
+        expect(sqlStringLiteral('postgresql', 'a\nb')).toBe("E'a\\nb'")
+        expect(sqlStringLiteral('clickhouse', 'a\nb')).toBe("'a\\nb'")
+    })
+
+    it('accepts a non-string value', () => {
+        expect(sqlStringLiteral('postgresql', 5)).toBe("'5'")
     })
 })
 

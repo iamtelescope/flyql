@@ -3,6 +3,7 @@ import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import { match } from 'flyql/matcher'
+import { RE2JS } from 're2js'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -72,7 +73,7 @@ describe('Matcher E2E', () => {
 
             try {
                 const matchedIds = rows
-                    .filter((row) => match(flyql, row))
+                    .filter((row) => match(flyql, row, null, { regexEngine: RE2JS }))
                     .map((row) => row.id)
 
                 result.returned_ids = matchedIds

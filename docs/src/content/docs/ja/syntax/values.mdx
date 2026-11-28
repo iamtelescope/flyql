@@ -6,7 +6,7 @@ description: FlyQL の値型、型付きリテラル、式
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
 import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
-FlyQL は 7 つの値型をサポートします。**Integer**、**BigInt**、**Float**、**String**、**Boolean**、**Null**、**Array** です。AST 内の各値には明示的な `value_type` フィールドが付きます。
+FlyQL は 10 個の値型をサポートします。**Integer**、**BigInt**、**Float**、**String**、**Boolean**、**Null**、**Array**、**Column**、**Function**、**Parameter** です。AST 内の各値には明示的な `value_type` フィールドが付きます。
 
 ## 値型
 
@@ -47,7 +47,7 @@ AST: `value_type: "float"`
 | <FlyqlCode code={`level = "error"`} inline /> | `level` が文字列 `error` と等しい（シングルクォートとダブルクォートは等価） |
 | <FlyqlCode code={`level = error`} inline /> | `level` が `error` という名前のカラムの値と等しい（カラム同士の比較） |
 
-クエリが無音で 0 件しか返さない、または `level = error_column_name` のような予期しない SQL が出ている場合、まず最初に確認すべき点です。カラム同士の比較形式については [カラム参照](#カラム参照) を参照してください。
+クエリがエラーを出さずに 0 件の結果を返す、または `level = error_column_name` のような予期しない SQL が生成される場合は、最初にこの点を確認してください。カラム同士の比較形式については [カラム参照](#カラム参照) を参照してください。
 :::
 
 ### String
@@ -74,9 +74,9 @@ AST: `value_type: "string"`
 :::
 
 :::note[Date カラム型 vs. DateTime カラム型]
-カラムスキーマは **`Type.Date`**（暦日のみ — `YYYYMMDD`）と **`Type.DateTime`**（ミリ秒解像度の時点）を区別します。マッチャーは宣言された型を使って、RHS の ISO-8601 文字列リテラルやネイティブ時間値をコアースします。DateTime カラムはオプションで `tz`（IANA）と `unit`（`ms` / `s` / `ns`）メタデータを宣言でき、ナイーブ文字列や数値の曖昧さを解消します。
+カラムスキーマは **`Type.Date`**（暦日のみ — `YYYYMMDD`）と **`Type.DateTime`**（ミリ秒解像度の時点）を区別します。matcher は宣言された型を使って、右辺の ISO-8601 文字列リテラルやネイティブの時間値を変換します。DateTime カラムはオプションで `tz`（IANA）と `unit`（`ms` / `s` / `ns`）メタデータを宣言でき、ナイーブな文字列や数値の曖昧さを解消します。
 
-完全な iso8601 契約、tz フォールバックルール、DST 処理、サポートされるレコード値型の一覧は [日付](/ja/syntax/dates) を参照してください。
+iso8601 の完全な仕様、tz のフォールバックルール、DST の処理、サポートされるレコード値型の一覧は [日付](/ja/syntax/dates) を参照してください。
 :::
 
 ### Boolean
@@ -89,7 +89,7 @@ AST: `value_type: "string"`
 
 AST: `value_type: "bool"`。値はネイティブ boolean です。
 
-先頭が大文字のバリエーション（`True`、`FALSE`）は文字列として扱われます。
+大文字を含む表記（`True`、`FALSE`）はカラム参照として扱われ、boolean にはなりません。
 
 **SQL 生成:**
 | 方言 | FlyQL | 生成される SQL |
@@ -110,15 +110,31 @@ AST: `value_type: "bool"`。値はネイティブ boolean です。
 
 AST: `value_type: "null"`。値はネイティブ null です。
 
-先頭が大文字のバリエーション（`Null`、`NULL`）は文字列として扱われます。
+大文字を含む表記（`Null`、`NULL`）はカラム参照として扱われ、null にはなりません。
 
 **制約:** null と組み合わせて使えるのは <FlyqlToken type="operator">=</FlyqlToken> と <FlyqlToken type="operator">!=</FlyqlToken> のみです。<FlyqlToken type="operator">{'>'}</FlyqlToken>、<FlyqlToken type="operator">{'<'}</FlyqlToken>、<FlyqlToken type="operator">{'>='}</FlyqlToken>、<FlyqlToken type="operator">{'<='}</FlyqlToken>、<FlyqlToken type="operator">{'~'}</FlyqlToken>、<FlyqlToken type="operator">{'!~'}</FlyqlToken> を null と使うと parse error になります。
 
 **SQL 生成:** <FlyqlCode code={`field = null`} inline /> は `field IS NULL`、<FlyqlCode code={`field != null`} inline /> は `field IS NOT NULL` を生成します。全方言で共通です。
 
+### カラム参照
+
+数値、boolean、null、テンポラル関数のいずれでもないクォートなしの値は、**カラム参照**として扱われます。カラム参照は、カラム同士を比較するために別のカラムを指すものです。
+
+<FlyqlCode code={`price > min_price`} />
+<FlyqlCode code={`updated_at > created_at`} />
+<FlyqlCode code={`field = otherfield`} />
+
+AST: `value_type: "column"`
+
+文字列値にマッチさせたい場合は、**必ず**クォートを使ってください。
+
+<FlyqlCode code={`level = 'error'`} />
+
+クォートがない場合、<FlyqlCode code={`level = error`} inline /> は `error` を `error` という名前のカラムへの参照として扱います。
+
 ### Array
 
-Array は <FlyqlToken type="operator">in</FlyqlToken> と <FlyqlToken type="operator">not in</FlyqlToken> で使います。要素には異なる型を混在できます。
+Array は <FlyqlToken type="operator">in</FlyqlToken> 演算子と <FlyqlToken type="operator">not in</FlyqlToken> 演算子で使います。要素には異なる型を混在できます。
 
 <FlyqlCode code={`status in [200, 201, 202]`} />
 <FlyqlCode code={`name in ['alice', 'bob']`} />
@@ -134,7 +150,7 @@ Array は <FlyqlToken type="operator">in</FlyqlToken> と <FlyqlToken type="oper
 Column(name="status", column_type=Type.String, values=["active", "inactive"])
 ```
 
-許可リストが存在する場合、SQL generator、インメモリ matcher、validator はいずれも許可リスト外の値を `unknown value: <value>` で拒否します（validator は例外を送出する代わりに、位置情報付きの `value_not_allowed` 診断を発行します）。
+許可リストが存在する場合、SQL generator、メモリ上の matcher、validator はいずれも許可リスト外の値を `unknown value: <value>` で拒否します（validator は例外を送出する代わりに、位置情報付きの `value_not_allowed` 診断を発行します）。
 
 許可リストが制約するのは**等値比較の値のみ**です:
 
@@ -196,7 +212,7 @@ from flyql import LiteralKind
 
 **Go:**
 ```go
-import "github.com/iamtelescope/flyql/golang/literal"
+import "github.com/iamtelescope/flyql/golang/v2/literal"
 // literal.Integer, literal.BigInt, literal.Float,
 // literal.String, literal.Boolean, literal.Null, literal.Array
 ```
@@ -224,7 +240,7 @@ AST: `value_type: "function"`、`value` は `FunctionCall` オブジェクトで
 
 **単位（小文字）:** `s`（秒）、`m`（分）、`h`（時間）、`d`（日）、`w`（週）。
 
-**文法。** 期間は 1 つ以上の `<整数><単位>` のペアで構成されます。単位は **厳密な降順** で **各単位は最大 1 回まで** 出現できます：`w > d > h > m > s`。これは Prometheus / Grafana / Loki の慣例に従っています。
+**文法。** 期間は 1 つ以上の `<integer><unit>` のペアで構成されます。単位は**厳密な降順**で並べる必要があり、**各単位は最大 1 回まで**使用できます: `w > d > h > m > s`。これは Prometheus / Grafana / Loki の慣例に従っています。
 
 有効:
 
@@ -233,15 +249,15 @@ AST: `value_type: "function"`、`value` は `FunctionCall` オブジェクトで
 <FlyqlCode code={`ago(1w2d3h4m5s)`} />
 <FlyqlCode code={`ago(1w30s)`} />
 
-解析時に拒否:
+パース時に拒否:
 
 - `ago(30m1h)` — 単位の順序が逆
 - `ago(1h1h)` — 単位の重複
 - `ago(3h1w)` — 小さい単位の後に大きい単位
-- `ago(1H)` — 単位は小文字でなければなりません
+- `ago(1H)` — 単位の文字は小文字でなければなりません
 
 :::note[なぜ月/年がないのか？]
-月および年の単位は意図的に **サポートされていません**：これらの長さは可変（28〜31 日、365／366 日）であり、同じリテラルがコンテキストによって異なる秒数を意味することになります。カレンダー相対の時間ウィンドウは代わりに [`startOf('month')`](#startofunit) で表現します。
+月および年の単位は意図的に**サポートされていません**。これらの長さは一定ではなく（28〜31 日、365/366 日）、同じリテラルがコンテキストによって異なる秒数を意味することになるためです。カレンダー相対の時間ウィンドウは代わりに [`startOf('month')`](#startofunit) で表現します。
 :::
 
 ### `now()`
@@ -271,7 +287,7 @@ AST: `value_type: "function"`、`value` は `FunctionCall` オブジェクトで
 
 テンポラル関数は比較演算子のみで使用できます: `=`、`!=`、`>`、`>=`、`<`、`<=`。
 
-テンポラル関数に `~` や `!~` を使うと parse error になります。`in`、`has`、`like`、`ilike` などの演算子は別の解析パスを使用するため、関数値とは互換性がありません。
+テンポラル関数に `~` や `!~` を使うと parse error になります。`in`、`has`、`like`、`ilike` などの演算子は別のパース経路を使用するため、関数値とは互換性がありません。
 
 ### 括弧なしのカラム参照
 
@@ -283,7 +299,7 @@ AST: `value_type: "function"`、`value` は `FunctionCall` オブジェクトで
 
 ## Parameter
 
-パラメータプレースホルダ（名前付きは `$name`、位置指定は `$1`）は、実行時に `bindParams()` で解決される値の代わりになります。リテラル値が有効な場所であればどこにでも現れる可能性があり、IN リスト、テンポラル関数の引数、transformer の引数なども含まれます。
+パラメータプレースホルダ（名前付きは `$name`、位置指定は `$1`）は、実行時に `bindParams()` で解決される値の代わりになります。リテラル値が有効な場所であればどこにでも記述でき、IN リスト、テンポラル関数の引数、transformer の引数にも使えます。
 
 <FlyqlCode code={`status = $code`} />
 <FlyqlCode code={`level in [$primary, 'warn']`} />

@@ -3,122 +3,139 @@ title: 교차 언어 API 매트릭스
 description: Go, Python, JavaScript의 공개 API 함수 및 타입 전체 매핑
 ---
 
-FlyQL provides identical functionality across Go, Python, and JavaScript. This matrix maps every public API function and type across all three languages.
+FlyQL은 Go, Python, JavaScript에서 동일한 기능을 제공합니다. 이 매트릭스는 세 언어 전체의 모든 공개 API 함수와 타입을 대응시킵니다.
 
-## Naming Convention
+## 명명 규칙
 
-| Convention | Go | Python | JavaScript |
+| 규칙 | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Functions | PascalCase | snake_case | camelCase |
-| Types/Classes | PascalCase | PascalCase | PascalCase |
-| Constants | PascalCase | UPPER_SNAKE (enum) | UPPER_SNAKE (frozen object) |
+| 함수 | PascalCase | snake_case | camelCase |
+| 타입/클래스 | PascalCase | PascalCase | PascalCase |
+| 상수 | PascalCase | UPPER_SNAKE (enum) | UPPER_SNAKE (동결된 객체) |
 
-**Rule:** Given an operation name and a language, the function name follows the convention above. For example, "parse key" → `ParseKey` (Go), `parse_key` (Python), `parseKey` (JavaScript).
+**규칙:** 작업 이름과 언어가 주어지면 함수 이름은 위의 규칙을 따릅니다. 예를 들어 "parse key"는 `ParseKey` (Go), `parse_key` (Python), `parseKey` (JavaScript)가 됩니다.
 
-## Core — Parse & AST
+## 코어 — 파싱과 AST
 
-| Operation | Go | Python | JavaScript |
+| 작업 | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Parse query | `Parse(query)` | `parse(query)` | `parse(query)` |
-| Parse key | `ParseKey(key)` | `parse_key(key)` | `parseKey(key)` |
-| Bind parameters | `BindParams(node, params)` | `bind_params(node, params)` | `bindParams(node, params)` |
-| **Types** | | | |
-| AST node | `Node` | `Node` | `Node` |
-| Expression | `Expression` | `Expression` | `Expression` |
-| Key | `Key` | `Key` | `Key` |
-| Parameter | `Parameter` | `Parameter` | `Parameter` |
+| 쿼리 파싱 | `Parse(query)` | `parse(query)` | `parse(query)` |
+| 키 파싱 | `ParseKey(key)` | `parse_key(key)` | `parseKey(key)` |
+| 파라미터 바인딩 | `BindParams(node, params)` | `bind_params(node, params)` | `bindParams(node, params)` |
+| **타입** | | | |
+| AST 노드 | `Node` | `Node` | `Node` |
+| 표현식 | `Expression` | `Expression` | `Expression` |
+| 키 | `Key` | `Key` | `Key` |
+| 파라미터 | `Parameter` | `Parameter` | `Parameter` |
 | FunctionCall | `FunctionCall` | `FunctionCall` | `FunctionCall` |
-| Column | `Column` | `Column` | `Column` |
-| Column schema | `ColumnSchema` | `ColumnSchema` | `ColumnSchema` |
-| Range | `Range` | `Range` | `Range` |
-| Operators | string constants | `Operator`, `BoolOperator` (enums) | `Operator`, `BoolOperator` |
-| Value types | `types.Integer`, etc. | `LiteralKind.INTEGER`, etc. | `LiteralKind.INTEGER`, etc. |
+| 컬럼 | `Column` | `Column` | `Column` |
+| 컬럼 스키마 | `ColumnSchema` | `ColumnSchema` | `ColumnSchema` |
+| 범위 | `Range` | `Range` | `Range` |
+| 연산자 | 문자열 상수 | `Operator`, `BoolOperator` (enum) | `Operator`, `BoolOperator` |
+| 컬럼/값 타입 ([`flyql.Type`](/ko/advanced/column-types/)) | `flyql.Type` (`flyql.TypeString`, ...) | `Type` (`Type.String`, ...) | `Type` (`Type.String`, ...) |
+| 파서 리터럴 종류 | `literal.Integer` 등 | `LiteralKind.INTEGER` 등 | `LiteralKind.INTEGER` 등 |
 
-## Generators — WHERE Clause
+## 생성기 — WHERE 절
 
-| Operation | Go | Python | JavaScript |
+| 작업 | Go | Python | JavaScript |
 |-----------|------|--------|------------|
 | AST → WHERE SQL | `ToSQLWhere(root, columns)` | `to_sql_where(root, columns)` | `generateWhere(root, columns)` |
-| Expression → SQL | `ExpressionToSQLWhere(expr, columns)` | `expression_to_sql_where(expr, columns)` | _(internal)_ |
-| Escape parameter | `EscapeParam(item)` | `escape_param(item)` | `escapeParam(item)` |
-| Escape identifier | `EscapeIdentifier(name)` _(PG only)_ | `escape_identifier(name)` _(PG only)_ | `escapeIdentifier(name)` _(PG only)_ |
+| 표현식 → SQL | `ExpressionToSQLWhere(expr, columns)` | `expression_to_sql_where(expr, columns)` | _(내부)_ |
+| 파라미터 이스케이프 | `EscapeParam(item)` | `escape_param(item)` | `escapeParam(item)` |
+| 식별자 이스케이프 | `EscapeIdentifier(name)` _(PG 전용)_ | `escape_identifier(name)` _(PG 전용)_ | `escapeIdentifier(name)` _(PG 전용)_ |
+| 식별자 따옴표 처리 | _(내부)_ | _(내부)_ | `quoteIdentifier(name)` _(StarRocks 전용)_ |
 
-All three dialects (ClickHouse, PostgreSQL, StarRocks) expose the same function names. Import from the dialect-specific subpath:
+세 방언(ClickHouse, PostgreSQL, StarRocks) 모두 같은 함수 이름을 제공합니다. 방언별 하위 경로에서 import하세요.
 
-| Dialect | Go | Python | JavaScript |
+| 방언 | Go | Python | JavaScript |
 |---------|------|--------|------------|
 | ClickHouse | `generators/clickhouse` | `flyql.generators.clickhouse.generator` | `flyql/generators/clickhouse` |
 | PostgreSQL | `generators/postgresql` | `flyql.generators.postgresql.generator` | `flyql/generators/postgresql` |
 | StarRocks | `generators/starrocks` | `flyql.generators.starrocks.generator` | `flyql/generators/starrocks` |
 
-## Generators — SELECT Clause
+## 생성기 — SELECT 절
 
-| Operation | Go | Python | JavaScript |
+| 작업 | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Columns → SELECT SQL | `ToSQLSelect(text, columns)` | `to_sql_select(text, columns)` | `generateSelect(text, columns)` |
-| **Result types** | `SelectResult`, `SelectColumn` | `SelectResult`, `SelectColumn` | _(returned as object)_ |
+| 컬럼 → SELECT SQL | `ToSQLSelect(text, columns)` | `to_sql_select(text, columns)` | `generateSelect(text, columns)` |
+| **결과 타입** | `SelectResult`, `SelectColumn` | `SelectResult`, `SelectColumn` | _(객체로 반환)_ |
 
-## Matcher
+## 매처
 
-| Operation | Go | Python | JavaScript |
+| 작업 | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Evaluate AST | `evaluator.Evaluate(root, record)` | `evaluator.evaluate(root, record)` | `evaluator.evaluate(root, record)` |
-| Convenience match | `Match(query, data)` | _(use Evaluator)_ | `match(query, data)` |
-| **Types** | | | |
+| AST 평가 | `evaluator.Evaluate(root, record)` | `evaluator.evaluate(root, record)` | `evaluator.evaluate(root, record)` |
+| 간편 매칭 | `Match(query, data)` | _(Evaluator 사용)_ | `match(query, data)` |
+| `~` / `!~`용 regex 엔진 | 표준 라이브러리 `regexp` _(내장)_ | `google-re2` _(`[re2]` extra)_ | `regexEngine` 옵션 _(필수, 기본값 없음)_ |
+| `like` / `ilike`용 작업량 제한 | — _(선형 엔진)_ | — _(선형 엔진)_ | `maxLikeSteps` 옵션 _(기본값 `DEFAULT_MAX_LIKE_STEPS`)_ |
+| **타입** | | | |
 | Evaluator | `NewEvaluator()` | `Evaluator()` | `Evaluator()` |
 | Record | `NewRecord(data)` | `Record(data=data)` | `Record(data)` |
 
-## Columns (Schema Parser)
+## 컬럼 (스키마 파서)
 
-| Operation | Go | Python | JavaScript |
+| 작업 | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Parse columns | `Parse(text)` | `parse(text)` | `parse(text)` |
-| Parse to dicts | _(N/A)_ | `parse_to_dicts(text)` | `parseToDicts(text)` |
-| Parse to JSON | `ParseToJSON(text)` | `parse_to_json(text)` | `parseToJson(text)` |
-| Validate | `Diagnose(parsed, schema)` | `diagnose(parsed, schema)` | `diagnose(parsed, schema)` |
-| **Types** | | | |
-| Parsed column | `ParsedColumn` | `ParsedColumn` | `ParsedColumn` |
+| 컬럼 파싱 | `Parse(text)` | `parse(text)` | `parse(text)` |
+| dict로 파싱 | _(해당 없음)_ | `parse_to_dicts(text)` | `parseToDicts(text)` |
+| JSON으로 파싱 | `ParseToJSON(text)` | `parse_to_json(text)` | `parseToJson(text)` |
+| 검증 | `Diagnose(parsed, schema)` | `diagnose(parsed, schema)` | `diagnose(parsed, schema)` |
+| **타입** | | | |
+| 파싱된 컬럼 | `ParsedColumn` | `ParsedColumn` | `ParsedColumn` |
 
 ## 토크나이저
 
-[토크나이저](/ko/advanced/tokenize/)는 parser의 문자 단위 출력을 `{text, type, start, end}` 형태의 타입이 지정된 토큰으로 묶는 공유 프리미티브입니다. FlyQL 위에 커스텀 하이라이터나 포매터를 구축할 때 사용하세요.
+[토크나이저](/ko/advanced/tokenize/)는 파서의 문자 단위 출력을 `{text, type, start, end}` 형태의 타입이 지정된 토큰으로 묶는 공유 프리미티브입니다. FlyQL 위에 사용자 정의 하이라이터나 포매터를 만들 때 사용하세요.
 
-| Operation | Go | Python | JavaScript |
+| 작업 | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Tokenize query | `Tokenize(text, "query")` | `tokenize(text)` | `tokenize(text)` |
-| Tokenize columns | _(N/A)_ | _(`ValueError` 발생)_ | `tokenize(text, { mode: 'columns' })` |
-| **Types** | | | |
-| Token | `Token` (plain struct) | `Token` (frozen dataclass) | plain object |
+| 쿼리 토큰화 | `Tokenize(text, "query")` | `tokenize(text)` | `tokenize(text)` |
+| 컬럼 토큰화 | _(해당 없음)_ | _(`ValueError` 발생)_ | `tokenize(text, { mode: 'columns' })` |
+| **타입** | | | |
+| 토큰 | `Token` (일반 구조체) | `Token` (동결된 dataclass) | 일반 객체 |
 
-columns 모드는 JavaScript 전용입니다. Python은 `ValueError`를 던지고, Go는 `columns mode is only available in the JavaScript package`라는 메시지와 함께 non-nil 에러를 반환합니다.
+columns 모드는 JavaScript 전용입니다. Python은 `ValueError`를 발생시키고, Go는 `columns mode is only available in the JavaScript package`라는 메시지와 함께 nil이 아닌 오류를 반환합니다.
 
 ## Transformers
 
-| Operation | Go | Python | JavaScript |
+| 작업 | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Registry | `DefaultRegistry()` | `default_registry()` | `defaultRegistry()` |
-| **Types** | | | |
-| Transformer interface | `Transformer` (interface) | `Transformer` (ABC) | `Transformer` (class) |
-| Transformer type | `Type` | `Type` | `Type` |
-| Arg spec | `ArgSpec` | `ArgSpec` | `ArgSpec` |
-| Registry type | `TransformerRegistry` | `TransformerRegistry` | `TransformerRegistry` |
+| 레지스트리 | `DefaultRegistry()` | `default_registry()` | `defaultRegistry()` |
+| 문자열 인수를 SQL 리터럴로 인코딩 | `SQLStringLiteral(dialect, value)` | `sql_string_literal(dialect, value)` | `sqlStringLiteral(dialect, value)` |
+| **타입** | | | |
+| Transformer 인터페이스 | `Transformer` (인터페이스) | `Transformer` (ABC) | `Transformer` (클래스) |
+| Transformer 입력/출력 타입 | `flyql.Type` | `Type` | `Type` |
+| 인수 명세 | `ArgSpec` | `ArgSpec` | `ArgSpec` |
+| 레지스트리 타입 | `TransformerRegistry` | `TransformerRegistry` | `TransformerRegistry` |
 
-## Validator / Diagnostics
+transformer의 SQL 메서드는 인수를 쿼리 텍스트에서 받습니다. 문자열 인수마다 리터럴 인코더를 사용하세요. [사용자 정의 Transformers → 보안](/ko/advanced/custom-transformers/#보안)을 참고하세요.
 
-| Operation | Go | Python | JavaScript |
+## 검증기 / 진단
+
+| 작업 | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Diagnose AST | `Diagnose(root, schema)` | `diagnose(root, schema)` | `diagnose(root, schema)` |
-| Build schema from columns | `FromColumns(cols)` | `ColumnSchema.from_columns(cols)` | `ColumnSchema.fromColumns(cols)` |
-| Build schema from plain object | `FromPlainObject(obj)` | `ColumnSchema.from_plain_object(obj)` | `ColumnSchema.fromPlainObject(obj)` |
-| Resolve nested path | `schema.Resolve(segments)` | `schema.resolve(segments)` | `schema.resolve(segments)` |
-| **Types** | | | |
-| Diagnostic | `Diagnostic` | `Diagnostic` | `Diagnostic` |
-| Column schema | `*ColumnSchema` | `ColumnSchema` | `ColumnSchema` |
+| AST 진단 | `Diagnose(root, schema)` | `diagnose(root, schema)` | `diagnose(root, schema)` |
+| 컬럼에서 스키마 만들기 | `FromColumns(cols)` | `ColumnSchema.from_columns(cols)` | `ColumnSchema.fromColumns(cols)` |
+| 일반 객체에서 스키마 만들기 | `FromPlainObject(obj)` | `ColumnSchema.from_plain_object(obj)` | `ColumnSchema.fromPlainObject(obj)` |
+| 중첩 경로 해석 | `schema.Resolve(segments)` | `schema.resolve(segments)` | `schema.resolve(segments)` |
+| **타입** | | | |
+| 진단 | `Diagnostic` | `Diagnostic` | `Diagnostic` |
+| 컬럼 스키마 | `*ColumnSchema` | `ColumnSchema` | `ColumnSchema` |
 
-## Top-Level Package Imports
+## 방언 → flyql.ColumnSchema 브리지
 
-**Python** — `from flyql import parse, bind_params, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Diagnostic, diagnose, LiteralKind`
+각 방언 패키지는 방언별 Column 목록을 검증기에서 사용할 표준 `flyql.ColumnSchema`로 이어 주는 헬퍼를 제공합니다. 전체 계약은 [컬럼 타입](/ko/advanced/column-types/)을 참고하세요.
 
-**JavaScript** — `import { parse, bindParams, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, LiteralKind } from 'flyql'`
+| 방언 | Go | Python | JavaScript |
+|---------|------|--------|------------|
+| ClickHouse | `clickhouse.ToFlyQLSchema(cols)` | `clickhouse.to_flyql_schema(cols)` | `toFlyQLSchema(cols)` |
+| PostgreSQL | `postgresql.ToFlyQLSchema(cols)` | `postgresql.to_flyql_schema(cols)` | `toFlyQLSchema(cols)` |
+| StarRocks | `starrocks.ToFlyQLSchema(cols)` | `starrocks.to_flyql_schema(cols)` | `toFlyQLSchema(cols)` |
 
-**Go** — `import "github.com/iamtelescope/flyql/golang"` (core), dialect-specific generator imports separately
+## 최상위 패키지 import
+
+**Python** — `from flyql import parse, bind_params, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Diagnostic, diagnose, Type, LiteralKind`
+
+**JavaScript** — `import { parse, bindParams, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Type, LiteralKind } from 'flyql'`
+
+**Go** — `import "github.com/iamtelescope/flyql/golang/v2"` (코어, `flyql.Type`과 `flyql.Type*` 상수를 export), 방언별 생성기는 따로 import

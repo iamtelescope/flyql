@@ -3,7 +3,7 @@ title: Editor-Komponente
 description: Integriere den FlyQL-Abfrageeditor in deine Vue-3-Anwendung
 ---
 
-Der FlyQL-Editor ist eine Vue-3-Komponente, die eine schema-gesteuerte Abfrageeingabe mit Autovervollständigung, Syntaxhervorhebung und Tastaturnavigation bietet.
+Der FlyQL-Editor ist eine Vue-3-Komponente, die als npm-Paket [`flyql-vue`](https://www.npmjs.com/package/flyql-vue) veröffentlicht wird. Er bietet eine schemagesteuerte Abfrageeingabe mit Autovervollständigung, Syntaxhervorhebung und Tastaturnavigation.
 
 ## Schnellstart
 
@@ -40,7 +40,7 @@ function onParseError(error) {
 </template>
 ```
 
-Dadurch wird ein Texteingabefeld mit Autovervollständigung für Spalten, typbewussten Operatoren und booleschen Operatoren gerendert – alles gesteuert durch das `columns`-Schema.
+Dadurch wird ein Texteingabefeld mit Vorschlägen der Autovervollständigung für Spalten, typabhängige Operatoren und boolesche Operatoren gerendert — alles gesteuert durch das `columns`-Schema.
 
 ## Installation
 
@@ -48,55 +48,55 @@ Dadurch wird ein Texteingabefeld mit Autovervollständigung für Spalten, typbew
 npm install flyql-vue
 ```
 
-Der Editor benötigt Vue 3 als Peer-Dependency:
+`flyql-vue` zieht das Core-Paket `flyql` automatisch als reguläre Abhängigkeit nach, du musst es also nicht separat installieren. Der Editor benötigt Vue 3 als Peer-Dependency:
 
 ```bash
 npm install vue
 ```
 
-Importiere aus dem Unterpfad `flyql-vue`:
+Importiere aus `flyql-vue`:
 
 ```javascript
 import { FlyqlEditor, FlyqlColumns } from 'flyql-vue'
 ```
 
-Beide Komponenten importieren intern `flyql.css`, das Theme-Variablen, Stile für das Vorschlags-Panel und Token-Highlighting bereitstellt. Mit üblichen Bundlern wie Vite oder webpack funktioniert das automatisch.
-
-Wenn dein Setup keine CSS-Imports aus JavaScript verarbeitet, importiere das Stylesheet manuell:
+Die Komponenten importieren das Stylesheet nicht automatisch — importiere `flyql.css` einmal im Einstiegspunkt deiner Anwendung:
 
 ```javascript
 import 'flyql-vue/flyql.css'
 ```
 
+Das stellt Theme-Variablen, Stile für das Vorschlags-Panel und Token-Highlighting bereit.
+
 ## Props
 
-| Prop | Typ | Default | Beschreibung |
-|------|-----|---------|--------------|
-| `modelValue` | `String` | `''` | Abfragetext (`v-model`) |
+| Prop | Typ | Standard | Beschreibung |
+|------|-----|----------|--------------|
+| `modelValue` | `String` | `''` | Abfragetext (v-model) |
 | `columns` | `Object` | `{}` | Spalten-[Schema](/de/editor/schema/) |
-| `onAutocomplete` | `Function` | `null` | Asynchrone Callback-Funktion für Werte |
-| `onKeyDiscovery` | `Function` | `null` | Callback-Funktion für Remote-Key-Discovery |
+| `onAutocomplete` | `Function` | `null` | Asynchroner Callback für Werte |
+| `onKeyDiscovery` | `Function` | `null` | Callback für die Remote-Schlüsselerkennung |
 | `placeholder` | `String` | `''` | Platzhaltertext |
 | `autofocus` | `Boolean` | `false` | Beim Mounten automatisch fokussieren |
 | `debug` | `Boolean` | `false` | Debug-Logging |
-| `debounceMs` | `Number` | `300` | Debounce-Verzögerung in ms für asynchrone Autocomplete-Aufrufe. Mit `0` deaktivieren |
+| `debounceMs` | `Number` | `150` | Debounce-Verzögerung (ms) für asynchrone Aufrufe der Autovervollständigung. Auf `0` setzen, um sie zu deaktivieren |
 | `dark` | `Boolean` | `false` | Dunkles Theme aktivieren ([siehe Theming](/de/editor/theming/)) |
-| `label` | `String` | `''` | Text im Feld, links von der Eingabe |
+| `label` | `String` | `''` | Text im Feld, links von der Abfrage |
 | `icon` | `String \| Object \| Function \| Boolean` | `null` | Icon vor dem Label: ein String wird als Text gerendert, eine Komponente unverändert, `false` entfernt es |
 | `multiline` | `Boolean` | `true` | Mehrzeilige Eingabe erlauben. Bei `false` werden Zeilenumbrüche zu Leerzeichen und das Feld bleibt einzeilig |
 | `hasClear` | `Boolean` | `false` | Löschen-Button am rechten Rand anzeigen; erscheint nur, wenn das Feld einen Wert hat |
 | `clearButtonLabel` | `String` | `'Clear'` | Zugänglicher Name des Löschen-Buttons |
-| `panelContainer` | `String \| Object` | `'body'` | Wohin das Vorschlagsfeld portiert wird: Selektor oder Element. Standard ist `body` |
+| `panelContainer` | `String \| Object` | `'body'` | Wohin das Vorschlags-Panel portiert wird: ein Selektor oder ein Element. Standard ist `body` |
 
 **Callback-Signaturen:**
-- `onAutocomplete(key, value)` – gibt `Promise<{ items: string[], incomplete?: boolean }>` zurück
-- `onKeyDiscovery(columnName, segments)` – gibt `Promise<Array<{ name, type?, hasChildren? }>>` zurück
+- `onAutocomplete(key, value)` — gibt `Promise<{ items: string[], incomplete?: boolean }>` zurück
+- `onKeyDiscovery(columnName, segments)` — gibt `Promise<Array<{ name, type?, hasChildren? }>>` zurück
 
-Wenn `incomplete` in der Antwort `true` ist, weiß der Editor, dass die zurückgegebene Liste nur teilweise vollständig ist und ruft sie beim nächsten Tastendruck erneut ab. Asynchrone Aufrufe werden mit Debounce versehen und laufende Requests werden automatisch abgebrochen, wenn ein neuer startet.
+Wenn `incomplete` in der Antwort `true` ist, weiß der Editor, dass die zurückgegebene Liste unvollständig ist, und ruft sie beim nächsten Tastendruck erneut ab. Asynchrone Aufrufe werden mit Debounce versehen (Standard 150 ms), und laufende Requests werden automatisch abgebrochen, wenn ein neuer startet.
 
 ## Label und Icon
 
-`label` und `icon` teilen sich den Bereich links im Feld, vor dem Abfragetext. Ein Klick darauf fokussiert die Eingabe; ein zu langes Label wird bei der halben Feldbreite mit Auslassungspunkten gekürzt, statt die Eingabe zu verkleinern. Ein Text-`label` wird außerdem zum zugänglichen Namen der Eingabe und ersetzt das Standard-`aria-label` der Komponente.
+`label` und `icon` teilen sich den Bereich links im Feld, vor dem Abfragetext. Ein Klick auf eines von beiden fokussiert die Eingabe; ein zu langes Label wird bei der halben Feldbreite mit Auslassungspunkten gekürzt, statt die Eingabe zu verkleinern. Ein Text-`label` wird außerdem zum zugänglichen Namen der Eingabe und ersetzt das Standard-`aria-label` der Komponente.
 
 ```vue
 <template>
@@ -107,7 +107,7 @@ Wenn `incomplete` in der Antwort `true` ist, weiß der Editor, dass die zurückg
 </template>
 ```
 
-Die Slots `icon` und `label` haben Vorrang vor den Props, wenn Sie reichhaltigere Inhalte brauchen:
+Die Slots `icon` und `label` haben Vorrang vor den Props, wenn du reichhaltigere Inhalte brauchst:
 
 ```vue
 <template>
@@ -122,13 +122,13 @@ Die Slots `icon` und `label` haben Vorrang vor den Props, wenn Sie reichhaltiger
 
 | Event | Payload | Beschreibung |
 |-------|---------|--------------|
-| `update:modelValue` | `string` | Abfragetext wurde geändert (`v-model`) |
+| `update:modelValue` | `string` | Abfragetext wurde geändert (v-model) |
 | `submit` | — | Benutzer hat Ctrl/Cmd+Enter gedrückt |
-| `parse-error` | `string` | Parse-Fehlermeldung bei ungültiger Abfrage |
+| `parse-error` | `string` | Meldung des Parse-Fehlers, wenn die Abfrage ungültig ist |
 | `focus` | — | Editor hat Fokus erhalten |
 | `blur` | — | Editor hat Fokus verloren |
 
-## Exponierte Methoden
+## Bereitgestellte Methoden
 
 Zugriff per Template-Ref:
 
@@ -184,17 +184,17 @@ async function onAutocomplete(key, value) {
 </template>
 ```
 
-Der Callback erhält den Spalten-`key` und den aktuellen `value`-Präfix. Gib `{ items: string[], incomplete?: boolean }` zurück. Nach 200 ms erscheint automatisch ein Ladeindikator.
+Der Callback erhält den Spalten-`key` und das aktuelle `value`-Präfix. Gib `{ items: string[], incomplete?: boolean }` zurück. Nach 200 ms erscheint automatisch ein Ladeindikator.
 
 ### Zustandsbehafteter Autocomplete-Ablauf
 
 Der Editor verwendet einen zustandsbehafteten Autocomplete-Ablauf, um Serveraufrufe zu minimieren:
 
-- **Erstes Laden** – Beim Einstieg in den Wertkontext (z. B. `service=`) lädt der Editor sofort ohne Debounce. Bis Ergebnisse eintreffen, wird ein vollständiger Spinner angezeigt.
-- **Vollständige Liste** (`incomplete: false`) – Der Editor speichert die zurückgegebenen Elemente und wechselt auf clientseitiges Filtern. Weitere Tasteneingaben werden sofort lokal gefiltert, ohne Serveraufrufe, bis der Benutzer zu einer anderen Spalte wechselt.
-- **Unvollständige Liste** (`incomplete: true`) – Der Editor zeigt die aktuellen Vorschläge weiter an, während im Hintergrund mit Debounce erneut geladen wird. Im Header erscheint ein Inline-Spinner. Sobald neue Ergebnisse eintreffen, ersetzen sie die bisherigen Vorschläge.
+- **Erstes Laden** — Beim Einstieg in den Wertkontext (z. B. `service=`) lädt der Editor sofort ohne Debounce. Bis Ergebnisse eintreffen, wird ein vollständiger Spinner angezeigt.
+- **Vollständige Liste** (`incomplete: false`) — Der Editor speichert die zurückgegebenen Elemente und wechselt auf clientseitiges Filtern. Weitere Tasteneingaben werden sofort lokal gefiltert, ohne Serveraufrufe, bis der Benutzer zu einer anderen Spalte wechselt.
+- **Unvollständige Liste** (`incomplete: true`) — Der Editor zeigt die aktuellen Vorschläge weiter an, während im Hintergrund mit Debounce erneut geladen wird. Im Header erscheint ein Inline-Spinner. Sobald neue Ergebnisse eintreffen, ersetzen sie die bisherigen Vorschläge.
 
-Gibt der Server 0 Elemente zurück, zeigt der Editor "No matching values" an. Beim clientseitigen Filtern einer vollständigen Liste bedeutet ein leeres Ergebnis einfach, dass keine Vorschläge angezeigt werden; der Benutzer kann mit Backspace wieder mehr sehen.
+Gibt der Server 0 Elemente zurück, zeigt der Editor „No matching values“ an. Beim clientseitigen Filtern einer vollständigen Liste bedeutet ein leeres Ergebnis einfach, dass keine Vorschläge angezeigt werden (der Benutzer kann mit der Rücktaste wieder mehr sehen).
 
 Spalten mit `autocomplete: true` und statischen `values` verwenden diese Werte direkt, ohne den Callback aufzurufen. Spalten mit `autocomplete: true`, aber ohne `values`, lösen den Callback aus.
 
@@ -205,5 +205,5 @@ Spalten mit `autocomplete: true` und statischen `values` verwenden diese Werte d
 | Pfeil hoch/runter | Zwischen Vorschlägen navigieren |
 | Enter / Tab | Ausgewählten Vorschlag übernehmen |
 | Escape | Vorschläge schließen |
-| Ctrl/Cmd+Enter | Abfrage absenden (`submit`-Event) |
+| Ctrl/Cmd+Enter | Abfrage absenden (löst das Event `submit` aus) |
 | Shift+Enter | Zeilenumbruch einfügen (sofern `multiline` nicht `false` ist) |

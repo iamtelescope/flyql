@@ -9,21 +9,21 @@ Der FlyQL-Editor verwendet CSS-Custom-Properties (Variablen) für das gesamte vi
 
 ### Farben
 
-| Variable | Light-Default | Dark-Default | Beschreibung |
-|----------|---------------|--------------|--------------|
+| Variable | Standard (hell) | Standard (dunkel) | Beschreibung |
+|----------|--------------|--------------|--------------|
 | `--flyql-bg` | `#ffffff` | `#1e1e1e` | Hintergrund des Editors |
 | `--flyql-text` | `#1e1e1e` | `#d4d4d4` | Textfarbe |
 | `--flyql-border` | `#d4d4d4` | `#525252` | Rahmenfarbe |
 | `--flyql-border-focus` | `#075985` | `#0369a1` | Rahmenfarbe bei Fokus |
-| `--flyql-border-hover` | `var(--flyql-border)` | `var(--flyql-border)` | Rahmenfarbe beim Hover; entspricht standardmäßig der Ruhefarbe, Hover bleibt also ohne Wirkung, bis sie gesetzt wird |
+| `--flyql-border-hover` | `var(--flyql-border)` | `var(--flyql-border)` | Rahmenfarbe beim Hover; entspricht standardmäßig dem Rahmen im Ruhezustand, Hover bleibt also ohne Wirkung, bis die Variable gesetzt wird |
 | `--flyql-placeholder-color` | `#a0a0a0` | `#676767` | Platzhaltertext |
 | `--flyql-label-color` | `#6b6b6b` | `#9d9d9d` | Label-Text im Feld |
 | `--flyql-error-color` | `#ff0000` | `#f48771` | Fehlerhervorhebung |
 
 ### Syntaxhervorhebung
 
-| Variable | Light-Default | Dark-Default | Beschreibung |
-|----------|---------------|--------------|--------------|
+| Variable | Standard (hell) | Standard (dunkel) | Beschreibung |
+|----------|--------------|--------------|--------------|
 | `--flyql-key-color` | `#0451a5` | `#6e9fff` | Spalten-/Schlüsselnamen |
 | `--flyql-operator-color` | `#0089ab` | `#0089ab` | Operatoren (`=`, `!=`, `and` usw.) |
 | `--flyql-value-color` | `#8b0000` | `#ce9178` | String-Werte |
@@ -31,17 +31,17 @@ Der FlyQL-Editor verwendet CSS-Custom-Properties (Variablen) für das gesamte vi
 
 ### Vorschlags-Panel
 
-| Variable | Light-Default | Dark-Default | Beschreibung |
-|----------|---------------|--------------|--------------|
+| Variable | Standard (hell) | Standard (dunkel) | Beschreibung |
+|----------|--------------|--------------|--------------|
 | `--flyql-dropdown-bg` | `#ffffff` | `#252526` | Hintergrund des Panels |
 | `--flyql-dropdown-border` | `#d4d4d4` | `#454545` | Rahmen des Panels |
 | `--flyql-dropdown-item-hover` | `#f7f7f7` | `#2e3132` | Hover-Zustand eines Eintrags |
 | `--flyql-dropdown-item-active` | `#eef4fb` | `#1a2a3a` | Ausgewählter Eintrag |
-| `--flyql-panel-z-index` | `100` | `100` | Stapelposition des Vorschlagsfelds |
+| `--flyql-panel-z-index` | `100` | `100` | Stapelposition des Vorschlags-Panels |
 
 ### Typografie
 
-| Variable | Default | Beschreibung |
+| Variable | Standard | Beschreibung |
 |----------|---------|--------------|
 | `--flyql-font-family` | `'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif` | UI-Schriftart |
 | `--flyql-code-font-family` | `ui-monospace, SFMono-Regular, Menlo, Consolas, monospace` | Schriftart für Code/Abfragen |
@@ -49,36 +49,36 @@ Der FlyQL-Editor verwendet CSS-Custom-Properties (Variablen) für das gesamte vi
 | `--flyql-line-height` | `18px` | Zeilenhöhe der Eingabe und ihres Highlight-Overlays |
 | `--flyql-icon-offset` | `-1px` | Optische Korrektur, die das Präfix-Icon auf die Versalhöhe zentriert (negativ = nach oben) |
 | `--flyql-prefix-gap` | `9px` | Abstand zwischen Icon, Label und Abfragetext |
-| `--flyql-label-offset` | `-1.5px` | Baseline-Korrektur für das Label in der UI-Schriftart (negativ = nach oben) |
+| `--flyql-label-offset` | `-1.5px` | Grundlinienkorrektur für das Label, das die UI-Schriftart verwendet (negativ = nach oben) |
 | `--flyql-label-font-weight` | `inherit` | Schriftstärke des Labels |
 
 ### Layout
 
-| Variable | Default | Description |
+| Variable | Standard | Beschreibung |
 |----------|---------|-------------|
 | `--flyql-border-radius` | `8px` | Eckenradius des Feldes |
 | `--flyql-padding-block` | `6px` | Vertikaler Innenabstand — verschiebt Eingabe, Highlight-Overlay und Präfix gemeinsam |
 
-## Light-Theme
+## Helles Theme
 
-Das Light-Theme ist die Voreinstellung. Es sind keine zusätzlichen Klassen erforderlich:
+Das helle Theme ist der Standard. Es sind keine zusätzlichen Klassen erforderlich:
 
 ```html
 <FlyqlEditor v-model="query" :columns="columns" />
 ```
 
-## Dark-Theme
+## Dunkles Theme
 
-Verwende die Prop `dark`, um das eingebaute Dark-Theme zu aktivieren:
+Verwende die Prop `dark`, um das eingebaute dunkle Theme zu aktivieren:
 
 ```html
 <FlyqlEditor v-model="query" :columns="columns" :dark="isDark" />
 <FlyqlColumns v-model="expr" :columns="columns" :dark="isDark" />
 ```
 
-Die Prop `dark` wendet die Klasse `flyql-dark` auf das Vorschlags-Panel an, das nach `<body>` teleportiert wird und daher keine Styles von umgebenden Wrappers erben kann. Das Editor-Eingabefeld selbst erbt weiterhin wie gewohnt CSS-Variablen von seinen Vorfahren, daher funktionieren Wrapper-basierte Overrides dort weiterhin.
+Die Prop `dark` wendet die Klasse `flyql-dark` auf das Vorschlags-Panel an, das nach `<body>` teleportiert wird und daher nicht von umgebenden Wrappern erben kann. Das Editor-Eingabefeld selbst erbt weiterhin wie gewohnt CSS-Variablen von seinen Vorfahren, Overrides auf Wrapper-Ebene funktionieren also weiterhin.
 
-Alternativ kannst du die Klasse `flyql-dark` auf `<html>` oder `<body>` anwenden. Dadurch erreichen die Variablenvererbung sowohl den Editor als auch das teleportierte Panel:
+Alternativ kannst du die Klasse `flyql-dark` auf `<html>` oder `<body>` anwenden. Über die Vererbung der CSS-Variablen erreicht das sowohl den Editor als auch das teleportierte Panel:
 
 ```javascript
 document.documentElement.classList.toggle('flyql-dark', isDark)
@@ -107,9 +107,9 @@ document.documentElement.classList.toggle('flyql-dark', isDark)
 }
 ```
 
-## Eingeschränktes Theming
+## Bereichsbezogenes Theming
 
-Theme eine bestimmte Editor-Instanz, indem du sie in einen Container mit Overrides einbettest:
+Gestalte eine bestimmte Editor-Instanz separat, indem du sie in einen Container mit Overrides einbettest:
 
 ```html
 <div class="my-editor-theme">
@@ -125,4 +125,4 @@ Theme eine bestimmte Editor-Instanz, indem du sie in einen Container mit Overrid
 </style>
 ```
 
-CSS-Custom-Properties vererben sich, daher gelten Overrides auf jedem Vorfahren für alle FlyQL-Komponenten innerhalb dieses Bereichs.
+CSS-Custom-Properties kaskadieren, daher gelten Overrides auf einem beliebigen Vorfahren für alle FlyQL-Komponenten darin.

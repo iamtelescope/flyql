@@ -81,7 +81,8 @@
       "Transformer",
       "TransformerRegistry",
       "UpperTransformer",
-      "default_registry"
+      "default_registry",
+      "sql_string_literal"
     ]
   },
   "javascript": {
@@ -144,6 +145,7 @@
       "parse",
       "parseFlyQLType",
       "parseKey",
+      "sqlStringLiteral",
       "tokenize",
       "typePermitsUnknownChildren"
     ],
@@ -193,6 +195,7 @@
       "parseKey"
     ],
     "flyql/matcher": [
+      "DEFAULT_MAX_LIKE_STEPS",
       "Evaluator",
       "Record",
       "match"
@@ -205,7 +208,8 @@
       "Transformer",
       "TransformerRegistry",
       "UpperTransformer",
-      "defaultRegistry"
+      "defaultRegistry",
+      "sqlStringLiteral"
     ],
     "flyql/generators/clickhouse": [
       "Column",
@@ -233,6 +237,7 @@
       "generateWhere",
       "newColumn",
       "normalizeStarRocksType",
+      "quoteIdentifier",
       "quoteJsonPathPart",
       "toFlyQLSchema"
     ],

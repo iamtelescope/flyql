@@ -6,7 +6,7 @@ description: FlyQL の抽象構文木を理解し、任意のターゲット言�
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
 import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
-FlyQL の parser は **抽象構文木（AST）** を生成します。これはクエリを構造化して表現したもので、これをたどることで任意のターゲット向けに出力を生成できます。組み込みの SQL generator（ClickHouse、PostgreSQL、StarRocks）はすべて、この同じ AST を走査して実装されています。Elasticsearch クエリ、MongoDB フィルタ、Prometheus セレクタ、ログ検索用 `grep` コマンドなど、任意のターゲット向けに独自 generator を構築できます。
+FlyQL の parser は **抽象構文木（AST）** を生成します。これはクエリを構造化して表現したもので、これをたどることで任意のターゲット向けに出力を生成できます。組み込みの SQL generator（ClickHouse、PostgreSQL、StarRocks）はすべて、この同じ AST を走査して実装されています。Elasticsearch クエリ、MongoDB フィルタ、Prometheus セレクタ、ログ用の grep コマンドなど、任意のターゲット向けに独自 generator を構築できます。
 
 ## AST ノード型
 
@@ -19,9 +19,9 @@ AST は 3 種類の型で構成されます。**Node**（木構造）、**Expres
 | フィールド | 型 | 説明 |
 |------------|----|------|
 | `boolOperator` | `string` | <FlyqlToken type="operator">and</FlyqlToken> または <FlyqlToken type="operator">or</FlyqlToken>。`left` と `right` の結合方法を示します。leaf ノードでは空です |
-| `expression` | `Expression` or `null` | leaf ノードの場合の条件です。branch ノードでは `null` です |
-| `left` | `Node` or `null` | 左側の子部分木。leaf ノードでは `null` です |
-| `right` | `Node` or `null` | 右側の子部分木。leaf ノードでは `null` です |
+| `expression` | `Expression` または `null` | leaf ノードの場合の条件です。branch ノードでは `null` です |
+| `left` | `Node` または `null` | 左側の子部分木。leaf ノードでは `null` です |
+| `right` | `Node` または `null` | 右側の子部分木。leaf ノードでは `null` です |
 | `negated` | `boolean` | このノードが <FlyqlToken type="operator">not</FlyqlToken> で包まれている場合は `true` |
 
 ノードは、`expression` が設定され `left` / `right` が `null` の **leaf** か、`left` / `right` が設定され `expression` が `null` の **branch** のどちらかです。両方になることはありません。
@@ -34,10 +34,10 @@ AST は 3 種類の型で構成されます。**Node**（木構造）、**Expres
 |------------|----|------|
 | `key` | `Key` | 評価対象のフィールド。例: <FlyqlToken type="key">status</FlyqlToken>、<FlyqlToken type="key">user.metadata.role</FlyqlToken> |
 | `operator` | `string` | <FlyqlToken type="operator">=</FlyqlToken>, <FlyqlToken type="operator">!=</FlyqlToken>, <FlyqlToken type="operator">{'~'}</FlyqlToken>, <FlyqlToken type="operator">{'!~'}</FlyqlToken>, <FlyqlToken type="operator">{'>'}</FlyqlToken>, <FlyqlToken type="operator">{'<'}</FlyqlToken>, <FlyqlToken type="operator">{'>='}</FlyqlToken>, <FlyqlToken type="operator">{'<='}</FlyqlToken>, <FlyqlToken type="operator">truthy</FlyqlToken>, <FlyqlToken type="operator">in</FlyqlToken>, <FlyqlToken type="operator">not in</FlyqlToken>, <FlyqlToken type="operator">has</FlyqlToken>, <FlyqlToken type="operator">not has</FlyqlToken> のいずれか |
-| `value` | `any` | 比較値。スカラー演算子では string、number、boolean、null のいずれかです。<FlyqlToken type="operator">in</FlyqlToken> と <FlyqlToken type="operator">not in</FlyqlToken> では空です |
-| `valueType` | `string` or `null` | `value` の明示的な型。`"int"`, `"bigint"`, `"float"`, `"string"`, `"bool"`, `"null"` のいずれか。<FlyqlToken type="operator">in</FlyqlToken> / <FlyqlToken type="operator">not in</FlyqlToken> では `null` |
-| `values` | `array` or `null` | <FlyqlToken type="operator">in</FlyqlToken> / <FlyqlToken type="operator">not in</FlyqlToken> 用の値リスト。異種型も可。他の演算子では `null` |
-| `valuesTypes` | `string[]` or `null` | `values` と対応する要素ごとの型配列。`values` を使わない場合は `null` |
+| `value` | `any` | 比較値。スカラー演算子では string、number、boolean、null、`FunctionCall`、`Parameter` のいずれかです。<FlyqlToken type="operator">in</FlyqlToken> と <FlyqlToken type="operator">not in</FlyqlToken> では空です |
+| `valueType` | `string` または `null` | `value` の明示的な型。`"int"`、`"bigint"`、`"float"`、`"string"`、`"bool"`、`"null"`、`"function"`、`"parameter"` のいずれか。<FlyqlToken type="operator">in</FlyqlToken> / <FlyqlToken type="operator">not in</FlyqlToken> では `null` |
+| `values` | `array` または `null` | <FlyqlToken type="operator">in</FlyqlToken> / <FlyqlToken type="operator">not in</FlyqlToken> 演算子用の値リスト。異種型も可で、`Parameter` の要素を含むこともあります。他の演算子では `null` |
+| `valuesTypes` | `string[]` または `null` | `values` と対応する要素ごとの型配列。各要素は型定数（`"parameter"` を含む）のいずれかです。`values` を使わない場合は `null` |
 
 ### Key
 
@@ -73,8 +73,8 @@ AST は 3 種類の型で構成されます。**Node**（木構造）、**Expres
 | フィールド | 型 | 説明 |
 |------------|----|------|
 | `name` | `string` | `"ago"`、`"now"`、`"today"`、`"startOf"` のいずれか |
-| `durationArgs` | `Duration[]` | parse 済みの duration 引数（例: `[{value: 5, unit: "m"}]`） |
-| `unit` | `string` | `startOf` の unit 引数（`"day"`、`"week"`、`"month"`） |
+| `durationArgs` | `Duration[]` | 解析済みの duration 引数（例: `[{value: 5, unit: "m"}]`） |
+| `unit` | `string` | `startOf` の unit 引数（`"day"`、`"week"`、または `"month"`） |
 | `timezone` | `string` | `today` および `startOf` のタイムゾーン引数 |
 | `parameterArgs` | `Parameter[]` | バインド時に `durationArgs` / `unit` / `timezone` を埋めるパラメータプレースホルダ |
 
@@ -110,7 +110,7 @@ BoolOperator.OR       // "or"
 
 ```go
 // Go
-import flyql "github.com/iamtelescope/flyql/golang"
+import flyql "github.com/iamtelescope/flyql/golang/v2"
 
 flyql.OpEquals          // "="
 flyql.OpNotEquals       // "!="
@@ -239,7 +239,7 @@ Node (leaf)
     operator: "in"
     value: ""
     values: [200, 201, 204]
-    valuesType: "number"
+    valuesTypes: ["int", "int", "int"]
 ```
 
 ### Truthy チェック
@@ -427,7 +427,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	flyql "github.com/iamtelescope/flyql/golang"
+	flyql "github.com/iamtelescope/flyql/golang/v2"
 )
 
 func generateElasticsearch(node *flyql.Node) map[string]any {
@@ -572,12 +572,12 @@ print(es_query)
 
 組み込み SQL generator も、上で示したのと同じ再帰パターンに従います。各 generator は次の処理を行います。
 
-1. **ルート `Node`** とカラム schema マップを受け取る
-2. {/* TODO: native-speaker review */} **木を再帰的に走査する：** branch ノードは `left OP right` として結合され、SQL の優先順位が要求する場合にのみ括弧を付けます（例: `AND` の親の下にある `OR` サブツリーは `a AND (b OR c)` として保持され、`a AND b AND c` のような同一優先度のチェーンはフラットに出力されます）。`NOT (...)` は SQL の慣習に従い、常にそのオペランドを包みます。leaf ノードは SQL 条件になります。
-3. **各演算子を処理する**。`expression.operator` に応じて分岐し、方言ごとの SQL を出力する
-4. **否定されたノードを** `NOT (...)` で包む
+1. **ルート `Node`** とカラムスキーマのマップを受け取ります。
+2. **木を再帰的に走査します。** branch ノードは `left OP right` として結合し、SQL の優先順位で必要な場合にのみ括弧を付けます（たとえば、`AND` の親の下にある `OR` の部分木は `a AND (b OR c)` のように括弧で包まれたままになり、`a AND b AND c` のような同じ優先順位の連鎖は括弧なしで出力されます）。`NOT (...)` は SQL の慣習に従い、常にオペランドを包みます。leaf ノードは SQL 条件になります。
+3. **各演算子を処理します。** `expression.operator` に応じて分岐し、方言ごとの SQL を出力します。
+4. **否定されたノードを** `NOT (...)` で包みます。
 
-カスタム generator との主な違いは、SQL generator がカラム schema に対する検証も行うことです。型、許可値、カラムの存在などを確認します。カスタム generator では、この検証を省略することも独自実装することもできます。
+カスタム generator との主な違いは、SQL generator がカラムスキーマに対する式の検証も行うことです。型、許可値、カラムの存在などを確認します。カスタム generator では、この検証を省略することも独自実装することもできます。
 
 ## Export される型のリファレンス
 
@@ -608,7 +608,7 @@ import {
 ### Go
 
 ```go
-import flyql "github.com/iamtelescope/flyql/golang"
+import flyql "github.com/iamtelescope/flyql/golang/v2"
 
 // flyql.Parse(query string) (*ParseResult, error)
 // flyql.BindParams(node *Node, params map[string]any) error — resolve parameter placeholders
@@ -617,12 +617,12 @@ import flyql "github.com/iamtelescope/flyql/golang"
 // flyql.Parameter    — parameter placeholder struct ($name / $1)
 // flyql.FunctionCall — temporal function value struct
 // flyql.Key          — field path struct
-// flyql.Range       — source position range [Start, End)
-// flyql.Column      — core column type for validator
+// flyql.Range        — source position range [Start, End)
+// flyql.Column       — core column type for validator
 // flyql.ColumnSchema — column schema container with nested resolution
 // flyql.FromColumns(cols) *ColumnSchema — build schema from flat column slice
 // flyql.Diagnose(ast, schema, registry) []Diagnostic — AST validator
-// flyql.Diagnostic  — positioned diagnostic record
+// flyql.Diagnostic   — positioned diagnostic record
 //
 // Operator constants: flyql.OpEquals, flyql.OpIn, flyql.OpTruthy, etc.
 // Bool operator constants: flyql.BoolOpAnd, flyql.BoolOpOr

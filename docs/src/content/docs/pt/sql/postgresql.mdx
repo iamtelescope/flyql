@@ -8,6 +8,7 @@ import SqlExamplesTable from '../../../../components/SqlExamplesTable.astro'
 import { rows as basicExamples } from '../../../../snippets/sql/postgresql/basic-examples.js'
 import { rows as booleanOperators } from '../../../../snippets/sql/postgresql/boolean-operators.js'
 import { rows as listMembership } from '../../../../snippets/sql/postgresql/list-membership.js'
+import { rows as truthyChecks } from '../../../../snippets/sql/postgresql/truthy-checks.js'
 import { rows as containment } from '../../../../snippets/sql/postgresql/containment.js'
 import { rows as jsonbString } from '../../../../snippets/sql/postgresql/jsonb-string.js'
 import { rows as jsonbNumeric } from '../../../../snippets/sql/postgresql/jsonb-numeric.js'
@@ -15,73 +16,94 @@ import { rows as hstoreColumns } from '../../../../snippets/sql/postgresql/hstor
 import { rows as arrayColumns } from '../../../../snippets/sql/postgresql/array-columns.js'
 import { rows as transformers } from '../../../../snippets/sql/postgresql/transformers.js'
 
-O SQL do PostgreSQL utiliza identificadores entre aspas duplas, <FlyqlToken type="operator">{'~'}</FlyqlToken> para regex, <FlyqlToken type="operator">and</FlyqlToken>/<FlyqlToken type="operator">or</FlyqlToken> em maiúsculas, e operadores JSONB para acesso aninhado.
+O SQL do PostgreSQL utiliza identificadores entre aspas duplas, <FlyqlToken type="operator">{'~'}</FlyqlToken> para regex, <FlyqlToken type="operator">and</FlyqlToken>/<FlyqlToken type="operator">or</FlyqlToken> em maiúsculas e operadores JSONB para o acesso aninhado.
 
 ## Exemplos Básicos
 
-<SqlExamplesTable rows={basicExamples} />
+<SqlExamplesTable rows={basicExamples} sqlHeader="SQL gerado" />
 
 ## Operadores Booleanos
 
-O PostgreSQL utiliza <FlyqlToken type="operator">and</FlyqlToken>/<FlyqlToken type="operator">or</FlyqlToken> em maiúsculas (ao contrário do ClickHouse e StarRocks):
+O PostgreSQL emite `AND`/`OR` em maiúsculas:
 
-<SqlExamplesTable rows={booleanOperators} />
+<SqlExamplesTable rows={booleanOperators} sqlHeader="SQL gerado" />
 
 ## Pertença a Listas
 
-<SqlExamplesTable rows={listMembership} />
+<SqlExamplesTable rows={listMembership} sqlHeader="SQL gerado" />
+
+## Verificações Truthy
+
+Uma referência de coluna isolada (`active`, `not active`) gera SQL adaptado ao tipo — não existe uma única expressão «é truthy», porque o que conta como falsy difere consoante o tipo de coluna.
+
+<SqlExamplesTable
+    rows={truthyChecks}
+    sqlHeader="SQL gerado"
+    metaHeader="Tipo de Coluna"
+    metaLabels={['String', 'Int / Float', 'Bool', 'Date', 'String negada']}
+/>
 
 ## Contenção (`has` / `not has`)
 
-O operador <FlyqlToken type="operator">has</FlyqlToken> gera SQL diferente dependendo do tipo de coluna:
+O operador <FlyqlToken type="operator">has</FlyqlToken> gera SQL diferente consoante o tipo de coluna:
 
 <SqlExamplesTable
     rows={containment}
+    sqlHeader="SQL gerado"
     metaHeader="Tipo de Coluna"
-    metaLabels={["String", "String (negado)", "Array", "Array (negado)", "JSONB", "JSONB (negado)", "Hstore"]}
+    metaLabels={[
+        'String',
+        'String (negado)',
+        'Array',
+        'Array (negado)',
+        'JSONB',
+        'JSONB (negado)',
+        'Hstore',
+    ]}
 />
 
 ## Colunas JSONB
 
-O PostgreSQL utiliza operadores JSONB com verificação de tipo via `jsonb_typeof()`:
+O PostgreSQL utiliza operadores JSONB com verificação de tipo através de `jsonb_typeof()`. O invólucro de dois ramos é a saída composta do auxiliar de folha — sobrevive à simplificação da árvore WHERE de nível superior.
 
 ### Comparação de Strings
 
-<SqlExamplesTable rows={jsonbString} />
+<SqlExamplesTable rows={jsonbString} sqlHeader="SQL gerado" />
 
 ### Comparação Numérica
 
-As comparações numéricas fazem cast do valor extraído:
+As comparações numéricas fazem o cast do valor extraído:
 
-<SqlExamplesTable rows={jsonbNumeric} />
+<SqlExamplesTable rows={jsonbNumeric} sqlHeader="SQL gerado" />
 
 ### Operadores JSONB
 
-- `->` devolve JSONB (utilizado para travessia de caminhos intermédios)
+- `->` devolve JSONB (utilizado para a travessia de caminhos intermédios)
 - `->>` devolve texto (utilizado para a extração do valor final)
 - `jsonb_typeof()` verifica o tipo JSON antes da comparação
 
 ## Colunas Hstore (Map)
 
-O PostgreSQL utiliza o tipo hstore com o operador `->` para acesso a chaves:
+O PostgreSQL utiliza o tipo hstore com o operador `->` para o acesso a chaves:
 
-<SqlExamplesTable rows={hstoreColumns} />
+<SqlExamplesTable rows={hstoreColumns} sqlHeader="SQL gerado" />
 
 ## Colunas Array
 
 Os arrays do PostgreSQL são baseados em 1 — o FlyQL converte automaticamente o índice baseado em 0:
 
-<SqlExamplesTable rows={arrayColumns} />
+<SqlExamplesTable rows={arrayColumns} sqlHeader="SQL gerado" />
 
 ### Configuração de Colunas
 
-As colunas do PostgreSQL não têm o parâmetro `jsonString` — o tipo JSONB é detetado a partir do tipo de coluna:
+As colunas `jsonb`/`json` nativas são detetadas a partir do tipo bruto da base de dados. As colunas text/varchar cujo conteúdo é JSON válido são declaradas com o tipo bruto sintético `jsonstring`:
 
 ```go
 // Go
 columns := map[string]*postgresql.Column{
     "message": postgresql.NewColumn(postgresql.ColumnDef{Name: "message", Type: "varchar"}),
     "data":    postgresql.NewColumn(postgresql.ColumnDef{Name: "data", Type: "jsonb"}),
+    "log":     postgresql.NewColumn(postgresql.ColumnDef{Name: "log", Type: "jsonstring"}),
 }
 ```
 
@@ -90,11 +112,12 @@ columns := map[string]*postgresql.Column{
 const columns = {
     message: newColumn({ name: "message", type: "varchar" }),
     data:    newColumn({ name: "data", type: "jsonb" }),
+    log:     newColumn({ name: "log", type: "jsonstring" }),
 }
 ```
 
 ## Transformadores
 
-Os transformadores geram chamadas de funções padrão do PostgreSQL:
+Os transformadores geram chamadas de funções padrão do PostgreSQL com identificadores entre aspas duplas dentro do transformador:
 
-<SqlExamplesTable rows={transformers} />
+<SqlExamplesTable rows={transformers} sqlHeader="SQL gerado" />

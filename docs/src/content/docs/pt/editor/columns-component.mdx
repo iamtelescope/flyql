@@ -43,6 +43,8 @@ function onParsed(parsed) {
 | `modelValue` | `String` | `''` | Texto da expressão (v-model) |
 | `columns` | `Object` | `{}` | [Esquema](/pt/editor/schema/) de colunas |
 | `capabilities` | `Object` | `null` | Capacidades do parser (por exemplo, `{ transformers: true }`) |
+| `registry` | `TransformerRegistry` | `null` | Registo de transformadores personalizado (consulte [Transformadores Personalizados](/pt/advanced/custom-transformers/)) |
+| `rendererRegistry` | `RendererRegistry` | `null` | Registo de renderers personalizado (consulte [Renderers Personalizados](/pt/advanced/custom-renderers/)). Com `null`, o editor desativa por completo a análise de renderers; fornecer qualquer registo (mesmo vazio) ativa a gramática `\|` depois do alias. |
 | `onKeyDiscovery` | `Function` | `null` | Callback de descoberta remota de chaves |
 | `placeholder` | `String` | `''` | Texto de placeholder |
 | `autofocus` | `Boolean` | `false` | Foco automático ao montar |
@@ -53,9 +55,31 @@ function onParsed(parsed) {
 | `multiline` | `Boolean` | `true` | Permitir entrada multilinha. Com `false`, as quebras de linha passam a espaços e o campo mantém-se numa linha |
 | `hasClear` | `Boolean` | `false` | Mostrar um botão de limpar na extremidade final; só aparece quando o campo tem valor |
 | `clearButtonLabel` | `String` | `'Clear'` | Nome acessível do botão de limpar |
-| `panelContainer` | `String \| Object` | `'body'` | Onde portar o painel de sugestões: um selector ou um elemento. Por omissão `body` |
+| `panelContainer` | `String \| Object` | `'body'` | Onde portar o painel de sugestões: um seletor ou um elemento. Por omissão, `body` |
 
-## Rótulo e ícone
+### Exemplo — com registo de renderers
+
+```vue
+<script setup>
+import { FlyqlColumns } from 'flyql-vue'
+import { Renderer, RendererRegistry, ArgSpec } from 'flyql/renderers'
+import { Type } from 'flyql'
+
+class HrefRenderer extends Renderer {
+    get name() { return 'href' }
+    get argSchema() { return [new ArgSpec(Type.String, true)] }
+}
+
+const rendererRegistry = new RendererRegistry()
+rendererRegistry.register(new HrefRenderer())
+</script>
+
+<template>
+  <FlyqlColumns v-model="query" :columns="schema" :renderer-registry="rendererRegistry" />
+</template>
+```
+
+## Rótulo e Ícone
 
 `label` e `icon` partilham o espaço à esquerda do campo, antes do texto da consulta. Clicar em qualquer um deles foca a entrada, e um rótulo demasiado longo é truncado com reticências a metade da largura do campo em vez de comprimir a entrada. Um `label` de texto passa também a ser o nome acessível da entrada, substituindo o `aria-label` predefinido do componente.
 

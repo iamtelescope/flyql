@@ -1,14 +1,14 @@
 ---
 title: 리스트
-description: FlyQL의 리스트 포함 연산자 (in, not in)
+description: FlyQL의 리스트 멤버십 연산자 (in, not in)
 ---
 
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
 import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
-## 리스트 포함 여부
+## 리스트 멤버십
 
-값이 리스트에 포함되는지 확인하려면 <FlyqlToken type="operator">in</FlyqlToken>, 포함되지 않는지 확인하려면 <FlyqlToken type="operator">not in</FlyqlToken>을 사용합니다.
+값이 리스트에 있는지 확인하려면 <FlyqlToken type="operator">in</FlyqlToken>, 없는지 확인하려면 <FlyqlToken type="operator">not in</FlyqlToken>을 사용합니다.
 
 <FlyqlCode code={`status in [200, 201, 204]`} />
 <FlyqlCode code={`env not in ['prod', 'staging']`} />
@@ -47,31 +47,31 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
 ## 혼합 타입
 
-리스트는 서로 다른 타입의 값을 지원합니다. 문자열, 숫자, boolean, null을 자유롭게 섞어 사용할 수 있습니다.
+리스트는 서로 다른 타입의 값을 지원합니다. 문자열, 숫자, 불리언, null을 자유롭게 섞어 사용할 수 있습니다.
 
 <FlyqlCode code={`field in [200, 'ok', true, null]`} />
 
-각 요소는 parse된 expression의 `valuesTypes` 배열에 자신의 타입을 가집니다(예: `["int", "string", "bool", "null"]`). 빈 리스트의 경우 `valuesTypes`는 `null`입니다.
+각 요소는 파싱된 표현식의 `valuesTypes` 배열에 자신의 타입을 가집니다(예: `["int", "string", "bool", "null"]`). 빈 리스트의 경우 `valuesTypes`는 `null`입니다.
 
-SQL generator가 리스트를 처리할 때는, 리스트 값 타입이 대상 컬럼 타입과 호환되는지 검증합니다. 예를 들어 숫자 컬럼에 문자열 값을 넘기면 SQL 생성 중 validation error가 발생합니다.
+SQL 생성기가 리스트를 처리할 때는, 리스트 값 타입이 대상 컬럼 타입과 호환되는지 검증합니다. 예를 들어 숫자 컬럼에 문자열 값을 넘기면 SQL 생성 중 검증 오류가 발생합니다.
 
 ## IN 리스트 타입 일관성
 
-파서는 **항상** 이종 리스트를 받아들입니다 — 타입 검증은 파서가 아니라 SQL 생성기에 있습니다. 각 생성기(ClickHouse, PostgreSQL, StarRocks)는 오류를 발생시키기 전에 동일한 두 단계 스킵 로직을 적용합니다.
+파서는 서로 다른 타입이 섞인 리스트를 **항상** 받아들입니다. 타입 검증은 파서가 아니라 SQL 생성기가 담당합니다. 각 생성기(ClickHouse, PostgreSQL, StarRocks)는 오류를 발생시키기 전에 동일한 2단계 건너뛰기 로직을 적용합니다.
 
 ### 1단계 — 호출 지점 게이트
 
-검증기를 호출하기 전에 생성기는 세 가지 조건을 확인합니다:
+검증기를 호출하기 전에 생성기는 세 가지 조건을 확인합니다.
 
 1. 컬럼이 **선언된 타입**을 가짐 (`column.flyqlType()`이 비어 있지 않고 `Unknown`이 아님).
-2. 키가 **분할되지 않음** (`category` 같은 단일 세그먼트, `meta.category`가 아님).
-3. 리스트가 **동질**임 — 모든 요소가 같은 값 타입을 가짐 (Python에서 `len(set(values_types)) == 1`; JavaScript에서 `new Set(valuesTypes).size === 1`; Go에서 동등).
+2. 키가 **세그먼트로 나뉘지 않음** (`meta.category`가 아니라 `category` 같은 단일 세그먼트 키).
+3. 리스트가 **단일 타입**임 — 모든 요소가 같은 값 타입을 가짐 (Python에서는 `len(set(values_types)) == 1`, JavaScript에서는 `new Set(valuesTypes).size === 1`, Go에서도 이에 해당하는 조건).
 
-이 조건들 중 **어느 하나라도** 거짓이면 검증기는 완전히 스킵되고 SQL은 그대로 생성됩니다. 이종 리스트는 통과합니다. 타입이 없는 컬럼에 대한 리스트는 통과합니다. 분할된 키(JSON 경로, 배열 인덱스)에 대한 리스트도 통과합니다.
+이 조건 중 **하나라도** 거짓이면 검증기는 완전히 건너뛰고 SQL은 그대로 생성됩니다. 타입이 섞인 리스트는 통과합니다. 타입이 없는 컬럼에 대한 리스트도 통과합니다. 세그먼트로 나뉜 키(JSON 경로, 배열 인덱스)에 대한 리스트도 통과합니다.
 
 ### 2단계 — 요소 검사
 
-호출 지점 게이트를 통과한 경우, 검증기는 각 요소를 반복하면서 다음 호환성 맵에 따라 첫 번째 비호환 값에서 오류를 발생시킵니다:
+호출 지점 게이트를 통과한 경우, 검증기는 각 요소를 차례로 확인하며, 다음 호환성 맵에 따라 호환되지 않는 첫 번째 값에서 오류를 발생시킵니다.
 
 | 컬럼 타입 | 허용되는 요소 타입 |
 |----------|------------------|
@@ -83,13 +83,13 @@ SQL generator가 리스트를 처리할 때는, 리스트 값 타입이 대상 �
 
 다른 컬럼 타입(`Array`, `Map`, `JSON`, `JSONString`, `Struct`, `Duration`, `Unknown`)은 맵에 없으며 요소 검사를 조용히 건너뜁니다.
 
-### 오류 텍스트
+### 오류 문자열
 
-검증이 실패하면 세 구현 모두 **동일한** 오류 메시지를 발생시킵니다:
+검증이 실패하면 세 구현 모두 **동일한** 오류 메시지를 발생시킵니다.
 
 <FlyqlCode code={`type mismatch in IN list: {column_type} column cannot contain {value_type} values`} />
 
-구체적으로:
+구체적으로는 다음과 같습니다.
 
 - Python: `FlyqlError("type mismatch in IN list: int column cannot contain string values")`
 - Go: `errors.New("type mismatch in IN list: int column cannot contain string values")`
@@ -97,11 +97,11 @@ SQL generator가 리스트를 처리할 때는, 리스트 값 타입이 대상 �
 
 부분 문자열 `type mismatch in IN list:`는 세 언어와 세 SQL 방언에서 안정적이므로 grep으로 안전하게 검색할 수 있습니다.
 
-세 가지 경우(동질 일치, 이종 우회, 동질 잘못된 타입 오류)에 대한 실행 가능한 엔드투엔드 데모는 [레시피 — IN 리스트 타입 일관성](/ko/syntax/recipes/#in-리스트-타입-일관성)을 참조하세요.
+세 가지 경우(단일 타입 일치, 타입 혼합으로 인한 우회, 단일 타입이지만 잘못된 타입 오류)를 처음부터 끝까지 실행해 볼 수 있는 예제는 [레시피 — IN 리스트 타입 일관성](/ko/syntax/recipes/#in-리스트-타입-일관성)을 참고하세요.
 
 ## 값 허용 목록
 
-컬럼이 [`values` 허용 목록](/ko/syntax/values/#값-허용-목록)을 선언하면 모든 리스트 요소가 이를 기준으로 검증되며, 허용 목록에 없는 요소는 `unknown value: <value>`를 발생시킵니다:
+컬럼이 [`values` 허용 목록](/ko/syntax/values/#값-허용-목록)을 선언하면 모든 리스트 요소가 이를 기준으로 검증되며, 허용 목록에 없는 요소는 `unknown value: <value>`를 발생시킵니다.
 
 <FlyqlCode code={`status in ['active', 'bogus']`} />
 
@@ -109,19 +109,19 @@ SQL generator가 리스트를 처리할 때는, 리스트 값 타입이 대상 �
 
 ## NOT IN과 SQL NULL
 
-SQL은 3치 논리(three-valued logic)를 따릅니다: `col NOT IN (...)`은 `col`이 `NULL`인 행에 대해 true가 아니며, 그런 행은 결과에서 조용히 제외됩니다.
+SQL은 3치 논리를 따릅니다. `col NOT IN (...)`은 `col`이 `NULL`인 행에 대해 true가 아니며, 그런 행은 결과에서 조용히 제외됩니다.
 
 <FlyqlCode code={`resolution not in ['fixed', 'wont_fix']`} />
 
-생성된 `resolution NOT IN ('fixed', 'wont_fix')`는 resolution이 SQL `NULL`인 행을 반환하지 **않습니다**. 이런 행을 포함하려면 명시적인 null 검사를 추가하세요:
+생성된 `resolution NOT IN ('fixed', 'wont_fix')`는 resolution이 SQL `NULL`인 행을 반환하지 **않습니다**. 이런 행을 포함하려면 명시적인 null 검사를 추가하세요.
 
 <FlyqlCode code={`resolution = null or resolution not in ['fixed', 'wont_fix']`} />
 
-또는 빈 문자열까지 함께 처리하는 falsy 단독 키 형태를 사용하세요:
+또는 빈 문자열까지 함께 처리하는 falsy 단독 키 형태를 사용하세요.
 
 <FlyqlCode code={`not resolution or resolution not in ['fixed', 'wont_fix']`} />
 
-인메모리 매처에는 이 함정이 없습니다. `not in`을 레코드 값에 대해 직접 평가하므로, 매처에서는 null/누락 값이 `not in` 리스트와 일치합니다. 동일한 쿼리가 두 경로를 모두 거칠 때는 이 차이를 염두에 두세요.
+메모리 내 매처에는 이 함정이 없습니다. `not in`을 레코드 값에 대해 직접 평가하므로, 매처에서는 null/누락 값이 `not in` 리스트와 일치합니다. 동일한 쿼리가 두 경로를 모두 거칠 때는 이 차이를 염두에 두세요.
 
 ## 리스트 안의 파라미터
 
@@ -130,7 +130,7 @@ SQL은 3치 논리(three-valued logic)를 따릅니다: `col NOT IN (...)`은 `c
 <FlyqlCode code={`status in [$x, $y, 200]`} />
 <FlyqlCode code={`env not in [$current, 'dev']`} />
 
-`Parameter` 객체는 `bindParams()`가 해석하기 전까지 `values` 배열에 남아 있습니다. 전체 레퍼런스는 [파라미터](/ko/syntax/parameters/)를 참고하세요.
+`Parameter` 객체는 `bindParams()`가 해석하기 전까지 `values` 배열에 남아 있습니다. 전체 참조는 [파라미터](/ko/syntax/parameters/)를 참고하세요.
 
 ## 다른 연산자와의 조합
 

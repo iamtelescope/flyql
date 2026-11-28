@@ -1,20 +1,20 @@
 ---
-title: Apercu de la syntaxe
-description: Structure de base des requetes et regles de syntaxe de FlyQL
+title: Aperçu de la syntaxe
+description: Structure de base des requêtes et règles de syntaxe de FlyQL
 ---
 
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
 import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
-Les requetes FlyQL sont composees d'une ou plusieurs conditions reliees par <FlyqlToken type="operator">and</FlyqlToken> / <FlyqlToken type="operator">or</FlyqlToken>, eventuellement negees avec <FlyqlToken type="operator">not</FlyqlToken>. Chaque condition est soit une comparaison, soit une verification de veracite.
+Les requêtes FlyQL sont composées d'une ou plusieurs conditions reliées par <FlyqlToken type="operator">and</FlyqlToken> / <FlyqlToken type="operator">or</FlyqlToken>, éventuellement niées avec <FlyqlToken type="operator">not</FlyqlToken>. Chaque condition est soit une comparaison, soit une vérification truthy.
 
-## Structure de base d'une requete
+## Structure de base d'une requête
 
 <FlyqlCode code={`status = 200 and active and not archived`} />
 
-- <FlyqlCode code={`status = 200`} inline /> — le champ <FlyqlToken type="key">status</FlyqlToken> est egal a <FlyqlToken type="value">200</FlyqlToken>
-- <FlyqlCode code={`active`} inline /> — le champ <FlyqlToken type="key">active</FlyqlToken> a une valeur vraie (truthy)
-- <FlyqlCode code={`not archived`} inline /> — le champ <FlyqlToken type="key">archived</FlyqlToken> est faux (null, vide, zero ou false)
+- <FlyqlCode code={`status = 200`} inline /> — le champ <FlyqlToken type="key">status</FlyqlToken> est égal à <FlyqlToken type="value">200</FlyqlToken>
+- <FlyqlCode code={`active`} inline /> — le champ <FlyqlToken type="key">active</FlyqlToken> a une valeur truthy
+- <FlyqlCode code={`not archived`} inline /> — le champ <FlyqlToken type="key">archived</FlyqlToken> est falsy (null, vide, zéro ou false)
 
 ## Autres exemples
 
@@ -28,24 +28,25 @@ Les requetes FlyQL sont composees d'une ou plusieurs conditions reliees par <Fly
 
 <FlyqlCode code={`message has 'error' and tags not has 'debug'`} />
 
-## Regles generales
+## Règles générales
 
-- **Cles autonomes** — Une cle sans operateur est traitee comme une [verification de veracite](/fr/syntax/values/#expressions-truthyfalsy) : <FlyqlCode code={`active`} inline />
-- **Comparaisons** — Une cle avec un operateur doit avoir une valeur correspondante : <FlyqlCode code={`status = 200`} inline />
-- **Espaces** — Les espaces autour des operateurs sont facultatifs : <FlyqlCode code={`status=200`} inline /> et <FlyqlCode code={`status = 200`} inline /> sont equivalents
-- **Precedence standard des operateurs** — <FlyqlToken type="operator">not</FlyqlToken> se lie le plus etroitement, puis <FlyqlToken type="operator">and</FlyqlToken>, puis <FlyqlToken type="operator">or</FlyqlToken> (comme SQL, Python, JavaScript, Go) : <FlyqlCode code={`a = 1 or b = 2 and c = 3`} inline /> est interprete comme <FlyqlCode code={`a = 1 or (b = 2 and c = 3)`} inline />
-- **Parentheses** — Utilisez <FlyqlToken type="operator">( )</FlyqlToken> pour surcharger la precedence par defaut : <FlyqlCode code={`(a = 1 or b = 2) and c = 3`} inline />
+- **Clés autonomes** — Une clé sans opérateur est traitée comme une [vérification truthy](/fr/syntax/values/#expressions-truthyfalsy) : <FlyqlCode code={`active`} inline />
+- **Comparaisons** — Une clé avec un opérateur doit avoir une valeur correspondante : <FlyqlCode code={`status = 200`} inline />
+- **Noms de clés** — Une clé sans guillemets peut contenir des lettres et des chiffres de n'importe quelle écriture, ainsi que `_`, `-`, `:`, `/`, `@` et le séparateur de chemin `.` : <FlyqlCode code={`имя = 'алиса'`} inline />. Mettez entre guillemets un nom qui contient d'autres caractères. Voir [Caractères dans les noms de clés](/fr/syntax/nested-keys/#caractères-dans-les-noms-de-clés)
+- **Espaces** — Les espaces autour des opérateurs sont facultatifs : <FlyqlCode code={`status=200`} inline /> et <FlyqlCode code={`status = 200`} inline /> sont équivalents
+- **Précédence standard des opérateurs** — <FlyqlToken type="operator">not</FlyqlToken> se lie le plus étroitement, puis <FlyqlToken type="operator">and</FlyqlToken>, puis <FlyqlToken type="operator">or</FlyqlToken> (comme SQL, Python, JavaScript, Go) : <FlyqlCode code={`a = 1 or b = 2 and c = 3`} inline /> est interprété comme <FlyqlCode code={`a = 1 or (b = 2 and c = 3)`} inline />
+- **Parenthèses** — Utilisez <FlyqlToken type="operator">( )</FlyqlToken> pour surcharger la précédence par défaut : <FlyqlCode code={`(a = 1 or b = 2) and c = 3`} inline />
 
 ## Sections de la syntaxe
 
-- [Operateurs](/fr/syntax/operators/) — Comparaison, regex, appartenance a une liste, correspondance de motifs et inclusion
-- [Logique booleenne](/fr/syntax/boolean-logic/) — <FlyqlToken type="operator">and</FlyqlToken>, <FlyqlToken type="operator">or</FlyqlToken>, <FlyqlToken type="operator">not</FlyqlToken>, precedence standard, regroupement par parentheses
+- [Opérateurs](/fr/syntax/operators/) — Comparaison, regex, appartenance à une liste, correspondance de motifs et inclusion
+- [Logique booléenne](/fr/syntax/boolean-logic/) — <FlyqlToken type="operator">and</FlyqlToken>, <FlyqlToken type="operator">or</FlyqlToken>, <FlyqlToken type="operator">not</FlyqlToken>, précédence standard, regroupement par parenthèses
 - [Correspondance de motifs](/fr/syntax/pattern-matching/) — Regex (<FlyqlToken type="operator">{'~'}</FlyqlToken>, <FlyqlToken type="operator">{'!~'}</FlyqlToken>) et <FlyqlToken type="operator">like</FlyqlToken>/<FlyqlToken type="operator">ilike</FlyqlToken> avec jokers SQL (<FlyqlToken type="operator">{'%'}</FlyqlToken>, <FlyqlToken type="operator">{'_'}</FlyqlToken>)
 - [Listes](/fr/syntax/lists/) — <FlyqlToken type="operator">in</FlyqlToken> et <FlyqlToken type="operator">not in</FlyqlToken> avec des valeurs de liste
-- [Inclusion](/fr/syntax/operators/#containment-check) — <FlyqlToken type="operator">has</FlyqlToken> et <FlyqlToken type="operator">not has</FlyqlToken> pour la sous-chaine, l'existence de cle et l'appartenance a un element
-- [Valeurs et expressions](/fr/syntax/values/) — Truthy/falsy, chaines, nombres, booleens, null, colonnes, tableaux, fonctions temporelles
-- [Cles imbriquees](/fr/syntax/nested-keys/) — Chemins separes par des points et segments de cle entre guillemets
-- [Parametres](/fr/syntax/parameters/) — Espaces reserves `$name` et `$1` resolus a l'execution via `bindParams()`
-- [Mots reserves](/fr/syntax/reserved-words/) — Colonnes nommees comme des mots-cles et quand les guillemets sont necessaires
-- [Dates](/fr/syntax/dates/) — Comparaisons de date avec littéraux chaîne et quand utiliser les fonctions temporelles à la place
-- [Recettes de requêtes](/fr/syntax/recipes/) — Modèles courants de requêtes avec exemples complets parse → generate → run en Python, Go et JavaScript
+- [Inclusion](/fr/syntax/operators/#vérification-dinclusion) — <FlyqlToken type="operator">has</FlyqlToken> et <FlyqlToken type="operator">not has</FlyqlToken> pour la sous-chaîne, l'existence d'une clé et l'appartenance d'un élément
+- [Valeurs et types](/fr/syntax/values/) — Truthy/falsy, chaînes, nombres, booléens, null, colonnes, tableaux, fonctions temporelles
+- [Clés imbriquées](/fr/syntax/nested-keys/) — Chemins séparés par des points et segments de clé entre guillemets
+- [Paramètres](/fr/syntax/parameters/) — Espaces réservés `$name` et `$1` résolus à l'exécution via `bindParams()`
+- [Mots réservés](/fr/syntax/reserved-words/) — Utiliser des colonnes nommées comme des mots-clés (<FlyqlToken type="operator">not</FlyqlToken>, <FlyqlToken type="operator">has</FlyqlToken>, <FlyqlToken type="operator">in</FlyqlToken>, etc.) et quand les guillemets sont nécessaires
+- [Dates](/fr/syntax/dates/) — Comparaisons de dates avec des littéraux de chaîne et quand utiliser plutôt les fonctions temporelles
+- [Recettes de requêtes](/fr/syntax/recipes/) — Modèles courants de requêtes avec des exemples complets parse → generate → run en Python, Go et JavaScript

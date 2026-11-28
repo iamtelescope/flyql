@@ -5,21 +5,21 @@ description: ClickHouse、PostgreSQL、StarRocks の WHERE / SELECT 句に対す
 
 import { Tabs, TabItem, Code } from '@astrojs/starlight/components'
 
-デフォルトではジェネレーターは 1 行の SQL を出力します。人間が読みやすいプレビューやデバッグログ向けに、`format: true` を指定すると WHERE 句をブール演算子で改行し、SELECT のカラムを 1 行 1 カラムに整列します。出力の差分は空白だけ — 括弧、意味、実行結果はまったく同じです。
+デフォルトでは generator は 1 行の SQL を出力します。人間が読みやすいプレビューやデバッグログ向けに、`format: true` を指定すると WHERE 句をブール演算子で改行し、SELECT のカラムを 1 行に 1 つずつ並べます。フォーマットなしの出力との違いは空白だけです。括弧、意味、実行結果はまったく同じです。
 
 ## オプション
 
-3 つのオプション。Python / Go / JS で同一の意味（命名規則は各言語の慣例に従う）：
+オプションは 3 つあり、Python、Go、JS で共通です（名前は各言語の命名規則に従います）。
 
-| フィールド | 既定値 | 説明 |
+| フィールド | デフォルト | 説明 |
 | --- | --- | --- |
-| `format` / `Format` | `false` | フォーマットを有効化します。 |
-| `indent_char` / `IndentChar` / `indentChar` | `" "` | インデント 1 単位を構成する文字。 |
-| `indent_count` / `IndentCount` / `indentCount` | `2` | `indent_char` を 1 単位にいくつ連ねるか。 |
+| `format` / `Format` | `false` | フォーマットを有効にします。 |
+| `indent_char` / `IndentChar` / `indentChar` | `" "` | インデント 1 単位に使う文字。 |
+| `indent_count` / `IndentCount` / `indentCount` | `2` | インデント 1 単位を構成する `indent_char` の数。 |
 
-`indent_count` が負の場合、どのポートでも `0` にクランプされます。`0` の場合は改行するがインデントなしの出力になります。
+負の `indent_count` は、どの言語の実装でも `0` に切り上げられます。`0` の場合は、インデントなしの複数行出力になります。
 
-## フォーマット付きジェネレーターの呼び出し
+## フォーマット付き generator の呼び出し
 
 <Tabs syncKey="lang">
 <TabItem label="Python">
@@ -50,8 +50,8 @@ package main
 import (
     "fmt"
 
-    flyql "github.com/iamtelescope/flyql/golang"
-    "github.com/iamtelescope/flyql/golang/generators/clickhouse"
+    flyql "github.com/iamtelescope/flyql/golang/v2"
+    "github.com/iamtelescope/flyql/golang/v2/generators/clickhouse"
 )
 
 func main() {
@@ -94,9 +94,9 @@ console.log(generateSelect('a, b, count', columns, null, options).sql)
 
 ## WHERE の改行ルール
 
-葉は絶対に改行されません。原子対（`a AND b`）も 1 行のまま。改行は、ネストされた演算子や複数行の子を含む合成のすべてで発生します。
+葉ノードは決して改行されません。葉ノードどうしのペア（`a AND b`）は 1 行のままです。ネストした演算子や複数行の子を含む組み合わせでは、必ず改行されます。
 
-### 原子対 — インライン維持
+### 葉ノードのペア — 1 行のまま
 
 **入力:** `a = 1 and b = 2`
 
@@ -113,7 +113,7 @@ a = 1 AND b = 2
 OR count = 3
 ```
 
-### 括弧による強制ネスト、本体が 1 行 — 括弧はインライン
+### 括弧による強制ネスト、本体が 1 行 — 括弧は 1 行のまま
 
 **入力:** `a = 1 and (b = 2 or count = 3)`
 
@@ -147,7 +147,7 @@ NOT (
 
 ## SELECT の改行ルール
 
-SELECT は最初のカラムを左詰め（呼び出し側が `SELECT ` を前置）し、残りを 1 単位インデントします。末尾カンマスタイルで、最後のカラムの後ろにカンマは付きません。
+SELECT では、最初のカラムを行頭に置き（`SELECT` は呼び出し側が前に付けます）、残りのカラムを 1 単位インデントします。カンマは行末に付け、最後のカラムの後ろには付けません。
 
 **入力:** `message, count, price, active, created_at`
 
@@ -161,6 +161,6 @@ message,
 
 ## 意味論的保証
 
-フォーマット済み出力は非フォーマット出力と空白だけが異なります — 括弧構造は同一、演算子は同一、値も同一です。フォーマッタは括弧を追加したり削除したりしません。内部 SQL 断片（`multiIf(...)`、`ago(...)`、トランスフォーマ出力、JSON / Map パスアクセス）は加工せずそのまま通します。
+フォーマットありの出力とフォーマットなしの出力の違いは空白だけです。括弧の構造、演算子、値はすべて同一です。フォーマッタが括弧を追加または削除することはありません。内部の SQL 断片（`multiIf(...)`、`ago(...)`、transformer が出力する式、JSON / Map のパスアクセス）は、変更せずにそのまま通します。
 
-ビジュアルレイアウトは木の形状によって決まり、ソースの元の整形ではありません。`a AND b AND c` のような同一優先度のチェーンは平坦化されます。結合律的に等価なグループを囲むユーザー括弧をパーサーが保持しないためです。
+見た目のレイアウトを決めるのはツリーの形であり、元のソースの書式ではありません。`a AND b AND c` のような同じ優先度の連鎖は平坦化されます。結合順序を変えても意味が同じグループを囲むユーザーの括弧を、parser は保持しないためです。

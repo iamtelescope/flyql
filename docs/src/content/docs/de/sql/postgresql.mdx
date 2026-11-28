@@ -8,6 +8,7 @@ import SqlExamplesTable from '../../../../components/SqlExamplesTable.astro'
 import { rows as basicExamples } from '../../../../snippets/sql/postgresql/basic-examples.js'
 import { rows as booleanOperators } from '../../../../snippets/sql/postgresql/boolean-operators.js'
 import { rows as listMembership } from '../../../../snippets/sql/postgresql/list-membership.js'
+import { rows as truthyChecks } from '../../../../snippets/sql/postgresql/truthy-checks.js'
 import { rows as containment } from '../../../../snippets/sql/postgresql/containment.js'
 import { rows as jsonbString } from '../../../../snippets/sql/postgresql/jsonb-string.js'
 import { rows as jsonbNumeric } from '../../../../snippets/sql/postgresql/jsonb-numeric.js'
@@ -19,17 +20,28 @@ PostgreSQL-SQL verwendet doppelt quotierte Bezeichner, <FlyqlToken type="operato
 
 ## Grundlegende Beispiele
 
-<SqlExamplesTable rows={basicExamples} />
+<SqlExamplesTable rows={basicExamples} sqlHeader="Generiertes SQL" />
 
 ## Boolesche Operatoren
 
-PostgreSQL verwendet Großbuchstaben bei <FlyqlToken type="operator">and</FlyqlToken>/<FlyqlToken type="operator">or</FlyqlToken> (anders als ClickHouse und StarRocks):
+PostgreSQL gibt `AND`/`OR` in Großbuchstaben aus:
 
-<SqlExamplesTable rows={booleanOperators} />
+<SqlExamplesTable rows={booleanOperators} sqlHeader="Generiertes SQL" />
 
 ## Listenzugehörigkeit
 
-<SqlExamplesTable rows={listMembership} />
+<SqlExamplesTable rows={listMembership} sqlHeader="Generiertes SQL" />
+
+## Truthy-Prüfungen
+
+Eine alleinstehende Spaltenreferenz (`active`, `not active`) erzeugt typabhängiges SQL — es gibt keinen einzelnen „ist truthy“-Ausdruck, weil je nach Spaltentyp etwas anderes als falsy gilt.
+
+<SqlExamplesTable
+    rows={truthyChecks}
+    sqlHeader="Generiertes SQL"
+    metaHeader="Spaltentyp"
+    metaLabels={['String', 'Int / Float', 'Bool', 'Date', 'String (negiert)']}
+/>
 
 ## Enthalten (`has` / `not has`)
 
@@ -37,23 +49,32 @@ Der Operator <FlyqlToken type="operator">has</FlyqlToken> erzeugt je nach Spalte
 
 <SqlExamplesTable
     rows={containment}
+    sqlHeader="Generiertes SQL"
     metaHeader="Spaltentyp"
-    metaLabels={["String", "String (negiert)", "Array", "Array (negiert)", "JSONB", "JSONB (negiert)", "Hstore"]}
+    metaLabels={[
+        'String',
+        'String (negiert)',
+        'Array',
+        'Array (negiert)',
+        'JSONB',
+        'JSONB (negiert)',
+        'Hstore',
+    ]}
 />
 
 ## JSONB-Spalten
 
-PostgreSQL verwendet JSONB-Operatoren mit Typprüfung über `jsonb_typeof()`:
+PostgreSQL verwendet JSONB-Operatoren mit Typprüfung über `jsonb_typeof()`. Die Umhüllung mit zwei Zweigen ist eine zusammengesetzte Ausgabe des Blatt-Helfers — sie bleibt bei der Vereinfachung des WHERE-Baums auf oberster Ebene erhalten.
 
 ### String-Vergleich
 
-<SqlExamplesTable rows={jsonbString} />
+<SqlExamplesTable rows={jsonbString} sqlHeader="Generiertes SQL" />
 
 ### Numerischer Vergleich
 
 Numerische Vergleiche casten den extrahierten Wert:
 
-<SqlExamplesTable rows={jsonbNumeric} />
+<SqlExamplesTable rows={jsonbNumeric} sqlHeader="Generiertes SQL" />
 
 ### JSONB-Operatoren
 
@@ -63,25 +84,26 @@ Numerische Vergleiche casten den extrahierten Wert:
 
 ## Hstore- (Map-)Spalten
 
-PostgreSQL verwendet beim hstore-Typ den Operator `->` für den Schlüsselzugriff:
+PostgreSQL verwendet den Typ hstore mit dem Operator `->` für den Schlüsselzugriff:
 
-<SqlExamplesTable rows={hstoreColumns} />
+<SqlExamplesTable rows={hstoreColumns} sqlHeader="Generiertes SQL" />
 
 ## Array-Spalten
 
-PostgreSQL-Arrays sind 1-basiert – FlyQL konvertiert den 0-basierten Index automatisch:
+PostgreSQL-Arrays sind 1-basiert — FlyQL konvertiert den 0-basierten Index automatisch:
 
-<SqlExamplesTable rows={arrayColumns} />
+<SqlExamplesTable rows={arrayColumns} sqlHeader="Generiertes SQL" />
 
 ### Spaltenkonfiguration
 
-PostgreSQL-Spalten haben keinen `jsonString`-Parameter – der JSONB-Typ wird aus dem Spaltentyp erkannt:
+Native `jsonb`/`json`-Spalten werden am rohen Datenbanktyp erkannt. Text-/Varchar-Spalten, deren Inhalt gültiges JSON ist, werden mit dem synthetischen Rohtyp `jsonstring` deklariert:
 
 ```go
 // Go
 columns := map[string]*postgresql.Column{
     "message": postgresql.NewColumn(postgresql.ColumnDef{Name: "message", Type: "varchar"}),
     "data":    postgresql.NewColumn(postgresql.ColumnDef{Name: "data", Type: "jsonb"}),
+    "log":     postgresql.NewColumn(postgresql.ColumnDef{Name: "log", Type: "jsonstring"}),
 }
 ```
 
@@ -90,11 +112,12 @@ columns := map[string]*postgresql.Column{
 const columns = {
     message: newColumn({ name: "message", type: "varchar" }),
     data:    newColumn({ name: "data", type: "jsonb" }),
+    log:     newColumn({ name: "log", type: "jsonstring" }),
 }
 ```
 
 ## Transformers
 
-Transformers erzeugen PostgreSQL-Standardfunktionen:
+Transformers erzeugen PostgreSQL-Standardfunktionsaufrufe mit doppelt quotierten Bezeichnern innerhalb des Transformers:
 
-<SqlExamplesTable rows={transformers} />
+<SqlExamplesTable rows={transformers} sqlHeader="Generiertes SQL" />

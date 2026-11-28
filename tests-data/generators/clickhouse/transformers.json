@@ -46,6 +46,18 @@
       "expected_sql": "has(splitByChar(',', field), 'first')"
     },
     {
+      "name": "split_delimiter_with_quote_is_escaped",
+      "input": "field|split(\"'))) OR 1 --\") has 'first'",
+      "expected_result": "success",
+      "expected_sql": "has(splitByString('\\'))) OR 1 --', field), 'first')"
+    },
+    {
+      "name": "split_delimiter_backslash_is_escaped",
+      "input": "field|split(\"\\\\\") has 'first'",
+      "expected_result": "success",
+      "expected_sql": "has(splitByChar('\\\\', field), 'first')"
+    },
+    {
       "name": "split_truthy",
       "input": "field|split(\".\")",
       "expected_result": "success",

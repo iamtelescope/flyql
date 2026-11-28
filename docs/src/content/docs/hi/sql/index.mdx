@@ -1,21 +1,22 @@
 ---
-title: SQL बोलियाँ
+title: SQL डायलेक्ट
 description: FlyQL कैसे ClickHouse, PostgreSQL और StarRocks के लिए SQL उत्पन्न करता है
 ---
 
+import { Tabs, TabItem } from '@astrojs/starlight/components'
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
 import FlyqlToken from '../../../../components/FlyqlToken.astro'
 import SqlExamplesTable from '../../../../components/SqlExamplesTable.astro'
 import { rows as mapAccess } from '../../../../snippets/sql/shared/map-access.js'
 import { rows as arrayAccess } from '../../../../snippets/sql/shared/array-access.js'
 
-FlyQL जनरेटर एक WHERE क्लॉज़ फ़्रैगमेंट को सादे SQL स्ट्रिंग के रूप में उत्पन्न करते हैं, जिसमें सभी मान एम्बेडेड (एस्केप्ड) होते हैं। वही FlyQL क्वेरी लक्ष्य बोली के आधार पर अलग-अलग SQL उत्पन्न करती है।
+FlyQL जनरेटर एक WHERE क्लॉज़ फ़्रैगमेंट को सादी SQL स्ट्रिंग के रूप में उत्पन्न करते हैं, जिसमें सभी मान एम्बेड किए हुए (एस्केप किए हुए) होते हैं। वही FlyQL क्वेरी लक्ष्य डायलेक्ट के आधार पर अलग-अलग SQL उत्पन्न करती है।
 
-## समर्थित बोलियाँ
+## समर्थित डायलेक्ट
 
-- [ClickHouse](/hi/sql/clickhouse/) — कोई कॉलम कोटिंग नहीं, रेगेक्स के लिए `match()`, JSON स्ट्रिंग्स के लिए `JSONExtract` फ़ंक्शन
-- [PostgreSQL](/hi/sql/postgresql/) — डबल-कोटेड आइडेंटिफ़ायर, रेगेक्स के लिए `~`, JSONB ऑपरेटर
-- [StarRocks](/hi/sql/starrocks/) — बैकटिक-कोटेड आइडेंटिफ़ायर, रेगेक्स के लिए `regexp()`, JSON स्ट्रिंग्स के लिए `parse_json()`
+- [ClickHouse](/hi/sql/clickhouse/) — कोई कॉलम कोटिंग नहीं, रेगेक्स के लिए `match()`, JSON स्ट्रिंग के लिए `JSONExtract` फ़ंक्शन
+- [PostgreSQL](/hi/sql/postgresql/) — डबल उद्धरण चिह्नों में उद्धृत आइडेंटिफ़ायर, रेगेक्स के लिए `~`, JSONB ऑपरेटर
+- [StarRocks](/hi/sql/starrocks/) — बैकटिक में उद्धृत आइडेंटिफ़ायर, रेगेक्स के लिए `regexp()`, JSON स्ट्रिंग के लिए `parse_json()`
 
 ## प्रमुख अंतर
 
@@ -35,7 +36,7 @@ FlyQL जनरेटर एक WHERE क्लॉज़ फ़्रैगम�
 
 ## JSON एक्सेस — सबसे बड़ा अंतर
 
-प्रत्येक बोली नेस्टेड JSON कॉलम को बहुत अलग तरीके से हैंडल करती है:
+प्रत्येक डायलेक्ट नेस्टेड JSON कॉलम को बहुत अलग तरीके से हैंडल करता है:
 
 **FlyQL इनपुट:** <FlyqlCode code={`data.user.name = 'john'`} inline />
 
@@ -61,15 +62,14 @@ multiIf(JSONType(data, 'user', 'name') = 'String',
 `data`->'\"user\"'->'\"name\"' = 'john'
 ```
 
-प्रत्येक बोली पृष्ठ पर पूर्ण उदाहरण देखें।
+पूर्ण उदाहरणों के लिए प्रत्येक डायलेक्ट का पृष्ठ देखें।
 
 ## मैप एक्सेस
 
-**FlyQL इनपुट:** <FlyqlCode code={`metadata.key1 = 'value1'`} inline />
-
 <SqlExamplesTable
     rows={mapAccess}
-    metaHeader="Dialect"
+    sqlHeader="उत्पन्न SQL"
+    metaHeader="डायलेक्ट"
     metaLabels={['ClickHouse', 'PostgreSQL', 'StarRocks']}
 />
 
@@ -77,25 +77,126 @@ ClickHouse मैप एक्सेस के लिए `equals()`/`notEquals()
 
 ## ऐरे एक्सेस
 
-**FlyQL इनपुट:** <FlyqlCode code={`tags.0 = 'first'`} inline /> (FlyQL में 0-आधारित इंडेक्स)
+FlyQL ऐरे इंडेक्स एक समान रूप से 0-आधारित हैं। तीनों डायलेक्ट SQL परत पर 1-आधारित ऐरे का उपयोग करते हैं, इसलिए जनरेटर उत्सर्जित करने से पहले flyql इंडेक्स में 1 जोड़ते हैं।
 
 <SqlExamplesTable
     rows={arrayAccess}
-    metaHeader="Dialect"
+    sqlHeader="उत्पन्न SQL"
+    metaHeader="डायलेक्ट"
     metaLabels={['ClickHouse', 'PostgreSQL', 'StarRocks']}
 />
 
-FlyQL ऐरे इंडेक्स सभी बोलियों में एक समान रूप से 0-आधारित हैं। तीनों बोलियाँ SQL परत पर 1-आधारित ऐरे का उपयोग करती हैं, इसलिए जनरेटर उत्सर्जित करने से पहले flyql इंडेक्स में 1 जोड़ते हैं। एक ही FlyQL अभिव्यक्ति प्रत्येक बोली के लिए अलग SQL स्ट्रिंग्स उत्पन्न करती है (आइडेंटिफ़ायर कोटिंग और फ़ंक्शन सिंटैक्स के कारण), लेकिन समान अंतर्निहित डेटा पर समान परिणाम पर मूल्यांकित होती है।
+एक ही FlyQL अभिव्यक्ति प्रत्येक डायलेक्ट के लिए अलग SQL स्ट्रिंग उत्पन्न करती है (आइडेंटिफ़ायर कोटिंग और फ़ंक्शन सिंटैक्स के कारण), लेकिन समान आधारभूत डेटा पर समान परिणाम पर मूल्यांकित होती है।
 
-## आउटपुट प्रारूप
+## नेस्टेड कॉलम
 
-जनरेटर एक WHERE क्लॉज़ फ़्रैगमेंट लौटाते हैं — कोई `WHERE` कीवर्ड नहीं, कोई पैरामीटराइज़्ड प्लेसहोल्डर नहीं। सभी मान एस्केप्ड और सीधे एम्बेडेड होते हैं:
+जनरेटर के कॉलम के **चाइल्ड** हो सकते हैं। चाइल्ड वाला कॉलम एक समूह है: उसका अपना कोई SQL नहीं होता, और हर चाइल्ड एक पूर्ण कॉलम होता है जिसका अपना प्रकार, SQL अभिव्यक्ति और अनुमत मान होते हैं। तब <FlyqlCode code={`subject.kind`} inline /> जैसी कुंजी का अर्थ कॉलम `subject` का चाइल्ड `kind` होता है, न कि एक ही कॉलम के भीतर का पथ।
+
+इसका उपयोग तब करें जब क्वेरी में किसी API रिस्पॉन्स या नेस्टेड मैसेज के नाम उपयोग होने चाहिए, और हर लीफ़ एक अलग कॉलम या SQL अभिव्यक्ति हो:
+
+<Tabs syncKey="lang">
+<TabItem label="Go">
+
+```go
+import (
+    flyql "github.com/iamtelescope/flyql/golang/v2"
+    postgresqlgen "github.com/iamtelescope/flyql/golang/v2/generators/postgresql"
+)
+
+columns := map[string]*postgresqlgen.Column{
+    "subject": postgresqlgen.NewColumn(postgresqlgen.ColumnDef{
+        Name: "subject",
+        Children: []postgresqlgen.ColumnDef{
+            {Name: "kind", Type: "text", RawIdentifier: "rb.subject_kind", Values: []string{"user", "group"}},
+            {Name: "name", Type: "text", RawIdentifier: "coalesce(u.username, g.slug)"},
+        },
+    }),
+}
+
+result, _ := flyql.Parse("subject.kind = 'user' and subject.name ~ '^ops'")
+sql, _ := postgresqlgen.ToSQLWhere(result.Root, columns)
+// rb.subject_kind = 'user' AND coalesce(u.username, g.slug) ~ '^ops'
+```
+
+</TabItem>
+<TabItem label="Python">
+
+```python
+from flyql import parse
+from flyql.generators.postgresql import Column, to_sql_where
+
+columns = {
+    "subject": Column(
+        "subject",
+        children=[
+            Column("kind", "text", ["user", "group"], raw_identifier="rb.subject_kind"),
+            Column("name", "text", raw_identifier="coalesce(u.username, g.slug)"),
+        ],
+    ),
+}
+
+result = parse("subject.kind = 'user' and subject.name ~ '^ops'")
+sql = to_sql_where(result.root, columns)
+# rb.subject_kind = 'user' AND coalesce(u.username, g.slug) ~ '^ops'
+```
+
+</TabItem>
+<TabItem label="JavaScript">
+
+```javascript
+import { parse } from 'flyql'
+import { generateWhere, newColumn } from 'flyql/generators/postgresql'
+
+const columns = {
+    subject: newColumn({
+        name: 'subject',
+        children: [
+            { name: 'kind', type: 'text', rawIdentifier: 'rb.subject_kind', values: ['user', 'group'] },
+            { name: 'name', type: 'text', rawIdentifier: 'coalesce(u.username, g.slug)' },
+        ],
+    }),
+}
+
+const result = parse("subject.kind = 'user' and subject.name ~ '^ops'")
+const sql = generateWhere(result.root, columns)
+// rb.subject_kind = 'user' AND coalesce(u.username, g.slug) ~ '^ops'
+```
+
+</TabItem>
+</Tabs>
+
+नियम तीनों डायलेक्ट में समान हैं: `WHERE` के लिए, `SELECT` के लिए, और मान की ओर के कॉलम संदर्भ के लिए:
+
+- **रिज़ॉल्यूशन।** जब तक कुंजी का अगला खंड किसी चाइल्ड का नाम है, जनरेटर चाइल्ड में आगे बढ़ता है। चाइल्ड के नाम केस सहित ठीक-ठीक मेल खाने चाहिए। चाइल्ड के अपने चाइल्ड हो सकते हैं।
+- **चाइल्ड एक सामान्य कॉलम है।** कुंजी जिस कॉलम तक पहुँचती है, उसका उपयोग शीर्ष-स्तरीय कॉलम की तरह होता है: उसका SQL आइडेंटिफ़ायर, उसकी प्रकार जाँचें, उसके अनुमत मान, ट्रांसफ़ॉर्मर, और सभी ऑपरेटर।
+- **लीफ़ के बाद का पथ।** लीफ़ के बाद बचे खंड उस लीफ़ के भीतर का पथ हैं, लीफ़ के प्रकार के अनुसार: <FlyqlCode code={`subject.details.reason`} inline /> JSON चाइल्ड `details` की कुंजी `reason` पढ़ता है।
+- **आइडेंटिफ़ायर।** रॉ आइडेंटिफ़ायर वाला चाइल्ड उस टेक्स्ट को SQL में ज्यों का त्यों रखता है। जिस चाइल्ड में यह नहीं है, वह अपने नाम का उपयोग करता है, जो डायलेक्ट के अनुसार उद्धृत होता है।
+- **समूह का कोई प्रकार नहीं होता।** चाइल्ड वाले कॉलम के प्रकार, रॉ आइडेंटिफ़ायर और अनुमत मानों का उपयोग नहीं होता।
+
+दो त्रुटियाँ केवल नेस्टेड कॉलम से संबंधित हैं:
+
+| क्वेरी | त्रुटि |
+|---|---|
+| <FlyqlCode code={`subject.foo = 1`} inline /> | `unknown column: subject.foo` |
+| <FlyqlCode code={`subject = 1`} inline /> | `subject has columns of its own: kind, name` |
+
+यदि कॉलम मैप में कोई स्पष्ट डॉट वाली कुंजी भी है, जैसे `"subject.kind"`, तो उसी प्रविष्टि का उपयोग होता है, समान पथ वाले चाइल्ड का नहीं।
+
+स्कीमा ब्रिज (`ToFlyQLSchema` / `to_flyql_schema` / `toFlyQLSchema`) चाइल्ड को साथ ले जाता है, इसलिए वैलिडेटर और एडिटर <FlyqlCode code={`subject.kind`} inline /> को उसके प्रकार और मानों के साथ देखते हैं। देखें [कॉलम प्रकार](/hi/advanced/column-types/#डायलेक्ट-कॉलम-से-flyqlcolumnschema-में-ब्रिजिंग)।
+
+:::caution[रॉ आइडेंटिफ़ायर SQL टेक्स्ट है]
+जनरेटर रॉ आइडेंटिफ़ायर को बिना एस्केप के SQL में रखता है, इसीलिए वह `coalesce(u.username, g.slug)` जैसी अभिव्यक्ति हो सकता है। इसे अपने कोड में लिखें। इसे कभी भी उपयोगकर्ता इनपुट से न बनाएँ।
+:::
+
+## आउटपुट फ़ॉर्मेट
+
+जनरेटर एक WHERE क्लॉज़ फ़्रैगमेंट लौटाते हैं — कोई `WHERE` कीवर्ड नहीं, कोई पैरामीटराइज़्ड प्लेसहोल्डर नहीं। सभी मान एस्केप किए जाते हैं और सीधे एम्बेड किए जाते हैं:
 
 ```
-message = 'hello' and count > 10
+message = 'hello' AND count > 10
 ```
 
-नहीं:
+यह नहीं:
 
 ```
 WHERE message = ? AND count > ?

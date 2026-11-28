@@ -8,6 +8,7 @@ import SqlExamplesTable from '../../../../components/SqlExamplesTable.astro'
 import { rows as basicExamples } from '../../../../snippets/sql/postgresql/basic-examples.js'
 import { rows as booleanOperators } from '../../../../snippets/sql/postgresql/boolean-operators.js'
 import { rows as listMembership } from '../../../../snippets/sql/postgresql/list-membership.js'
+import { rows as truthyChecks } from '../../../../snippets/sql/postgresql/truthy-checks.js'
 import { rows as containment } from '../../../../snippets/sql/postgresql/containment.js'
 import { rows as jsonbString } from '../../../../snippets/sql/postgresql/jsonb-string.js'
 import { rows as jsonbNumeric } from '../../../../snippets/sql/postgresql/jsonb-numeric.js'
@@ -15,73 +16,94 @@ import { rows as hstoreColumns } from '../../../../snippets/sql/postgresql/hstor
 import { rows as arrayColumns } from '../../../../snippets/sql/postgresql/array-columns.js'
 import { rows as transformers } from '../../../../snippets/sql/postgresql/transformers.js'
 
-PostgreSQL SQL डबल-कोटेड आइडेंटिफ़ायर, रेगेक्स के लिए <FlyqlToken type="operator">{'~'}</FlyqlToken>, अपरकेस <FlyqlToken type="operator">and</FlyqlToken>/<FlyqlToken type="operator">or</FlyqlToken>, और नेस्टेड एक्सेस के लिए JSONB ऑपरेटर का उपयोग करता है।
+PostgreSQL SQL डबल उद्धरण चिह्नों में उद्धृत आइडेंटिफ़ायर, रेगेक्स के लिए <FlyqlToken type="operator">{'~'}</FlyqlToken>, अपरकेस <FlyqlToken type="operator">and</FlyqlToken>/<FlyqlToken type="operator">or</FlyqlToken>, और नेस्टेड एक्सेस के लिए JSONB ऑपरेटर का उपयोग करता है।
 
-## मूल उदाहरण
+## बुनियादी उदाहरण
 
-<SqlExamplesTable rows={basicExamples} />
+<SqlExamplesTable rows={basicExamples} sqlHeader="उत्पन्न SQL" />
 
 ## बूलियन ऑपरेटर
 
-PostgreSQL अपरकेस <FlyqlToken type="operator">and</FlyqlToken>/<FlyqlToken type="operator">or</FlyqlToken> का उपयोग करता है (ClickHouse और StarRocks के विपरीत):
+PostgreSQL अपरकेस `AND`/`OR` उत्सर्जित करता है:
 
-<SqlExamplesTable rows={booleanOperators} />
+<SqlExamplesTable rows={booleanOperators} sqlHeader="उत्पन्न SQL" />
 
 ## सूची सदस्यता
 
-<SqlExamplesTable rows={listMembership} />
+<SqlExamplesTable rows={listMembership} sqlHeader="उत्पन्न SQL" />
 
-## कंटेनमेंट (`has` / `not has`)
+## Truthy जाँच
+
+अकेला कॉलम संदर्भ (`active`, `not active`) प्रकार के अनुसार SQL उत्पन्न करता है — कोई एक "is truthy" अभिव्यक्ति नहीं है, क्योंकि क्या falsy माना जाता है यह कॉलम प्रकार पर निर्भर करता है।
+
+<SqlExamplesTable
+    rows={truthyChecks}
+    sqlHeader="उत्पन्न SQL"
+    metaHeader="कॉलम प्रकार"
+    metaLabels={['String', 'Int / Float', 'Bool', 'Date', 'String (निषेधित)']}
+/>
+
+## समाहित जाँच (`has` / `not has`)
 
 <FlyqlToken type="operator">has</FlyqlToken> ऑपरेटर कॉलम प्रकार के आधार पर अलग-अलग SQL उत्पन्न करता है:
 
 <SqlExamplesTable
     rows={containment}
+    sqlHeader="उत्पन्न SQL"
     metaHeader="कॉलम प्रकार"
-    metaLabels={["स्ट्रिंग", "स्ट्रिंग (निषेधित)", "ऐरे", "ऐरे (निषेधित)", "JSONB", "JSONB (निषेधित)", "Hstore"]}
+    metaLabels={[
+        'String',
+        'String (निषेधित)',
+        'Array',
+        'Array (निषेधित)',
+        'JSONB',
+        'JSONB (निषेधित)',
+        'Hstore',
+    ]}
 />
 
 ## JSONB कॉलम
 
-PostgreSQL टाइप चेकिंग के लिए `jsonb_typeof()` के साथ JSONB ऑपरेटर का उपयोग करता है:
+PostgreSQL `jsonb_typeof()` के माध्यम से प्रकार जाँच के साथ JSONB ऑपरेटर का उपयोग करता है। दो-शाखा वाला रैप लीफ़-हेल्पर का संयुक्त आउटपुट है — यह शीर्ष-स्तरीय WHERE-ट्री सरलीकरण के बाद भी बना रहता है।
 
 ### स्ट्रिंग तुलना
 
-<SqlExamplesTable rows={jsonbString} />
+<SqlExamplesTable rows={jsonbString} sqlHeader="उत्पन्न SQL" />
 
 ### संख्यात्मक तुलना
 
 संख्यात्मक तुलनाएँ निकाले गए मान को कास्ट करती हैं:
 
-<SqlExamplesTable rows={jsonbNumeric} />
+<SqlExamplesTable rows={jsonbNumeric} sqlHeader="उत्पन्न SQL" />
 
 ### JSONB ऑपरेटर
 
-- `->` JSONB लौटाता है (मध्यवर्ती पथ ट्रैवर्सल के लिए उपयोग)
-- `->>` टेक्स्ट लौटाता है (अंतिम मान निष्कर्षण के लिए उपयोग)
+- `->` JSONB लौटाता है (मध्यवर्ती पथ ट्रैवर्सल के लिए उपयोग किया जाता है)
+- `->>` टेक्स्ट लौटाता है (अंतिम मान निकालने के लिए उपयोग किया जाता है)
 - `jsonb_typeof()` तुलना से पहले JSON प्रकार की जाँच करता है
 
 ## Hstore (मैप) कॉलम
 
 PostgreSQL कुंजी एक्सेस के लिए `->` ऑपरेटर के साथ hstore प्रकार का उपयोग करता है:
 
-<SqlExamplesTable rows={hstoreColumns} />
+<SqlExamplesTable rows={hstoreColumns} sqlHeader="उत्पन्न SQL" />
 
 ## ऐरे कॉलम
 
-PostgreSQL ऐरे 1-आधारित हैं — FlyQL स्वचालित रूप से 0-आधारित इंडेक्स को परिवर्तित करता है:
+PostgreSQL ऐरे 1-आधारित हैं — FlyQL 0-आधारित इंडेक्स को स्वचालित रूप से परिवर्तित करता है:
 
-<SqlExamplesTable rows={arrayColumns} />
+<SqlExamplesTable rows={arrayColumns} sqlHeader="उत्पन्न SQL" />
 
 ### कॉलम सेटअप
 
-PostgreSQL कॉलम में `jsonString` पैरामीटर नहीं होता — JSONB प्रकार कॉलम प्रकार से पता लगाया जाता है:
+नेटिव `jsonb`/`json` कॉलम रॉ DB प्रकार से पहचाने जाते हैं। जिन text/varchar कॉलम की सामग्री मान्य JSON है, उन्हें सिंथेटिक रॉ प्रकार `jsonstring` के साथ घोषित किया जाता है:
 
 ```go
 // Go
 columns := map[string]*postgresql.Column{
     "message": postgresql.NewColumn(postgresql.ColumnDef{Name: "message", Type: "varchar"}),
     "data":    postgresql.NewColumn(postgresql.ColumnDef{Name: "data", Type: "jsonb"}),
+    "log":     postgresql.NewColumn(postgresql.ColumnDef{Name: "log", Type: "jsonstring"}),
 }
 ```
 
@@ -90,11 +112,12 @@ columns := map[string]*postgresql.Column{
 const columns = {
     message: newColumn({ name: "message", type: "varchar" }),
     data:    newColumn({ name: "data", type: "jsonb" }),
+    log:     newColumn({ name: "log", type: "jsonstring" }),
 }
 ```
 
 ## ट्रांसफ़ॉर्मर
 
-ट्रांसफ़ॉर्मर PostgreSQL-मानक फ़ंक्शन कॉल उत्पन्न करते हैं:
+ट्रांसफ़ॉर्मर PostgreSQL-मानक फ़ंक्शन कॉल उत्पन्न करते हैं, जिनमें ट्रांसफ़ॉर्मर के भीतर आइडेंटिफ़ायर डबल उद्धरण चिह्नों में उद्धृत होते हैं:
 
-<SqlExamplesTable rows={transformers} />
+<SqlExamplesTable rows={transformers} sqlHeader="उत्पन्न SQL" />

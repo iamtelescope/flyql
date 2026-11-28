@@ -10,7 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	flyql "github.com/iamtelescope/flyql/golang"
+	flyql "github.com/iamtelescope/flyql/golang/v2"
 )
 
 func generateES(node *flyql.Node) map[string]any {

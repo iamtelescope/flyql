@@ -1,12 +1,12 @@
 ---
 title: पैटर्न मैचिंग
-description: FlyQL में रीजेक्स और वाइल्डकार्ड मैचिंग
+description: FlyQL में रेगेक्स और वाइल्डकार्ड मैचिंग
 ---
 
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
 import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
-## रीजेक्स मैचिंग
+## रेगेक्स मैचिंग
 
 किसी मान को रेगुलर एक्सप्रेशन से मिलाने के लिए <FlyqlToken type="operator">{'~'}</FlyqlToken> का उपयोग करें, और मैच को नकारने के लिए <FlyqlToken type="operator">{'!~'}</FlyqlToken>:
 
@@ -15,26 +15,54 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
 | ऑपरेटर | अर्थ |
 |----------|---------|
-| <FlyqlToken type="operator">{'~'}</FlyqlToken> | मान रीजेक्स पैटर्न से मेल खाता है |
-| <FlyqlToken type="operator">{'!~'}</FlyqlToken> | मान रीजेक्स पैटर्न से मेल नहीं खाता |
+| <FlyqlToken type="operator">{'~'}</FlyqlToken> | मान रेगेक्स पैटर्न से मेल खाता है |
+| <FlyqlToken type="operator">{'!~'}</FlyqlToken> | मान रेगेक्स पैटर्न से मेल नहीं खाता |
 
-### रीजेक्स पैटर्न सिंटैक्स
+### रेगेक्स पैटर्न सिंटैक्स
 
-रीजेक्स सिंटैक्स लक्ष्य बैकएंड पर निर्भर करता है:
+रेगेक्स सिंटैक्स लक्ष्य बैकएंड पर निर्भर करता है:
 
 - **ClickHouse** — `match()` फ़ंक्शन का उपयोग करता है (RE2 सिंटैक्स)
-- **PostgreSQL** — <FlyqlToken type="operator">{'~'}</FlyqlToken> और <FlyqlToken type="operator">{'!~'}</FlyqlToken> ऑपरेटर का उपयोग करता है (POSIX regex)
+- **PostgreSQL** — <FlyqlToken type="operator">{'~'}</FlyqlToken> और <FlyqlToken type="operator">{'!~'}</FlyqlToken> ऑपरेटर का उपयोग करता है (POSIX रेगेक्स)
 - **StarRocks** — `regexp` फ़ंक्शन का उपयोग करता है
-- **इन-मेमोरी मैचर** — होस्ट भाषा के रीजेक्स इंजन का उपयोग करता है (Go `regexp`, Python `re2`, JS `RegExp`)
+- **इन-मेमोरी मैचर** — होस्ट भाषा के रेगेक्स इंजन का उपयोग करता है:
+  - Go: stdlib `regexp` (RE2-आधारित, हमेशा उपलब्ध)
+  - Python: वैकल्पिक `[re2]` extra के माध्यम से `google-re2` (`~` और LIKE ऑपरेटर के लिए आवश्यक; अन्यथा `ERR_RE2_MISSING` फेंकता है)
+  - JavaScript: वह इंजन जिसे आप `regexEngine` विकल्प से चुनते हैं। कोई डिफ़ॉल्ट इंजन नहीं है; देखें [JavaScript रेगेक्स इंजन](#javascript-रेगेक्स-इंजन)
+
+  पोर्टेबल पैटर्न में बैकरेफ़रेंस और लुकअहेड से बचना चाहिए। RE2 इंजन तीनों भाषाओं में दोनों को अस्वीकार करता है। केवल JavaScript का `'native'` इंजन उन्हें स्वीकार करता है।
+
+### JavaScript रेगेक्स इंजन
+
+JavaScript का अंतर्निहित `RegExp` बैकट्रैक करता है। `(a+)+$` जैसा एक छोटा पैटर्न इवेंट लूप को बहुत लंबे समय तक ब्लॉक कर सकता है, इसलिए उपयोगकर्ता से आने वाले पैटर्न के लिए `RegExp` सुरक्षित नहीं है। इसी कारण JavaScript मैचर का कोई डिफ़ॉल्ट रेगेक्स इंजन नहीं है: आप `match()` या `Evaluator` के `regexEngine` विकल्प से एक इंजन चुनते हैं। इसके बिना <FlyqlToken type="operator">{'~'}</FlyqlToken> और <FlyqlToken type="operator">{'!~'}</FlyqlToken> एक `FlyqlError` (कोड `regex_engine_missing`) फेंकते हैं। `RegExp` पर कोई मौन फ़ॉलबैक नहीं है। अन्य सभी ऑपरेटर, `like` और `ilike` सहित, बिना इंजन के काम करते हैं।
+
+अनुशंसित इंजन RE2 है, जो रैखिक समय में मैच करता है। यह वही रेगेक्स डायलेक्ट है जिसका उपयोग Python और Go मैचर करते हैं। FlyQL की किसी RE2 पैकेज पर निर्भरता नहीं है: एक पैकेज इंस्टॉल करें और उसे पास करें। [`re2js`](https://www.npmjs.com/package/re2js) एक शुद्ध JavaScript पोर्ट है जो Node.js और ब्राउज़र दोनों में काम करता है:
+
+```javascript
+import { RE2JS } from 're2js'
+import { match, Evaluator } from 'flyql/matcher'
+
+match('message ~ "error.*timeout"', data, null, { regexEngine: RE2JS })
+
+const evaluator = new Evaluator({ regexEngine: RE2JS })
+```
+
+`regexEngine` इनमें से एक मान स्वीकार करता है:
+
+| मान | उपयोग |
+|-----|-------|
+| `compile(pattern)` फ़ंक्शन वाला RE2 इम्प्लीमेंटेशन, जैसे `RE2JS` | अनुशंसित। रैखिक समय, उपयोगकर्ताओं से आने वाले पैटर्न के लिए सुरक्षित। |
+| फ़ंक्शन `(pattern, flags) => compiled` | अन्य इंजनों के लिए। `flags` में `i`, `m`, `s`, `u` अक्षरों में से शून्य या अधिक होते हैं। `compiled` में एक `test(text)` फ़ंक्शन होना चाहिए जो पूरे टेक्स्ट में खोजता है। [`re2`](https://www.npmjs.com/package/re2) नेटिव ऐड-ऑन के लिए उदाहरण: `(pattern, flags) => new RE2(pattern, flags)`। |
+| `'native'` | ऑप्ट-आउट: अंतर्निहित `RegExp`। इसका उपयोग केवल तभी करें जब आप पैटर्न के स्रोत पर भरोसा करते हों। |
 
 जब पैटर्न में स्पेस या विशेष वर्ण हों तो उसे उद्धृत करें:
 
 <FlyqlCode code={`message ~ "connection (refused|reset)"`} />
 <FlyqlCode code={`host ~ "^prod-[0-9]+"`} />
 
-### रीजेक्स फ़्लैग
+### रेगेक्स फ़्लैग
 
-आप अपने पैटर्न की शुरुआत में `(?...)` सिंटैक्स के साथ इनलाइन फ़्लैग का उपयोग करके रीजेक्स व्यवहार को बदल सकते हैं। FlyQL तीन फ़्लैग का समर्थन करता है जो सभी बैकएंड में काम करते हैं:
+आप अपने पैटर्न की शुरुआत में `(?...)` सिंटैक्स के साथ इनलाइन फ़्लैग का उपयोग करके रेगेक्स व्यवहार को बदल सकते हैं। FlyQL तीन फ़्लैग का समर्थन करता है जो सभी बैकएंड में काम करते हैं:
 
 #### `(?i)` — केस-असंवेदनशील
 
@@ -106,7 +134,7 @@ SQL-शैली वाइल्डकार्ड पैटर्न मैच�
 
 | वाइल्डकार्ड | अर्थ | उदाहरण | मैच करता है |
 |----------|---------|---------|---------|
-| `%` | किसी भी वर्ण अनुक्रम से (खाली सहित) | <FlyqlCode code={`host like 'prod%'`} inline /> | `prod`, `prod-1`, `production` |
+| `%` | कोई भी वर्ण अनुक्रम (खाली सहित) | <FlyqlCode code={`host like 'prod%'`} inline /> | `prod`, `prod-1`, `production` |
 | `_` | ठीक एक वर्ण | <FlyqlCode code={`code like 'E__'`} inline /> | `E01`, `Exx`, लेकिन `E1` या `Error` नहीं |
 
 वाइल्डकार्ड पैटर्न में कहीं भी आ सकते हैं — शुरुआत, मध्य, अंत या संयोजित:
@@ -131,23 +159,41 @@ SQL-शैली वाइल्डकार्ड पैटर्न मैच�
 <FlyqlCode code={`message ilike '%error%'`} />
 <FlyqlCode code={`host not ilike 'TEST%'`} />
 
-### LIKE बनाम रीजेक्स
+### LIKE बनाम रेगेक्स
 
-| उपयोग | सिंटैक्स | उदाहरण |
+| उपयोग का मामला | सिंटैक्स | उदाहरण |
 |--------|--------|---------|
 | प्रीफ़िक्स मैच | <FlyqlCode code={`key like 'prefix%'`} inline /> | <FlyqlCode code={`host like 'prod%'`} inline /> |
 | शामिल है | <FlyqlCode code={`key like '%word%'`} inline /> | <FlyqlCode code={`msg like '%error%'`} inline /> |
 | जटिल पैटर्न | <FlyqlCode code={`key ~ "pattern"`} inline /> | <FlyqlCode code={`host ~ "^prod-[0-9]+"`} inline /> |
 
-सरल वाइल्डकार्ड मैचिंग के लिए <FlyqlToken type="operator">like</FlyqlToken> का उपयोग करें। जब आपको वर्ण वर्ग, विकल्प या अन्य उन्नत पैटर्न चाहिए तो रीजेक्स (<FlyqlToken type="operator">{'~'}</FlyqlToken>) का उपयोग करें।
+सरल वाइल्डकार्ड मैचिंग के लिए <FlyqlToken type="operator">like</FlyqlToken> का उपयोग करें। जब आपको वर्ण वर्ग, ऑल्टरनेशन या अन्य उन्नत पैटर्न चाहिए तो रेगेक्स (<FlyqlToken type="operator">{'~'}</FlyqlToken>) का उपयोग करें।
 
 ### बैकएंड समर्थन
 
-सभी SQL बैकएंड (ClickHouse, PostgreSQL, StarRocks) नेटिव `LIKE` / `ILIKE` / `NOT LIKE` / `NOT ILIKE` SQL ऑपरेटर उत्पन्न करते हैं। इन-मेमोरी मैचर पैटर्न को आंतरिक रूप से रीजेक्स में बदलता है।
+सभी SQL बैकएंड (ClickHouse, PostgreSQL, StarRocks) नेटिव `LIKE` / `ILIKE` / `NOT LIKE` / `NOT ILIKE` SQL ऑपरेटर उत्पन्न करते हैं। Python और Go में इन-मेमोरी मैचर पैटर्न को आंतरिक रूप से रेगेक्स में बदलता है (दोनों RE2 इंजन का उपयोग करते हैं)। JavaScript मैचर `LIKE` के लिए `RegExp` का उपयोग नहीं करता: उसका अपना मैचर है जो बैकट्रैक नहीं करता, इसलिए कई `%` वाइल्डकार्ड वाला पैटर्न इवेंट लूप को ब्लॉक नहीं कर सकता, देखें [JavaScript LIKE कार्य सीमा](#javascript-like-कार्य-सीमा)। `LIKE` को रेगेक्स इंजन की ज़रूरत नहीं है। JavaScript में `~` और `!~` ऑपरेटर उस इंजन का उपयोग करते हैं जिसे आप चुनते हैं, देखें [JavaScript रेगेक्स इंजन](#javascript-रेगेक्स-इंजन)।
 
 :::note
 StarRocks `ILIKE` के लिए संस्करण 2.5 या बाद का आवश्यक है।
 :::
+
+### JavaScript LIKE कार्य सीमा
+
+JavaScript मैचर पैटर्न को हर `%` पर विभाजित करता है और उसके भागों को बाएँ से दाएँ खोजता है। लगभग सभी पैटर्न के लिए कार्य मान की लंबाई और पैटर्न की लंबाई के योग के अनुपात में रैखिक है। इसमें हर वह पैटर्न शामिल है जिसका कोई भाग केवल शाब्दिक टेक्स्ट या केवल `_` है, जैसे `%error%`, `api-%-prod` या `E__`, और हर वह पैटर्न जिसमें `%` नहीं है।
+
+एक प्रकार के पैटर्न को अधिक कार्य की ज़रूरत हो सकती है: वह भाग जो शाब्दिक टेक्स्ट और `_` को मिलाता है और दो `%` के बीच है, जैसे `%a_b%`, जब उसका टेक्स्ट मान में कई बार आता है। मैचर उस खोज की वर्ण तुलनाओं को गिनता है। जब किसी मान की एक तुलना उनमें से `maxLikeSteps` से अधिक का उपयोग करती है, तो मैचर एक `FlyqlError` (कोड `like_work_limit_exceeded`) फेंकता है, इसलिए उपयोगकर्ता से आने वाला पैटर्न इवेंट लूप को ब्लॉक नहीं कर सकता। डिफ़ॉल्ट `DEFAULT_MAX_LIKE_STEPS` है, जो 10,000,000 है, यानी कुछ दसियों मिलीसेकंड का कार्य। सामान्य पैटर्न और मान इसके पास भी नहीं पहुँचते।
+
+सीमा को `match()` या `Evaluator` के `maxLikeSteps` विकल्प से सेट करें। शून्य या उससे कम मान सीमा को हटा देता है; ऐसा केवल तभी करें जब आप पैटर्न के स्रोत पर भरोसा करते हों।
+
+```javascript
+import { match, DEFAULT_MAX_LIKE_STEPS } from 'flyql/matcher'
+
+match("message like '%a_b%'", data) // limit: DEFAULT_MAX_LIKE_STEPS
+match("message like '%a_b%'", data, null, { maxLikeSteps: 100_000 }) // lower limit
+match("message like '%a_b%'", data, null, { maxLikeSteps: 0 }) // no limit
+```
+
+Python और Go मैचर `LIKE` का मूल्यांकन RE2 इंजन से करते हैं, जो रैखिक है, और उनमें ऐसा कोई विकल्प नहीं है।
 
 ## उदाहरण
 

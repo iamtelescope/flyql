@@ -10,7 +10,7 @@ import { flyqlVersion, landingIntroQuery, landingQuickExampleQuery } from '../..
 
 **FlyQL** プロジェクトのドキュメントへようこそ。現在のバージョンは **{flyqlVersion}** です（[変更履歴](/ja/changelog)）。
 
-FlyQL は、データを絞り込むために設計された、軽量で読みやすいクエリ言語です。インジェクション耐性のあるパラメータ化 SQL を **ClickHouse**、**PostgreSQL**、**StarRocks** 向けに生成します。**Go**、**Python**、**JavaScript** の完全な実装を提供しています。クエリを一度書くだけで、FlyQL がデータベースに応じた SQL を生成するか、データレコードに対してメモリ上で評価します。
+FlyQL は、データを絞り込むために設計された、軽量で読みやすいクエリ言語です。**ClickHouse**、**PostgreSQL**、**StarRocks** 向けに、インジェクション耐性のある SQL へ変換します。**Go**、**Python**、**JavaScript** の完全な実装を提供しています。クエリを一度書くだけで、FlyQL がデータベースの方言に応じた SQL を生成するか、データレコードに対してメモリ上で評価します。
 
 <FlyqlCode code={landingIntroQuery} />
 
@@ -18,11 +18,11 @@ FlyQL は、データを絞り込むために設計された、軽量で読み�
 
 ## 主な特長
 
-- **設計段階からインジェクション耐性を確保**: 文法上、サブクエリ、`JOIN`、`UNION`、DDL を表現できません。防御的な対策ではなく、言語構造そのものによって安全性を担保します。生成される SQL はすべてパラメータ化された値を使用します。
+- **設計段階からインジェクション耐性を確保**: 文法上、サブクエリ、JOIN、UNION、DDL を表現できません。防御的な対策ではなく、言語構造そのものによって安全性を担保します。生成される SQL では、すべての値がエスケープされます。
 - **複数 SQL 方言に対応**: 1 つのクエリ言語から、方言ごとに適切な SQL を生成します。ClickHouse、PostgreSQL、StarRocks に対して、JSON パス、Map アクセス、Array 処理などの型差異を考慮した SQL を出力します。
-- **複数言語で利用可能**: Go、Python、JavaScript にフル実装があります。フロントエンドで parse し、バックエンドで validate し、どこでも SQL を生成できます。同じクエリなら同じ結果になります。
+- **複数言語で利用可能**: Go、Python、JavaScript に完全な実装があります。フロントエンドで解析し、バックエンドで検証し、どこでも SQL を生成できます。同じクエリなら同じ結果になります。
 - **パラメータ化クエリ**: `$name` と `$1` のプレースホルダを、実行時に `bindParams()` で解決します。クエリは一度だけテンプレート化し、あとから値を安全にバインドできます。文字列連結も手動のエスケープも不要です。
-- **依存関係を最小化**: Go と JavaScript では外部依存のない手書きの状態機械ベース parser を採用しています。Python は RE2 準拠の安全な regex マッチングのため `google-re2` を必要とします。組み込みやすく、依存関係の競合もありません。
+- **依存関係を最小化**: Go と JavaScript では外部依存のない手書きの状態機械ベースの parser を採用しています。Python は RE2 準拠の安全な regex マッチングのため `google-re2` を必要とします。組み込みやすく、依存関係の競合もありません。
 
 ## クイック例
 
@@ -32,11 +32,11 @@ FlyQL は、データを絞り込むために設計された、軽量で読み�
   componentHeader="要素"
   meaningHeader="意味"
   meanings={{
-    service: '`service` フィールドが `"api"` ではない',
-    status: '`status` が 400 以上',
-    level: '`level` フィールドが `"error"` と等しい',
-    message: '`message` が regex パターンに一致する',
-    boolean: 'ブールロジック、左から右の評価',
+    service: 'service フィールドが "api" ではない',
+    status: 'status が 400 以上',
+    level: 'level フィールドが "error" と等しい',
+    message: 'message が regex パターンに一致する',
+    boolean: 'ブール論理、標準の優先順位（not > and > or）',
     grouping: '明示的なグループ化',
   }}
 />
@@ -45,14 +45,14 @@ FlyQL は、データを絞り込むために設計された、軽量で読み�
 
 | 言語 | Parser | メモリ上の Matcher |
 |------|--------|--------------------|
-| <TechLabel icon="/icons/go.svg" label="Go" variant="go" /> | Yes | Yes |
-| <TechLabel icon="/icons/python.svg" label="Python" /> | Yes | Yes |
-| <TechLabel icon="/icons/javascript.svg" label="JavaScript" /> | Yes | Yes |
+| <TechLabel icon="/icons/go.svg" label="Go" variant="go" /> | あり | あり |
+| <TechLabel icon="/icons/python.svg" label="Python" /> | あり | あり |
+| <TechLabel icon="/icons/javascript.svg" label="JavaScript" /> | あり | あり |
 
 ## SQL Generator
 
 | データベース | Go | Python | JavaScript |
 |--------------|----|--------|------------|
-| <TechLabel icon="/icons/clickhouse_light.svg" iconDark="/icons/clickhouse_dark.svg" label="ClickHouse" variant="db" /> | Yes | Yes | Yes |
-| <TechLabel icon="/icons/postgresql.svg" label="PostgreSQL" variant="db" /> | Yes | Yes | Yes |
-| <TechLabel icon="/icons/starrocks.svg" label="StarRocks" variant="db" /> | Yes | Yes | Yes |
+| <TechLabel icon="/icons/clickhouse_light.svg" iconDark="/icons/clickhouse_dark.svg" label="ClickHouse" variant="db" /> | あり | あり | あり |
+| <TechLabel icon="/icons/postgresql.svg" label="PostgreSQL" variant="db" /> | あり | あり | あり |
+| <TechLabel icon="/icons/starrocks.svg" label="StarRocks" variant="db" /> | あり | あり | あり |

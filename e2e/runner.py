@@ -157,7 +157,7 @@ def _load_test_data() -> dict:
 
 
 def _normalize_result(r: dict) -> dict:
-    return {
+    row = {
         "language": r.get("language", ""),
         "database": r.get("database", ""),
         "kind": r.get("kind", ""),
@@ -169,6 +169,17 @@ def _normalize_result(r: dict) -> dict:
         "passed": r.get("passed", False),
         "error": r.get("error", ""),
     }
+    # kind "where_error" (tests-data/e2e/error_test_cases.json): the database
+    # must reject the generated SQL. "expected" stays an empty id list and
+    # "actual" has the ids of a query that succeeded by mistake, so report
+    # consumers that read id lists keep working. The text that the database
+    # error must contain and the database error are in their own keys. The
+    # error text can differ between client drivers, so it does not take part
+    # in the parity check; the SQL does.
+    if r.get("kind") == "where_error":
+        row["expected_error"] = r.get("expected_error", "")
+        row["database_error"] = r.get("database_error", "")
+    return row
 
 
 def _assert_dialect_parity(raw_results: list) -> list:

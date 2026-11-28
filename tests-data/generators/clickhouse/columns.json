@@ -118,6 +118,11 @@
       "name": "field",
       "type": "String",
       "values": null
+    },
+    "имя": {
+      "name": "имя",
+      "type": "String",
+      "values": null
     }
   }
 }

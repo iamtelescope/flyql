@@ -1,49 +1,49 @@
 ---
-title: Operateurs de comparaison
-description: Operateurs de comparaison FlyQL pour le filtrage des donnees
+title: Opérateurs de comparaison
+description: Opérateurs de comparaison FlyQL pour le filtrage des données
 ---
 
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
 import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
-FlyQL prend en charge les operateurs de comparaison suivants :
+FlyQL prend en charge les opérateurs de comparaison suivants :
 
-## Egalite
+## Égalité
 
-| Operateur | Nom | Exemple |
+| Opérateur | Nom | Exemple |
 |-----------|-----|---------|
-| <FlyqlToken type="operator">=</FlyqlToken> | Egal | <FlyqlCode code={`status = 200`} inline /> |
-| <FlyqlToken type="operator">!=</FlyqlToken> | Different | <FlyqlCode code={`env != 'prod'`} inline /> |
+| <FlyqlToken type="operator">=</FlyqlToken> | Égal | <FlyqlCode code={`status = 200`} inline /> |
+| <FlyqlToken type="operator">!=</FlyqlToken> | Différent | <FlyqlCode code={`env != 'prod'`} inline /> |
 
 <FlyqlCode code={`status = 200`} />
 <FlyqlCode code={`service != "api-gateway"`} />
 
-Les deux cotes de l'operateur sont requis — une <FlyqlToken type="key">cle</FlyqlToken> et une <FlyqlToken type="value">valeur</FlyqlToken>.
+Les deux côtés de l'opérateur sont requis — une <FlyqlToken type="key">clé</FlyqlToken> et une <FlyqlToken type="value">valeur</FlyqlToken>.
 
-## Comparaison numerique
+## Comparaison numérique
 
-| Operateur | Nom | Exemple |
+| Opérateur | Nom | Exemple |
 |-----------|-----|---------|
-| <FlyqlToken type="operator">{'>'}</FlyqlToken> | Superieur a | <FlyqlCode code={`status > 399`} inline /> |
-| <FlyqlToken type="operator">{'>='}</FlyqlToken> | Superieur ou egal | <FlyqlCode code={`status >= 400`} inline /> |
-| <FlyqlToken type="operator">{'<'}</FlyqlToken> | Inferieur a | <FlyqlCode code={`duration < 1000`} inline /> |
-| <FlyqlToken type="operator">{'<='}</FlyqlToken> | Inferieur ou egal | <FlyqlCode code={`duration <= 500`} inline /> |
+| <FlyqlToken type="operator">{'>'}</FlyqlToken> | Supérieur à | <FlyqlCode code={`status > 399`} inline /> |
+| <FlyqlToken type="operator">{'>='}</FlyqlToken> | Supérieur ou égal | <FlyqlCode code={`status >= 400`} inline /> |
+| <FlyqlToken type="operator">{'<'}</FlyqlToken> | Inférieur à | <FlyqlCode code={`duration < 1000`} inline /> |
+| <FlyqlToken type="operator">{'<='}</FlyqlToken> | Inférieur ou égal | <FlyqlCode code={`duration <= 500`} inline /> |
 
 <FlyqlCode code={`status >= 400 and duration < 5000`} />
 <FlyqlCode code={`response_time > 100 and response_time <= 2000`} />
 
-Les operateurs de comparaison numerique sont concus pour les valeurs numeriques.
+Les opérateurs de comparaison numérique sont conçus pour les valeurs numériques.
 
-## Comparaison de chaines
+## Comparaison de chaînes
 
-Les memes operateurs (<FlyqlToken type="operator">{'>'}</FlyqlToken>, <FlyqlToken type="operator">{'>='}</FlyqlToken>, <FlyqlToken type="operator">{'<'}</FlyqlToken>, <FlyqlToken type="operator">{'<='}</FlyqlToken>) fonctionnent aussi sur les valeurs de type chaine, ou ils realisent une comparaison lexicographique (alphabetique) :
+Les mêmes opérateurs (<FlyqlToken type="operator">{'>'}</FlyqlToken>, <FlyqlToken type="operator">{'>='}</FlyqlToken>, <FlyqlToken type="operator">{'<'}</FlyqlToken>, <FlyqlToken type="operator">{'<='}</FlyqlToken>) fonctionnent aussi sur les valeurs de type chaîne, où ils réalisent une comparaison lexicographique (alphabétique) :
 
 <FlyqlCode code={`name > 'm'`} />
 <FlyqlCode code={`path <= '/api/z'`} />
 
 ## Correspondance par regex
 
-| Operateur | Nom | Exemple |
+| Opérateur | Nom | Exemple |
 |-----------|-----|---------|
 | <FlyqlToken type="operator">{'~'}</FlyqlToken> | Correspondance regex | <FlyqlCode code={`message ~ "error.*"`} inline /> |
 | <FlyqlToken type="operator">{'!~'}</FlyqlToken> | Non-correspondance regex | <FlyqlCode code={`path !~ "^/health"`} inline /> |
@@ -51,29 +51,29 @@ Les memes operateurs (<FlyqlToken type="operator">{'>'}</FlyqlToken>, <FlyqlToke
 <FlyqlCode code={`message ~ "timeout|connection refused"`} />
 <FlyqlCode code={`host !~ "^test-.*"`} />
 
-Les motifs regex suivent la syntaxe de la base de donnees ou du runtime cible. Consultez [Correspondance de motifs](/fr/syntax/pattern-matching/) pour les drapeaux regex et les details.
+Les motifs regex suivent la syntaxe de la base de données ou du runtime cible. Consultez [Correspondance de motifs](/fr/syntax/pattern-matching/) pour les drapeaux regex et les détails.
 
 :::note
-Les operateurs `~` et `!~` ne peuvent pas etre utilises avec des valeurs de fonctions temporelles (par ex., `ago(1h)`, `now()`). Cela produit une erreur d'analyse. De meme, les operateurs `in`, `has`, `like` et `ilike` ne sont pas compatibles avec les valeurs de fonction.
+Les opérateurs `~` et `!~` ne peuvent pas être utilisés avec des valeurs de fonctions temporelles (par ex. `ago(1h)`, `now()`). Cela produit une erreur d'analyse. De même, les opérateurs `in`, `has`, `like` et `ilike` ne sont pas compatibles avec les valeurs de fonction.
 :::
 
-## Appartenance a une liste
+## Appartenance à une liste
 
-| Operateur | Nom | Exemple |
+| Opérateur | Nom | Exemple |
 |-----------|-----|---------|
 | <FlyqlToken type="operator">in</FlyqlToken> | Dans la liste | <FlyqlCode code={`status in [200, 201]`} inline /> |
 | <FlyqlToken type="operator">not in</FlyqlToken> | Pas dans la liste | <FlyqlCode code={`env not in ['dev', 'test']`} inline /> |
 
-Consultez la page [Listes](/fr/syntax/lists/) pour les regles detaillees de syntaxe des listes.
+Consultez la page [Listes](/fr/syntax/lists/) pour les règles détaillées de syntaxe des listes.
 
 ## Correspondance de motifs (LIKE)
 
-| Operateur | Nom | Exemple |
+| Opérateur | Nom | Exemple |
 |-----------|-----|---------|
 | <FlyqlToken type="operator">like</FlyqlToken> | Motif like | <FlyqlCode code={`message like 'error%'`} inline /> |
 | <FlyqlToken type="operator">not like</FlyqlToken> | Non-correspondance like | <FlyqlCode code={`host not like 'test%'`} inline /> |
-| <FlyqlToken type="operator">ilike</FlyqlToken> | Like insensible a la casse | <FlyqlCode code={`message ilike 'Error%'`} inline /> |
-| <FlyqlToken type="operator">not ilike</FlyqlToken> | Not like insensible a la casse | <FlyqlCode code={`host not ilike 'TEST%'`} inline /> |
+| <FlyqlToken type="operator">ilike</FlyqlToken> | Like insensible à la casse | <FlyqlCode code={`message ilike 'Error%'`} inline /> |
+| <FlyqlToken type="operator">not ilike</FlyqlToken> | Non-correspondance like insensible à la casse | <FlyqlCode code={`host not ilike 'TEST%'`} inline /> |
 
 <FlyqlCode code={`message like '%timeout%'`} />
 <FlyqlCode code={`host not like '%-staging'`} />
@@ -81,16 +81,16 @@ Consultez la page [Listes](/fr/syntax/lists/) pour les regles detaillees de synt
 
 Correspondance de motifs de type SQL avec deux jokers :
 
-- <FlyqlToken type="operator">%</FlyqlToken> — correspond a toute sequence de caracteres (y compris vide)
-- <FlyqlToken type="operator">_</FlyqlToken> — correspond a exactement un caractere
+- <FlyqlToken type="operator">%</FlyqlToken> — correspond à toute séquence de caractères (y compris vide)
+- <FlyqlToken type="operator">_</FlyqlToken> — correspond à exactement un caractère
 
-Echappez les jokers avec un antislash pour les prendre au sens litteral : `\%` correspond a un `%` litteral, `\_` correspond a un `_` litteral.
+Échappez les jokers avec une barre oblique inverse pour les prendre au sens littéral : `\%` correspond à un `%` littéral, `\_` correspond à un `_` littéral.
 
-Voir [Correspondance de motifs](/fr/syntax/pattern-matching/) pour plus de details et d'exemples.
+Voir [Correspondance de motifs](/fr/syntax/pattern-matching/) pour plus de détails et d'exemples.
 
-## Verification d'inclusion
+## Vérification d'inclusion
 
-| Operateur | Nom | Exemple |
+| Opérateur | Nom | Exemple |
 |-----------|-----|---------|
 | <FlyqlToken type="operator">has</FlyqlToken> | Contient | <FlyqlCode code={`message has 'error'`} inline /> |
 | <FlyqlToken type="operator">not has</FlyqlToken> | Ne contient pas | <FlyqlCode code={`message not has 'test'`} inline /> |
@@ -98,26 +98,26 @@ Voir [Correspondance de motifs](/fr/syntax/pattern-matching/) pour plus de detai
 <FlyqlCode code={`message has 'timeout'`} />
 <FlyqlCode code={`tags not has 'deprecated'`} />
 
-L'operateur <FlyqlToken type="operator">has</FlyqlToken> effectue une verification d'inclusion dependante du type :
+L'opérateur <FlyqlToken type="operator">has</FlyqlToken> effectue une vérification d'inclusion dépendante du type :
 
-- **Chaine** — correspondance de sous-chaine : <FlyqlCode code={`message has 'error'`} inline /> est vrai si <FlyqlToken type="key">message</FlyqlToken> contient <FlyqlToken type="string">"error"</FlyqlToken>
-- **Map** — existence de cle : <FlyqlCode code={`metadata has 'region'`} inline /> est vrai si le map possede une cle <FlyqlToken type="string">"region"</FlyqlToken>
-- **Tableau/Liste** — appartenance d'element : <FlyqlCode code={`tags has 'web'`} inline /> est vrai si le tableau contient <FlyqlToken type="string">"web"</FlyqlToken>
-- **JSON** — existence de cle : <FlyqlCode code={`data has 'name'`} inline /> est vrai si l'objet JSON possede une cle <FlyqlToken type="string">"name"</FlyqlToken>
+- **Chaîne** — correspondance de sous-chaîne : <FlyqlCode code={`message has 'error'`} inline /> est vrai si <FlyqlToken type="key">message</FlyqlToken> contient <FlyqlToken type="string">"error"</FlyqlToken>
+- **Map** — existence d'une clé : <FlyqlCode code={`metadata has 'region'`} inline /> est vrai si la map possède une clé <FlyqlToken type="string">"region"</FlyqlToken>
+- **Tableau/Liste** — appartenance d'un élément : <FlyqlCode code={`tags has 'web'`} inline /> est vrai si le tableau contient <FlyqlToken type="string">"web"</FlyqlToken>
+- **JSON** — existence d'une clé : <FlyqlCode code={`data has 'name'`} inline /> est vrai si l'objet JSON possède une clé <FlyqlToken type="string">"name"</FlyqlToken>
 - **Null/vide** — toujours faux pour <FlyqlToken type="operator">has</FlyqlToken> et <FlyqlToken type="operator">not has</FlyqlToken>
 
-<FlyqlToken type="operator">has</FlyqlToken> prend une seule valeur (pas une liste). Utilisez <FlyqlToken type="operator">in</FlyqlToken> pour verifier l'appartenance a un ensemble de valeurs.
+<FlyqlToken type="operator">has</FlyqlToken> prend une seule valeur (pas une liste). Utilisez <FlyqlToken type="operator">in</FlyqlToken> pour vérifier l'appartenance à un ensemble de valeurs.
 
-## Resume des operateurs
+## Résumé des opérateurs
 
-| Operateur | Nom | Exemple |
+| Opérateur | Nom | Exemple |
 |-----------|-----|---------|
-| <FlyqlToken type="operator">=</FlyqlToken> | Egal | <FlyqlCode code={`status = 200`} inline /> |
-| <FlyqlToken type="operator">!=</FlyqlToken> | Different | <FlyqlCode code={`env != 'prod'`} inline /> |
-| <FlyqlToken type="operator">{'>'}</FlyqlToken> | Superieur a | <FlyqlCode code={`count > 10`} inline /> |
-| <FlyqlToken type="operator">{'>='}</FlyqlToken> | Superieur ou egal | <FlyqlCode code={`count >= 10`} inline /> |
-| <FlyqlToken type="operator">{'<'}</FlyqlToken> | Inferieur a | <FlyqlCode code={`count < 100`} inline /> |
-| <FlyqlToken type="operator">{'<='}</FlyqlToken> | Inferieur ou egal | <FlyqlCode code={`count <= 100`} inline /> |
+| <FlyqlToken type="operator">=</FlyqlToken> | Égal | <FlyqlCode code={`status = 200`} inline /> |
+| <FlyqlToken type="operator">!=</FlyqlToken> | Différent | <FlyqlCode code={`env != 'prod'`} inline /> |
+| <FlyqlToken type="operator">{'>'}</FlyqlToken> | Supérieur à | <FlyqlCode code={`count > 10`} inline /> |
+| <FlyqlToken type="operator">{'>='}</FlyqlToken> | Supérieur ou égal | <FlyqlCode code={`count >= 10`} inline /> |
+| <FlyqlToken type="operator">{'<'}</FlyqlToken> | Inférieur à | <FlyqlCode code={`count < 100`} inline /> |
+| <FlyqlToken type="operator">{'<='}</FlyqlToken> | Inférieur ou égal | <FlyqlCode code={`count <= 100`} inline /> |
 | <FlyqlToken type="operator">{'~'}</FlyqlToken> | Correspondance regex | <FlyqlCode code={`msg ~ "err.*"`} inline /> |
 | <FlyqlToken type="operator">{'!~'}</FlyqlToken> | Non-correspondance regex | <FlyqlCode code={`msg !~ "^ok"`} inline /> |
 | <FlyqlToken type="operator">in</FlyqlToken> | Dans la liste | <FlyqlCode code={`s in [1, 2]`} inline /> |
@@ -126,5 +126,5 @@ L'operateur <FlyqlToken type="operator">has</FlyqlToken> effectue une verificati
 | <FlyqlToken type="operator">not has</FlyqlToken> | Ne contient pas | <FlyqlCode code={`msg not has 'ok'`} inline /> |
 | <FlyqlToken type="operator">like</FlyqlToken> | Motif like | <FlyqlCode code={`msg like 'err%'`} inline /> |
 | <FlyqlToken type="operator">not like</FlyqlToken> | Non-correspondance like | <FlyqlCode code={`msg not like 'ok%'`} inline /> |
-| <FlyqlToken type="operator">ilike</FlyqlToken> | Like (insensible a la casse) | <FlyqlCode code={`msg ilike 'Err%'`} inline /> |
-| <FlyqlToken type="operator">not ilike</FlyqlToken> | Not like (insensible a la casse) | <FlyqlCode code={`msg not ilike 'Ok%'`} inline /> |
+| <FlyqlToken type="operator">ilike</FlyqlToken> | Like (insensible à la casse) | <FlyqlCode code={`msg ilike 'Err%'`} inline /> |
+| <FlyqlToken type="operator">not ilike</FlyqlToken> | Non-correspondance like (insensible à la casse) | <FlyqlCode code={`msg not ilike 'Ok%'`} inline /> |

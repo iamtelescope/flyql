@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	flyql "github.com/iamtelescope/flyql/golang"
+	flyql "github.com/iamtelescope/flyql/golang/v2"
 )
 
 func testDataPath(filename string) string {
@@ -414,4 +414,186 @@ func TestRangeTracking(t *testing.T) {
 			t.Errorf("NameRange = %v, want {0, 5}", result[0].NameRange)
 		}
 	})
+}
+
+// The columns parser must keep each non-ASCII character as it is. Positions
+// and ranges are code point offsets, the same unit as the query parser.
+func TestParseKeepsNonASCIICharacters(t *testing.T) {
+	caps := Capabilities{Transformers: true, Renderers: true}
+
+	t.Run("column name and segments", func(t *testing.T) {
+		cols, err := Parse("ключ.значение", caps)
+		if err != nil {
+			t.Fatalf("Parse failed: %v", err)
+		}
+		if len(cols) != 1 || cols[0].Name != "ключ.значение" {
+			t.Fatalf("columns = %+v", cols)
+		}
+		if len(cols[0].Segments) != 2 || cols[0].Segments[0] != "ключ" || cols[0].Segments[1] != "значение" {
+			t.Errorf("segments = %q, want [ключ, значение]", cols[0].Segments)
+		}
+		if got := cols[0].NameRange; got.Start != 0 || got.End != 13 {
+			t.Errorf("name range = %+v, want 0..13 (code points)", got)
+		}
+	})
+
+	t.Run("quoted segment", func(t *testing.T) {
+		cols, err := Parse("msg.'é'", caps)
+		if err != nil {
+			t.Fatalf("Parse failed: %v", err)
+		}
+		if len(cols[0].Segments) != 2 || cols[0].Segments[1] != "é" {
+			t.Errorf("segments = %q, want [msg, é]", cols[0].Segments)
+		}
+	})
+
+	t.Run("alias", func(t *testing.T) {
+		cols, err := Parse("message as имя", caps)
+		if err != nil {
+			t.Fatalf("Parse failed: %v", err)
+		}
+		if cols[0].Alias == nil || *cols[0].Alias != "имя" {
+			t.Errorf("alias = %v, want имя", cols[0].Alias)
+		}
+	})
+
+	t.Run("transformer arguments and ranges", func(t *testing.T) {
+		cols, err := Parse(`message|split("é😀")|split(é), count`, caps)
+		if err != nil {
+			t.Fatalf("Parse failed: %v", err)
+		}
+		if len(cols) != 2 || cols[1].Name != "count" {
+			t.Fatalf("columns = %+v", cols)
+		}
+		trs := cols[0].Transformers
+		if len(trs) != 2 || len(trs[0].Arguments) != 1 || trs[0].Arguments[0] != "é😀" {
+			t.Fatalf("transformers = %+v, want split(é😀) first", trs)
+		}
+		if len(trs[1].Arguments) != 1 || trs[1].Arguments[0] != "é" {
+			t.Errorf("unquoted argument = %q, want [é]", trs[1].Arguments)
+		}
+		// message|split("é😀")|split(é), count
+		// 0123456789...   the quoted argument is at code points 14..18.
+		ranges := cols[0].TransformerRanges
+		if got := ranges[0].ArgumentRanges[0]; got.Start != 14 || got.End != 18 {
+			t.Errorf("quoted argument range = %+v, want 14..18 (code points)", got)
+		}
+		if got := ranges[1].NameRange; got.Start != 20 || got.End != 25 {
+			t.Errorf("second transformer name range = %+v, want 20..25 (code points)", got)
+		}
+		if got := ranges[1].ArgumentRanges[0]; got.Start != 26 || got.End != 27 {
+			t.Errorf("unquoted argument range = %+v, want 26..27 (code points)", got)
+		}
+		if got := cols[1].NameRange; got.Start != 30 || got.End != 35 {
+			t.Errorf("second column name range = %+v, want 30..35 (code points)", got)
+		}
+	})
+
+	t.Run("renderer argument", func(t *testing.T) {
+		cols, err := Parse(`message as m|tag("é")`, caps)
+		if err != nil {
+			t.Fatalf("Parse failed: %v", err)
+		}
+		if len(cols[0].Renderers) != 1 || cols[0].Renderers[0].Arguments[0] != "é" {
+			t.Errorf("renderers = %+v, want tag(é)", cols[0].Renderers)
+		}
+	})
+
+	t.Run("error position", func(t *testing.T) {
+		_, err := Parse("ключ, a b c", caps)
+		if err == nil {
+			t.Fatal("expected an error")
+		}
+		if !strings.Contains(err.Error(), "at pos 8]") {
+			t.Errorf("error = %q, want position 8 (code points)", err.Error())
+		}
+	})
+}
+
+// allocatedBytes returns the number of bytes that fn allocates.
+func allocatedBytes(fn func()) uint64 {
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	fn()
+	runtime.ReadMemStats(&after)
+	return after.TotalAlloc - before.TotalAlloc
+}
+
+// The parser must not copy the accumulated token on each character. With
+// per-character string concatenation, a token of n bytes allocates
+// approximately n*n/2 bytes (20 GB for the 200,000-byte tokens below).
+func TestParseLongTokenAllocationIsLinear(t *testing.T) {
+	const size = 200_000
+	const maxAllocated = 256 << 20
+	long := strings.Repeat("a", size)
+	caps := Capabilities{Transformers: true, Renderers: true}
+
+	tests := []struct {
+		name string
+		text string
+	}{
+		{"column name", long},
+		{"nested column name", "a." + long},
+		{"alias", "message as " + long},
+		{"alias with spaces", "message as " + strings.Repeat("a ", size/2) + "a"},
+		{"transformer name", "message|" + long},
+		{"unquoted transformer argument", "message|split(" + long + ")"},
+		{"double quoted transformer argument", `message|split("` + long + `")`},
+		{"single quoted transformer argument", "message|split('" + long + "')"},
+		{"renderer name", "message as m|" + long},
+		{"unquoted renderer argument", "message as m|tag(" + long + ")"},
+		{"double quoted renderer argument", `message as m|tag("` + long + `")`},
+		{"single quoted renderer argument", "message as m|tag('" + long + "')"},
+		{"many columns", strings.Repeat("abc, ", size/5) + "abc"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			allocated := allocatedBytes(func() {
+				// Some of the inputs are invalid. Only the cost is tested.
+				_, _ = Parse(tt.text, caps)
+			})
+			if allocated > maxAllocated {
+				t.Errorf("Parse allocated %d bytes for a %d-byte input, want at most %d", allocated, len(tt.text), maxAllocated)
+			}
+		})
+	}
+}
+
+// The builders must give the same text as the string concatenation that they
+// replaced, for each token kind.
+func TestParseTokenTextIsKept(t *testing.T) {
+	long := strings.Repeat("ab", 20_000)
+	caps := Capabilities{Transformers: true, Renderers: true}
+
+	cols, err := Parse(`msg.`+long+`|upper|split("x y", 7, z) as my alias |tag('r1')|href(u), count`, caps)
+	if err != nil {
+		t.Fatalf("Parse failed: %v", err)
+	}
+	if len(cols) != 2 {
+		t.Fatalf("got %d columns, want 2", len(cols))
+	}
+	first := cols[0]
+	if first.Name != "msg."+long {
+		t.Errorf("name has %d bytes, want %d", len(first.Name), len(long)+4)
+	}
+	if first.Alias == nil || *first.Alias != "my alias" {
+		t.Errorf("alias = %v, want \"my alias\"", first.Alias)
+	}
+	if len(first.Transformers) != 2 || first.Transformers[0].Name != "upper" || first.Transformers[1].Name != "split" {
+		t.Fatalf("transformers = %+v", first.Transformers)
+	}
+	args := first.Transformers[1].Arguments
+	if len(args) != 3 || args[0] != "x y" || args[1] != 7 || args[2] != "z" {
+		t.Errorf("transformer arguments = %#v, want [\"x y\", 7, \"z\"]", args)
+	}
+	if len(first.Renderers) != 2 || first.Renderers[0].Name != "tag" || first.Renderers[1].Name != "href" {
+		t.Fatalf("renderers = %+v", first.Renderers)
+	}
+	if got := first.Renderers[0].Arguments; len(got) != 1 || got[0] != "r1" {
+		t.Errorf("renderer arguments = %#v, want [\"r1\"]", got)
+	}
+	if cols[1].Name != "count" || cols[1].Alias != nil {
+		t.Errorf("second column = %+v, want count with no alias", cols[1])
+	}
 }

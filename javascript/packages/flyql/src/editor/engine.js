@@ -124,7 +124,7 @@ function extractParentPathFromText(text, segmentStart) {
     let start = segmentStart - 1
     while (start > 0) {
         const c = text[start - 1]
-        if (/[A-Za-z0-9_.]/.test(c)) start--
+        if (/[\p{L}\p{Nd}_.]/u.test(c)) start--
         else break
     }
     return text.substring(start, segmentStart - 1)

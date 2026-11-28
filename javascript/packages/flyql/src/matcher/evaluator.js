@@ -5,6 +5,8 @@ import { FunctionCall, Parameter } from '../core/expression.js'
 import { parseKey } from '../core/key.js'
 import { defaultRegistry } from '../transformers/index.js'
 import { Type } from '../flyql_type.js'
+import { regexEngineMissingError, resolveRegexEngine } from './regex_engine.js'
+import { compileLike, matchLike, resolveMaxLikeSteps } from './like.js'
 
 const DURATION_UNIT_MS = Object.freeze({
     s: 1000,
@@ -124,33 +126,6 @@ function valueInList(value, list) {
     return false
 }
 
-const REGEX_META = new Set('.[]{}()*+?^$|\\'.split(''))
-
-function likeToRegex(pattern) {
-    let result = '^'
-    let escaped = false
-    for (let i = 0; i < pattern.length; i++) {
-        const ch = pattern[i]
-        if (escaped) {
-            escaped = false
-            result += REGEX_META.has(ch) ? '\\' + ch : ch
-        } else if (ch === '\\') {
-            escaped = true
-        } else if (ch === '%') {
-            result += '.*'
-        } else if (ch === '_') {
-            result += '.'
-        } else {
-            result += REGEX_META.has(ch) ? '\\' + ch : ch
-        }
-    }
-    if (escaped) {
-        result += '\\\\'
-    }
-    result += '$'
-    return result
-}
-
 /**
  * Pack Y/M/D into a single number (Y*10000 + M*100 + D) whose numeric
  * ordering mirrors calendar ordering (Decision 27).
@@ -163,9 +138,18 @@ function packDate(year, month, day) {
  * Matcher evaluator for parsed flyql expressions against Record data.
  *
  * @threadsafe no — construct one Evaluator per request/worker. All
- * internal caches (regexCache, _formatterCache, _exprColumnCache,
+ * internal caches (regexCache, _likeCache, _ilikeCache, _formatterCache, _exprColumnCache,
  * _migrationWarned, _invalidTzWarned) are unprotected mutable
  * Map/Set/WeakMap state.
+ *
+ * Options: `registry`, `defaultTimezone`, `columns`, `regexEngine`, and
+ * `maxLikeSteps`.
+ * The `~` and `!~` operators need `regexEngine`: an RE2 implementation such
+ * as `RE2JS` (recommended, linear time), a factory function, or `'native'`
+ * for the built-in RegExp (not safe for untrusted patterns). Without it,
+ * those two operators throw; all other operators work.
+ * `maxLikeSteps` is the work limit for one LIKE/ILIKE comparison (default
+ * `DEFAULT_MAX_LIKE_STEPS`; zero or less removes the limit): see like.js.
  *
  * Warning channel (JS): invalid timezones and Date→DateTime migration
  * warnings go to `console.warn`. Python's matcher emits via both
@@ -180,17 +164,29 @@ export class Evaluator {
         let registry
         let defaultTimezone = 'UTC'
         let columns = null
+        let regexEngine = null
+        let maxLikeSteps = null
         if (optionsOrRegistry !== null && typeof optionsOrRegistry === 'object' && !optionsOrRegistry.get) {
             const opts = optionsOrRegistry
             registry = opts.registry || null
             defaultTimezone = opts.defaultTimezone || 'UTC'
             columns = opts.columns || null
+            regexEngine = opts.regexEngine
+            maxLikeSteps = opts.maxLikeSteps
         } else {
             registry = optionsOrRegistry
             defaultTimezone = maybeOpts.defaultTimezone || 'UTC'
             columns = maybeOpts.columns || null
+            regexEngine = maybeOpts.regexEngine
+            maxLikeSteps = maybeOpts.maxLikeSteps
         }
+        // The engine for `~` and `!~`. There is no default: see regex_engine.js.
+        this._regexFactory = resolveRegexEngine(regexEngine)
+        // The work limit for one LIKE/ILIKE comparison: see like.js.
+        this._maxLikeSteps = resolveMaxLikeSteps(maxLikeSteps)
         this.regexCache = new Map()
+        this._likeCache = new Map()
+        this._ilikeCache = new Map()
         this._registry = registry || defaultRegistry()
         this._defaultTimezone = defaultTimezone
         this._columns = columns
@@ -272,6 +268,9 @@ export class Evaluator {
 
     getRegex(pattern) {
         if (this.regexCache.has(pattern)) return this.regexCache.get(pattern)
+        // No silent fallback to RegExp: the host must select an engine.
+        if (this._regexFactory === null) throw regexEngineMissingError()
+        let regex
         try {
             const flagMatch = pattern.match(/^\(\?([imsu]+)\)/)
             let flags = ''
@@ -280,12 +279,29 @@ export class Evaluator {
                 flags = flagMatch[1]
                 cleanPattern = pattern.slice(flagMatch[0].length)
             }
-            const regex = new RegExp(cleanPattern, flags)
-            this.regexCache.set(pattern, regex)
-            return regex
+            regex = this._regexFactory(cleanPattern, flags)
         } catch (err) {
             throw new FlyqlError(`invalid regex given: ${pattern} -> ${err.message}`)
         }
+        if (!regex || typeof regex.test !== 'function') {
+            throw new FlyqlError('invalid regexEngine: the compiled pattern has no test() function')
+        }
+        this.regexCache.set(pattern, regex)
+        return regex
+    }
+
+    getLike(pattern, ignoreCase) {
+        const cache = ignoreCase ? this._ilikeCache : this._likeCache
+        let compiled = cache.get(pattern)
+        if (compiled === undefined) {
+            compiled = compileLike(pattern, ignoreCase)
+            cache.set(pattern, compiled)
+        }
+        return compiled
+    }
+
+    _matchLike(pattern, value, ignoreCase) {
+        return matchLike(this.getLike(toString(pattern), ignoreCase), toString(value), this._maxLikeSteps)
     }
 
     evaluate(node, record) {
@@ -485,24 +501,16 @@ export class Evaluator {
                 const regex = this.getRegex(toString(exprValue))
                 return !regex.test(toString(value))
             }
-            case Operator.LIKE: {
-                const regex = this.getRegex(likeToRegex(toString(exprValue)))
-                return regex.test(toString(value))
-            }
-            case Operator.NOT_LIKE: {
+            case Operator.LIKE:
+                return this._matchLike(exprValue, value, false)
+            case Operator.NOT_LIKE:
                 if (value === null || value === undefined) return false
-                const regex = this.getRegex(likeToRegex(toString(exprValue)))
-                return !regex.test(toString(value))
-            }
-            case Operator.ILIKE: {
-                const regex = this.getRegex('(?i)' + likeToRegex(toString(exprValue)))
-                return regex.test(toString(value))
-            }
-            case Operator.NOT_ILIKE: {
+                return !this._matchLike(exprValue, value, false)
+            case Operator.ILIKE:
+                return this._matchLike(exprValue, value, true)
+            case Operator.NOT_ILIKE:
                 if (value === null || value === undefined) return false
-                const regex = this.getRegex('(?i)' + likeToRegex(toString(exprValue)))
-                return !regex.test(toString(value))
-            }
+                return !this._matchLike(exprValue, value, true)
             case Operator.GREATER_THAN:
                 return compareGreater(value, exprValue)
             case Operator.LOWER_THAN:

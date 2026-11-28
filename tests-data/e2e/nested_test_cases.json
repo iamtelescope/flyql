@@ -1,0 +1,265 @@
+{
+  "version": "1.0",
+  "description": "E2E WHERE cases for nested columns. Columns: <database>/columns.json plus <database>/nested_columns.json.",
+  "tests": [
+    {
+      "name": "nested_child_equals",
+      "flyql": "entry.text = 'hello'",
+      "expected_ids": [
+        1
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "nested_child_regex",
+      "flyql": "entry.text ~ '^hello'",
+      "expected_ids": [
+        1,
+        3,
+        6
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "nested_child_like_and_not",
+      "flyql": "entry.text like 'hello%' and not entry.owner.name = 'alice'",
+      "expected_ids": [
+        3,
+        6
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "nested_child_has",
+      "flyql": "entry.text has 'test'",
+      "expected_ids": [
+        5,
+        6
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "nested_child_without_raw_identifier",
+      "flyql": "entry.count > 42",
+      "expected_ids": [
+        3,
+        6
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "nested_child_in_numbers",
+      "flyql": "entry.count in [10, 5]",
+      "expected_ids": [
+        2,
+        5
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "nested_child_truthy",
+      "flyql": "entry.active",
+      "expected_ids": [
+        1,
+        3,
+        5,
+        6
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "nested_child_falsy",
+      "flyql": "not entry.active",
+      "expected_ids": [
+        2,
+        4
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "nested_child_with_values",
+      "flyql": "entry.env = 'prod'",
+      "expected_ids": [
+        1,
+        4
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "nested_child_with_values_in",
+      "flyql": "entry.env in ['dev', 'staging']",
+      "expected_ids": [
+        2,
+        3,
+        5,
+        6
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "nested_child_with_values_not_in",
+      "flyql": "entry.env not in ['dev', 'staging']",
+      "expected_ids": [
+        1,
+        4
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "nested_deep_child_expression",
+      "flyql": "entry.owner.upper_name = 'ALICE'",
+      "expected_ids": [
+        1,
+        4
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "nested_deep_child_transformer",
+      "flyql": "entry.owner.name|upper = 'BOB'",
+      "expected_ids": [
+        2,
+        5
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "nested_deep_child_in",
+      "flyql": "entry.owner.name in ['dave', 'charlie']",
+      "expected_ids": [
+        3,
+        6
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "nested_child_json_path",
+      "flyql": "entry.meta.region = 'us-east'",
+      "expected_ids": [
+        1,
+        3,
+        5
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "nested_child_json_path_and_number",
+      "flyql": "entry.meta.tier = 'premium' and entry.count > 100",
+      "expected_ids": [
+        6
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "nested_child_and_flat_column",
+      "flyql": "entry.text = 'world' or status = 404",
+      "expected_ids": [
+        2,
+        3
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "nested_child_rhs_flat_column",
+      "flyql": "entry.count = count",
+      "expected_ids": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "nested_flat_rhs_child_column",
+      "flyql": "status > entry.count",
+      "expected_ids": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    }
+  ]
+}

@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	flyql "github.com/iamtelescope/flyql/golang"
+	flyql "github.com/iamtelescope/flyql/golang/v2"
 )
 
 func newDateTimeSchema(t *testing.T, raw map[string]any) *flyql.ColumnSchema {

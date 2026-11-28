@@ -7,11 +7,11 @@ import (
 	"strconv"
 	"strings"
 
-	flyql "github.com/iamtelescope/flyql/golang"
-	"github.com/iamtelescope/flyql/golang/flyqltype"
-	"github.com/iamtelescope/flyql/golang/generators/common"
-	"github.com/iamtelescope/flyql/golang/literal"
-	"github.com/iamtelescope/flyql/golang/transformers"
+	flyql "github.com/iamtelescope/flyql/golang/v2"
+	"github.com/iamtelescope/flyql/golang/v2/flyqltype"
+	"github.com/iamtelescope/flyql/golang/v2/generators/common"
+	"github.com/iamtelescope/flyql/golang/v2/literal"
+	"github.com/iamtelescope/flyql/golang/v2/transformers"
 )
 
 func applyTransformerSQL(columnRef string, keyTransformers []flyql.Transformer, dialect string, registry *transformers.TransformerRegistry) (string, error) {
@@ -341,6 +341,16 @@ func ExpressionToSQL(expr *flyql.Expression, columns map[string]*Column, registr
 }
 
 func ExpressionToSQLWithOptions(expr *flyql.Expression, columns map[string]*Column, options *GeneratorOptions, registry ...*transformers.TransformerRegistry) (string, error) {
+	return expressionToSQL(expr, expandColumns(columns), options, registry...)
+}
+
+// expressionToSQL generates the SQL of one expression. `columns` must come
+// from expandColumns.
+func expressionToSQL(expr *flyql.Expression, columns map[string]*Column, options *GeneratorOptions, registry ...*transformers.TransformerRegistry) (string, error) {
+	expr, err := resolveNestedKey(expr, columns)
+	if err != nil {
+		return "", err
+	}
 	if expr.ValueType == literal.Parameter {
 		if p, ok := expr.Value.(*flyql.Parameter); ok {
 			return "", fmt.Errorf("unbound parameter '$%s' — call BindParams() before generating SQL", p.Name)
@@ -841,6 +851,10 @@ func truthyExpressionToSQL(expr *flyql.Expression, columns map[string]*Column) (
 }
 
 func falsyExpressionToSQL(expr *flyql.Expression, columns map[string]*Column) (string, error) {
+	expr, err := resolveNestedKey(expr, columns)
+	if err != nil {
+		return "", err
+	}
 	columnName := expr.Key.Segments[0]
 	column, ok := columns[columnName]
 	if !ok {
@@ -1335,14 +1349,16 @@ func findSingleLeafExpression(node *flyql.Node) *flyql.Expression {
 }
 
 func ToSQLWhereWithOptions(root *flyql.Node, columns map[string]*Column, options *GeneratorOptions, registry ...*transformers.TransformerRegistry) (string, error) {
-	text, _, err := toSQLWhereInternal(root, columns, options, registry...)
+	text, _, err := toSQLWhereInternal(root, expandColumns(columns), options, registry...)
 	return text, err
 }
 
 func ToSQLWhere(root *flyql.Node, columns map[string]*Column, registry ...*transformers.TransformerRegistry) (string, error) {
-	text, _, err := toSQLWhereInternal(root, columns, nil, registry...)
+	text, _, err := toSQLWhereInternal(root, expandColumns(columns), nil, registry...)
 	return text, err
 }
+
+// toSQLWhereInternal walks the tree. `columns` must come from expandColumns.
 
 func toSQLWhereInternal(root *flyql.Node, columns map[string]*Column, options *GeneratorOptions, registry ...*transformers.TransformerRegistry) (string, string, error) {
 	if root == nil {
@@ -1367,7 +1383,7 @@ func toSQLWhereInternal(root *flyql.Node, columns map[string]*Column, options *G
 			text = sql
 			isNegated = false
 		} else {
-			sql, err := ExpressionToSQLWithOptions(root.Expression, columns, opts, registry...)
+			sql, err := expressionToSQL(root.Expression, columns, opts, registry...)
 			if err != nil {
 				return "", "", err
 			}

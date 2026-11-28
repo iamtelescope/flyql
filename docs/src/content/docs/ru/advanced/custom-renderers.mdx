@@ -4,30 +4,30 @@ description: Регистрация определений рендереров 
 ---
 
 :::note
-Рендереры никогда не выполняются внутри flyql -- ваше приложение отвечает за
+Рендереры никогда не выполняются внутри flyql — ваше приложение отвечает за
 интерпретацию `parsed_column.renderers` и отображение значения.
 :::
 
 :::note
-`metadata` -- произвольный объект, определяемый разработчиком. Ядро flyql и редактор
+`metadata` имеет свободную форму и определяется разработчиком. Ядро flyql и редактор
 никогда не читают из него конкретные ключи. Если вам нужны стандартизированные поля,
-определите их в вашем приложении и задокументируйте рядом с зарегистрированными рендерерами.
+определите их в своём приложении и задокументируйте рядом с зарегистрированными рендерерами.
 :::
 
-См. [страницу синтаксиса рендереров](/syntax/renderers/) для грамматики и
-семантики. Эта страница описывает API регистрации для добавления собственных
+Грамматика и семантика описаны на [странице синтаксиса рендереров](/ru/syntax/renderers/).
+Эта страница описывает API регистрации для добавления собственных
 рендереров в валидатор и редактор.
 
 ## Интерфейс Renderer
 
 `Renderer` объявляет:
 
-- **`name`** -- идентификатор, который пользователи вводят после пайпа алиаса
-- **`arg_schema`** -- кортеж записей `ArgSpec(type, required)`, управляющих
+- **`name`** — идентификатор, который пользователи вводят после пайпа алиаса
+- **`arg_schema`** — кортеж записей `ArgSpec(type, required)`, управляющих
   валидацией количества и типов аргументов
-- **`metadata`** -- необязательный произвольный dict/map/объект для использования
-  приложением; flyql никогда не инспектирует его содержимое
-- **`diagnose(args, parsed_column)`** -- необязательный хук для каждого рендерера,
+- **`metadata`** — необязательный dict/map/объект свободной формы для использования
+  приложением; flyql никогда не проверяет его содержимое
+- **`diagnose(args, parsed_column)`** — необязательный хук для каждого рендерера,
   возвращающий `Diagnostic[]` для пользовательской валидации
 
 ## Пример на Python
@@ -68,13 +68,13 @@ registry.register(HrefRenderer())
 cols = parse('url as link|href("/users/{{value}}")',
              capabilities={"transformers": True, "renderers": True})
 
-# ...затем запустите валидатор с обоими реестрами:
+# ...then run the validator with both registries:
 diags = diagnose(cols, schema, renderer_registry=registry)
 ```
 
 ## Хук цепочки на уровне реестра
 
-Для правил на уровне цепочки (например, "запретить `href` после `truncate`") используйте
+Для правил на уровне цепочки (например, «запретить `href` после `truncate`») используйте
 `set_diagnose`:
 
 ```python
@@ -100,10 +100,10 @@ registry.set_diagnose(chain_rule)
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang"
-    "github.com/iamtelescope/flyql/golang/columns"
-    "github.com/iamtelescope/flyql/golang/flyqltype"
-    "github.com/iamtelescope/flyql/golang/transformers"
+    flyql "github.com/iamtelescope/flyql/golang/v2"
+    "github.com/iamtelescope/flyql/golang/v2/columns"
+    "github.com/iamtelescope/flyql/golang/v2/flyqltype"
+    "github.com/iamtelescope/flyql/golang/v2/transformers"
 )
 
 type HrefRenderer struct{ columns.BaseRenderer }
@@ -170,12 +170,12 @@ Vue-компонент `FlyqlColumns` принимает проп `rendererRegis
 ```
 
 Когда `rendererRegistry` опущен или равен `null`, разбор рендереров полностью
-отключён -- пользователи, вводящие `|` после алиаса, увидят отклонение на уровне
-парсера, а не диагностики `unknown_renderer` при каждом нажатии клавиши. См.
-[Компонент Columns](/editor/columns-component/) для полного описания пропов.
+отключён — пользователи, вводящие `|` после алиаса, увидят отклонение на уровне
+парсера, а не диагностики `unknown_renderer` при каждом нажатии клавиши. Полный
+справочник пропов — на странице [Компонент колонок](/ru/editor/columns-component/).
 
 ## См. также
 
-- [Синтаксис рендереров](/syntax/renderers/) -- грамматика и семантика
-- [Пользовательские трансформеры](/advanced/custom-transformers/) -- API регистрации
+- [Синтаксис рендереров](/ru/syntax/renderers/) — грамматика и семантика
+- [Пользовательские трансформеры](/ru/advanced/custom-transformers/) — API регистрации
   для родственной системы трансформеров

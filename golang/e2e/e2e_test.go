@@ -10,9 +10,9 @@ import (
 	"sync"
 	"testing"
 
-	clickhousegen "github.com/iamtelescope/flyql/golang/generators/clickhouse"
-	postgresqlgen "github.com/iamtelescope/flyql/golang/generators/postgresql"
-	starrocksgen "github.com/iamtelescope/flyql/golang/generators/starrocks"
+	clickhousegen "github.com/iamtelescope/flyql/golang/v2/generators/clickhouse"
+	postgresqlgen "github.com/iamtelescope/flyql/golang/v2/generators/postgresql"
+	starrocksgen "github.com/iamtelescope/flyql/golang/v2/generators/starrocks"
 )
 
 // ---------- shared test data types ----------
@@ -62,8 +62,38 @@ type testResult struct {
 	ReturnedIDs  []int      `json:"returned_ids,omitempty"`
 	ExpectedRows [][]string `json:"expected_rows,omitempty"`
 	ReturnedRows [][]string `json:"returned_rows,omitempty"`
-	Passed       bool       `json:"passed"`
-	Error        string     `json:"error"`
+	// ExpectedError and DatabaseError are set for kind "where_error": the
+	// database must reject the generated SQL with an error that contains
+	// ExpectedError.
+	ExpectedError string `json:"expected_error,omitempty"`
+	DatabaseError string `json:"database_error,omitempty"`
+	Passed        bool   `json:"passed"`
+	Error         string `json:"error"`
+}
+
+// errorTestCase is a case where the database must reject the generated SQL.
+type errorTestCase struct {
+	Name                  string   `json:"name"`
+	FlyQL                 string   `json:"flyql"`
+	Databases             []string `json:"databases"`
+	ExpectedErrorContains string   `json:"expected_error_contains"`
+}
+
+type errorTestCasesFile struct {
+	Tests []errorTestCase `json:"tests"`
+}
+
+func loadErrorTestCases(t *testing.T) []errorTestCase {
+	t.Helper()
+	data, err := os.ReadFile(testDataPath("error_test_cases.json"))
+	if err != nil {
+		t.Fatalf("read error_test_cases.json: %v", err)
+	}
+	var f errorTestCasesFile
+	if err := json.Unmarshal(data, &f); err != nil {
+		t.Fatalf("parse error_test_cases.json: %v", err)
+	}
+	return f.Tests
 }
 
 type jsonReport struct {
@@ -173,6 +203,71 @@ func loadTestCases(t *testing.T) []testCase {
 		t.Fatalf("parse test_cases.json: %v", err)
 	}
 	return f.Tests
+}
+
+// loadNestedTestCases reads the WHERE cases for nested columns. They need
+// the columns of nested_columns.json: see the add*NestedColumns functions.
+func loadNestedTestCases(t *testing.T) []testCase {
+	t.Helper()
+	data, err := os.ReadFile(testDataPath("nested_test_cases.json"))
+	if err != nil {
+		t.Fatalf("read nested_test_cases.json: %v", err)
+	}
+	var f testCasesFile
+	if err := json.Unmarshal(data, &f); err != nil {
+		t.Fatalf("parse nested_test_cases.json: %v", err)
+	}
+	if len(f.Tests) == 0 {
+		t.Fatalf("nested_test_cases.json has no tests")
+	}
+	return f.Tests
+}
+
+func readNestedColumns(t *testing.T, database string, into any) {
+	t.Helper()
+	data, err := os.ReadFile(testDataPath(database, "nested_columns.json"))
+	if err != nil {
+		t.Fatalf("read %s nested_columns.json: %v", database, err)
+	}
+	if err := json.Unmarshal(data, into); err != nil {
+		t.Fatalf("parse %s nested_columns.json: %v", database, err)
+	}
+}
+
+// addClickHouseNestedColumns adds the nested columns to a column map.
+func addClickHouseNestedColumns(t *testing.T, cols map[string]*clickhousegen.Column) {
+	t.Helper()
+	var f struct {
+		Columns map[string]clickhousegen.ColumnDef `json:"columns"`
+	}
+	readNestedColumns(t, "clickhouse", &f)
+	for name, def := range f.Columns {
+		cols[name] = clickhousegen.NewColumn(def)
+	}
+}
+
+// addPostgreSQLNestedColumns adds the nested columns to a column map.
+func addPostgreSQLNestedColumns(t *testing.T, cols map[string]*postgresqlgen.Column) {
+	t.Helper()
+	var f struct {
+		Columns map[string]postgresqlgen.ColumnDef `json:"columns"`
+	}
+	readNestedColumns(t, "postgresql", &f)
+	for name, def := range f.Columns {
+		cols[name] = postgresqlgen.NewColumn(def)
+	}
+}
+
+// addStarRocksNestedColumns adds the nested columns to a column map.
+func addStarRocksNestedColumns(t *testing.T, cols map[string]*starrocksgen.Column) {
+	t.Helper()
+	var f struct {
+		Columns map[string]starrocksgen.ColumnDef `json:"columns"`
+	}
+	readNestedColumns(t, "starrocks", &f)
+	for name, def := range f.Columns {
+		cols[name] = starrocksgen.NewColumn(def)
+	}
 }
 
 func loadClickHouseColumns(t *testing.T) map[string]*clickhousegen.Column {

@@ -3,6 +3,14 @@ title: Python क्विकस्टार्ट
 description: Python प्रोजेक्ट में FlyQL इंस्टॉल और उपयोग करें
 ---
 
+import { Code } from '@astrojs/starlight/components'
+import parseSnippet from '@snippets/python/getting_started/parse.py?raw'
+import generateSnippet from '@snippets/python/getting_started/generate_clickhouse.py?raw'
+import matchSnippet from '@snippets/python/getting_started/match.py?raw'
+import columnsSnippet from '@snippets/python/getting_started/columns.py?raw'
+import transformersSnippet from '@snippets/python/getting_started/transformers.py?raw'
+import parametersSnippet from '@snippets/python/getting_started/parameters.py?raw'
+
 ## इंस्टॉलेशन
 
 Python के लिए FlyQL PyPI पर उपलब्ध है:
@@ -17,105 +25,37 @@ pip install flyql
 
 ## क्वेरी पार्स करें
 
-```python
-from flyql import parse
-
-result = parse("status = 200 and active")
-print(result.root)
-```
+<Code code={parseSnippet.trim()} lang="python" />
 
 `parse()` AST का प्रतिनिधित्व करने वाले `root` नोड के साथ एक `ParseResult` ऑब्जेक्ट लौटाता है। अमान्य इनपुट पर यह `ParserError` उत्पन्न करता है।
 
 ## SQL उत्पन्न करें
 
-AST को पैरामीटराइज़्ड WHERE क्लॉज़ में बदलने के लिए जनरेटर का उपयोग करें। प्रत्येक डेटाबेस बोली का अपना जनरेटर है।
+AST को WHERE क्लॉज़ में बदलने के लिए जनरेटर का उपयोग करें। प्रत्येक डेटाबेस डायलेक्ट का अपना जनरेटर है।
 
 ### ClickHouse
 
-```python
-from flyql import parse
-from flyql.generators.clickhouse.generator import to_sql_where
-from flyql.generators.clickhouse.column import Column
-
-result = parse("status >= 400 and host like 'prod%'")
-
-columns = {
-    "status": Column("status", False, "UInt32"),
-    "host": Column("host", False, "String"),
-}
-
-sql = to_sql_where(result.root, columns)
-print(sql)
-```
+<Code code={generateSnippet.trim()} lang="python" />
 
 PostgreSQL और StarRocks जनरेटर समान पैटर्न का पालन करते हैं — इसके बजाय `flyql.generators.postgresql` या `flyql.generators.starrocks` से इम्पोर्ट करें।
 
 ## इन-मेमोरी मैच
 
-SQL उत्पन्न किए बिना डेटा रिकॉर्ड के विरुद्ध क्वेरी का मूल्यांकन करें:
+SQL उत्पन्न किए बिना डेटा रिकॉर्ड के विरुद्ध क्वेरी का मूल्यांकन करें। Python में शीर्ष-स्तरीय `match(query, data)` हेल्पर नहीं है (Go और JavaScript में है) — सीधे `Evaluator` का उपयोग करें:
 
-```python
-from flyql import parse
-from flyql.matcher import Evaluator, Record
+<Code code={matchSnippet.trim()} lang="python" />
 
+## कॉलम अभिव्यक्ति पार्स करें
 
-result = parse("status = 200 and active")
+कॉलम अभिव्यक्ति को खंडों, ट्रांसफ़ॉर्मर, और एलियास के साथ संरचित डेटा में पार्स करें:
 
-data = {
-    "status": 200,
-    "active": True,
-    "host": "prod-api-01",
-}
-
-evaluator = Evaluator()
-matches = evaluator.evaluate(result.root, Record(data))
-print(f"Matches: {matches}")  # True
-```
-
-## कॉलम एक्सप्रेशन पार्स करें
-
-कॉलम एक्सप्रेशन को सेगमेंट, ट्रांसफ़ॉर्मर, और उपनामों के साथ संरचित डेटा में पार्स करें:
-
-```python
-from flyql.columns import parse, parse_to_json
-
-# Parse basic columns (transformers disabled by default)
-parsed = parse("message, status")
-for col in parsed:
-    print(f"{col.name} (display: {col.display_name!r}, segments: {col.segments})")
-
-# Enable transformers via capabilities
-with_transforms = parse("message|chars(25) as msg, status", capabilities={"transformers": True})
-
-# Or serialize directly to JSON for API responses
-json_str = parse_to_json("message, status|upper", capabilities={"transformers": True})
-print(json_str)
-```
+<Code code={columnsSnippet.trim()} lang="python" />
 
 ## पैरामीटराइज़्ड क्वेरी
 
 `$name` और `$1` प्लेसहोल्डर का उपयोग करें, फिर रनटाइम पर `bind_params()` के साथ उन्हें हल करें:
 
-```python
-from flyql import parse, bind_params
-from flyql.generators.clickhouse.generator import to_sql_where
-from flyql.generators.clickhouse.column import Column
-
-# Named parameters
-ast = parse("status = $code and env = $env")
-bind_params(ast.root, {"code": 200, "env": "prod"})
-
-columns = {
-    "status": Column("status", False, "UInt32"),
-    "env": Column("env", False, "String"),
-}
-sql = to_sql_where(ast.root, columns)
-print(sql)
-
-# Positional parameters
-ast = parse("status = $1 and env = $2")
-bind_params(ast.root, {"1": 200, "2": "prod"})
-```
+<Code code={parametersSnippet.trim()} lang="python" />
 
 पूर्ण संदर्भ के लिए [पैरामीटर](/hi/syntax/parameters/) देखें।
 
@@ -123,18 +63,7 @@ bind_params(ast.root, {"1": 200, "2": "prod"})
 
 ट्रांसफ़ॉर्मर के साथ क्वेरी पार्स करें और SQL उत्पन्न करें:
 
-```python
-from flyql import parse
-from flyql.generators.clickhouse.generator import to_sql_where, Column
-
-# Parse a transformer query
-result = parse("message|upper = 'ERROR'")
-
-# Generate SQL for ClickHouse
-columns = {"message": Column("message", False, "String")}
-sql = to_sql_where(result.root, columns)
-print(sql)  # equals(upper(message), 'ERROR')
-```
+<Code code={transformersSnippet.trim()} lang="python" />
 
 पूर्ण सिंटैक्स संदर्भ के लिए [ट्रांसफ़ॉर्मर](/hi/syntax/transformers/) देखें।
 

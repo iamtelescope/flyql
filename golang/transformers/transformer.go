@@ -1,6 +1,55 @@
 package transformers
 
-import "github.com/iamtelescope/flyql/golang/flyqltype"
+import (
+	"fmt"
+	"strings"
+
+	"github.com/iamtelescope/flyql/golang/v2/flyqltype"
+)
+
+var sqlEscapeCharsMap = map[rune]string{
+	'\b':   "\\b",
+	'\f':   "\\f",
+	'\r':   "\\r",
+	'\n':   "\\n",
+	'\t':   "\\t",
+	'\x00': "\\0",
+	'\a':   "\\a",
+	'\v':   "\\v",
+	'\\':   "\\\\",
+	'\'':   "\\'",
+}
+
+// SQLStringLiteral encodes value as a SQL string literal for dialect.
+//
+// Transformer arguments come from the query text, thus they are untrusted
+// input. Each Transformer.SQL implementation must use this function (or an
+// equivalent dialect-aware encoder) before it puts an argument into the SQL
+// text.
+//
+// ClickHouse and StarRocks read backslash escapes in a plain '...' literal.
+// PostgreSQL reads them only in an escape-string literal (E'...'), so that
+// prefix is added when the value needs an escape.
+func SQLStringLiteral(dialect string, value any) string {
+	text, ok := value.(string)
+	if !ok {
+		text = fmt.Sprintf("%v", value)
+	}
+	needsEscape := false
+	var body strings.Builder
+	for _, c := range text {
+		if escaped, found := sqlEscapeCharsMap[c]; found {
+			body.WriteString(escaped)
+			needsEscape = true
+		} else {
+			body.WriteRune(c)
+		}
+	}
+	if dialect == "postgresql" && needsEscape {
+		return "E'" + body.String() + "'"
+	}
+	return "'" + body.String() + "'"
+}
 
 // ArgSpec describes a single argument in a transformer's schema.
 type ArgSpec struct {

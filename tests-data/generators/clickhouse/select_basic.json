@@ -50,6 +50,18 @@
       "input": "message as msg, count as num",
       "expected_result": "success",
       "expected_sql": "message AS `msg`, count AS `num`"
+    },
+    {
+      "name": "non_ascii_column",
+      "input": "имя",
+      "expected_result": "success",
+      "expected_sql": "`имя`"
+    },
+    {
+      "name": "non_ascii_column_with_ascii_alias",
+      "input": "имя as nm",
+      "expected_result": "success",
+      "expected_sql": "`имя` AS `nm`"
     }
   ]
 }

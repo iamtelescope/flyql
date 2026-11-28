@@ -14,7 +14,7 @@ Usa rutas separadas por puntos para acceder a campos anidados en JSON, Map o dat
 <FlyqlCode code={`response.headers.content_type = "application/json"`} />
 <FlyqlCode code={`metadata.labels.env = 'prod'`} />
 
-Cada segmento separado por puntos recorre un nivel dentro de la estructura anidada. Los generadores SQL traducen estas rutas a la sintaxis correcta para cada dialecto de base de datos: acceso a rutas JSON, búsquedas en Map, etc.
+Cada segmento separado por puntos recorre un nivel dentro de la estructura anidada. Los generadores SQL traducen estas rutas a la sintaxis correcta para cada dialecto de base de datos (acceso por ruta JSON, búsquedas en Map, etc.).
 
 ## Segmentos de clave entre comillas
 
@@ -23,7 +23,7 @@ Cuando un segmento de clave contiene un punto, enciérralo entre comillas para q
 <FlyqlCode code={`"foo.bar".baz = value`} />
 
 Aquí:
-- `"foo.bar"` es un único segmento de clave, el punto es literal
+- `"foo.bar"` es un único segmento de clave (el punto es literal)
 - <FlyqlToken type="key">baz</FlyqlToken> es un hijo de `"foo.bar"`
 
 Sin comillas, <FlyqlToken type="key">foo.bar.baz</FlyqlToken> serían tres segmentos: <FlyqlToken type="key">foo</FlyqlToken> → <FlyqlToken type="key">bar</FlyqlToken> → <FlyqlToken type="key">baz</FlyqlToken>.
@@ -41,9 +41,33 @@ Solo hay que entrecomillar los segmentos que contienen puntos:
 
 Los identificadores entrecomillados también permiten usar [palabras reservadas](/es/syntax/reserved-words/) como nombres de columna — por ejemplo, <FlyqlCode code={`"not" = 1`} inline />.
 
+## Caracteres en los nombres de clave
+
+Un segmento de clave sin comillas puede contener:
+
+- letras de cualquier sistema de escritura (latino, cirílico, griego, CJK, árabe y otros)
+- dígitos decimales de cualquier sistema de escritura
+- los caracteres `_`, `-`, `:`, `/` y `@`
+
+<FlyqlCode code={`имя = 'алиса' and данные.город = 'москва'`} />
+<FlyqlCode code={`名前 = 'x' or café = 'y'`} />
+
+Todos los demás caracteres necesitan comillas. Por ejemplo, un espacio, un símbolo como `€`, un emoji o un carácter que no es una letra ni un dígito decimal (`½`, `²`):
+
+<FlyqlCode code={`"unit price €" > 10`} />
+
+La misma regla se aplica a una referencia a columna sin comillas en el lado del valor (<FlyqlCode code={`name = имя`} inline />) y a los nombres de columna y alias en una [lista de columnas](/es/syntax/renderers/).
+
+La regla es la misma en Python, Go y JavaScript, con dos limitaciones:
+
+- **Python acepta algunos caracteres más** en un nombre sin comillas. Su comprobación es `str.isalnum()`, que también acepta caracteres numéricos como `½` y `Ⅷ`. Go y JavaScript solo aceptan letras (categoría Unicode `L`) y dígitos decimales (categoría `Nd`). Si una consulta debe funcionar en los tres lenguajes, pon entre comillas los nombres que tengan un carácter de este tipo.
+- **El parser de listas de columnas de JavaScript** lee unidades de código UTF-16. En una lista de columnas, pon entre comillas los nombres que tengan una letra fuera del Plano Multilingüe Básico (por ejemplo, `𝓐`). El parser de consultas de JavaScript no tiene esta limitación.
+
+Cada generador SQL entrecomilla el nombre como requiere su dialecto. Por ejemplo, ClickHouse solo acepta un identificador sin comillas si es ASCII, así que el generador de ClickHouse emite `` `имя` `` entre backticks.
+
 ## Profundidad de ruta
 
-No hay límite de profundidad de anidación:
+No hay límite en la profundidad de anidamiento:
 
 <FlyqlCode code={`a.b.c.d.e = value`} />
 
@@ -59,14 +83,14 @@ Las claves anidadas funcionan con todos los operadores:
 <FlyqlCode code={`request.headers.content_type != "text/html"`} />
 <FlyqlCode code={`not request.authenticated`} />
 
-## Acceso a elementos de matriz
+## Acceso a elementos de array
 
-Para columnas de tipo matriz, utiliza segmentos de ruta numéricos basados en cero para acceder a los elementos:
+Para las columnas de tipo array, usa segmentos de ruta numéricos que empiezan en cero para acceder a los elementos:
 
 <FlyqlCode code={`tags.0 = 'important'`} />
 <FlyqlCode code={`tags.1 = 'second'`} />
 
-La indexación de matrices en FlyQL es **basada en 0 en todos los dialectos SQL y en el matcher en memoria**. Los generadores traducen el índice de flyql a la convención SQL nativa de cada destino: las matrices en ClickHouse, StarRocks y PostgreSQL están indexadas a partir de 1 a nivel de SQL, por lo que `tags.0` en flyql se emite como `tags[1]` en cada dialecto (con el entrecomillado de identificadores y la forma de función específicos del dialecto). Esto significa que la misma expresión flyql produce distintas cadenas SQL por dialecto pero **se evalúa al mismo resultado** sobre los mismos datos subyacentes.
+La indexación de arrays en FlyQL **empieza en 0 en todos los dialectos SQL y en el matcher en memoria**. Los generadores traducen el índice de flyql a la convención SQL nativa de cada destino — los arrays de ClickHouse, StarRocks y PostgreSQL se indexan a partir de 1 en la capa SQL, por lo que `tags.0` en flyql se emite como `tags[1]` en cada dialecto (con el entrecomillado de identificadores y la forma de función específicos del dialecto). Esto significa que la misma expresión flyql produce strings SQL distintos en cada dialecto, pero **da el mismo resultado** sobre los mismos datos subyacentes.
 
 ## Ejemplos
 

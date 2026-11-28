@@ -8,6 +8,7 @@ import SqlExamplesTable from '../../../../components/SqlExamplesTable.astro'
 import { rows as basicExamples } from '../../../../snippets/sql/postgresql/basic-examples.js'
 import { rows as booleanOperators } from '../../../../snippets/sql/postgresql/boolean-operators.js'
 import { rows as listMembership } from '../../../../snippets/sql/postgresql/list-membership.js'
+import { rows as truthyChecks } from '../../../../snippets/sql/postgresql/truthy-checks.js'
 import { rows as containment } from '../../../../snippets/sql/postgresql/containment.js'
 import { rows as jsonbString } from '../../../../snippets/sql/postgresql/jsonb-string.js'
 import { rows as jsonbNumeric } from '../../../../snippets/sql/postgresql/jsonb-numeric.js'
@@ -15,21 +16,32 @@ import { rows as hstoreColumns } from '../../../../snippets/sql/postgresql/hstor
 import { rows as arrayColumns } from '../../../../snippets/sql/postgresql/array-columns.js'
 import { rows as transformers } from '../../../../snippets/sql/postgresql/transformers.js'
 
-El SQL de PostgreSQL usa identificadores entre comillas dobles, <FlyqlToken type="operator">{'~'}</FlyqlToken> para regex, <FlyqlToken type="operator">and</FlyqlToken>/<FlyqlToken type="operator">or</FlyqlToken> en mayúsculas y operadores JSONB para acceso anidado.
+El SQL de PostgreSQL usa identificadores entre comillas dobles, <FlyqlToken type="operator">{'~'}</FlyqlToken> para regex, <FlyqlToken type="operator">and</FlyqlToken>/<FlyqlToken type="operator">or</FlyqlToken> en mayúsculas y operadores JSONB para el acceso anidado.
 
 ## Ejemplos básicos
 
-<SqlExamplesTable rows={basicExamples} />
+<SqlExamplesTable rows={basicExamples} sqlHeader="SQL generado" />
 
 ## Operadores booleanos
 
-PostgreSQL usa <FlyqlToken type="operator">and</FlyqlToken>/<FlyqlToken type="operator">or</FlyqlToken> en mayúsculas, a diferencia de ClickHouse y StarRocks:
+PostgreSQL emite `AND`/`OR` en mayúsculas:
 
-<SqlExamplesTable rows={booleanOperators} />
+<SqlExamplesTable rows={booleanOperators} sqlHeader="SQL generado" />
 
 ## Pertenencia a listas
 
-<SqlExamplesTable rows={listMembership} />
+<SqlExamplesTable rows={listMembership} sqlHeader="SQL generado" />
+
+## Comprobaciones truthy
+
+Una referencia a columna sin más (`active`, `not active`) genera SQL adaptado al tipo — no existe una única expresión "is truthy", porque lo que se considera falsy difiere según el tipo de columna.
+
+<SqlExamplesTable
+    rows={truthyChecks}
+    sqlHeader="SQL generado"
+    metaHeader="Tipo de columna"
+    metaLabels={['String', 'Int / Float', 'Bool', 'Date', 'String con negación']}
+/>
 
 ## Contención (`has` / `not has`)
 
@@ -37,51 +49,61 @@ El operador <FlyqlToken type="operator">has</FlyqlToken> genera SQL distinto seg
 
 <SqlExamplesTable
     rows={containment}
+    sqlHeader="SQL generado"
     metaHeader="Tipo de columna"
-    metaLabels={["String", "String con negación", "Array", "Array con negación", "JSONB", "JSONB con negación", "Hstore"]}
+    metaLabels={[
+        'String',
+        'String (con negación)',
+        'Array',
+        'Array (con negación)',
+        'JSONB',
+        'JSONB (con negación)',
+        'Hstore',
+    ]}
 />
 
 ## Columnas JSONB
 
-PostgreSQL usa operadores JSONB con comprobación de tipo mediante `jsonb_typeof()`:
+PostgreSQL usa operadores JSONB con comprobación de tipo mediante `jsonb_typeof()`. La envoltura de dos ramas es la salida compuesta de la función auxiliar de hoja — se mantiene después de la simplificación del árbol WHERE de nivel superior.
 
 ### Comparación de strings
 
-<SqlExamplesTable rows={jsonbString} />
+<SqlExamplesTable rows={jsonbString} sqlHeader="SQL generado" />
 
 ### Comparación numérica
 
-Las comparaciones numéricas convierten el valor extraído:
+Las comparaciones numéricas aplican un cast al valor extraído:
 
-<SqlExamplesTable rows={jsonbNumeric} />
+<SqlExamplesTable rows={jsonbNumeric} sqlHeader="SQL generado" />
 
 ### Operadores JSONB
 
-- `->` devuelve JSONB y se usa para el recorrido intermedio de la ruta
-- `->>` devuelve texto y se usa para extraer el valor final
-- `jsonb_typeof()` comprueba el tipo JSON antes de comparar
+- `->` devuelve JSONB (se usa para el recorrido intermedio de la ruta)
+- `->>` devuelve texto (se usa para la extracción del valor final)
+- `jsonb_typeof()` comprueba el tipo JSON antes de la comparación
 
 ## Columnas Hstore (Map)
 
-PostgreSQL usa el tipo hstore con el operador `->` para acceder a claves:
+PostgreSQL usa el tipo hstore con el operador `->` para el acceso por clave:
 
-<SqlExamplesTable rows={hstoreColumns} />
+<SqlExamplesTable rows={hstoreColumns} sqlHeader="SQL generado" />
 
 ## Columnas Array
 
-Los arrays de PostgreSQL son de base 1, así que FlyQL convierte automáticamente el índice base 0:
+Los arrays de PostgreSQL empiezan en 1 — FlyQL convierte automáticamente el índice que empieza en 0:
 
-<SqlExamplesTable rows={arrayColumns} />
+<SqlExamplesTable rows={arrayColumns} sqlHeader="SQL generado" />
 
 ### Configuración de columnas
 
-Las columnas de PostgreSQL no tienen parámetro `jsonString`; el tipo JSONB se detecta a partir del tipo de columna:
+Las columnas nativas `jsonb`/`json` se detectan a partir del tipo crudo de la base de datos. Las columnas text/varchar cuyo contenido es JSON válido se declaran con el tipo crudo sintético `jsonstring`:
 
 ```go
 // Go
 columns := map[string]*postgresql.Column{
     "message": postgresql.NewColumn(postgresql.ColumnDef{Name: "message", Type: "varchar"}),
     "data":    postgresql.NewColumn(postgresql.ColumnDef{Name: "data", Type: "jsonb"}),
+    "log":     postgresql.NewColumn(postgresql.ColumnDef{Name: "log", Type: "jsonstring"}),
 }
 ```
 
@@ -90,11 +112,12 @@ columns := map[string]*postgresql.Column{
 const columns = {
     message: newColumn({ name: "message", type: "varchar" }),
     data:    newColumn({ name: "data", type: "jsonb" }),
+    log:     newColumn({ name: "log", type: "jsonstring" }),
 }
 ```
 
 ## Transformers
 
-Los transformers generan llamadas estándar de PostgreSQL:
+Los transformers generan llamadas a funciones estándar de PostgreSQL con identificadores entre comillas dobles dentro del transformer:
 
-<SqlExamplesTable rows={transformers} />
+<SqlExamplesTable rows={transformers} sqlHeader="SQL generado" />

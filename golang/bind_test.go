@@ -3,7 +3,7 @@ package flyql
 import (
 	"testing"
 
-	"github.com/iamtelescope/flyql/golang/literal"
+	"github.com/iamtelescope/flyql/golang/v2/literal"
 )
 
 // firstExpression returns the first Expression found in an AST (depth-first).

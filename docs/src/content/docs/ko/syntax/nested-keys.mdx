@@ -14,7 +14,7 @@ JSON, Map, 또는 구조화된 데이터의 중첩 필드에 접근하려면 점
 <FlyqlCode code={`response.headers.content_type = "application/json"`} />
 <FlyqlCode code={`metadata.labels.env = 'prod'`} />
 
-점으로 구분된 각 세그먼트는 중첩 구조를 한 단계씩 내려갑니다. SQL generator는 이러한 경로를 각 데이터베이스 방언에 맞는 문법(JSON 경로 접근, Map 조회 등)으로 변환합니다.
+점으로 구분된 각 세그먼트는 중첩 구조를 한 단계씩 내려갑니다. SQL 생성기는 이러한 경로를 각 데이터베이스 방언에 맞는 구문(JSON 경로 접근, Map 조회 등)으로 변환합니다.
 
 ## 따옴표로 감싼 키 세그먼트
 
@@ -23,8 +23,8 @@ JSON, Map, 또는 구조화된 데이터의 중첩 필드에 접근하려면 점
 <FlyqlCode code={`"foo.bar".baz = value`} />
 
 여기서:
-- `"foo.bar"` 는 하나의 키 세그먼트이며 점은 리터럴입니다
-- <FlyqlToken type="key">baz</FlyqlToken> 는 `"foo.bar"` 의 하위 키입니다
+- `"foo.bar"`는 하나의 키 세그먼트이며 점은 리터럴입니다
+- <FlyqlToken type="key">baz</FlyqlToken>는 `"foo.bar"`의 하위 키입니다
 
 따옴표가 없으면 <FlyqlToken type="key">foo.bar.baz</FlyqlToken>는 <FlyqlToken type="key">foo</FlyqlToken> → <FlyqlToken type="key">bar</FlyqlToken> → <FlyqlToken type="key">baz</FlyqlToken>의 세 세그먼트로 해석됩니다.
 
@@ -39,7 +39,31 @@ JSON, Map, 또는 구조화된 데이터의 중첩 필드에 접근하려면 점
 
 <FlyqlCode code={`metadata."dotted.key".value = 123`} />
 
-따옴표로 감싼 식별자를 사용하면 [예약어](/ko/syntax/reserved-words/)를 컬럼 이름으로 사용할 수도 있습니다 — 예: <FlyqlCode code={`"not" = 1`} inline />.
+따옴표로 감싼 식별자를 사용하면 [예약어](/ko/syntax/reserved-words/)를 컬럼 이름으로 사용할 수도 있습니다. 예: <FlyqlCode code={`"not" = 1`} inline />.
+
+## 키 이름에 쓸 수 있는 문자
+
+따옴표 없는 키 세그먼트에는 다음 문자를 쓸 수 있습니다.
+
+- 모든 문자 체계의 글자 (라틴, 키릴, 그리스, CJK, 아랍 문자 등)
+- 모든 문자 체계의 10진 숫자
+- `_`, `-`, `:`, `/`, `@` 문자
+
+<FlyqlCode code={`имя = 'алиса' and данные.город = 'москва'`} />
+<FlyqlCode code={`名前 = 'x' or café = 'y'`} />
+
+그 밖의 문자는 모두 따옴표가 필요합니다. 예를 들면 공백, `€` 같은 기호, 이모지, 그리고 글자도 10진 숫자도 아닌 문자(`½`, `²`)가 그렇습니다.
+
+<FlyqlCode code={`"unit price €" > 10`} />
+
+같은 규칙이 값 쪽에 쓰는 따옴표 없는 컬럼 참조(<FlyqlCode code={`name = имя`} inline />)와 [컬럼 목록](/ko/syntax/renderers/)의 컬럼 이름 및 별칭에도 적용됩니다.
+
+이 규칙은 Python, Go, JavaScript에서 동일하지만 두 가지 제한이 있습니다.
+
+- **Python은** 따옴표 없는 이름에서 **몇 가지 문자를 더 허용합니다.** Python의 판정 기준은 `str.isalnum()`이며, 이 함수는 `½`, `Ⅷ` 같은 숫자 문자도 허용합니다. Go와 JavaScript는 글자(유니코드 범주 `L`)와 10진 숫자(범주 `Nd`)만 허용합니다. 세 언어 모두에서 동작해야 하는 쿼리라면 이런 문자가 들어간 이름은 따옴표로 감싸세요.
+- **JavaScript 컬럼 목록 파서는** UTF-16 코드 유닛 단위로 읽습니다. 컬럼 목록에서는 기본 다국어 평면 밖의 글자(예: `𝓐`)가 들어간 이름을 따옴표로 감싸세요. JavaScript 쿼리 파서에는 이 제한이 없습니다.
+
+각 SQL 생성기는 해당 방언의 요구에 맞게 이름을 따옴표 처리합니다. 예를 들어 ClickHouse는 ASCII로만 된 이름만 따옴표 없는 식별자로 받아들이므로, ClickHouse 생성기는 `` `имя` ``처럼 백틱으로 감싸 출력합니다.
 
 ## 경로 깊이
 
@@ -66,7 +90,7 @@ SQL을 생성하거나 메모리에서 평가할 때 각 세그먼트가 순서�
 <FlyqlCode code={`tags.0 = 'important'`} />
 <FlyqlCode code={`tags.1 = 'second'`} />
 
-FlyQL의 배열 인덱싱은 **모든 SQL 방언과 인메모리 매처에서 0 기반** 입니다. 생성기는 flyql 인덱스를 각 대상의 네이티브 SQL 규칙으로 변환합니다. ClickHouse, StarRocks, PostgreSQL의 배열은 모두 SQL 계층에서 1 기반이므로, flyql의 `tags.0`은 모든 방언에서 `tags[1]`로 출력됩니다(방언별 식별자 인용 및 함수 형식 적용). 즉, 동일한 flyql 표현식이 방언마다 서로 다른 SQL 문자열을 생성하지만, 동일한 기반 데이터에 대해 **동일한 결과로 평가됩니다**.
+FlyQL의 배열 인덱싱은 **모든 SQL 방언과 메모리 내 매처에서 0부터 시작**합니다. 생성기는 flyql 인덱스를 각 대상의 네이티브 SQL 규칙으로 변환합니다. ClickHouse, StarRocks, PostgreSQL의 배열은 모두 SQL 계층에서 1부터 시작하므로, flyql의 `tags.0`은 모든 방언에서 `tags[1]`로 출력됩니다(방언별 식별자 따옴표 처리와 함수 형태 적용). 즉, 동일한 flyql 표현식이 방언마다 서로 다른 SQL 문자열을 생성하지만, 동일한 기반 데이터에 대해 **동일한 결과로 평가됩니다**.
 
 ## 예제
 

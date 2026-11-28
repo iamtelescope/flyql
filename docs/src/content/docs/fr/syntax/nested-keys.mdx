@@ -1,6 +1,6 @@
 ---
-title: Cles imbriquees
-description: Parcours de chemins separes par des points et segments de cle entre guillemets dans FlyQL
+title: Clés imbriquées
+description: Parcours de chemins séparés par des points et segments de clé entre guillemets dans FlyQL
 ---
 
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
@@ -8,38 +8,62 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
 ## Notation par points
 
-Utilisez des chemins separes par des points pour acceder aux champs imbriques dans des donnees JSON, Map ou structurees :
+Utilisez des chemins séparés par des points pour accéder aux champs imbriqués dans des données JSON, Map ou structurées :
 
 <FlyqlCode code={`request.url = "/api/users"`} />
 <FlyqlCode code={`response.headers.content_type = "application/json"`} />
 <FlyqlCode code={`metadata.labels.env = 'prod'`} />
 
-Chaque segment separe par un point traverse un niveau dans la structure imbriquee. Les generateurs SQL traduisent ces chemins dans la syntaxe correcte pour chaque dialecte de base de donnees (acces au chemin JSON, recherches dans les Map, etc.).
+Chaque segment séparé par un point traverse un niveau dans la structure imbriquée. Les générateurs SQL traduisent ces chemins dans la syntaxe correcte pour chaque dialecte de base de données (accès par chemin JSON, recherches dans les Map, etc.).
 
-## Segments de cle entre guillemets
+## Segments de clé entre guillemets
 
-Lorsqu'un segment de cle contient lui-meme un point, encadrez-le avec des guillemets pour que le point ne soit pas traite comme un separateur :
+Lorsqu'un segment de clé contient lui-même un point, encadrez-le avec des guillemets pour que le point ne soit pas traité comme un séparateur :
 
 <FlyqlCode code={`"foo.bar".baz = value`} />
 
 Ici :
-- `"foo.bar"` est un seul segment de cle (le point est litteral)
+- `"foo.bar"` est un seul segment de clé (le point est littéral)
 - <FlyqlToken type="key">baz</FlyqlToken> est un enfant de `"foo.bar"`
 
 Sans guillemets, <FlyqlToken type="key">foo.bar.baz</FlyqlToken> serait trois segments : <FlyqlToken type="key">foo</FlyqlToken> → <FlyqlToken type="key">bar</FlyqlToken> → <FlyqlToken type="key">baz</FlyqlToken>.
 
-### Regles de mise entre guillemets
+### Règles de mise entre guillemets
 
-Les guillemets simples et doubles fonctionnent pour les segments de cle :
+Les guillemets simples et doubles fonctionnent pour les segments de clé :
 
 <FlyqlCode code={`"foo.bar".baz = value`} />
 <FlyqlCode code={`'foo.bar'.baz = value`} />
 
-Seuls les segments contenant des points doivent etre entre guillemets :
+Seuls les segments contenant des points doivent être entre guillemets :
 
 <FlyqlCode code={`metadata."dotted.key".value = 123`} />
 
-Les identifiants entre guillemets permettent egalement d'utiliser des [mots reserves](/fr/syntax/reserved-words/) comme noms de colonnes — par exemple, <FlyqlCode code={`"not" = 1`} inline />.
+Les identifiants entre guillemets permettent également d'utiliser des [mots réservés](/fr/syntax/reserved-words/) comme noms de colonnes — par exemple, <FlyqlCode code={`"not" = 1`} inline />.
+
+## Caractères dans les noms de clés
+
+Un segment de clé sans guillemets peut contenir :
+
+- des lettres de n'importe quelle écriture (latine, cyrillique, grecque, CJC, arabe et autres)
+- des chiffres décimaux de n'importe quelle écriture
+- les caractères `_`, `-`, `:`, `/` et `@`
+
+<FlyqlCode code={`имя = 'алиса' and данные.город = 'москва'`} />
+<FlyqlCode code={`名前 = 'x' or café = 'y'`} />
+
+Tous les autres caractères exigent des guillemets. C'est le cas, par exemple, d'une espace, d'un symbole tel que `€`, d'un emoji et d'un caractère qui n'est ni une lettre ni un chiffre décimal (`½`, `²`) :
+
+<FlyqlCode code={`"unit price €" > 10`} />
+
+La même règle s'applique à une référence de colonne sans guillemets du côté de la valeur (<FlyqlCode code={`name = имя`} inline />), ainsi qu'aux noms de colonnes et aux alias dans une [liste de colonnes](/fr/syntax/renderers/).
+
+La règle est la même en Python, en Go et en JavaScript, avec deux limites :
+
+- **Python accepte quelques caractères de plus** dans un nom sans guillemets. Son test est `str.isalnum()`, qui accepte aussi des caractères numériques tels que `½` et `Ⅷ`. Go et JavaScript n'acceptent que les lettres (catégorie Unicode `L`) et les chiffres décimaux (catégorie `Nd`). Pour une requête qui doit fonctionner dans les trois langages, mettez entre guillemets un nom qui contient un tel caractère.
+- **Le parseur de liste de colonnes JavaScript** lit des unités de code UTF-16. Dans une liste de colonnes, mettez entre guillemets un nom qui contient une lettre hors du plan multilingue de base (par exemple `𝓐`). Le parseur de requêtes JavaScript n'a pas cette limite.
+
+Chaque générateur SQL met le nom entre guillemets comme l'exige son dialecte. Par exemple, ClickHouse n'accepte un identifiant nu que s'il est en ASCII : le générateur ClickHouse émet donc `` `имя` `` entre backticks.
 
 ## Profondeur du chemin
 
@@ -47,11 +71,11 @@ Il n'y a pas de limite sur la profondeur d'imbrication :
 
 <FlyqlCode code={`a.b.c.d.e = value`} />
 
-Chaque segment est parcouru dans l'ordre lors de la generation SQL ou de l'evaluation en memoire.
+Chaque segment est parcouru dans l'ordre lors de la génération SQL ou de l'évaluation en mémoire.
 
-## Combinaison avec les operateurs
+## Combinaison avec les opérateurs
 
-Les cles imbriquees fonctionnent avec tous les operateurs :
+Les clés imbriquées fonctionnent avec tous les opérateurs :
 
 <FlyqlCode code={`request.status >= 400`} />
 <FlyqlCode code={`response.body ~ "error.*"`} />
@@ -59,7 +83,7 @@ Les cles imbriquees fonctionnent avec tous les operateurs :
 <FlyqlCode code={`request.headers.content_type != "text/html"`} />
 <FlyqlCode code={`not request.authenticated`} />
 
-## Accès aux éléments du tableau
+## Accès aux éléments de tableau
 
 Pour les colonnes typées en tant que tableaux, utilisez des segments de chemin numériques indexés à partir de zéro pour accéder aux éléments :
 

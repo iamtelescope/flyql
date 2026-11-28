@@ -4,6 +4,7 @@
     "devDependencies": {
         "@vue/compiler-sfc": "^3.5.0",
         "flyql": "workspace:*",
+        "re2js": "^2.10.0",
         "vitest": "^3.2.4"
     }
 }

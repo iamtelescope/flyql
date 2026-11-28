@@ -8,6 +8,7 @@ import SqlExamplesTable from '../../../../components/SqlExamplesTable.astro'
 import { rows as basicExamples } from '../../../../snippets/sql/starrocks/basic-examples.js'
 import { rows as booleanOperators } from '../../../../snippets/sql/starrocks/boolean-operators.js'
 import { rows as listMembership } from '../../../../snippets/sql/starrocks/list-membership.js'
+import { rows as truthyChecks } from '../../../../snippets/sql/starrocks/truthy-checks.js'
 import { rows as containment } from '../../../../snippets/sql/starrocks/containment.js'
 import { rows as jsonNative } from '../../../../snippets/sql/starrocks/json-native.js'
 import { rows as jsonString } from '../../../../snippets/sql/starrocks/json-string.js'
@@ -19,15 +20,26 @@ StarRocks の SQL では、識別子をバッククォートで囲み、regex �
 
 ## 基本例
 
-<SqlExamplesTable rows={basicExamples} />
+<SqlExamplesTable rows={basicExamples} sqlHeader="生成される SQL" />
 
 ## ブール演算子
 
-<SqlExamplesTable rows={booleanOperators} />
+<SqlExamplesTable rows={booleanOperators} sqlHeader="生成される SQL" />
 
 ## リスト所属
 
-<SqlExamplesTable rows={listMembership} />
+<SqlExamplesTable rows={listMembership} sqlHeader="生成される SQL" />
+
+## Truthy チェック
+
+単独のカラム参照（`active`、`not active`）は、型に応じた SQL を生成します。何を falsy とみなすかはカラム型によって異なるため、「truthy である」ことを表す単一の式はありません。
+
+<SqlExamplesTable
+    rows={truthyChecks}
+    sqlHeader="生成される SQL"
+    metaHeader="カラム型"
+    metaLabels={['String', 'Int / Float', 'Bool', 'Date', 'String（否定）']}
+/>
 
 ## 包含（`has` / `not has`）
 
@@ -35,8 +47,17 @@ StarRocks の SQL では、識別子をバッククォートで囲み、regex �
 
 <SqlExamplesTable
     rows={containment}
+    sqlHeader="生成される SQL"
     metaHeader="カラム型"
-    metaLabels={["String", "String（否定）", "Array", "Array（否定）", "Map", "Map（否定）", "ネイティブ JSON"]}
+    metaLabels={[
+        'String',
+        'String（否定）',
+        'Array',
+        'Array（否定）',
+        'Map',
+        'Map（否定）',
+        'ネイティブ JSON',
+    ]}
 />
 
 ## JSON カラム
@@ -47,41 +68,44 @@ StarRocks は 2 種類の JSON カラム型をサポートし、それぞれ異�
 
 ネイティブ JSON カラムでは、JSON 文字列化したキー付きの `->` 演算子を使います。
 
-<SqlExamplesTable rows={jsonNative} />
+<SqlExamplesTable rows={jsonNative} sqlHeader="生成される SQL" />
 
 ### JSON String 型
 
-JSON を文字列として持つカラムでは、走査前に `parse_json()` が必要です。
+JSON を文字列として保持するカラム（合成的な生の型 `jsonstring` で宣言します）では、走査前に `parse_json()` が必要です。
 
-<SqlExamplesTable rows={jsonString} />
+<SqlExamplesTable rows={jsonString} sqlHeader="生成される SQL" />
+
+## Struct カラム
+
+`STRUCT` カラムに対するパスは、フィールドごとにバッククォートで囲んだ識別子として出力されます。`object.a.b` は `` `object`.`a`.`b` `` になります。フィールド名はクエリ文字列に由来するため、1 つずつ個別にクォートされ、名前に含まれるバッククォートは二重化されます。`` object."a`b" `` のようなクォート付きセグメントは ``` `object`.`a``b` ``` になります。この文字列は 1 つのフィールド名のままであり、SQL として解釈されることはありません。
 
 ## ネストされた複合型
 
-StarRocks ジェネレーターは、セグメント化されたパスを単一のコンテナ型に属するものとして扱います。現時点では `Map(K, Struct)`、`Array(Map)`、あるいはそれ自身が `Map`/`Array` である `Struct` フィールドのような混在したネストを辿りません。そのようなカラムでは、パスを平坦化するか、内側の値を別カラムとして公開してください。
+StarRocks の generator は、セグメント化されたパスを単一のコンテナ型に属するものとして扱います。現時点では、`Map(K, Struct)`、`Array(Map)`、あるいはそれ自身が `Map`/`Array` である `Struct` フィールドのような混在したネストはたどりません。そのようなカラムでは、パスを平坦化するか、内側の値を別のカラムとして公開してください。
 
 ## Map カラム
 
 Map カラムでは、角括弧記法と直接比較を使います。
 
-<SqlExamplesTable rows={mapColumns} />
+<SqlExamplesTable rows={mapColumns} sqlHeader="生成される SQL" />
 
 ## Array カラム
 
-FlyQL の配列インデックスは 0 始まりです。StarRocks 配列は SQL レイヤーで 1 始まりであるため、StarRocks ジェネレーターは SQL を生成する際にインデックスに 1 を加算します。
+FlyQL の配列インデックスは 0 始まりです。StarRocks の配列は SQL レイヤーで 1 始まりであるため、StarRocks の generator は SQL を出力する際にインデックスに 1 を加えます。
 
-<SqlExamplesTable rows={arrayColumns} />
+<SqlExamplesTable rows={arrayColumns} sqlHeader="生成される SQL" />
 
 ### カラム設定
 
-{/* TODO: native-speaker review */}
-JSON 内容を持つ text/varchar カラムは、ClickHouse と同様に合成的な生型 `jsonstring` として宣言します。
+内容が有効な JSON である text/varchar カラムは、合成的な生の型 `jsonstring` で宣言します（ClickHouse と同じです）。
 
 ```go
 // Go
 columns := map[string]*starrocks.Column{
     "message": starrocks.NewColumn(starrocks.ColumnDef{Name: "message", Type: "VARCHAR(255)"}),
-    "data":    starrocks.NewColumn(starrocks.ColumnDef{Name: "data", Type: "JSON"}),      // native JSON
-    "log":     starrocks.NewColumn(starrocks.ColumnDef{Name: "log", Type: "jsonstring"}),       // JSON string
+    "data":    starrocks.NewColumn(starrocks.ColumnDef{Name: "data", Type: "JSON"}),         // native JSON
+    "log":     starrocks.NewColumn(starrocks.ColumnDef{Name: "log", Type: "jsonstring"}),    // JSON-in-text
 }
 ```
 
@@ -89,8 +113,8 @@ columns := map[string]*starrocks.Column{
 // JavaScript
 const columns = {
     message: newColumn({ name: "message", type: "VARCHAR(255)" }),
-    data:    newColumn({ name: "data", type: "JSON" }),      // native JSON
-    log:     newColumn({ name: "log", type: "jsonstring" }),       // JSON string
+    data:    newColumn({ name: "data", type: "JSON" }),         // native JSON
+    log:     newColumn({ name: "log", type: "jsonstring" }),    // JSON-in-text
 }
 ```
 
@@ -98,4 +122,4 @@ const columns = {
 
 transformer は、バッククォート付きカラム名を使う StarRocks 標準の関数呼び出しを生成します。
 
-<SqlExamplesTable rows={transformers} />
+<SqlExamplesTable rows={transformers} sqlHeader="生成される SQL" />

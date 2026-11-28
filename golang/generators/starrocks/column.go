@@ -4,8 +4,8 @@ import (
 	"regexp"
 	"strings"
 
-	flyql "github.com/iamtelescope/flyql/golang"
-	"github.com/iamtelescope/flyql/golang/flyqltype"
+	flyql "github.com/iamtelescope/flyql/golang/v2"
+	"github.com/iamtelescope/flyql/golang/v2/flyqltype"
 )
 
 var typeRegexes = map[flyqltype.Type]*regexp.Regexp{
@@ -125,6 +125,10 @@ type Column struct {
 	RawIdentifier string   `json:"raw_identifier,omitempty" yaml:"raw_identifier,omitempty"`
 	Values        []string `json:"values,omitempty" yaml:"values,omitempty"`
 	DisplayName   string   `json:"display_name,omitempty" yaml:"display_name,omitempty"`
+	// Children, if set, makes this column a group of nested columns. A key
+	// `parent.child` resolves to the child. The group has no SQL of its
+	// own, so its type, RawIdentifier and Values are not used.
+	Children []*Column `json:"children,omitempty" yaml:"children,omitempty"`
 
 	rawType   string
 	flyqlType flyqltype.Type
@@ -144,11 +148,14 @@ type ColumnDef struct {
 	Type          string   `json:"type" yaml:"type"`
 	Values        []string `json:"values,omitempty" yaml:"values,omitempty"`
 	DisplayName   string   `json:"display_name,omitempty" yaml:"display_name,omitempty"`
+	// Children makes the column a group of nested columns. Each child is a
+	// full column definition and can have children of its own.
+	Children []ColumnDef `json:"children,omitempty" yaml:"children,omitempty"`
 }
 
 // NewColumn constructs a StarRocks Column from a ColumnDef.
 func NewColumn(def ColumnDef) *Column {
-	return &Column{
+	column := &Column{
 		Name:          def.Name,
 		RawIdentifier: def.RawIdentifier,
 		Values:        def.Values,
@@ -156,6 +163,13 @@ func NewColumn(def ColumnDef) *Column {
 		rawType:       def.Type,
 		flyqlType:     NormalizeStarRocksType(def.Type),
 	}
+	if len(def.Children) > 0 {
+		column.Children = make([]*Column, 0, len(def.Children))
+		for _, child := range def.Children {
+			column.Children = append(column.Children, NewColumn(child))
+		}
+	}
+	return column
 }
 
 // ToFlyQLSchema bridges a slice of dialect Columns to a canonical
@@ -163,9 +177,38 @@ func NewColumn(def ColumnDef) *Column {
 func ToFlyQLSchema(cols []*Column) *flyql.ColumnSchema {
 	m := make(map[string]*flyql.Column, len(cols))
 	for _, c := range cols {
+		if c == nil {
+			continue
+		}
+		if len(c.Children) > 0 {
+			m[c.Name] = toFlyQLColumn(c)
+			continue
+		}
+		// A flat column is converted as before nested columns existed.
 		fc := flyql.NewColumn(c.Name, c.FlyQLType())
 		fc.Values = c.Values
 		m[c.Name] = &fc
 	}
 	return flyql.NewColumnSchema(m)
+}
+
+// toFlyQLColumn converts a dialect Column to a canonical flyql.Column. A
+// column with children becomes a nested column of type Struct, so that the
+// validator reports a segment that names no child.
+func toFlyQLColumn(c *Column) *flyql.Column {
+	if len(c.Children) == 0 {
+		fc := flyql.NewColumn(c.Name, c.FlyQLType())
+		fc.Values = c.Values
+		fc.DisplayName = c.DisplayName
+		return &fc
+	}
+	children := make(map[string]*flyql.Column, len(c.Children))
+	for _, child := range c.Children {
+		if child != nil {
+			children[child.Name] = toFlyQLColumn(child)
+		}
+	}
+	fc := flyql.NewNestedColumn(c.Name, flyql.TypeStruct, children)
+	fc.DisplayName = c.DisplayName
+	return &fc
 }

@@ -509,6 +509,124 @@
       "expected_diagnostics": []
     },
     {
+      "name": "unicode_unquoted_key_known",
+      "query": "имя='x'",
+      "columns": [{ "name": "имя", "type": "string" }],
+      "expected_diagnostics": []
+    },
+    {
+      "name": "unicode_unquoted_key_unknown_range",
+      "query": "имя='x' and город='y'",
+      "columns": [{ "name": "имя", "type": "string" }],
+      "expected_diagnostics": [
+        {
+          "code": "unknown_column",
+          "severity": "error",
+          "range": [12, 17],
+          "message_contains": "город"
+        }
+      ]
+    },
+    {
+      "name": "unicode_nested_key_unknown_child_range",
+      "query": "данные.город='y'",
+      "columns": [{ "name": "данные", "type": "struct" }],
+      "expected_diagnostics": [
+        {
+          "code": "unknown_column",
+          "severity": "error",
+          "range": [7, 12],
+          "message_contains": "город"
+        }
+      ]
+    },
+    {
+      "name": "unicode_quoted_key_unknown_child_range",
+      "query": "'имя'.поле='x'",
+      "columns": [{ "name": "имя", "type": "struct" }],
+      "expected_diagnostics": [
+        {
+          "code": "unknown_column",
+          "severity": "error",
+          "range": [6, 10],
+          "message_contains": "поле"
+        }
+      ]
+    },
+    {
+      "name": "astral_quoted_key_unknown_child_range",
+      "query": "'😀'.поле='x'",
+      "columns": [{ "name": "😀", "type": "struct" }],
+      "expected_diagnostics": [
+        {
+          "code": "unknown_column",
+          "severity": "error",
+          "range": [4, 8],
+          "message_contains": "поле"
+        }
+      ]
+    },
+    {
+      "name": "astral_key_unknown_transformer_range",
+      "query": "'😀'|nope='x'",
+      "columns": [{ "name": "😀", "type": "string" }],
+      "expected_diagnostics": [
+        {
+          "code": "unknown_transformer",
+          "severity": "error",
+          "range": [4, 8],
+          "message_contains": "nope"
+        }
+      ]
+    },
+    {
+      "name": "unicode_key_unknown_transformer_range",
+      "query": "имя|nope='x'",
+      "columns": [{ "name": "имя", "type": "string" }],
+      "expected_diagnostics": [
+        {
+          "code": "unknown_transformer",
+          "severity": "error",
+          "range": [4, 8],
+          "message_contains": "nope"
+        }
+      ]
+    },
+    {
+      "name": "unicode_column_value_known",
+      "query": "field=хост",
+      "columns": [
+        { "name": "field", "type": "string" },
+        { "name": "хост", "type": "string" }
+      ],
+      "expected_diagnostics": [],
+      "absent_codes": ["unknown_column_value", "invalid_column_value"]
+    },
+    {
+      "name": "unicode_column_value_unknown",
+      "query": "field=неизвестно",
+      "columns": [{ "name": "field", "type": "string" }],
+      "expected_diagnostics": [
+        {
+          "code": "unknown_column_value",
+          "severity": "error",
+          "message_contains": "неизвестно"
+        }
+      ],
+      "absent_codes": ["invalid_column_value"]
+    },
+    {
+      "name": "unicode_column_value_in_list",
+      "query": "field in [хост, 'str', 名前]",
+      "columns": [
+        { "name": "field", "type": "string" },
+        { "name": "хост", "type": "string" },
+        { "name": "名前", "type": "string" }
+      ],
+      "expected_diagnostics": [],
+      "absent_codes": ["unknown_column_value", "invalid_column_value"]
+    },
+    {
       "name": "strict_lhs_struct_errors",
       "query": "body.message='x'",
       "columns": [{ "name": "body", "type": "struct" }],

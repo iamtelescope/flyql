@@ -67,16 +67,16 @@ AST: `value_type: "string"`
 <FlyqlCode code={`message = "said \\"hello\\""`} />
 
 :::tip
-Одинарные и двойные кавычки взаимозаменяемы — выбирайте те, что позволяют обойтись без экранирования. Если значение содержит апостроф, используйте двойные кавычки; если оно содержит двойную кавычку — одинарные.
+Одинарные и двойные кавычки взаимозаменяемы — выбирайте те, что позволяют обойтись без экранирования. Если значение содержит апостроф, используйте двойные кавычки; если оно содержит двойные кавычки — одинарные:
 
 <FlyqlCode code={`user = "John's"`} />
 <FlyqlCode code={`message = 'said "hello"'`} />
 :::
 
-:::note[Типы колонок Date vs. DateTime]
-Схемы колонок различают **`Type.Date`** (только календарный день — `YYYYMMDD`) и **`Type.DateTime`** (момент времени с разрешением в миллисекунду). Matcher использует объявленный тип для приведения строковых литералов ISO-8601 и нативных временных значений с правой стороны. DateTime-колонки могут нести необязательные метаданные `tz` (IANA) и `unit` (`ms` / `s` / `ns`) для устранения неоднозначности наивных строк и числовых значений.
+:::note[Типы колонок Date и DateTime]
+Схемы колонок различают **`Type.Date`** (только календарный день — `YYYYMMDD`) и **`Type.DateTime`** (момент времени с разрешением в миллисекунду). Матчер использует объявленный тип для приведения строковых литералов ISO-8601 и нативных временных значений с правой стороны. Колонки DateTime могут объявлять необязательные метаданные `tz` (IANA) и `unit` (`ms` / `s` / `ns`) для устранения неоднозначности наивных строк и числовых значений.
 
-См. [Даты](/ru/syntax/dates) для полного контракта iso8601, правил откатов по tz, обработки DST и списка поддерживаемых типов значений записи.
+См. [Даты](/ru/syntax/dates) для полного контракта iso8601, правил выбора tz по умолчанию, обработки DST и списка поддерживаемых типов значений записи.
 :::
 
 ### Boolean
@@ -87,13 +87,13 @@ AST: `value_type: "string"`
 <FlyqlCode code={`debug = false`} />
 <FlyqlCode code={`active != true`} />
 
-AST: `value_type: "bool"`, значение — нативный boolean.
+AST: `value_type: "bool"`, значение — нативное булево значение.
 
-Варианты с заглавной буквы (`True`, `FALSE`) интерпретируются как строки.
+Варианты с заглавными буквами (`True`, `FALSE`) интерпретируются как ссылки на колонки, а не как булевы значения.
 
 **Генерация SQL:**
 | Диалект | FlyQL | Сгенерированный SQL |
-|---------|-------|--------------|
+|---------|-------|---------------|
 | ClickHouse | <FlyqlCode code={`field = true`} inline /> | `field = true` |
 | ClickHouse | <FlyqlCode code={`field = false`} inline /> | `field = false` |
 | PostgreSQL | <FlyqlCode code={`field = true`} inline /> | `field = TRUE` |
@@ -110,15 +110,31 @@ AST: `value_type: "bool"`, значение — нативный boolean.
 
 AST: `value_type: "null"`, значение — нативный null.
 
-Варианты с заглавной буквы (`Null`, `NULL`) интерпретируются как строки.
+Варианты с заглавными буквами (`Null`, `NULL`) интерпретируются как ссылки на колонки, а не как null.
 
 **Ограничения:** С null допустимы только операторы <FlyqlToken type="operator">=</FlyqlToken> и <FlyqlToken type="operator">!=</FlyqlToken>. Использование <FlyqlToken type="operator">{'>'}</FlyqlToken>, <FlyqlToken type="operator">{'<'}</FlyqlToken>, <FlyqlToken type="operator">{'>='}</FlyqlToken>, <FlyqlToken type="operator">{'<='}</FlyqlToken>, <FlyqlToken type="operator">{'~'}</FlyqlToken> или <FlyqlToken type="operator">{'!~'}</FlyqlToken> с null вызывает ошибку парсинга.
 
 **Генерация SQL:** <FlyqlCode code={`field = null`} inline /> генерирует `field IS NULL`, <FlyqlCode code={`field != null`} inline /> генерирует `field IS NOT NULL` (во всех диалектах).
 
+### Ссылка на колонку
+
+Любое значение без кавычек, которое не является числом, булевым значением, null или временной функцией, интерпретируется как **ссылка на колонку** — указатель на другую колонку для сравнения колонки с колонкой:
+
+<FlyqlCode code={`price > min_price`} />
+<FlyqlCode code={`updated_at > created_at`} />
+<FlyqlCode code={`field = otherfield`} />
+
+AST: `value_type: "column"`
+
+Если нужно сравнение со строковым значением, кавычки **обязательны**:
+
+<FlyqlCode code={`level = 'error'`} />
+
+Без кавычек <FlyqlCode code={`level = error`} inline /> трактует `error` как ссылку на колонку с именем `error`.
+
 ### Array
 
-Array используется с операторами <FlyqlToken type="operator">in</FlyqlToken> и <FlyqlToken type="operator">not in</FlyqlToken>. Элементы могут быть разных типов (гетерогенные):
+Массивы используются с операторами <FlyqlToken type="operator">in</FlyqlToken> и <FlyqlToken type="operator">not in</FlyqlToken>. Элементы могут быть разных типов (гетерогенные):
 
 <FlyqlCode code={`status in [200, 201, 202]`} />
 <FlyqlCode code={`name in ['alice', 'bob']`} />
@@ -134,7 +150,7 @@ Array используется с операторами <FlyqlToken type="opera
 Column(name="status", column_type=Type.String, values=["active", "inactive"])
 ```
 
-Когда такой список задан, SQL-генераторы, in-memory matcher и валидатор отклоняют значения вне списка с ошибкой `unknown value: <value>` (валидатор вместо исключения выдаёт позиционированную диагностику `value_not_allowed`).
+Когда такой список задан, SQL-генераторы, матчер в памяти и валидатор отклоняют значения вне списка с ошибкой `unknown value: <value>` (валидатор вместо исключения выдаёт позиционированную диагностику `value_not_allowed`).
 
 Список ограничивает **только значения равенства**:
 
@@ -163,7 +179,7 @@ Null-элементы и ссылки на колонки внутри спис�
 - `null` / `None` / отсутствует
 - Пустая строка `""`
 - Ноль `0`
-- Boolean <FlyqlToken type="boolean">false</FlyqlToken>
+- Булево значение <FlyqlToken type="boolean">false</FlyqlToken>
 
 Всё остальное считается **истинным** (truthy).
 
@@ -196,7 +212,7 @@ from flyql import LiteralKind
 
 **Go:**
 ```go
-import "github.com/iamtelescope/flyql/golang/literal"
+import "github.com/iamtelescope/flyql/golang/v2/literal"
 // literal.Integer, literal.BigInt, literal.Float,
 // literal.String, literal.Boolean, literal.Null, literal.Array
 ```
@@ -273,9 +289,9 @@ AST: `value_type: "function"`, `value` — объект `FunctionCall`.
 
 Использование `~` или `!~` с временной функцией вызывает ошибку парсинга. Операторы `in`, `has`, `like` и `ilike` используют отдельные пути разбора и несовместимы с функциональными значениями.
 
-### Ссылка на столбец без скобок
+### Ссылка на колонку без скобок
 
-Имена функций без скобок интерпретируются как ссылки на столбцы, а не как вызовы функций:
+Имена функций без скобок интерпретируются как ссылки на колонки, а не как вызовы функций:
 
 <FlyqlCode code={`field = ago`} />
 

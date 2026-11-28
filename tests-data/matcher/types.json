@@ -4,6 +4,36 @@
   "test_suite": "types",
   "tests": [
     {
+      "name": "unquoted_non_ascii_key_match",
+      "query": "имя='алиса'",
+      "data": {"имя": "алиса"},
+      "expected": true
+    },
+    {
+      "name": "unquoted_non_ascii_key_no_match",
+      "query": "имя='алиса'",
+      "data": {"имя": "борис"},
+      "expected": false
+    },
+    {
+      "name": "unquoted_non_ascii_nested_key_match",
+      "query": "данные.город='москва' and счёт>15",
+      "data": {"данные": {"город": "москва"}, "счёт": 30},
+      "expected": true
+    },
+    {
+      "name": "unquoted_non_ascii_key_column_value_match",
+      "query": "имя=псевдоним",
+      "data": {"имя": "алиса", "псевдоним": "алиса"},
+      "expected": true
+    },
+    {
+      "name": "unquoted_cjk_key_truthy",
+      "query": "名前",
+      "data": {"名前": "x"},
+      "expected": true
+    },
+    {
       "name": "null_equals_null",
       "query": "field=null",
       "data": {"field": null},

@@ -3,7 +3,7 @@ title: Columns 컴포넌트
 description: 컬럼 표현식 편집용 FlyqlColumns 컴포넌트
 ---
 
-`FlyqlColumns` 컴포넌트는 컬럼 표현식 전용 입력 UI를 제공합니다. 컬럼 선택, 필터링, transformer 적용을 지원합니다.
+`FlyqlColumns` 컴포넌트는 컬럼 표현식 전용 입력을 제공합니다. 컬럼 선택, 필터링, transformer 적용을 지원합니다.
 
 ## 빠른 설정
 
@@ -39,25 +39,49 @@ function onParsed(parsed) {
 ## Props
 
 | Prop | 타입 | 기본값 | 설명 |
-|------|------|--------|------|
-| `modelValue` | `String` | `''` | 표현식 텍스트 (`v-model`) |
-| `columns` | `Object` | `{}` | 컬럼 [schema](/ko/editor/schema/) |
-| `capabilities` | `Object` | `null` | parser capabilities (예: `{ transformers: true }`) |
-| `onKeyDiscovery` | `Function` | `null` | 원격 키 탐색 callback |
+|------|------|---------|-------------|
+| `modelValue` | `String` | `''` | 표현식 텍스트 (v-model) |
+| `columns` | `Object` | `{}` | 컬럼 [스키마](/ko/editor/schema/) |
+| `capabilities` | `Object` | `null` | 파서 기능 설정 (예: `{ transformers: true }`) |
+| `registry` | `TransformerRegistry` | `null` | 사용자 정의 transformer 레지스트리 ([사용자 정의 Transformers](/ko/advanced/custom-transformers/) 참고) |
+| `rendererRegistry` | `RendererRegistry` | `null` | 사용자 정의 renderer 레지스트리 ([사용자 정의 Renderers](/ko/advanced/custom-renderers/) 참고). `null`이면 에디터가 renderer 파싱을 완전히 비활성화합니다. 레지스트리를 하나라도 넘기면(비어 있어도) 별칭 뒤 `\|` 구문이 활성화됩니다. |
+| `onKeyDiscovery` | `Function` | `null` | 원격 키 탐색 콜백 |
 | `placeholder` | `String` | `''` | placeholder 텍스트 |
-| `autofocus` | `Boolean` | `false` | mount 시 자동 포커스 |
+| `autofocus` | `Boolean` | `false` | 마운트 시 자동 포커스 |
 | `debug` | `Boolean` | `false` | 디버그 로깅 |
-| `dark` | `Boolean` | `false` | 다크 테마 활성화 ([theming](/ko/editor/theming/) 참고) |
+| `dark` | `Boolean` | `false` | 다크 테마 활성화 ([테마 참고](/ko/editor/theming/)) |
 | `label` | `String` | `''` | 필드 안, 쿼리 왼쪽에 표시되는 텍스트 |
 | `icon` | `String \| Object \| Function \| Boolean` | `null` | 라벨 앞에 표시되는 아이콘. 문자열은 텍스트로, 컴포넌트는 그대로 렌더링되며 `false`는 아이콘을 제거합니다 |
 | `multiline` | `Boolean` | `true` | 여러 줄 입력을 허용합니다. `false`이면 줄바꿈이 공백으로 바뀌고 필드는 한 줄로 유지됩니다 |
-| `hasClear` | `Boolean` | `false` | 끝쪽에 지우기 버튼을 표시합니다. 값이 있을 때만 나타납니다 |
+| `hasClear` | `Boolean` | `false` | 끝쪽에 지우기 버튼을 표시합니다. 필드에 값이 있을 때만 나타납니다 |
 | `clearButtonLabel` | `String` | `'Clear'` | 지우기 버튼의 접근성 이름 |
-| `panelContainer` | `String \| Object` | `'body'` | 제안 패널을 어디에 포털할지: 선택자 또는 엘리먼트. 기본값 `body` |
+| `panelContainer` | `String \| Object` | `'body'` | 제안 패널을 포털할 위치: 선택자 또는 요소. 기본값은 `body`입니다 |
+
+### 예제 — renderer 레지스트리 사용
+
+```vue
+<script setup>
+import { FlyqlColumns } from 'flyql-vue'
+import { Renderer, RendererRegistry, ArgSpec } from 'flyql/renderers'
+import { Type } from 'flyql'
+
+class HrefRenderer extends Renderer {
+    get name() { return 'href' }
+    get argSchema() { return [new ArgSpec(Type.String, true)] }
+}
+
+const rendererRegistry = new RendererRegistry()
+rendererRegistry.register(new HrefRenderer())
+</script>
+
+<template>
+  <FlyqlColumns v-model="query" :columns="schema" :renderer-registry="rendererRegistry" />
+</template>
+```
 
 ## 라벨과 아이콘
 
-`label`과 `icon`은 쿼리 텍스트 앞, 필드 왼쪽의 같은 자리를 공유합니다. 둘 중 어느 쪽을 클릭해도 입력에 포커스가 가며, 너무 긴 라벨은 입력을 좁히는 대신 필드 너비의 절반에서 말줄임표로 잘립니다. 텍스트 `label`은 입력의 접근성 이름이 되어 컴포넌트의 기본 `aria-label`을 대체합니다.
+`label`과 `icon`은 쿼리 텍스트 앞, 필드 왼쪽의 같은 슬롯을 공유합니다. 둘 중 어느 쪽을 클릭해도 입력에 포커스가 가며, 너무 긴 라벨은 입력을 좁히는 대신 필드 너비의 절반에서 말줄임표로 잘립니다. 텍스트 `label`은 입력의 접근성 이름도 되어 컴포넌트의 기본 `aria-label`을 대체합니다.
 
 ```vue
 <template>
@@ -68,7 +92,7 @@ function onParsed(parsed) {
 </template>
 ```
 
-더 풍부한 내용이 필요하면 `icon`과 `label` 슬롯이 props보다 우선합니다:
+더 풍부한 내용이 필요할 때는 `icon`과 `label` 슬롯이 prop보다 우선합니다.
 
 ```vue
 <template>
@@ -82,36 +106,36 @@ function onParsed(parsed) {
 ## Events
 
 | Event | Payload | 설명 |
-|-------|---------|------|
-| `update:modelValue` | `string` | 표현식 텍스트 변경 (`v-model`) |
-| `update:parsed` | `ParsedColumn[]` | parse된 컬럼 배열 업데이트 |
+|-------|---------|-------------|
+| `update:modelValue` | `string` | 표현식 텍스트 변경 (v-model) |
+| `update:parsed` | `ParsedColumn[]` | 파싱된 컬럼 배열 업데이트 |
 | `submit` | — | 사용자가 Ctrl/Cmd+Enter를 누름 |
-| `parse-error` | `string` | parse 오류 메시지 |
+| `parse-error` | `string` | 파싱 오류 메시지 |
 | `focus` | — | 컴포넌트가 포커스를 얻음 |
 | `blur` | — | 컴포넌트가 포커스를 잃음 |
 
 ## 노출 메서드
 
 | 메서드 | 반환값 | 설명 |
-|--------|--------|------|
+|--------|---------|-------------|
 | `focus()` | — | 입력에 포커스 |
 | `blur()` | — | 입력에서 포커스 제거 |
 | `getQueryStatus()` | `{ valid: boolean, message: string }` | 표현식 검증 |
-| `getParsedColumns()` | `ParsedColumn[]` | parse된 컬럼 배열 반환 |
+| `getParsedColumns()` | `ParsedColumn[]` | 파싱된 컬럼 배열 반환 |
 
-## 컬럼 표현식 문법
+## 컬럼 표현식 구문
 
-컬럼 표현식은 쉼표로 구분되며, 선택적으로 transformer와 alias를 가질 수 있습니다.
+컬럼 표현식은 쉼표로 구분하는 형식이며, 선택적으로 transformer와 별칭을 붙일 수 있습니다.
 
 ```
 message, status|upper, host as h, metadata.labels.env
 ```
 
-| 부분 | 문법 | 예제 |
-|------|------|------|
+| 부분 | 구문 | 예제 |
+|------|--------|---------|
 | 컬럼 | `name` | `message` |
 | Transformer | `name\|transformer` | `status\|upper` |
-| 인자 포함 Transformer | `name\|transformer(arg)` | `name\|truncate(50)` |
-| Alias | `name as alias` | `host as h` |
+| 인수가 있는 transformer | `name\|transformer(arg)` | `name\|truncate(50)` |
+| 별칭 | `name as alias` | `host as h` |
 | 중첩 | `parent.child` | `metadata.labels.env` |
 | Transformer 체인 | `name\|t1\|t2` | `msg\|lower\|truncate(100)` |

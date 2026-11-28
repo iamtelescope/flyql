@@ -31,12 +31,12 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 | प्रकार | विवरण |
 |------|-------------|
 | `string` | टेक्स्ट मान |
-| `int` | पूर्णांक |
+| `int` | पूर्णांक संख्याएँ |
 | `float` | फ़्लोटिंग-पॉइंट संख्याएँ |
 | `bool` | बूलियन मान |
 | `array` | मानों की ऐरे (सदस्यता जाँचने के लिए <FlyqlToken type="operator">has</FlyqlToken> ऑपरेटर का उपयोग करें) |
 
-## बिल्ट-इन ट्रांसफ़ॉर्मर
+## अंतर्निहित ट्रांसफ़ॉर्मर
 
 | ट्रांसफ़ॉर्मर | इनपुट | आउटपुट | विवरण |
 |-------------|-------|--------|-------------|
@@ -51,7 +51,7 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
 **एकल ट्रांसफ़ॉर्मर:** <FlyqlCode code={`status|upper = "ERROR"`} inline />
 
-| डायलेक्ट | जनरेटेड SQL |
+| डायलेक्ट | उत्पन्न SQL |
 |---------|---------------|
 | ClickHouse | `equals(upper(status), 'ERROR')` |
 | PostgreSQL | `UPPER(status) = 'ERROR'` |
@@ -59,15 +59,15 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
 **चेन किए गए ट्रांसफ़ॉर्मर:** <FlyqlCode code={`message|lower|len > 100`} inline />
 
-| डायलेक्ट | जनरेटेड SQL |
+| डायलेक्ट | उत्पन्न SQL |
 |---------|---------------|
 | ClickHouse | `length(lower(message)) > 100` |
 | PostgreSQL | `LENGTH(LOWER(message)) > 100` |
 | StarRocks | `LENGTH(LOWER(\`message\`)) > 100` |
 
-**Split with has:** <FlyqlCode code={`message|split(" ") has "hello"`} inline />
+**has के साथ split:** <FlyqlCode code={`message|split(" ") has "hello"`} inline />
 
-| डायलेक्ट | जनरेटेड SQL |
+| डायलेक्ट | उत्पन्न SQL |
 |---------|---------------|
 | ClickHouse | `has(splitByChar(' ', message), 'hello')` |
 | PostgreSQL | `'hello' = ANY(STRING_TO_ARRAY(message, ' '))` |
@@ -79,7 +79,7 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
 <FlyqlCode code={`message|len|upper`} />
 
-यह विफल होता है क्योंकि <FlyqlToken type="transformer">len</FlyqlToken> `int` आउटपुट करता है, लेकिन <FlyqlToken type="transformer">upper</FlyqlToken> को `string` इनपुट चाहिए। एडिटर प्रदर्शित करता है: "len outputs int, upper requires string input"।
+यह विफल होता है क्योंकि <FlyqlToken type="transformer">len</FlyqlToken> `int` आउटपुट करता है, लेकिन <FlyqlToken type="transformer">upper</FlyqlToken> को `string` इनपुट चाहिए। एडिटर यह दिखाता है: "len outputs int, upper requires string input"।
 
 ## उदाहरण
 
@@ -91,13 +91,19 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
 ## ट्रांसफ़ॉर्मर बनाम रेंडरर
 
-ट्रांसफ़ॉर्मर एलियास से **पहले** चलते हैं और flyql द्वारा SQL में उत्सर्जित या मैच किए जाने वाले मान को बदलते हैं। [रेंडरर](/syntax/renderers/) एलियास के **बाद** चलते हैं और जनरेट किए गए SQL या मैचर परिणाम को कभी प्रभावित किए बिना डिस्प्ले मेटाडेटा जोड़ते हैं। यदि आप कहना चाहते हैं "यह मान अपरकेस में लौटाएँ", तो ट्रांसफ़ॉर्मर का उपयोग करें। यदि आप कहना चाहते हैं "इस कॉलम को मेरे ऐप में क्लिक करने योग्य लिंक के रूप में रेंडर करें", तो रेंडरर का उपयोग करें।
+ट्रांसफ़ॉर्मर एलियास से **पहले** चलते हैं और उस मान को बदलते हैं जिसे flyql SQL में
+उत्सर्जित करता है या जिससे मैच करता है। [रेंडरर](/hi/syntax/renderers/) एलियास के **बाद**
+चलते हैं और उत्पन्न SQL या मैचर परिणाम को कभी प्रभावित किए बिना डिस्प्ले मेटाडेटा
+जोड़ते हैं। यदि आप कहना चाहते हैं "यह मान अपरकेस में लौटाएँ",
+तो ट्रांसफ़ॉर्मर का उपयोग करें। यदि आप कहना चाहते हैं "इस कॉलम को मेरे ऐप में क्लिक करने योग्य
+लिंक के रूप में रेंडर करें", तो रेंडरर का उपयोग करें।
 
 | विषय                      | ट्रांसफ़ॉर्मर        | रेंडरर               |
 | ------------------------- | -------------------- | -------------------- |
 | सिंटैक्स में स्थिति       | एलियास से पहले       | एलियास के **बाद**    |
-| जनरेट किए गए SQL को प्रभावित करता है | हाँ | **नहीं**             |
-| मैचर आउटपुट को प्रभावित करता है | हाँ | **नहीं**             |
-| डिफ़ॉल्ट रजिस्ट्री       | 4 अंतर्निहित         | खाली                 |
+| उत्पन्न SQL को प्रभावित करता है | हाँ            | **नहीं**             |
+| मैचर आउटपुट को प्रभावित करता है | हाँ            | **नहीं**             |
+| डिफ़ॉल्ट रजिस्ट्री        | 4 अंतर्निहित         | खाली                 |
 
-पोस्ट-एलियास पाइप सिंटैक्स के लिए [रेंडरर](/syntax/renderers/) और पंजीकरण API के लिए [कस्टम रेंडरर](/advanced/custom-renderers/) देखें।
+पोस्ट-एलियास पाइप सिंटैक्स के लिए [रेंडरर](/hi/syntax/renderers/) और
+पंजीकरण API के लिए [कस्टम रेंडरर](/hi/advanced/custom-renderers/) देखें।

@@ -1,12 +1,12 @@
 ---
 title: Palabras reservadas
-description: Cómo FlyQL maneja columnas con nombres de palabras clave y cuándo es necesario usar comillas
+description: Cómo maneja FlyQL las columnas con nombre de palabra clave y cuándo hacen falta las comillas
 ---
 
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
 import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
-FlyQL utiliza varias palabras clave como operadores: <FlyqlToken type="operator">and</FlyqlToken>, <FlyqlToken type="operator">or</FlyqlToken>, <FlyqlToken type="operator">not</FlyqlToken>, <FlyqlToken type="operator">in</FlyqlToken>, <FlyqlToken type="operator">has</FlyqlToken>, <FlyqlToken type="operator">like</FlyqlToken>, <FlyqlToken type="operator">ilike</FlyqlToken>. Los valores <FlyqlToken type="value">true</FlyqlToken>, <FlyqlToken type="value">false</FlyqlToken> y <FlyqlToken type="value">null</FlyqlToken> también están reservados.
+FlyQL usa varias palabras clave como operadores: <FlyqlToken type="operator">and</FlyqlToken>, <FlyqlToken type="operator">or</FlyqlToken>, <FlyqlToken type="operator">not</FlyqlToken>, <FlyqlToken type="operator">in</FlyqlToken>, <FlyqlToken type="operator">has</FlyqlToken>, <FlyqlToken type="operator">like</FlyqlToken>, <FlyqlToken type="operator">ilike</FlyqlToken>. Los valores <FlyqlToken type="value">true</FlyqlToken>, <FlyqlToken type="value">false</FlyqlToken> y <FlyqlToken type="value">null</FlyqlToken> también están reservados.
 
 Si tu esquema tiene columnas con estos nombres, puedes consultarlas igualmente. El parser desambigua por contexto — una palabra clave solo se trata como operador cuando aparece en posición de operador.
 
@@ -40,7 +40,7 @@ Sin espacio, funciona correctamente:
 
 <FlyqlCode code={`not=1`} />
 
-Pero depender del espaciado para la corrección es frágil. Usa identificadores entrecomillados en su lugar:
+Pero depender de los espacios en blanco para que la consulta sea correcta es frágil. Usa identificadores entrecomillados en su lugar:
 
 <FlyqlCode code={`"not" = 1`} />
 <FlyqlCode code={`'not' = 1`} />

@@ -41,6 +41,30 @@ Apenas os segmentos que contêm pontos precisam estar entre aspas:
 
 Os identificadores entre aspas também permitem usar [palavras reservadas](/pt-br/syntax/reserved-words/) como nomes de colunas — por exemplo, <FlyqlCode code={`"not" = 1`} inline />.
 
+## Caracteres em Nomes de Chaves
+
+Um segmento de chave sem aspas pode conter:
+
+- letras de qualquer sistema de escrita (latino, cirílico, grego, CJK, árabe e outros)
+- dígitos decimais de qualquer sistema de escrita
+- os caracteres `_`, `-`, `:`, `/` e `@`
+
+<FlyqlCode code={`имя = 'алиса' and данные.город = 'москва'`} />
+<FlyqlCode code={`名前 = 'x' or café = 'y'`} />
+
+Todos os outros caracteres precisam de aspas. Exemplos: um espaço, um símbolo como `€`, um emoji e um caractere que não é letra nem dígito decimal (`½`, `²`):
+
+<FlyqlCode code={`"unit price €" > 10`} />
+
+A mesma regra vale para uma referência de coluna sem aspas no lado do valor (<FlyqlCode code={`name = имя`} inline />) e para nomes de colunas e aliases em uma [lista de colunas](/pt-br/syntax/renderers/).
+
+A regra é a mesma em Python, Go e JavaScript, com duas limitações:
+
+- **O Python aceita alguns caracteres a mais** em um nome sem aspas. Seu teste é `str.isalnum()`, que também aceita caracteres numéricos como `½` e `Ⅷ`. Go e JavaScript aceitam apenas letras (categoria Unicode `L`) e dígitos decimais (categoria `Nd`). Para uma consulta que precisa funcionar nas três linguagens, coloque entre aspas um nome com um caractere desses.
+- **O parser de lista de colunas do JavaScript** lê unidades de código UTF-16. Em uma lista de colunas, coloque entre aspas um nome que tenha uma letra fora do Plano Multilíngue Básico (por exemplo, `𝓐`). O parser de consultas do JavaScript não tem essa limitação.
+
+Cada gerador SQL aplica ao nome as aspas que o seu dialeto exige. Por exemplo, o ClickHouse só aceita um identificador simples se ele for ASCII, então o gerador ClickHouse emite `` `имя` `` entre crases.
+
 ## Profundidade do Caminho
 
 Não há limite de profundidade de aninhamento:

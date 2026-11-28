@@ -45,14 +45,14 @@ Un error frecuente: <FlyqlCode code={`level = 'error'`} inline /> coincide con e
 |-------|-------------|
 | <FlyqlCode code={`level = 'error'`} inline /> | `level` es igual al string `error` |
 | <FlyqlCode code={`level = "error"`} inline /> | `level` es igual al string `error` (las comillas simples y dobles son equivalentes) |
-| <FlyqlCode code={`level = error`} inline /> | `level` es igual al valor de la columna llamada `error` (comparación columna-a-columna) |
+| <FlyqlCode code={`level = error`} inline /> | `level` es igual al valor de la columna llamada `error` (comparación de columna con columna) |
 
-Si una consulta devuelve silenciosamente cero resultados o produce SQL inesperado como `level = error_column_name`, esto es lo primero que hay que comprobar. Ver [Referencia a columna](#referencia-a-columna) para la forma de comparación columna-a-columna.
+Si una consulta devuelve silenciosamente cero resultados o produce SQL inesperado como `level = error_column_name`, esto es lo primero que hay que comprobar. Consulta [Referencia a columna](#referencia-a-columna) para ver la forma de comparación de columna con columna.
 :::
 
 ### String
 
-Los valores de texto **deben** ir entre comillas, simples o dobles. Los valores sin comillas se interpretan como referencias a columna, no como strings.
+Los valores de texto **deben ir entre comillas**, simples o dobles. Los valores sin comillas se interpretan como referencias a columna, no como strings.
 
 <FlyqlCode code={`level = 'error'`} />
 <FlyqlCode code={`user = "John Doe"`} />
@@ -67,31 +67,31 @@ Escapa las comillas con barra invertida:
 <FlyqlCode code={`message = "said \\"hello\\""`} />
 
 :::tip
-Las comillas simples y dobles son intercambiables, así que puedes elegir el delimitador que evite el escape. Usa comillas dobles cuando el valor contiene apóstrofes y comillas simples cuando contiene comillas dobles:
+Las comillas simples y dobles son intercambiables, así que puedes elegir el delimitador que evite el escapado. Usa comillas dobles cuando el valor contenga apóstrofes y comillas simples cuando contenga comillas dobles:
 
 <FlyqlCode code={`user = "John's"`} />
 <FlyqlCode code={`message = 'said "hello"'`} />
 :::
 
-:::note[Tipos de columna Date vs. DateTime]
-Los esquemas de columna distinguen **`Type.Date`** (solo día del calendario — `YYYYMMDD`) de **`Type.DateTime`** (instante en el tiempo con resolución de milisegundos). El matcher usa el tipo declarado para convertir literales string ISO-8601 y valores temporales nativos del lado derecho. Las columnas DateTime pueden declarar metadatos opcionales `tz` (IANA) y `unit` (`ms` / `s` / `ns`) para desambiguar strings naive y valores numéricos.
+:::note[Tipos de columna Date y DateTime]
+Los esquemas de columna distinguen **`Type.Date`** (solo el día del calendario — `YYYYMMDD`) de **`Type.DateTime`** (instante en el tiempo con resolución de milisegundos). El matcher usa el tipo declarado para convertir los literales de string ISO-8601 y los valores temporales nativos del lado derecho. Las columnas DateTime pueden declarar los metadatos opcionales `tz` (IANA) y `unit` (`ms` / `s` / `ns`) para desambiguar los strings sin zona horaria y los valores numéricos.
 
-Ver [Fechas](/es/syntax/dates) para el contrato completo de iso8601, reglas de fallback de tz, manejo de DST y la lista de tipos de valor de registro soportados.
+Consulta [Fechas](/es/syntax/dates) para ver el contrato completo de iso8601, las reglas de zona horaria alternativa, el manejo del horario de verano (DST) y la lista de tipos de valor de registro admitidos.
 :::
 
 ### Boolean
 
-Las palabras clave <FlyqlToken type="boolean">true</FlyqlToken> y <FlyqlToken type="boolean">false</FlyqlToken> en minúsculas y sensibles a mayúsculas:
+Las palabras clave <FlyqlToken type="boolean">true</FlyqlToken> y <FlyqlToken type="boolean">false</FlyqlToken> (en minúsculas, con distinción de mayúsculas y minúsculas):
 
 <FlyqlCode code={`active = true`} />
 <FlyqlCode code={`debug = false`} />
 <FlyqlCode code={`active != true`} />
 
-AST: `value_type: "bool"`, el valor es un boolean nativo.
+AST: `value_type: "bool"`, el valor es un booleano nativo.
 
-Las variantes con mayúsculas (`True`, `FALSE`) se tratan como strings.
+Las variantes con mayúsculas (`True`, `FALSE`) se tratan como referencias a columna, no como booleanos.
 
-**Generación SQL:**
+**Generación de SQL:**
 | Dialecto | FlyQL | SQL generado |
 |---------|-------|--------------|
 | ClickHouse | <FlyqlCode code={`field = true`} inline /> | `field = true` |
@@ -103,22 +103,38 @@ Las variantes con mayúsculas (`True`, `FALSE`) se tratan como strings.
 
 ### Null
 
-La palabra clave <FlyqlToken type="null">null</FlyqlToken> en minúsculas y sensible a mayúsculas:
+La palabra clave <FlyqlToken type="null">null</FlyqlToken> (en minúsculas, con distinción de mayúsculas y minúsculas):
 
 <FlyqlCode code={`field = null`} />
 <FlyqlCode code={`field != null`} />
 
 AST: `value_type: "null"`, el valor es un null nativo.
 
-Las variantes con mayúsculas (`Null`, `NULL`) se tratan como strings.
+Las variantes con mayúsculas (`Null`, `NULL`) se tratan como referencias a columna, no como null.
 
-**Restricciones:** solo los operadores <FlyqlToken type="operator">=</FlyqlToken> y <FlyqlToken type="operator">!=</FlyqlToken> son válidos con null. Usar <FlyqlToken type="operator">{'>'}</FlyqlToken>, <FlyqlToken type="operator">{'<'}</FlyqlToken>, <FlyqlToken type="operator">{'>='}</FlyqlToken>, <FlyqlToken type="operator">{'<='}</FlyqlToken>, <FlyqlToken type="operator">{'~'}</FlyqlToken> o <FlyqlToken type="operator">{'!~'}</FlyqlToken> con null produce un error de parseo.
+**Restricciones:** Solo los operadores <FlyqlToken type="operator">=</FlyqlToken> y <FlyqlToken type="operator">!=</FlyqlToken> son válidos con null. Usar <FlyqlToken type="operator">{'>'}</FlyqlToken>, <FlyqlToken type="operator">{'<'}</FlyqlToken>, <FlyqlToken type="operator">{'>='}</FlyqlToken>, <FlyqlToken type="operator">{'<='}</FlyqlToken>, <FlyqlToken type="operator">{'~'}</FlyqlToken> o <FlyqlToken type="operator">{'!~'}</FlyqlToken> con null produce un error de parseo.
 
-**Generación SQL:** <FlyqlCode code={`field = null`} inline /> genera `field IS NULL` y <FlyqlCode code={`field != null`} inline /> genera `field IS NOT NULL` en todos los dialectos.
+**Generación de SQL:** <FlyqlCode code={`field = null`} inline /> genera `field IS NULL`, <FlyqlCode code={`field != null`} inline /> genera `field IS NOT NULL` (en todos los dialectos).
+
+### Referencia a columna
+
+Cualquier valor sin comillas que no sea un número, un booleano, null ni una función temporal se trata como una **referencia a columna** — un puntero a otra columna para las comparaciones de columna con columna:
+
+<FlyqlCode code={`price > min_price`} />
+<FlyqlCode code={`updated_at > created_at`} />
+<FlyqlCode code={`field = otherfield`} />
+
+AST: `value_type: "column"`
+
+Si quieres comparar con un valor de tipo string, **debes** usar comillas:
+
+<FlyqlCode code={`level = 'error'`} />
+
+Sin comillas, <FlyqlCode code={`level = error`} inline /> trata `error` como una referencia a una columna llamada `error`.
 
 ### Array
 
-Los arrays se usan con <FlyqlToken type="operator">in</FlyqlToken> y <FlyqlToken type="operator">not in</FlyqlToken>. Sus elementos pueden mezclar tipos:
+Los arrays se usan con los operadores <FlyqlToken type="operator">in</FlyqlToken> y <FlyqlToken type="operator">not in</FlyqlToken>. Sus elementos pueden ser de tipos distintos (heterogéneos):
 
 <FlyqlCode code={`status in [200, 201, 202]`} />
 <FlyqlCode code={`name in ['alice', 'bob']`} />
@@ -134,7 +150,7 @@ Una definición de columna puede declarar una lista de valores permitidos `value
 Column(name="status", column_type=Type.String, values=["active", "inactive"])
 ```
 
-Cuando hay una lista de valores permitidos, los generadores SQL, el matcher en memoria y el validador rechazan los valores fuera de la lista con `unknown value: <value>` (el validador emite un diagnóstico posicionado `value_not_allowed` en lugar de lanzar una excepción).
+Cuando hay una lista de valores permitidos, los generadores SQL, el matcher en memoria y el validador rechazan los valores fuera de la lista con `unknown value: <value>` (el validador emite un diagnóstico `value_not_allowed` con posición en lugar de lanzar una excepción).
 
 La lista de valores permitidos restringe **solo los valores de igualdad**:
 
@@ -160,10 +176,10 @@ Una clave independiente sin operador comprueba si el campo tiene un valor truthy
 <FlyqlCode code={`message and status`} />
 
 Un valor se considera **falsy** si es:
-- `null` / `None` / inexistente
-- string vacío `""`
-- cero `0`
-- boolean <FlyqlToken type="boolean">false</FlyqlToken>
+- `null` / `None` / ausente
+- String vacío `""`
+- Cero `0`
+- Booleano <FlyqlToken type="boolean">false</FlyqlToken>
 
 Todo lo demás es **truthy**.
 
@@ -183,7 +199,7 @@ FlyQL tolera espacios en blanco. Los espacios alrededor de los operadores son op
 
 Todas las variantes anteriores son equivalentes.
 
-## Constantes LiteralKind
+## Constantes de clase de literal
 
 Los valores de expresión parseados llevan una etiqueta `LiteralKind`. Las constantes se exportan desde el paquete raíz en cada implementación.
 
@@ -196,7 +212,7 @@ from flyql import LiteralKind
 
 **Go:**
 ```go
-import "github.com/iamtelescope/flyql/golang/literal"
+import "github.com/iamtelescope/flyql/golang/v2/literal"
 // literal.Integer, literal.BigInt, literal.Float,
 // literal.String, literal.Boolean, literal.Null, literal.Array
 ```
@@ -210,7 +226,7 @@ import { LiteralKind } from 'flyql'
 
 ## Funciones temporales
 
-FlyQL admite llamadas a funciones temporales como valores en el lado derecho de expresiones de comparación. Estas permiten filtros relativos al tiempo sin necesidad de codificar marcas de tiempo.
+FlyQL admite llamadas a funciones temporales como valores en el lado derecho de expresiones de comparación. Permiten filtros relativos al tiempo sin escribir marcas de tiempo fijas en la consulta.
 
 AST: `value_type: "function"`, `value` es un objeto `FunctionCall`.
 
@@ -222,9 +238,9 @@ Devuelve una marca de tiempo relativa al momento actual. Admite duraciones compu
 <FlyqlCode code={`created_at >= ago(7d)`} />
 <FlyqlCode code={`updated_at > ago(1h30m)`} />
 
-**Unidades (minúsculas):** `s` (segundos), `m` (minutos), `h` (horas), `d` (días), `w` (semanas).
+**Unidades (en minúsculas):** `s` (segundos), `m` (minutos), `h` (horas), `d` (días), `w` (semanas).
 
-**Gramática.** Una duración es uno o más pares `<entero><unidad>`. Las unidades deben aparecer en **orden estrictamente descendente** y **como máximo una vez cada una**: `w > d > h > m > s`. Esto sigue la convención de Prometheus / Grafana / Loki.
+**Gramática.** Una duración es uno o más pares `<integer><unit>`. Las unidades deben aparecer en **orden estrictamente descendente** y **como máximo una vez cada una**: `w > d > h > m > s`. Esto sigue la convención de Prometheus / Grafana / Loki.
 
 Válido:
 
@@ -233,15 +249,15 @@ Válido:
 <FlyqlCode code={`ago(1w2d3h4m5s)`} />
 <FlyqlCode code={`ago(1w30s)`} />
 
-Rechazado al analizar:
+Rechazado en el parseo:
 
 - `ago(30m1h)` — unidades fuera de orden
 - `ago(1h1h)` — unidad repetida
 - `ago(3h1w)` — unidad mayor después de una menor
-- `ago(1H)` — las letras de unidades deben estar en minúsculas
+- `ago(1H)` — las letras de las unidades deben estar en minúsculas
 
 :::note[¿Por qué no mes/año?]
-Las unidades de mes y año **no** se admiten intencionalmente: su duración varía (28–31 días, 365/366 días), por lo que el mismo literal significaría diferentes cantidades de segundos según el contexto. Las ventanas de tiempo relativas al calendario se expresan a través de [`startOf('month')`](#startofunit).
+Las unidades de mes y año **no** se admiten de forma intencionada: su duración varía (28–31 días, 365/366 días), por lo que el mismo literal significaría un número distinto de segundos según el contexto. Las ventanas de tiempo relativas al calendario se expresan en su lugar mediante [`startOf('month')`](#startofunit).
 :::
 
 ### `now()`
@@ -271,11 +287,11 @@ Devuelve el inicio del día, la semana (lunes) o el mes actual. Acepta una zona 
 
 Las funciones temporales solo pueden usarse con operadores de comparación: `=`, `!=`, `>`, `>=`, `<`, `<=`.
 
-Usar `~` o `!~` con una función temporal produce un error de parseo. Los operadores como `in`, `has`, `like` e `ilike` utilizan rutas de análisis separadas y no son compatibles con valores de función.
+Usar `~` o `!~` con una función temporal produce un error de parseo. Los operadores como `in`, `has`, `like` e `ilike` usan rutas de parseo separadas y no son compatibles con los valores de función.
 
 ### Referencia a columna sin paréntesis
 
-Los nombres de función sin paréntesis se tratan como referencias a columnas, no como llamadas a funciones:
+Los nombres de función sin paréntesis se tratan como referencias a columna, no como llamadas a función:
 
 <FlyqlCode code={`field = ago`} />
 
@@ -283,7 +299,7 @@ Esto produce `value_type: "column"`, no una llamada a función.
 
 ## Parameter
 
-Los marcadores de parámetros (`$name` para los nombrados y `$1` para los posicionales) sustituyen valores que se resolverán en tiempo de ejecución mediante `bindParams()`. Pueden aparecer en cualquier lugar donde sea válido un valor literal: dentro de listas IN, argumentos de funciones temporales y argumentos de transformers.
+Los marcadores de parámetros (`$name` para los nombrados y `$1` para los posicionales) ocupan el lugar de valores que `bindParams()` resolverá en tiempo de ejecución. Pueden aparecer en cualquier lugar donde sea válido un valor literal — incluidas las listas IN, los argumentos de funciones temporales y los argumentos de transformers.
 
 <FlyqlCode code={`status = $code`} />
 <FlyqlCode code={`level in [$primary, 'warn']`} />

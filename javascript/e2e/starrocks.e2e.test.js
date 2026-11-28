@@ -22,7 +22,10 @@ async function srQuery(sql) {
     const url = `http://${SR_HOST}:${SR_HTTP_PORT}/api/v1/catalogs/default_catalog/databases/flyql_test/sql`
     const response = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Basic ${credentials}` },
+        // StarRocks closes the connection after an error response, although it
+        // reports keep-alive. Without `Connection: close`, fetch uses the dead
+        // connection again and the next request fails with "fetch failed".
+        headers: { 'Content-Type': 'application/json', Authorization: `Basic ${credentials}`, Connection: 'close' },
         body: JSON.stringify({ query: `${sql};` }),
     })
     const text = await response.text()
@@ -55,6 +58,38 @@ function buildColumns() {
     return columns
 }
 
+// The shared files use JSON keys (`raw_identifier`). The column options of
+// JavaScript use camelCase names.
+function toColumnDefinition(def) {
+    const out = { name: def.name }
+    if (def.type !== undefined) out.type = def.type
+    if (def.values !== undefined) out.values = def.values
+    if (def.raw_identifier !== undefined) out.rawIdentifier = def.raw_identifier
+    if (def.children !== undefined) out.children = def.children.map(toColumnDefinition)
+    return out
+}
+
+// The columns of the main WHERE test: the flat columns plus the nested
+// columns. The other tests do not get the nested columns.
+function buildWhereColumns() {
+    const columns = buildColumns()
+    const colData = loadJSON(path.join(testDataDir, 'starrocks', 'nested_columns.json'))
+    for (const [key, def] of Object.entries(colData.columns)) {
+        columns[key] = newColumn(toColumnDefinition(def))
+    }
+    return columns
+}
+
+// The WHERE cases for nested columns. They need the columns of
+// nested_columns.json: see buildWhereColumns.
+function loadNestedTestCases() {
+    const tests = loadJSON(path.join(testDataDir, 'nested_test_cases.json')).tests
+    if (!Array.isArray(tests) || tests.length === 0) {
+        throw new Error('nested_test_cases.json has no tests')
+    }
+    return tests
+}
+
 function buildJoinColumns() {
     const colData = loadJSON(path.join(testDataDir, 'starrocks', 'join_columns.json'))
     const columns = {}
@@ -70,11 +105,13 @@ function buildJoinColumns() {
 
 describe('StarRocks E2E', () => {
     let columns
+    let whereColumns
     let joinColumns
     let srAvailable = false
 
     beforeAll(async () => {
         columns = buildColumns()
+        whereColumns = buildWhereColumns()
         joinColumns = buildJoinColumns()
         try {
             const rows = await srQuery('SELECT 1 AS ok')
@@ -99,8 +136,8 @@ describe('StarRocks E2E', () => {
 
     describe('WHERE clause parity', () => {
         it.each(
-            loadJSON(path.join(testDataDir, 'test_cases.json'))
-                .tests.filter((tc) => tc.databases.includes('starrocks'))
+            [...loadJSON(path.join(testDataDir, 'test_cases.json')).tests, ...loadNestedTestCases()]
+                .filter((tc) => tc.databases.includes('starrocks'))
                 .map((tc) => [tc.name, tc.flyql, tc.expected_ids]),
         )('%s: %s', async (name, flyql, expectedIds) => {
             const result = { kind: 'where', database: 'starrocks', name, flyql, sql: '', expected_ids: expectedIds, returned_ids: [], passed: false, error: '' }
@@ -108,7 +145,7 @@ describe('StarRocks E2E', () => {
             try {
                 const parsed = parse(flyql)
                 if (parsed.error) { result.error = `parse: ${parsed.error}`; reportResults.push(result); expect.fail(result.error); return }
-                const sqlWhere = generateWhere(parsed.root, columns)
+                const sqlWhere = generateWhere(parsed.root, whereColumns)
                 result.sql = sqlWhere
                 const rows = await srQuery(`SELECT id FROM flyql_e2e_test WHERE ${sqlWhere} ORDER BY id`)
                 const returnedIds = rows.map((r) => Number(r.id))
@@ -117,6 +154,42 @@ describe('StarRocks E2E', () => {
                 reportResults.push(result)
                 expect(returnedIds.sort()).toEqual([...expectedIds].sort())
             } catch (e) { result.error = e.message; reportResults.push(result); throw e }
+        })
+    })
+
+    // The database must reject the generated SQL. A query that succeeds is a
+    // failure: it means that the input was read as SQL.
+    describe('WHERE clause rejected by the database', () => {
+        it.each(
+            loadJSON(path.join(testDataDir, 'error_test_cases.json'))
+                .tests.filter((tc) => tc.databases.includes('starrocks'))
+                .map((tc) => [tc.name, tc.flyql, tc.expected_error_contains]),
+        )('%s: %s', async (name, flyql, expectedError) => {
+            const result = { kind: 'where_error', database: 'starrocks', name, flyql, sql: '', expected_error: expectedError, database_error: '', returned_ids: [], passed: false, error: '' }
+            if (!srAvailable) { result.error = 'StarRocks not available'; reportResults.push(result); return }
+            let sqlWhere
+            try {
+                const parsed = parse(flyql)
+                if (parsed.error) throw new Error(`parse: ${parsed.error}`)
+                sqlWhere = generateWhere(parsed.root, columns)
+                result.sql = sqlWhere
+            } catch (e) { result.error = `generate SQL: ${e.message}`; reportResults.push(result); throw e }
+
+            let rows = null
+            try {
+                rows = await srQuery(`SELECT id FROM flyql_e2e_test WHERE ${sqlWhere} ORDER BY id`)
+            } catch (e) { result.database_error = e.message }
+
+            if (rows !== null) {
+                result.returned_ids = rows.map((r) => Number(r.id))
+                result.error = `query succeeded and returned ids [${result.returned_ids}], expected a database error with '${expectedError}'`
+                reportResults.push(result)
+                expect.fail(result.error)
+            }
+            result.passed = result.database_error.toLowerCase().includes(expectedError.toLowerCase())
+            if (!result.passed) result.error = `database error does not contain '${expectedError}': ${result.database_error}`
+            reportResults.push(result)
+            expect(result.database_error.toLowerCase()).toContain(expectedError.toLowerCase())
         })
     })
 

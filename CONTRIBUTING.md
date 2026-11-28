@@ -52,6 +52,12 @@ make e2e-viewer
 
 All tests must be green.
 
+E2E cases live in `tests-data/e2e/`:
+
+- `test_cases.json` — a query and the row ids that each database must return.
+- `error_test_cases.json` — a query that the database must reject. SQL generation must succeed, then the query must fail with a database error that contains `expected_error_contains`. A query that succeeds is a failure, also when it returns no rows. Use this for input that must stay inside one identifier or one literal: if the escaping breaks, the input becomes SQL and the query succeeds. Only the StarRocks suites run these cases at this time.
+- `cyrillic.json` — non-ASCII values and a column with a non-ASCII name, on a dedicated table.
+
 ### 4. Documentation
 
 If your change affects syntax, API surface, behavior, or configuration, update the relevant documentation in `docs/`.

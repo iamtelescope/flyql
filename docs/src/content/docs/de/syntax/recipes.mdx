@@ -1,6 +1,6 @@
 ---
-title: Query-Rezepte
-description: Häufige FlyQL-Query-Muster mit parse → generate → run-Beispielen für jede Operatorkombination.
+title: Abfrage-Rezepte
+description: Häufige FlyQL-Abfragemuster mit Beispielen für parse → generate → run für jede Operatorkombination.
 ---
 
 import { Code, Tabs, TabItem } from '@astrojs/starlight/components'
@@ -47,7 +47,7 @@ import listTypePy from '@snippets/python/recipes/list_type_consistency.py?raw'
 import listTypeGo from '@snippets/go/recipes/list_type_consistency/main.go?raw'
 import listTypeJs from '@snippets/javascript/recipes/list-type-consistency.mjs?raw'
 
-Diese Seite sammelt zehn häufige FlyQL-Query-Muster. Jedes Rezept zeigt die FlyQL-Query und dann den vollständigen **parse → generate → run**-Code in Python, Go und JavaScript, mit einem "Siehe auch"-Link zur passenden Referenzseite. Jedes Snippet ist eine echte Datei im `snippets/recipes/`-Verzeichnis der jeweiligen Sprache und ist eigenständig ausführbar.
+Diese Seite sammelt zehn häufige FlyQL-Abfragemuster. Jedes Rezept zeigt die FlyQL-Abfrage und dann den vollständigen Code für **parse → generate → run** in Python, Go und JavaScript, mit einem „Siehe auch“-Link zur passenden Referenzseite. Jedes Snippet ist eine echte Datei im Verzeichnis `snippets/recipes/` der jeweiligen Sprache und eigenständig ausführbar.
 
 ## Datensätze filtern, bei denen `status` genau `200` ist
 
@@ -69,9 +69,9 @@ Ein einfacher Gleichheitsfilter. Beide Seiten von <FlyqlToken type="operator">=<
 
 **Siehe auch:** [Vergleichsoperatoren](/de/syntax/operators/) für die vollständige Operatorenliste.
 
-## Aktive Datensätze mit hoher Priorität oder kritischer Schwere filtern
+## Aktive Datensätze filtern, die entweder hohe Priorität oder kritischen Schweregrad haben
 
-Eine Truthy-Prüfung (<FlyqlCode code={`active`} inline />) kombiniert mit einer geklammerten <FlyqlToken type="operator">or</FlyqlToken>-Gruppe. Die Klammern sind erforderlich: ohne sie würde die Standard-Präzedenz (<FlyqlToken type="operator">and</FlyqlToken> bindet stärker als <FlyqlToken type="operator">or</FlyqlToken>) die Bedeutung verändern.
+Eine Truthy-Prüfung (<FlyqlCode code={`active`} inline />) kombiniert mit einer geklammerten <FlyqlToken type="operator">or</FlyqlToken>-Gruppe. Die Klammern sind erforderlich: Ohne sie würde die Standardpräzedenz (<FlyqlToken type="operator">and</FlyqlToken> bindet stärker als <FlyqlToken type="operator">or</FlyqlToken>) die Bedeutung verändern.
 
 <FlyqlCode code={`active and (priority = 'high' or severity = 'critical')`} />
 
@@ -89,7 +89,7 @@ Eine Truthy-Prüfung (<FlyqlCode code={`active`} inline />) kombiniert mit einer
 
 **Siehe auch:** [Boolesche Logik](/de/syntax/boolean-logic/) für Präzedenzregeln und Gruppierung.
 
-## Datensätze mit Preis größer `50.00` und Menge höchstens `10`
+## Datensätze filtern, bei denen der Preis größer als `50.00` und die Menge höchstens `10` ist
 
 Zwei numerische Bereichsvergleiche, verbunden durch <FlyqlToken type="operator">and</FlyqlToken>. Dezimalliterale wie <FlyqlCode code={`50.00`} inline /> werden als Float geparst; Ganzzahlliterale wie <FlyqlCode code={`10`} inline /> als Int.
 
@@ -107,15 +107,15 @@ Zwei numerische Bereichsvergleiche, verbunden durch <FlyqlToken type="operator">
 </TabItem>
 </Tabs>
 
-**Siehe auch:** [Vergleichsoperatoren](/de/syntax/operators/) und [Werte & Typen](/de/syntax/values/) für Literal-Typregeln.
+**Siehe auch:** [Vergleichsoperatoren](/de/syntax/operators/#numerische-vergleiche) und [Werte und Typen](/de/syntax/values/) für die Typregeln von Literalen.
 
-## Datensätze, bei denen `event_type` entweder `'login'` oder `'logout'` ist
+## Datensätze filtern, bei denen `event_type` entweder `'login'` oder `'logout'` ist
 
-Zwei Gleichheitsprüfungen gegen dieselbe Spalte, verbunden durch <FlyqlToken type="operator">or</FlyqlToken>. Beachte die **obligatorischen einfachen Anführungszeichen** um <FlyqlCode code={`'login'`} inline /> und <FlyqlCode code={`'logout'`} inline />: ohne Anführungszeichen würde FlyQL <FlyqlCode code={`login`} inline /> als Spaltenreferenz interpretieren, nicht als Stringliteral.
+Zwei Gleichheitsprüfungen gegen dieselbe Spalte, verbunden durch <FlyqlToken type="operator">or</FlyqlToken>. Beachte die **obligatorischen einfachen Anführungszeichen** um <FlyqlCode code={`'login'`} inline /> und <FlyqlCode code={`'logout'`} inline />: Ohne Anführungszeichen würde FlyQL <FlyqlCode code={`login`} inline /> als Spaltenreferenz interpretieren, nicht als String-Literal.
 
 <FlyqlCode code={`event_type = 'login' or event_type = 'logout'`} />
 
-Bei Wertelisten ist die <FlyqlToken type="operator">in</FlyqlToken>-Form vorzuziehen: <FlyqlCode code={`event_type in ['login', 'logout']`} inline />.
+Bevorzuge bei Wertelisten die Form mit <FlyqlToken type="operator">in</FlyqlToken>: <FlyqlCode code={`event_type in ['login', 'logout']`} inline />.
 
 <Tabs syncKey="lang">
 <TabItem label="Python">
@@ -129,11 +129,11 @@ Bei Wertelisten ist die <FlyqlToken type="operator">in</FlyqlToken>-Form vorzuzi
 </TabItem>
 </Tabs>
 
-**Siehe auch:** [Werte & Typen — String](/de/syntax/values/#string) für die String-Anführungszeichen-Regel.
+**Siehe auch:** [Werte und Typen — String](/de/syntax/values/#string) für die Regel zu Anführungszeichen bei Strings.
 
-## Konten filtern, die aktiviert, nicht suspendiert sind und einen letzten Login haben
+## Konten filtern, die aktiviert und nicht gesperrt sind und bei denen ein letzter Login gesetzt ist
 
-Drei Truthy/Falsy-Bedingungen, verkettet mit <FlyqlToken type="operator">and</FlyqlToken>. Ein einzelner Schlüssel (ohne Operator und Wert) ist eine [Truthy-Prüfung](/de/syntax/values/); <FlyqlCode code={`not suspended`} inline /> wandelt die Truthy-Prüfung in eine Falsy-Prüfung.
+Drei Truthy/Falsy-Bedingungen, verkettet mit <FlyqlToken type="operator">and</FlyqlToken>. Ein alleinstehender Schlüssel (ohne Operator, ohne Wert) ist eine [Truthy-Prüfung](/de/syntax/values/#truthyfalsy-ausdrücke); <FlyqlCode code={`not suspended`} inline /> negiert die Truthy-Prüfung zu einer Falsy-Prüfung.
 
 <FlyqlCode code={`enabled and not suspended and last_login`} />
 
@@ -149,11 +149,11 @@ Drei Truthy/Falsy-Bedingungen, verkettet mit <FlyqlToken type="operator">and</Fl
 </TabItem>
 </Tabs>
 
-**Siehe auch:** [Werte & Typen — Truthy/Falsy](/de/syntax/values/).
+**Siehe auch:** [Werte und Typen — Truthy/Falsy](/de/syntax/values/#truthyfalsy-ausdrücke).
 
-## Nachrichten, die `(?i)error` matchen, aber nicht `(?i)warning`
+## Nachrichten filtern, die auf `(?i)error` passen, aber nicht auf `(?i)warning`
 
-Regex-Match (<FlyqlToken type="operator">{'~'}</FlyqlToken>) und Regex-Nicht-Match (<FlyqlToken type="operator">{'!~'}</FlyqlToken>). Das Inline-Flag `(?i)` macht den Match case-insensitive.
+Regex-Match (<FlyqlToken type="operator">{'~'}</FlyqlToken>) und kein Regex-Match (<FlyqlToken type="operator">{'!~'}</FlyqlToken>). Das Inline-Flag `(?i)` sorgt dafür, dass der Match die Groß-/Kleinschreibung nicht beachtet.
 
 <FlyqlCode code={`message ~ "(?i)error" and message !~ "(?i)warning"`} />
 
@@ -169,11 +169,11 @@ Regex-Match (<FlyqlToken type="operator">{'~'}</FlyqlToken>) und Regex-Nicht-Mat
 </TabItem>
 </Tabs>
 
-**Siehe auch:** [Mustererkennung](/de/syntax/pattern-matching/) für Regex-Flags, Escapes und Dialekt-Hinweise.
+**Siehe auch:** [Musterabgleich](/de/syntax/pattern-matching/) für Regex-Flags, Escapes und Dialekt-Hinweise.
 
 ## Offene Aufgaben filtern, die entweder überfällig oder dringend sind
 
-Eine Truthy-Prüfung auf <FlyqlCode code={`pending`} inline /> kombiniert mit einer geklammerten <FlyqlToken type="operator">or</FlyqlToken>-Gruppe. Der Datumsvergleich <FlyqlCode code={`due_date < '2023-12-31'`} inline /> verwendet ein ISO-8601-Stringliteral; ClickHouse, PostgreSQL und StarRocks wandeln es alle an der Datenbankgrenze in einen `DATE`-Wert um.
+Eine Truthy-Prüfung auf <FlyqlCode code={`pending`} inline /> kombiniert mit einer geklammerten <FlyqlToken type="operator">or</FlyqlToken>-Gruppe. Der Datumsvergleich <FlyqlCode code={`due_date < '2023-12-31'`} inline /> verwendet ein ISO-8601-String-Literal; ClickHouse, PostgreSQL und StarRocks wandeln es alle an der Datenbankgrenze in einen `DATE`-Wert um.
 
 <FlyqlCode code={`pending and (due_date < '2023-12-31' or priority = 'urgent')`} />
 
@@ -189,11 +189,11 @@ Eine Truthy-Prüfung auf <FlyqlCode code={`pending`} inline /> kombiniert mit ei
 </TabItem>
 </Tabs>
 
-**Siehe auch:** [Datumsangaben](/de/syntax/dates/) für Stringliteral- vs. Temporalfunktion-Semantik.
+**Siehe auch:** [Datumsangaben](/de/syntax/dates/) für die Datumssemantik von String-Literalen im Vergleich zu temporalen Funktionen.
 
-## Produkte filtern, die auf Lager, in ausgewählten Kategorien und mit hoher Bewertung sind
+## Produkte filtern, die auf Lager sind, zu ausgewählten Kategorien gehören und eine hohe Bewertung haben
 
-Kombiniert drei Operatortypen in einer Query: eine Truthy-Prüfung (<FlyqlCode code={`in_stock`} inline />), Listenmitgliedschaft (<FlyqlToken type="operator">in</FlyqlToken>) und einen numerischen Vergleich (<FlyqlToken type="operator">{'>'}</FlyqlToken>).
+Kombiniert drei Operatortypen in einer Abfrage: eine Truthy-Prüfung (<FlyqlCode code={`in_stock`} inline />), Listenzugehörigkeit (<FlyqlToken type="operator">in</FlyqlToken>) und einen numerischen Vergleich (<FlyqlToken type="operator">{'>'}</FlyqlToken>).
 
 <FlyqlCode code={`in_stock and category in ['electronics', 'appliances'] and rating > 4.5`} />
 
@@ -209,11 +209,11 @@ Kombiniert drei Operatortypen in einer Query: eine Truthy-Prüfung (<FlyqlCode c
 </TabItem>
 </Tabs>
 
-**Siehe auch:** [Listen](/de/syntax/lists/) für `in` / `not in`-Semantik.
+**Siehe auch:** [Listen](/de/syntax/lists/) für die Semantik von `in` / `not in`.
 
-## Den AST traversieren und einen eigenen (nicht-SQL) Generator emittieren
+## Den AST traversieren, um einen eigenen Generator (ohne SQL) zu bauen
 
-Derselbe geparste AST, der die SQL-Generatoren antreibt, kann auch traversiert werden, um beliebige Ziele zu erzeugen — JSON, Elasticsearch DSL, MongoDB-Filter, Log-Grep-Befehle und so weiter. Dieses Rezept traversiert <FlyqlCode code={`status = 200 and env in ['prod', 'staging']`} inline /> und emittiert ein Elasticsearch-Query-DSL-Objekt.
+Derselbe geparste AST, der die SQL-Generatoren antreibt, kann auch traversiert werden, um beliebige Ziele zu erzeugen — JSON, Elasticsearch DSL, MongoDB-Filter, Log-Grep-Befehle und so weiter. Dieses Rezept traversiert <FlyqlCode code={`status = 200 and env in ['prod', 'staging']`} inline /> und gibt ein Elasticsearch-Query-DSL-Objekt aus.
 
 <FlyqlCode code={`status = 200 and env in ['prod', 'staging']`} />
 
@@ -229,13 +229,13 @@ Derselbe geparste AST, der die SQL-Generatoren antreibt, kann auch traversiert w
 </TabItem>
 </Tabs>
 
-**Siehe auch:** [AST & eigene Generatoren](/de/advanced/ast/) für die vollständige Knotentyp-Referenz und eine längere Anleitung.
+**Siehe auch:** [AST und benutzerdefinierte Generatoren](/de/advanced/ast/) für die vollständige Knotentyp-Referenz und eine längere Anleitung.
 
 ## Typkonsistenz in IN-Listen
 
-Der Parser akzeptiert **immer** heterogene Listen wie <FlyqlCode code={`[200, 'ok', 404]`} inline />. SQL-Generatoren führen die Typkonsistenzprüfung **nur** durch, wenn (a) die Spalte einen deklarierten Typ hat, (b) der Schlüssel nicht segmentiert ist und (c) die Liste homogen ist (`len(set(values_types)) == 1`). Heterogene Listen, segmentierte Schlüssel und untypisierte Spalten umgehen die Prüfung an der Aufrufstelle.
+Der Parser akzeptiert immer heterogene Listen wie <FlyqlCode code={`[200, 'ok', 404]`} inline />. SQL-Generatoren führen die Typkonsistenzprüfung **nur** durch, wenn (a) die Spalte einen deklarierten Typ hat, (b) der Schlüssel nicht segmentiert ist und (c) die Liste homogen ist (`len(set(values_types)) == 1`). Heterogene Listen, segmentierte Schlüssel und untypisierte Spalten umgehen die Prüfung an der Aufrufstelle.
 
-Das Rezept zeigt drei Fälle für typisierte Spalten: einen homogenen Match, einen heterogenen Bypass und einen homogenen Fall mit falschem Typ, der den kanonischen Fehler `type mismatch in IN list: ...` auslöst. Der Fehlertext ist in Python, Go und JavaScript identisch.
+Das Rezept zeigt drei Fälle für typisierte Spalten: einen homogenen Treffer, eine heterogene Umgehung und einen homogenen Fall mit falschem Typ, der den kanonischen Fehler `type mismatch in IN list: ...` auslöst. Der Fehlertext ist in Python, Go und JavaScript identisch.
 
 <Tabs syncKey="lang">
 <TabItem label="Python">
@@ -249,4 +249,4 @@ Das Rezept zeigt drei Fälle für typisierte Spalten: einen homogenen Match, ein
 </TabItem>
 </Tabs>
 
-**Siehe auch:** [Listen — Typkonsistenz in IN-Listen](/de/syntax/lists/#typkonsistenz-in-in-listen) für die vollständige Kompatibilitätsmatrix und Validator-Semantik.
+**Siehe auch:** [Listen — Typkonsistenz in IN-Listen](/de/syntax/lists/#typkonsistenz-in-in-listen) für die vollständige Kompatibilitätstabelle und die Semantik des Validators.

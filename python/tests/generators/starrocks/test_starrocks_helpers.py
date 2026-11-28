@@ -3,6 +3,12 @@ import pytest
 
 from flyql.core.exceptions import FlyqlError
 from flyql.core.constants import Operator
+from flyql.generators.starrocks.column import Column
+from flyql.generators.starrocks.generator import (
+    _build_select_expr,
+    _quote_identifier,
+    _quote_struct_path,
+)
 from flyql.generators.starrocks.helpers import get_value_type, validate_operation
 
 
@@ -71,3 +77,30 @@ def test_validate_operation_unknown_type() -> None:
     # unknown type bypass
     validate_operation("test", None, Operator.EQUALS.value)
     validate_operation(123, "unknown_type", Operator.GREATER_THAN.value)
+
+
+# The SELECT column parser rejects a backtick, so a SELECT text cannot bring a
+# backtick to the generator. These tests call the quoting code directly, to
+# keep the SELECT path safe if the column parser accepts more characters later.
+@pytest.mark.parametrize(
+    "name,expected",
+    [
+        ("role", "`role`"),
+        ("a`b", "`a``b`"),
+        ("`", "````"),
+        ("role` = 0) OR TRUE -- ", "`role`` = 0) OR TRUE -- `"),
+        ("", "``"),
+    ],
+)
+def test_quote_identifier(name: str, expected: str) -> None:
+    assert _quote_identifier(name) == expected
+
+
+def test_quote_struct_path_quotes_each_segment() -> None:
+    assert _quote_struct_path(["a", "b`c", "d"]) == "`a`.`b``c`.`d`"
+
+
+def test_build_select_expr_escapes_struct_path() -> None:
+    column = Column(name="object", _type="struct<a int, b varchar(64)>")
+    expr = _build_select_expr(column, ["role` FROM t -- ", "x"])
+    assert expr == "`object`.`role`` FROM t -- `.`x`"

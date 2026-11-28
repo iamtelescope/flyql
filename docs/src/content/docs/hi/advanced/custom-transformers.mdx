@@ -1,46 +1,47 @@
 ---
 title: कस्टम ट्रांसफ़ॉर्मर
-description: डोमेन-विशिष्ट ट्रांसफ़ॉर्मर पंजीकृत करें ताकि FlyQL को कस्टम वैल्यू ट्रांसफ़ॉर्मेशन से विस्तारित कर सकें
+description: डोमेन-विशिष्ट ट्रांसफ़ॉर्मर पंजीकृत करें ताकि FlyQL को कस्टम मान रूपांतरणों से विस्तारित कर सकें
 ---
 
 import { Tabs, TabItem } from '@astrojs/starlight/components'
 
-FlyQL का ट्रांसफ़ॉर्मर सिस्टम विस्तारणीय है। आप कस्टम ट्रांसफ़ॉर्मर पंजीकृत कर सकते हैं जो अंतर्निहित (`upper`, `lower`, `len`) की तरह पार्सर, SQL जनरेटर, इन-मेमोरी मैचर, और एडिटर ऑटोकम्प्लीट में समान रूप से काम करते हैं।
+FlyQL का ट्रांसफ़ॉर्मर सिस्टम विस्तारणीय है। आप कस्टम ट्रांसफ़ॉर्मर पंजीकृत कर सकते हैं जो अंतर्निहित ट्रांसफ़ॉर्मर (`upper`, `lower`, `len`) की तरह पार्सर, SQL जनरेटर, इन-मेमोरी मैचर, और एडिटर ऑटोकम्प्लीट में समान रूप से काम करते हैं।
 
 ## ट्रांसफ़ॉर्मर इंटरफ़ेस
 
-प्रत्येक ट्रांसफ़ॉर्मर 6 सदस्य लागू करता है:
+प्रत्येक ट्रांसफ़ॉर्मर 7 सदस्य लागू करता है:
 
 | सदस्य | प्रकार | विवरण |
 |--------|------|-------------|
 | `name` | string | अद्वितीय लोअरकेस आइडेंटिफ़ायर (जैसे, `"firstoctet"`) |
-| `inputType` | Type | अपेक्षित इनपुट प्रकार (`string`, `int`, `float`, `bool`, `array`, या `any` — एक वाइल्डकार्ड इनपुट जो किसी भी अपस्ट्रीम प्रकार को स्वीकार करता है ([Any इनपुट ट्रांसफ़ॉर्मर](#any-इनपुट-ट्रांसफ़ॉर्मर) देखें)) |
-| `outputType` | Type | ट्रांसफ़ॉर्मेशन के बाद आउटपुट प्रकार |
+| `description` | string | एक-पंक्ति का विवरण, जो एडिटर के सुझावों में दिखाया जाता है (डिफ़ॉल्ट: खाली; Go में यह विधि लागू करना आवश्यक है) |
+| `inputType` | [`Type`](/hi/advanced/column-types/) | अपेक्षित इनपुट प्रकार (`string`, `int`, `float`, `bool`, `array`), या किसी भी अपस्ट्रीम प्रकार को स्वीकार करने वाले वाइल्डकार्ड इनपुट के लिए `any` — देखें [Any-इनपुट ट्रांसफ़ॉर्मर](#any-इनपुट-ट्रांसफ़ॉर्मर) |
+| `outputType` | [`Type`](/hi/advanced/column-types/) | रूपांतरण के बाद आउटपुट प्रकार |
 | `argSchema` | ArgSpec[] | घोषित आर्गुमेंट प्रकार और एरिटी (डिफ़ॉल्ट: खाली = कोई आर्गुमेंट नहीं) |
-| `sql(dialect, columnRef, args)` | string | कॉलम संदर्भ को लपेटते हुए बोली-विशिष्ट SQL उत्पन्न करें |
-| `apply(value, args)` | any | रनटाइम मान को इन-मेमोरी ट्रांसफ़ॉर्म करें |
+| `sql(dialect, columnRef, args)` | string | कॉलम संदर्भ को लपेटते हुए डायलेक्ट-विशिष्ट SQL उत्पन्न करें |
+| `apply(value, args)` | any | रनटाइम मान को इन-मेमोरी रूपांतरित करें |
 
-`sql()` विधि SQL बोली नाम (`"clickhouse"`, `"postgresql"`, `"starrocks"`), एक कॉलम संदर्भ स्ट्रिंग और पार्स की गई आर्गुमेंट सूची प्राप्त करती है। यह उस संदर्भ को लपेटते हुए एक SQL एक्सप्रेशन लौटाती है। `apply()` विधि एक रनटाइम मान और आर्गुमेंट सूची प्राप्त करती है और ट्रांसफ़ॉर्म किया गया मान लौटाती है।
+`sql()` विधि SQL डायलेक्ट नाम (`"clickhouse"`, `"postgresql"`, `"starrocks"`), एक कॉलम संदर्भ स्ट्रिंग और पार्स की गई आर्गुमेंट सूची प्राप्त करती है। यह उस संदर्भ को लपेटते हुए एक SQL अभिव्यक्ति लौटाती है। `apply()` विधि एक रनटाइम मान और आर्गुमेंट सूची प्राप्त करती है और रूपांतरित मान लौटाती है।
 
 ### ArgSpec
 
 `argSchema` में प्रत्येक प्रविष्टि एक अपेक्षित आर्गुमेंट घोषित करती है:
 
 | फ़ील्ड | प्रकार | डिफ़ॉल्ट | विवरण |
-|--------|------|----------|-------------|
-| `type` | Type | — | अपेक्षित आर्गुमेंट प्रकार (`string`, `int`, `float`, `bool`) |
-| `required` | boolean | `true` | क्या आर्गुमेंट प्रदान किया जाना चाहिए |
+|-------|------|---------|-------------|
+| `type` | [`Type`](/hi/advanced/column-types/) | — | अपेक्षित आर्गुमेंट प्रकार (`string`, `int`, `float`, `bool`) |
+| `required` | boolean | `true` | क्या आर्गुमेंट देना आवश्यक है |
 
-एरिटी स्कीमा की लंबाई से प्राप्त होती है: आवश्यक आर्गुमेंट मौजूद होने चाहिए, अंतिम वैकल्पिक आर्गुमेंट छोड़े जा सकते हैं। बिना आर्गुमेंट वाले ट्रांसफ़ॉर्मर (जैसे `upper`, `lower`, `len`) डिफ़ॉल्ट खाली स्कीमा का उपयोग करते हैं।
+एरिटी स्कीमा की लंबाई से प्राप्त होती है: आवश्यक आर्गुमेंट मौजूद होने चाहिए, अंतिम वैकल्पिक आर्गुमेंट छोड़े जा सकते हैं। बिना आर्गुमेंट वाले ट्रांसफ़ॉर्मर (जैसे `upper`, `lower`, `len`) डिफ़ॉल्ट खाली स्कीमा इनहेरिट करते हैं।
 
 ## रजिस्ट्री API
 
 | विधि | विवरण |
 |--------|-------------|
 | `defaultRegistry()` | अंतर्निहित ट्रांसफ़ॉर्मर से पूर्व-लोडेड एक नई रजिस्ट्री लौटाता है |
-| `registry.register(transformer)` | एक कस्टम ट्रांसफ़ॉर्मर जोड़ें (यदि नाम पहले से पंजीकृत है तो त्रुटि उत्पन्न करता है) |
+| `registry.register(transformer)` | एक कस्टम ट्रांसफ़ॉर्मर जोड़ें (यदि नाम पहले से पंजीकृत है तो त्रुटि फेंकता है) |
 | `registry.get(name)` | नाम से ट्रांसफ़ॉर्मर खोजें (नहीं मिलने पर null/None/nil लौटाता है) |
-| `registry.names()` | सभी पंजीकृत ट्रांसफ़ॉर्मर नामों की सूची |
+| `registry.names()` | सभी पंजीकृत ट्रांसफ़ॉर्मर नामों की सूची दें |
 
 पैटर्न: एक डिफ़ॉल्ट रजिस्ट्री प्राप्त करें, अपने कस्टम ट्रांसफ़ॉर्मर पंजीकृत करें, रजिस्ट्री को जनरेटर और मैचर को पास करें।
 
@@ -49,15 +50,16 @@ FlyQL का ट्रांसफ़ॉर्मर सिस्टम वि�
 `Transformer` को सबक्लास करके एक कस्टम ट्रांसफ़ॉर्मर परिभाषित करें:
 
 ```python
-from flyql.transformers import Transformer, Type, default_registry
+from flyql import Type
+from flyql.transformers import Transformer, default_registry
 
 class FirstOctetTransformer(Transformer):
     @property
     def name(self): return "firstoctet"
     @property
-    def input_type(self): return Type.STRING
+    def input_type(self): return Type.String
     @property
-    def output_type(self): return Type.INT
+    def output_type(self): return Type.Int
     def sql(self, dialect, column_ref, args=None):
         if dialect == "clickhouse":
             return f"toUInt8(splitByChar('.', {column_ref})[1])"
@@ -74,8 +76,8 @@ from flyql.transformers.base import ArgSpec
 
 class SubstringTransformer(Transformer):
     arg_schema: ClassVar[Tuple[ArgSpec, ...]] = (
-        ArgSpec(type=Type.INT),                    # start (required)
-        ArgSpec(type=Type.INT, required=False),    # length (optional)
+        ArgSpec(type=Type.Int),                    # start (required)
+        ArgSpec(type=Type.Int, required=False),    # length (optional)
     )
     # ... name, input_type, output_type, sql, apply ...
 ```
@@ -92,7 +94,7 @@ registry.register(FirstOctetTransformer())
 result = parse("src_ip|firstoctet > 192")
 columns = {"src_ip": Column("src_ip", "text")}
 sql = to_sql_where(result.root, columns, registry=registry)
-# CAST(SPLIT_PART(src_ip, '.', 1) AS INTEGER) > 192
+# CAST(SPLIT_PART("src_ip", '.', 1) AS INTEGER) > 192
 ```
 
 इन-मेमोरी मैचिंग के लिए:
@@ -111,12 +113,13 @@ evaluator.evaluate(result.root, record)  # True (193 > 192)
 `Transformer` को एक्सटेंड करके एक कस्टम ट्रांसफ़ॉर्मर परिभाषित करें:
 
 ```javascript
-import { Transformer, Type, ArgSpec, defaultRegistry } from 'flyql/transformers'
+import { Type } from 'flyql'
+import { Transformer, ArgSpec, defaultRegistry } from 'flyql/transformers'
 
 class FirstOctetTransformer extends Transformer {
     get name() { return 'firstoctet' }
-    get inputType() { return Type.STRING }
-    get outputType() { return Type.INT }
+    get inputType() { return Type.String }
+    get outputType() { return Type.Int }
     sql(dialect, columnRef, args = []) {
         if (dialect === 'clickhouse') return `toUInt8(splitByChar('.', ${columnRef})[1])`
         return `CAST(SPLIT_PART(${columnRef}, '.', 1) AS INTEGER)`
@@ -131,8 +134,8 @@ class FirstOctetTransformer extends Transformer {
 class SubstringTransformer extends Transformer {
     get argSchema() {
         return [
-            new ArgSpec(Type.INT, true),     // start (required)
-            new ArgSpec(Type.INT, false),    // length (optional)
+            new ArgSpec(Type.Int, true),     // start (required)
+            new ArgSpec(Type.Int, false),    // length (optional)
         ]
     }
     // ... name, inputType, outputType, sql, apply ...
@@ -151,7 +154,7 @@ registry.register(new FirstOctetTransformer())
 const result = parse("src_ip|firstoctet > 192")
 const columns = { src_ip: newColumn({ name: 'src_ip', type: 'text' }) }
 const sql = generateWhere(result.root, columns, registry)
-// CAST(SPLIT_PART(src_ip, '.', 1) AS INTEGER) > 192
+// CAST(SPLIT_PART("src_ip", '.', 1) AS INTEGER) > 192
 ```
 
 इन-मेमोरी मैचिंग के लिए:
@@ -162,7 +165,7 @@ import { match } from 'flyql/matcher'
 match("src_ip|firstoctet > 192", { src_ip: "193.0.0.1" }, registry) // true
 ```
 
-एडिटर ऑटोकम्प्लीट के लिए — कस्टम ट्रांसफ़ॉर्मर अंतर्निहित के साथ दिखाई देते हैं:
+एडिटर ऑटोकम्प्लीट के लिए — कस्टम ट्रांसफ़ॉर्मर अंतर्निहित ट्रांसफ़ॉर्मर के साथ दिखाई देते हैं:
 
 ```javascript
 import { EditorEngine } from 'flyql-vue'
@@ -182,15 +185,17 @@ import (
     "fmt"
     "strconv"
     "strings"
-    "github.com/iamtelescope/flyql/golang/transformers"
+    "github.com/iamtelescope/flyql/golang/v2/flyqltype"
+    "github.com/iamtelescope/flyql/golang/v2/transformers"
 )
 
 type FirstOctet struct{}
 
-func (f FirstOctet) Name() string               { return "firstoctet" }
-func (f FirstOctet) InputType() transformers.Type  { return transformers.TransformerTypeString }
-func (f FirstOctet) OutputType() transformers.Type { return transformers.TransformerTypeInt }
-func (f FirstOctet) ArgSchema() []transformers.ArgSpec        { return []transformers.ArgSpec{} }
+func (f FirstOctet) Name() string                      { return "firstoctet" }
+func (f FirstOctet) Description() string               { return "First octet of an IPv4 address" }
+func (f FirstOctet) InputType() flyqltype.Type         { return flyqltype.String }
+func (f FirstOctet) OutputType() flyqltype.Type        { return flyqltype.Int }
+func (f FirstOctet) ArgSchema() []transformers.ArgSpec { return []transformers.ArgSpec{} }
 func (f FirstOctet) SQL(dialect, colRef string, args []any) string {
     if dialect == "clickhouse" {
         return fmt.Sprintf("toUInt8(splitByChar('.', %s)[1])", colRef)
@@ -209,8 +214,8 @@ func (f FirstOctet) Apply(value interface{}, args []any) interface{} {
 ```go
 func (s Substring) ArgSchema() []transformers.ArgSpec {
     return []transformers.ArgSpec{
-        {Type: transformers.TransformerTypeInt, Required: true},   // start (required)
-        {Type: transformers.TransformerTypeInt, Required: false},  // length (optional)
+        {Type: flyqltype.Int, Required: true},   // start (required)
+        {Type: flyqltype.Int, Required: false},  // length (optional)
     }
 }
 ```
@@ -219,8 +224,8 @@ func (s Substring) ArgSchema() []transformers.ArgSpec {
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang"
-    postgresqlgen "github.com/iamtelescope/flyql/golang/generators/postgresql"
+    flyql "github.com/iamtelescope/flyql/golang/v2"
+    postgresqlgen "github.com/iamtelescope/flyql/golang/v2/generators/postgresql"
 )
 
 registry := transformers.DefaultRegistry()
@@ -228,30 +233,30 @@ registry.Register(FirstOctet{})
 
 result, _ := flyql.Parse("src_ip|firstoctet > 192")
 columns := map[string]*postgresqlgen.Column{
-    "src_ip": postgresqlgen.NewColumn("src_ip", "text", nil),
+    "src_ip": postgresqlgen.NewColumn(postgresqlgen.ColumnDef{Name: "src_ip", Type: "text"}),
 }
 sql, _ := postgresqlgen.ToSQLWhere(result.Root, columns, registry)
-// CAST(SPLIT_PART(src_ip, '.', 1) AS INTEGER) > 192
+// CAST(SPLIT_PART("src_ip", '.', 1) AS INTEGER) > 192
 ```
 
 इन-मेमोरी मैचिंग के लिए:
 
 ```go
-import "github.com/iamtelescope/flyql/golang/matcher"
+import "github.com/iamtelescope/flyql/golang/v2/matcher"
 
 matched, _ := matcher.Match("src_ip|firstoctet > 192", map[string]any{"src_ip": "193.0.0.1"}, registry)
 // matched == true
 ```
 
-## `Any` इनपुट ट्रांसफ़ॉर्मर
+## Any-इनपुट ट्रांसफ़ॉर्मर
 
-एक ट्रांसफ़ॉर्मर अपने `inputType` के रूप में `Type.Any` (स्ट्रिंग मान `"any"`) घोषित कर सकता है ताकि किसी भी अपस्ट्रीम प्रकार को स्वीकार किया जा सके। प्रेरक उपयोग का मामला: एक `type` ट्रांसफ़ॉर्मर जो कॉलम का प्रकार नाम लौटाता है।
+कोई ट्रांसफ़ॉर्मर किसी भी अपस्ट्रीम कॉलम या ट्रांसफ़ॉर्मर आउटपुट प्रकार को स्वीकार करने के लिए `inputType = Type.Any` (स्ट्रिंग मान `"any"`) घोषित कर सकता है। इसका प्रेरक उपयोग का मामला प्रकार-निरपेक्ष ऑपरेशन हैं — उदाहरण के लिए, एक `type` ट्रांसफ़ॉर्मर जो कॉलम का प्रकार नाम लौटाता है, चाहे वह प्रकार कोई भी हो।
 
 नियम:
 
-- `Any` केवल `inputType` पर मान्य है। `outputType` के रूप में या किसी भी `ArgSpec.type` पर `Any` घोषित करना `register()` के समय अस्वीकार किया जाता है। प्रत्येक ट्रांसफ़ॉर्मर को एक ठोस आउटपुट प्रकार घोषित करना आवश्यक है।
-- जब किसी श्रृंखला में Any-इनपुट ट्रांसफ़ॉर्मर का उपयोग किया जाता है, तो इनपुट-प्रकार समानता जाँच को छोड़ दिया जाता है। डाउनस्ट्रीम सख्ती संरक्षित रहती है — उदाहरण के लिए, `col|accepts_any_returning_array|upper` फिर भी `upper` पर त्रुटि देगा क्योंकि `array` `upper` के लिए मान्य इनपुट नहीं है।
-- `parseFlyQLType("any")` एक त्रुटि उत्पन्न करता है: `any` एक मान्य कॉलम या मान प्रकार नहीं है।
+- `Any` **केवल** `inputType` पर मान्य है। `outputType` के रूप में या किसी भी `ArgSpec.type` पर `Any` घोषित करना `register()` के समय एक लक्षित त्रुटि के साथ अस्वीकार किया जाता है। प्रत्येक ट्रांसफ़ॉर्मर को फिर भी एक ठोस आउटपुट प्रकार घोषित करना आवश्यक है।
+- जब किसी चेन में Any-इनपुट ट्रांसफ़ॉर्मर का उपयोग किया जाता है, तो उस चरण के लिए इनपुट-प्रकार समानता जाँच छोड़ दी जाती है। डाउनस्ट्रीम सख्ती बनी रहती है — चेन के अगले ट्रांसफ़ॉर्मर की जाँच अब भी Any-इनपुट ट्रांसफ़ॉर्मर के ठोस `outputType` के विरुद्ध होती है। उदाहरण के लिए, `col|accepts_any_returning_array|upper` फिर भी `upper` पर त्रुटि देता है क्योंकि `array` `upper` के लिए मान्य इनपुट नहीं है।
+- `parseFlyQLType("any")` एक त्रुटि फेंकता है: `any` एक मान्य कॉलम या मान प्रकार नहीं है। यह केवल ट्रांसफ़ॉर्मर-इनपुट सेंटिनल है।
 
 <Tabs syncKey="lang">
 <TabItem label="Python">
@@ -264,9 +269,9 @@ class TypeTransformer(Transformer):
     @property
     def name(self): return "type"
     @property
-    def input_type(self): return Type.Any      # किसी भी अपस्ट्रीम प्रकार को स्वीकार करता है
+    def input_type(self): return Type.Any      # accepts any upstream type
     @property
-    def output_type(self): return Type.String  # ठोस होना चाहिए
+    def output_type(self): return Type.String  # must be concrete
     def sql(self, dialect, column_ref, args=None):
         if dialect == "clickhouse":
             return f"toTypeName({column_ref})"
@@ -284,8 +289,8 @@ import { Transformer } from 'flyql/transformers'
 
 class TypeTransformer extends Transformer {
     get name() { return 'type' }
-    get inputType() { return Type.Any }         // किसी भी अपस्ट्रीम प्रकार को स्वीकार करता है
-    get outputType() { return Type.String }     // ठोस होना चाहिए
+    get inputType() { return Type.Any }         // accepts any upstream type
+    get outputType() { return Type.String }     // must be concrete
     sql(dialect, columnRef) {
         if (dialect === 'clickhouse') return `toTypeName(${columnRef})`
         return `pg_typeof(${columnRef})::text`
@@ -303,16 +308,16 @@ class TypeTransformer extends Transformer {
 import (
     "fmt"
     "reflect"
-    "github.com/iamtelescope/flyql/golang/flyqltype"
-    "github.com/iamtelescope/flyql/golang/transformers"
+    "github.com/iamtelescope/flyql/golang/v2/flyqltype"
+    "github.com/iamtelescope/flyql/golang/v2/transformers"
 )
 
 type TypeTransformer struct{}
 
 func (TypeTransformer) Name() string                      { return "type" }
 func (TypeTransformer) Description() string               { return "" }
-func (TypeTransformer) InputType() flyqltype.Type         { return flyqltype.Any }     // वाइल्डकार्ड
-func (TypeTransformer) OutputType() flyqltype.Type        { return flyqltype.String }  // ठोस
+func (TypeTransformer) InputType() flyqltype.Type         { return flyqltype.Any }     // wildcard
+func (TypeTransformer) OutputType() flyqltype.Type        { return flyqltype.String }  // concrete
 func (TypeTransformer) ArgSchema() []transformers.ArgSpec { return nil }
 func (TypeTransformer) SQL(dialect, columnRef string, args []any) string {
     if dialect == "clickhouse" {
@@ -333,19 +338,19 @@ func (TypeTransformer) Apply(value any, args []any) any {
 
 ## प्रकार संगतता
 
-कस्टम ट्रांसफ़ॉर्मर अंतर्निहित के समान प्रकार श्रृंखला मान्यकरण में भाग लेते हैं। यदि आप `field|firstoctet|upper` चेन करते हैं, तो सिस्टम पता लगाता है कि `firstoctet` `int` आउटपुट करता है लेकिन `upper` को `string` की आवश्यकता है।
+कस्टम ट्रांसफ़ॉर्मर उसी प्रकार चेन मान्यकरण में भाग लेते हैं जिसमें अंतर्निहित ट्रांसफ़ॉर्मर। यदि आप `field|firstoctet|upper` चेन करते हैं, तो सिस्टम पता लगाता है कि `firstoctet` `int` आउटपुट करता है लेकिन `upper` को `string` की आवश्यकता है।
 
-उपलब्ध प्रकार: [`flyql.Type`](/advanced/column-types/) देखें। एकमात्र अपवाद `Any` है, जो एक ट्रांसफ़ॉर्मर-इनपुट वाइल्डकार्ड है और वैध कॉलम या मान प्रकार नहीं है।
+उपलब्ध प्रकार: [`flyql.Type`](/hi/advanced/column-types/) देखें। एकमात्र अपवाद `Any` है, जो एक ट्रांसफ़ॉर्मर-इनपुट वाइल्डकार्ड है और मान्य कॉलम या मान प्रकार नहीं है।
 
 ## `diagnose()` के साथ मान्यकरण
 
-`diagnose()` फ़ंक्शन एक पार्स किए गए AST को कॉलम स्कीमा और ट्रांसफ़ॉर्मर रजिस्ट्री के विरुद्ध जाँचता है, बिना अपवाद फेंके स्थितीय `Diagnostic` रिकॉर्ड लौटाता है। यह जाँचता है:
+`diagnose()` फ़ंक्शन एक पार्स किए गए AST को कॉलम स्कीमा और ट्रांसफ़ॉर्मर रजिस्ट्री के विरुद्ध वॉक करता है और बिना कुछ फेंके स्थिति-सहित `Diagnostic` रिकॉर्ड लौटाता है। यह जाँचता है:
 
 - **अज्ञात कॉलम** — बेस कुंजी कॉलम सूची में नहीं है
 - **अज्ञात ट्रांसफ़ॉर्मर** — ट्रांसफ़ॉर्मर नाम रजिस्ट्री में नहीं है
 - **गलत एरिटी** — `argSchema` की तुलना में बहुत कम या बहुत अधिक आर्गुमेंट
-- **गलत आर्गुमेंट प्रकार** — आर्गुमेंट मान प्रकार घोषित `ArgSpec` प्रकार से मेल नहीं खाता (int-to-float विस्तार की अनुमति है)
-- **चेन प्रकार असंगतता** — एक ट्रांसफ़ॉर्मर का आउटपुट प्रकार अगले के इनपुट प्रकार से मेल नहीं खाता, या कॉलम का नॉर्मलाइज़्ड प्रकार पहले ट्रांसफ़ॉर्मर के इनपुट प्रकार से मेल नहीं खाता
+- **गलत आर्गुमेंट प्रकार** — आर्गुमेंट मान प्रकार घोषित `ArgSpec` प्रकार से मेल नहीं खाता (int से float में विस्तार की अनुमति है)
+- **चेन प्रकार असंगतता** — एक ट्रांसफ़ॉर्मर का आउटपुट प्रकार अगले के इनपुट प्रकार से मेल नहीं खाता, या कॉलम का नॉर्मलाइज़ किया गया प्रकार पहले ट्रांसफ़ॉर्मर के इनपुट प्रकार से मेल नहीं खाता
 
 प्रत्येक डायग्नोस्टिक में `range` (स्रोत स्थिति), `message`, `severity` (`"error"`), और `code` (`"unknown_column"`, `"unknown_transformer"`, `"arg_count"`, `"arg_type"`, `"chain_type"`) होता है।
 
@@ -355,7 +360,7 @@ from flyql import parse, Column, ColumnSchema, Type, diagnose
 
 ast = parse("hstt|upper=X").root
 columns = ColumnSchema.from_columns([Column(name="host", column_type=Type.String)])
-diags = diagnose(ast, columns)  # columns एक ColumnSchema है
+diags = diagnose(ast, columns)  # columns is a ColumnSchema
 # [Diagnostic(range=Range(0, 4), message="column 'hstt' is not defined", severity='error', code='unknown_column')]
 ```
 
@@ -364,18 +369,18 @@ diags = diagnose(ast, columns)  # columns एक ColumnSchema है
 import { parse, Column, ColumnSchema, Type, diagnose } from 'flyql'
 
 const ast = parse('hstt|upper=X').root
-const columns = ColumnSchema.fromColumns([new Column('host', false, Type.String)])
-const diags = diagnose(ast, columns)  // columns एक ColumnSchema है
+const columns = ColumnSchema.fromColumns([new Column('host', Type.String)])
+const diags = diagnose(ast, columns)  // columns is a ColumnSchema
 // [Diagnostic { range: Range(0, 4), message: "column 'hstt' is not defined", severity: 'error', code: 'unknown_column' }]
 ```
 
 ```go
 // Go
-import flyql "github.com/iamtelescope/flyql/golang"
+import flyql "github.com/iamtelescope/flyql/golang/v2"
 
 result, _ := flyql.Parse("hstt|upper=X")
 schema := flyql.FromColumns([]flyql.Column{flyql.NewColumn("host", flyql.TypeString)})
-diags := flyql.Diagnose(result.Root, schema, nil) // nil = डिफ़ॉल्ट रजिस्ट्री
+diags := flyql.Diagnose(result.Root, schema, nil) // nil = default registry
 // []Diagnostic{{Range: {0, 4}, Message: "column 'hstt' is not defined", Severity: "error", Code: "unknown_column"}}
 ```
 
@@ -383,11 +388,20 @@ diags := flyql.Diagnose(result.Root, schema, nil) // nil = डिफ़ॉल्
 
 ## सुरक्षा
 
-कस्टम ट्रांसफ़ॉर्मर की `sql()` विधियाँ केवल कॉलम संदर्भ (स्कीमा से) प्राप्त करती हैं, कभी भी उपयोगकर्ता-प्रदत्त मान नहीं। उपयोगकर्ता मान जनरेटर द्वारा एस्केप/पैरामीटराइज़ किए जाते हैं। यह FlyQL की इंजेक्शन-प्रूफ़ गारंटी को बनाए रखता है — कस्टम SQL कॉलम नामों को लपेटता है, उपयोगकर्ता इनपुट को नहीं।
+कस्टम ट्रांसफ़ॉर्मर की `sql()` विधि को दो प्रकार के इनपुट मिलते हैं:
+
+- **`columnRef`** — एक SQL फ़्रैगमेंट जिसे जनरेटर ने आपके स्कीमा से बनाया है। यह पहले से उद्धृत है। इसे अपने SQL में ज्यों का त्यों रखें।
+- **`args`** — ट्रांसफ़ॉर्मर के आर्गुमेंट। ये क्वेरी टेक्स्ट से आते हैं, इसलिए ये **अविश्वसनीय उपयोगकर्ता इनपुट** हैं। जनरेटर केवल आर्गुमेंट की संख्या जाँचता है। वह न तो उन्हें एस्केप करता है और न ही उनके प्रकार जाँचता है।
+
+SQL टेक्स्ट में रखने से पहले प्रत्येक आर्गुमेंट को एन्कोड करें:
+
+- स्ट्रिंग आर्गुमेंट के लिए डायलेक्ट-अवेयर लिटरल एन्कोडर का उपयोग करें: `sql_string_literal(dialect, value)` (Python, `flyql.transformers`), `sqlStringLiteral(dialect, value)` (JavaScript, `flyql/transformers`), या `transformers.SQLStringLiteral(dialect, value)` (Go)। उद्धरण चिह्न एस्केप करने का अपना कोड न लिखें। PostgreSQL बैकस्लैश एस्केप को केवल `E'...'` लिटरल में पढ़ता है, इसलिए सादे `'...'` लिटरल में `\'` स्ट्रिंग को बंद कर देता है।
+- संख्यात्मक आर्गुमेंट के लिए पहले सुनिश्चित करें कि मान एक संख्या है (उदाहरण के लिए `int(value)`), फिर उसे फ़ॉर्मेट करें।
+
+अंतर्निहित `split` ट्रांसफ़ॉर्मर अपने डिलिमिटर के लिए इसी एन्कोडर का उपयोग करता है।
 
 ## यह भी देखें
 
-- [कस्टम रेंडरर](/advanced/custom-renderers/) — पोस्ट-एलियास डिस्प्ले
-  मेटाडेटा डिस्क्रिप्टर पंजीकृत करें। ट्रांसफ़ॉर्मर के विपरीत, रेंडरर कभी
-  जनरेट किए गए SQL को प्रभावित नहीं करते; वे केवल यह वर्णन करते हैं कि आपके
-  एप्लिकेशन को मान कैसे रेंडर करना चाहिए।
+- [कस्टम रेंडरर](/hi/advanced/custom-renderers/) — पोस्ट-एलियास डिस्प्ले
+  मेटाडेटा डिस्क्रिप्टर पंजीकृत करें। ट्रांसफ़ॉर्मर के विपरीत, रेंडरर उत्पन्न SQL को कभी प्रभावित नहीं
+  करते; वे केवल यह वर्णन करते हैं कि आपके एप्लिकेशन को मान कैसे रेंडर करना चाहिए।

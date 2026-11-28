@@ -4,7 +4,7 @@
 [![E2E](https://github.com/iamtelescope/flyql/actions/workflows/e2e.yml/badge.svg)](https://github.com/iamtelescope/flyql/actions/workflows/e2e.yml)
 [![npm](https://img.shields.io/npm/v/flyql)](https://www.npmjs.com/package/flyql)
 [![PyPI](https://img.shields.io/pypi/v/flyql)](https://pypi.org/project/flyql/)
-[![Go](https://img.shields.io/github/v/tag/iamtelescope/flyql?filter=golang*)](https://pkg.go.dev/github.com/iamtelescope/flyql/golang)
+[![Go](https://img.shields.io/github/v/tag/iamtelescope/flyql?filter=golang*)](https://pkg.go.dev/github.com/iamtelescope/flyql/golang/v2)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 A lightweight, injection-proof query language that parses human-readable filter expressions into a portable AST, transpiles to SQL across ClickHouse, PostgreSQL, and StarRocks, evaluates in-memory, and ships with a Vue 3 editor — with full cross-language parity in Go, Python, and JavaScript.
@@ -30,7 +30,7 @@ Full examples with parse → generate → run for each pattern: [Query Recipes](
 
 **Go:**
 ```bash
-go get github.com/iamtelescope/flyql/golang
+go get github.com/iamtelescope/flyql/golang/v2
 ```
 
 **Python:**
@@ -81,8 +81,8 @@ const sql = generateWhere(result.root, columns)
 **Go:**
 ```go
 import (
-	flyql "github.com/iamtelescope/flyql/golang"
-	"github.com/iamtelescope/flyql/golang/generators/clickhouse"
+	flyql "github.com/iamtelescope/flyql/golang/v2"
+	"github.com/iamtelescope/flyql/golang/v2/generators/clickhouse"
 )
 
 result, err := flyql.Parse("status >= 400 and host like 'prod%'")

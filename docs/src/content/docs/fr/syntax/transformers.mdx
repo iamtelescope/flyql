@@ -1,65 +1,65 @@
 ---
 title: Transformateurs
-description: Transformer les valeurs de colonnes avec des fonctions chainees par pipe avant la comparaison
+description: Transformer les valeurs de colonnes avec des fonctions chaînées par pipe avant la comparaison
 ---
 
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
 import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
-Les transformateurs modifient les valeurs de colonnes avant qu'elles ne soient comparees dans les requetes ou emises en SQL. Ils utilisent la syntaxe pipe (`|`), appliquee de gauche a droite.
+Les transformateurs modifient les valeurs de colonnes avant qu'elles ne soient comparées dans les requêtes ou émises en SQL. Ils utilisent la syntaxe pipe (`|`), appliquée de gauche à droite.
 
 ## Syntaxe pipe
 
-Appliquez un transformateur a une colonne avec `|` :
+Appliquez un transformateur à une colonne avec `|` :
 
 <FlyqlCode code={`message|upper = "ERROR"`} />
 
 Cela transforme la valeur de <FlyqlToken type="key">message</FlyqlToken> en utilisant <FlyqlToken type="transformer">upper</FlyqlToken> avant la comparaison avec `"ERROR"`.
 
-## Chainage
+## Chaînage
 
-Chainez plusieurs transformateurs avec des pipes supplementaires :
+Chaînez plusieurs transformateurs avec des pipes supplémentaires :
 
 <FlyqlCode code={`message|lower|len > 100`} />
 
-Les transformateurs s'appliquent de gauche a droite : <FlyqlToken type="transformer">lower</FlyqlToken> s'execute en premier (chaine vers chaine), puis <FlyqlToken type="transformer">len</FlyqlToken> (chaine vers int). Le resultat est compare avec `> 100`.
+Les transformateurs s'appliquent de gauche à droite : <FlyqlToken type="transformer">lower</FlyqlToken> s'exécute en premier (chaîne vers chaîne), puis <FlyqlToken type="transformer">len</FlyqlToken> (chaîne vers int). Le résultat est comparé avec `> 100`.
 
-## Systeme de types
+## Système de types
 
-Chaque transformateur declare un type d'entree et un type de sortie. Les transformateurs chaines doivent etre compatibles en types — le type de sortie de l'un doit correspondre au type d'entree du suivant.
+Chaque transformateur déclare un type d'entrée et un type de sortie. Les transformateurs chaînés doivent être compatibles en types — le type de sortie de l'un doit correspondre au type d'entrée du suivant.
 
 | Type | Description |
 |------|-------------|
 | `string` | Valeurs textuelles |
 | `int` | Nombres entiers |
-| `float` | Nombres a virgule flottante |
-| `bool` | Valeurs booleennes |
-| `array` | Tableau de valeurs (utilisez l'operateur <FlyqlToken type="operator">has</FlyqlToken> pour verifier l'appartenance) |
+| `float` | Nombres à virgule flottante |
+| `bool` | Valeurs booléennes |
+| `array` | Tableau de valeurs (utilisez l'opérateur <FlyqlToken type="operator">has</FlyqlToken> pour vérifier l'appartenance) |
 
-## Transformateurs integres
+## Transformateurs intégrés
 
-| Transformateur | Entree | Sortie | Description |
+| Transformateur | Entrée | Sortie | Description |
 |----------------|--------|--------|-------------|
 | <FlyqlToken type="transformer">upper</FlyqlToken> | string | string | Convertir en majuscules |
 | <FlyqlToken type="transformer">lower</FlyqlToken> | string | string | Convertir en minuscules |
-| <FlyqlToken type="transformer">len</FlyqlToken> | string | int | Obtenir la longueur de la chaine |
-| <FlyqlToken type="transformer">split</FlyqlToken> | string | array | Decouper par delimiteur : `split(".")` |
+| <FlyqlToken type="transformer">len</FlyqlToken> | string | int | Obtenir la longueur de la chaîne |
+| <FlyqlToken type="transformer">split</FlyqlToken> | string | array | Découper selon un séparateur : `split(".")` |
 
 ## Sortie SQL par dialecte
 
-Les transformateurs generent des appels de fonctions SQL specifiques au dialecte. Les transformateurs chaines produisent des appels imbriques (le plus interne en premier) :
+Les transformateurs génèrent des appels de fonctions SQL spécifiques au dialecte. Les transformateurs chaînés produisent des appels imbriqués (le plus interne en premier) :
 
 **Transformateur unique :** <FlyqlCode code={`status|upper = "ERROR"`} inline />
 
-| Dialecte | SQL genere |
+| Dialecte | SQL généré |
 |----------|------------|
 | ClickHouse | `equals(upper(status), 'ERROR')` |
 | PostgreSQL | `UPPER(status) = 'ERROR'` |
 | StarRocks | `UPPER(\`status\`) = 'ERROR'` |
 
-**Transformateurs chaines :** <FlyqlCode code={`message|lower|len > 100`} inline />
+**Transformateurs chaînés :** <FlyqlCode code={`message|lower|len > 100`} inline />
 
-| Dialecte | SQL genere |
+| Dialecte | SQL généré |
 |----------|------------|
 | ClickHouse | `length(lower(message)) > 100` |
 | PostgreSQL | `LENGTH(LOWER(message)) > 100` |
@@ -67,7 +67,7 @@ Les transformateurs generent des appels de fonctions SQL specifiques au dialecte
 
 **Split avec has :** <FlyqlCode code={`message|split(" ") has "hello"`} inline />
 
-| Dialecte | SQL genere |
+| Dialecte | SQL généré |
 |----------|------------|
 | ClickHouse | `has(splitByChar(' ', message), 'hello')` |
 | PostgreSQL | `'hello' = ANY(STRING_TO_ARRAY(message, ' '))` |
@@ -75,11 +75,11 @@ Les transformateurs generent des appels de fonctions SQL specifiques au dialecte
 
 ## Erreurs de types
 
-Si une chaine a des types incompatibles, l'editeur affiche une erreur :
+Si une chaîne a des types incompatibles, l'éditeur affiche une erreur :
 
 <FlyqlCode code={`message|len|upper`} />
 
-Cela echoue car <FlyqlToken type="transformer">len</FlyqlToken> produit un `int`, mais <FlyqlToken type="transformer">upper</FlyqlToken> necessite une entree `string`. L'editeur affiche : "len outputs int, upper requires string input".
+Cela échoue car <FlyqlToken type="transformer">len</FlyqlToken> produit un `int`, mais <FlyqlToken type="transformer">upper</FlyqlToken> nécessite une entrée `string`. L'éditeur affiche : « len outputs int, upper requires string input ».
 
 ## Exemples
 
@@ -92,18 +92,18 @@ Cela echoue car <FlyqlToken type="transformer">len</FlyqlToken> produit un `int`
 ## Transformers vs. Renderers
 
 Les transformateurs s'exécutent **avant** l'alias et modifient la valeur que flyql
-émet en SQL ou contre laquelle il effectue la correspondance. Les [renderers](/syntax/renderers/)
+émet en SQL ou avec laquelle il effectue la correspondance. Les [renderers](/fr/syntax/renderers/)
 s'exécutent **après** l'alias et attachent des métadonnées d'affichage sans jamais
 affecter le SQL généré ni le résultat du matcher. Si vous voulez dire « retourne
 cette valeur en majuscules », utilisez un transformateur. Si vous voulez dire
-« affiche cette colonne comme un lien cliquable dans mon app », utilisez un renderer.
+« affiche cette colonne comme un lien cliquable dans mon application », utilisez un renderer.
 
-| Aspect                    | Transformer          | Renderer             |
+| Aspect                    | Transformateur       | Renderer             |
 | ------------------------- | -------------------- | -------------------- |
 | Position dans la syntaxe  | avant l'alias        | **après** l'alias    |
 | Affecte le SQL généré     | oui                  | **non**              |
-| Affecte la sortie matcher | oui                  | **non**              |
+| Affecte la sortie du matcher | oui               | **non**              |
 | Registre par défaut       | 4 intégrés           | vide                 |
 
-Voir [Renderers](/syntax/renderers/) pour la syntaxe pipe post-alias et
-[Renderers personnalisés](/advanced/custom-renderers/) pour l'API d'enregistrement.
+Voir [Renderers](/fr/syntax/renderers/) pour la syntaxe pipe post-alias et
+[Renderers personnalisés](/fr/advanced/custom-renderers/) pour l'API d'enregistrement.

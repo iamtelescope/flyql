@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/iamtelescope/flyql/golang/literal"
+	"github.com/iamtelescope/flyql/golang/v2/literal"
 )
 
 var validKeyValueOperators = map[string]bool{
@@ -54,8 +54,8 @@ type Parser struct {
 	text                       []rune
 	state                      state
 	char                       *char
-	key                        string
-	value                      string
+	key                        strings.Builder
+	value                      strings.Builder
 	valueIsString              *bool
 	keyValueOperator           string
 	boolOperator               string
@@ -68,7 +68,7 @@ type Parser struct {
 	pendingNegation            bool
 	negationStack              []bool
 	inListValues               []any
-	inListCurrentValue         string
+	inListCurrentValue         strings.Builder
 	inListCurrentValueIsString *bool
 	inListValuesType           *string
 	inListValuesTypes          []literal.LiteralKind
@@ -97,12 +97,12 @@ type Parser struct {
 	inListValueEnd             int
 	inListValueRanges          []Range
 	functionName               string
-	functionDurationBuf        string
+	functionDurationBuf        strings.Builder
 	functionArgs               []string
 	functionDurations          []Duration
-	functionCurrentArg         string
+	functionCurrentArg         strings.Builder
 	functionParameterArgs      []*Parameter
-	functionParamBuf           string
+	functionParamBuf           strings.Builder
 	// MaxDepth is the maximum nesting depth for boolean-grouping parens.
 	// Values <= 0 disable the limit. Read on every group-open, so
 	// mid-parse mutation takes effect on the next '('.
@@ -140,7 +140,7 @@ func (p *Parser) setErrorState(errorText string, errno int) {
 }
 
 func (p *Parser) resetKey() {
-	p.key = ""
+	p.key.Reset()
 	p.pipeSeenInKey = false
 	p.transformerParenDepth = 0
 	p.transformerQuote = 0
@@ -149,7 +149,7 @@ func (p *Parser) resetKey() {
 }
 
 func (p *Parser) resetValue() {
-	p.value = ""
+	p.value.Reset()
 	p.valueIsString = nil
 	p.valueStart = -1
 	p.valueEnd = -1
@@ -171,7 +171,7 @@ func (p *Parser) resetData() {
 
 func (p *Parser) resetInListData() {
 	p.inListValues = nil
-	p.inListCurrentValue = ""
+	p.inListCurrentValue.Reset()
 	p.inListCurrentValueIsString = nil
 	p.inListValuesType = nil
 	p.inListValuesTypes = nil
@@ -190,7 +190,7 @@ func (p *Parser) extendInListCurrentValue() {
 			p.inListValueStart = p.char.pos
 		}
 		p.inListValueEnd = p.char.pos + 1
-		p.inListCurrentValue += string(p.char.value)
+		p.inListCurrentValue.WriteRune(p.char.value)
 	}
 }
 
@@ -201,7 +201,7 @@ func (p *Parser) setInListCurrentValueIsString() {
 }
 
 func (p *Parser) finalizeInListValue() bool {
-	if p.inListCurrentValue == "" && p.inListCurrentValueIsString == nil {
+	if p.inListCurrentValue.String() == "" && p.inListCurrentValueIsString == nil {
 		return true
 	}
 
@@ -209,16 +209,16 @@ func (p *Parser) finalizeInListValue() bool {
 	var explicitType literal.LiteralKind
 
 	if p.inListCurrentValueIsString != nil && *p.inListCurrentValueIsString {
-		value = unescapeQuotes(p.inListCurrentValue, p.inListQuoteChar)
+		value = unescapeQuotes(p.inListCurrentValue.String(), p.inListQuoteChar)
 		explicitType = literal.String
-	} else if p.inListCurrentValue == "null" {
+	} else if p.inListCurrentValue.String() == "null" {
 		value = nil
 		explicitType = literal.Null
-	} else if p.inListCurrentValue == "true" || p.inListCurrentValue == "false" {
-		value = p.inListCurrentValue == "true"
+	} else if p.inListCurrentValue.String() == "true" || p.inListCurrentValue.String() == "false" {
+		value = p.inListCurrentValue.String() == "true"
 		explicitType = literal.Boolean
 	} else {
-		value, explicitType = convertUnquotedValue(p.inListCurrentValue)
+		value, explicitType = convertUnquotedValue(p.inListCurrentValue.String())
 	}
 
 	p.inListValues = append(p.inListValues, value)
@@ -226,7 +226,7 @@ func (p *Parser) finalizeInListValue() bool {
 	if p.inListValueStart >= 0 {
 		p.inListValueRanges = append(p.inListValueRanges, Range{Start: p.inListValueStart, End: p.inListValueEnd})
 	}
-	p.inListCurrentValue = ""
+	p.inListCurrentValue.Reset()
 	p.inListCurrentValueIsString = nil
 	p.inListValueStart = -1
 	p.inListValueEnd = -1
@@ -258,7 +258,7 @@ func (p *Parser) extendKey() {
 			}
 		}
 		p.keyEnd = p.char.pos + 1
-		p.key += string(p.char.value)
+		p.key.WriteRune(p.char.value)
 	}
 }
 
@@ -268,9 +268,13 @@ func (p *Parser) extendValue() {
 			p.valueStart = p.char.pos
 		}
 		p.valueEnd = p.char.pos + 1
-		p.value += string(p.char.value)
+		p.value.WriteRune(p.char.value)
 	}
 }
+
+// maxOperatorBufferLength is the maximum number of bytes that the parser keeps
+// for a key-value operator. It is larger than each valid operator.
+const maxOperatorBufferLength = 64
 
 func (p *Parser) extendKeyValueOperator() {
 	if p.char != nil {
@@ -278,7 +282,12 @@ func (p *Parser) extendKeyValueOperator() {
 			p.operatorStart = p.char.pos
 		}
 		p.operatorEnd = p.char.pos + 1
-		p.keyValueOperator += string(p.char.value)
+		// Each valid operator is short. A longer run of operator characters
+		// is invalid in all cases, so the text after the limit is not kept.
+		// This prevents quadratic copying on a long run.
+		if len(p.keyValueOperator) < maxOperatorBufferLength {
+			p.keyValueOperator += string(p.char.value)
+		}
 	}
 }
 
@@ -338,7 +347,7 @@ func (p *Parser) buildExprRanges(end int) (exprRange Range, keyRange Range, oper
 }
 
 func (p *Parser) parseKeyWithRange(keyRange Range) (Key, bool) {
-	parsed, err := ParseKey(p.key, keyRange.Start)
+	parsed, err := ParseKey(p.key.String(), keyRange.Start)
 	if err != nil {
 		if kpe, ok := err.(*KeyParseError); ok {
 			p.state = stateError
@@ -370,7 +379,7 @@ func (p *Parser) newExpression() *Expression {
 	}
 	key, _ := p.parseKeyWithRange(keyRange)
 	valueIsString := p.valueIsString != nil && *p.valueIsString
-	value := p.value
+	value := p.value.String()
 
 	if value == "null" && !valueIsString {
 		if p.keyValueOperator != OpEquals && p.keyValueOperator != OpNotEquals {
@@ -732,7 +741,7 @@ func (p *Parser) inStateKey() {
 			p.storeTypedChar(CharTypeArgument)
 			return
 		}
-		if p.key == NotKeyword {
+		if p.key.String() == NotKeyword {
 			p.togglePendingNegation()
 			p.resetKey()
 			p.state = stateExpectNotTarget
@@ -1070,20 +1079,20 @@ func (p *Parser) inStateValue() {
 		p.resetBoolOperator()
 		p.storeTypedChar(CharTypeSpace)
 	} else if p.char.isGroupOpen() {
-		if knownFunctions[p.value] {
-			nameLen := len(p.value)
+		if knownFunctions[p.value.String()] {
+			nameLen := len(p.value.String())
 			startIdx := max(0, len(p.TypedChars)-nameLen)
 			for i := startIdx; i < len(p.TypedChars); i++ {
 				if p.TypedChars[i].Type == CharTypeValue {
 					p.TypedChars[i].Type = CharTypeFunction
 				}
 			}
-			p.functionName = p.value
-			p.value = ""
+			p.functionName = p.value.String()
+			p.value.Reset()
 			p.state = stateFunctionArgs
 			p.storeTypedChar(CharTypeOperator)
 		} else {
-			p.setErrorState(fmt.Sprintf("unknown function '%s'", p.value), errUnknownFunction)
+			p.setErrorState(fmt.Sprintf("unknown function '%s'", p.value.String()), errUnknownFunction)
 		}
 	} else if p.char.isGroupClose() {
 		if len(p.nodesStack) == 0 {
@@ -1107,12 +1116,12 @@ func (p *Parser) inStateValue() {
 
 func (p *Parser) resetFunctionData() {
 	p.functionName = ""
-	p.functionDurationBuf = ""
+	p.functionDurationBuf.Reset()
 	p.functionArgs = nil
 	p.functionDurations = nil
-	p.functionCurrentArg = ""
+	p.functionCurrentArg.Reset()
 	p.functionParameterArgs = nil
-	p.functionParamBuf = ""
+	p.functionParamBuf.Reset()
 }
 
 // maxDurationMagnitudeSentinel is larger than any value in
@@ -1121,17 +1130,20 @@ func (p *Parser) resetFunctionData() {
 const maxDurationMagnitudeSentinel = 1 << 8
 
 func (p *Parser) parseDurationBuf() bool {
-	buf := p.functionDurationBuf
+	buf := p.functionDurationBuf.String()
 	if buf == "" {
 		return false
 	}
 	numBuf := ""
+	numStart := 0
 	prevMagnitude := maxDurationMagnitudeSentinel
-	for _, c := range buf {
+	for i, c := range buf {
 		if c >= '0' && c <= '9' {
-			numBuf += string(c)
+			// The digits are ASCII, thus numBuf is a slice of buf.
+			numBuf = buf[numStart : i+1]
 			continue
 		}
+		numStart = i + 1
 		magnitude, ok := durationUnitMagnitude[c]
 		if !ok {
 			p.setErrorState(fmt.Sprintf("invalid duration unit '%s' — expected s, m, h, d, or w", string(c)), errInvalidDuration)
@@ -1152,7 +1164,7 @@ func (p *Parser) parseDurationBuf() bool {
 			return false
 		}
 		prevMagnitude = magnitude
-		val, err := strconv.ParseInt(numBuf, errUnknownOperator, 64)
+		val, err := strconv.ParseInt(numBuf, 10, 64)
 		if err != nil {
 			p.setErrorState(fmt.Sprintf("invalid duration value '%s'", numBuf), errInvalidDuration)
 			return false
@@ -1183,7 +1195,7 @@ func (p *Parser) completeFunctionCall() {
 		// (FUNCTION_DURATION has no `,` transition). Kept defensive: if
 		// parseDurationBuf ever sets the error state, honor it rather
 		// than silently overwriting with stateExpectBoolOp below.
-		if p.functionDurationBuf != "" && !p.parseDurationBuf() {
+		if p.functionDurationBuf.String() != "" && !p.parseDurationBuf() {
 			return
 		}
 		fc = &FunctionCall{
@@ -1240,13 +1252,13 @@ func (p *Parser) completeFunctionCall() {
 		}
 		fc = &FunctionCall{Name: "ago", DurationArgs: p.functionDurations}
 	case "now":
-		if len(p.functionArgs) > 0 || p.functionDurationBuf != "" {
+		if len(p.functionArgs) > 0 || p.functionDurationBuf.String() != "" {
 			p.setErrorState("now() does not accept arguments", errInvalidDuration)
 			return
 		}
 		fc = &FunctionCall{Name: "now"}
 	case "today":
-		if p.functionDurationBuf != "" {
+		if p.functionDurationBuf.String() != "" {
 			p.setErrorState("today() does not accept duration arguments", errInvalidDuration)
 			return
 		}
@@ -1260,7 +1272,7 @@ func (p *Parser) completeFunctionCall() {
 		}
 		fc = &FunctionCall{Name: "today", Timezone: tz}
 	case "startOf":
-		if p.functionDurationBuf != "" {
+		if p.functionDurationBuf.String() != "" {
 			p.setErrorState("startOf() does not accept duration arguments", errInvalidDuration)
 			return
 		}
@@ -1316,15 +1328,15 @@ func (p *Parser) inStateFunctionArgs() {
 		p.storeTypedChar(CharTypeOperator)
 		p.completeFunctionCall()
 	} else if p.char.isParameterStart() {
-		p.functionParamBuf = ""
+		p.functionParamBuf.Reset()
 		p.state = stateFunctionParameter
 		p.storeTypedChar(CharTypeParameter)
 	} else if p.char.value >= '0' && p.char.value <= '9' {
-		p.functionDurationBuf += string(p.char.value)
+		p.functionDurationBuf.WriteRune(p.char.value)
 		p.state = stateFunctionDuration
 		p.storeTypedChar(CharTypeNumber)
 	} else if p.char.isSingleQuote() {
-		p.functionCurrentArg = ""
+		p.functionCurrentArg.Reset()
 		p.state = stateFunctionQuotedArg
 		p.storeTypedChar(CharTypeValue)
 	} else if p.char.isDelimiter() {
@@ -1340,10 +1352,10 @@ func (p *Parser) inStateFunctionDuration() {
 	}
 
 	if p.char.value >= '0' && p.char.value <= '9' {
-		p.functionDurationBuf += string(p.char.value)
+		p.functionDurationBuf.WriteRune(p.char.value)
 		p.storeTypedChar(CharTypeNumber)
 	} else if p.char.value == 's' || p.char.value == 'm' || p.char.value == 'h' || p.char.value == 'd' || p.char.value == 'w' {
-		p.functionDurationBuf += string(p.char.value)
+		p.functionDurationBuf.WriteRune(p.char.value)
 		p.storeTypedChar(CharTypeNumber)
 	} else if p.char.isGroupClose() {
 		p.storeTypedChar(CharTypeOperator)
@@ -1361,15 +1373,15 @@ func (p *Parser) inStateFunctionQuotedArg() {
 	if p.char.isSingleQuote() {
 		prevPos := p.char.pos - 1
 		if prevPos >= 0 && p.text[prevPos] == '\\' {
-			p.functionCurrentArg += string(p.char.value)
+			p.functionCurrentArg.WriteRune(p.char.value)
 			p.storeTypedChar(CharTypeValue)
 		} else {
-			p.functionArgs = append(p.functionArgs, p.functionCurrentArg)
+			p.functionArgs = append(p.functionArgs, p.functionCurrentArg.String())
 			p.state = stateFunctionExpectCommaOrClose
 			p.storeTypedChar(CharTypeValue)
 		}
 	} else {
-		p.functionCurrentArg += string(p.char.value)
+		p.functionCurrentArg.WriteRune(p.char.value)
 		p.storeTypedChar(CharTypeValue)
 	}
 }
@@ -1398,11 +1410,11 @@ func (p *Parser) inStateFunctionExpectArg() {
 	}
 
 	if p.char.isSingleQuote() {
-		p.functionCurrentArg = ""
+		p.functionCurrentArg.Reset()
 		p.state = stateFunctionQuotedArg
 		p.storeTypedChar(CharTypeValue)
 	} else if p.char.isParameterStart() {
-		p.functionParamBuf = ""
+		p.functionParamBuf.Reset()
 		p.state = stateFunctionParameter
 		p.storeTypedChar(CharTypeParameter)
 	} else if p.char.isDelimiter() {
@@ -1413,7 +1425,7 @@ func (p *Parser) inStateFunctionExpectArg() {
 }
 
 func (p *Parser) finalizeFunctionParameter() bool {
-	name := p.functionParamBuf
+	name := p.functionParamBuf.String()
 	if name == "" {
 		p.setErrorState("empty parameter name", errEmptyParameterName)
 		return false
@@ -1433,7 +1445,7 @@ func (p *Parser) finalizeFunctionParameter() bool {
 	}
 	param := &Parameter{Name: name, Positional: isDigitStart}
 	p.functionParameterArgs = append(p.functionParameterArgs, param)
-	p.functionParamBuf = ""
+	p.functionParamBuf.Reset()
 	return true
 }
 
@@ -1444,7 +1456,7 @@ func (p *Parser) inStateFunctionParameter() {
 
 	c := p.char.value
 	if unicode.IsLetter(c) || unicode.IsDigit(c) || c == '_' {
-		p.functionParamBuf += string(c)
+		p.functionParamBuf.WriteRune(c)
 		p.storeTypedChar(CharTypeParameter)
 	} else if p.char.isGroupClose() {
 		if !p.finalizeFunctionParameter() {
@@ -2042,7 +2054,7 @@ func (p *Parser) inStateInListValue() {
 }
 
 func (p *Parser) finalizeInListParameter() bool {
-	name := p.inListCurrentValue
+	name := p.inListCurrentValue.String()
 	if name == "" {
 		p.setErrorState("empty parameter name", errEmptyParameterName)
 		return false
@@ -2066,7 +2078,7 @@ func (p *Parser) finalizeInListParameter() bool {
 	if p.inListValueStart >= 0 {
 		p.inListValueRanges = append(p.inListValueRanges, Range{Start: p.inListValueStart, End: p.inListValueEnd})
 	}
-	p.inListCurrentValue = ""
+	p.inListCurrentValue.Reset()
 	p.inListCurrentValueIsString = nil
 	p.inListValueStart = -1
 	p.inListValueEnd = -1
@@ -2080,7 +2092,7 @@ func (p *Parser) inStateInListParameter() {
 
 	c := p.char.value
 	if unicode.IsLetter(c) || unicode.IsDigit(c) || c == '_' {
-		p.inListCurrentValue += string(c)
+		p.inListCurrentValue.WriteRune(c)
 		p.inListValueEnd = p.char.pos + 1
 		p.storeTypedChar(CharTypeParameter)
 	} else if p.char.isDelimiter() {
@@ -2176,7 +2188,7 @@ func (p *Parser) inStateExpectListCommaOrEnd() {
 }
 
 func (p *Parser) finalizeParameter() {
-	name := p.value
+	name := p.value.String()
 	if name == "" {
 		p.setErrorState("empty parameter name", errEmptyParameterName)
 		return
@@ -2279,7 +2291,7 @@ func (p *Parser) inStateLastChar() {
 		p.state == stateInListParameter {
 		p.setErrorState("unexpected EOF", errUnexpectedEof)
 	} else if p.state == stateKey {
-		if p.key == NotKeyword {
+		if p.key.String() == NotKeyword {
 			p.setErrorState("unexpected EOF after 'not'", errUnexpectedEof)
 		} else {
 			p.extendTreeWithExpression(p.newTruthyExpression())

@@ -47,7 +47,7 @@ const tokens = tokenize("status=200 and region='us-east'")
 //   { text: "'us-east'", type: 'string',        start: 22, end: 31 },
 // ]
 
-// Modo columns (apenas JavaScript)
+// Columns-mode tokens (JavaScript only)
 const columnTokens = tokenize('id as user_id', { mode: 'columns' })
 ```
 
@@ -60,7 +60,7 @@ tokens = tokenize("status=200 and region='us-east'")
 for t in tokens:
     print(t.text, t.type.value, t.start, t.end)
 
-# O Token Python é um dataclass frozen com os campos: text, type, start, end
+# Python Token is a frozen dataclass with fields: text, type, start, end
 ```
 
 O modo columns não é suportado em Python e lança `ValueError`:
@@ -73,18 +73,18 @@ tokenize("id", mode="columns")
 ### Go
 
 ```go
-import "github.com/iamtelescope/flyql/golang"
+import "github.com/iamtelescope/flyql/golang/v2"
 
 tokens, err := flyql.Tokenize("status=200 and region='us-east'", "query")
 if err != nil {
-    // não-nil para modos não suportados; "query" nunca gera erro
+    // non-nil for unsupported modes; "query" never errors
 }
 for _, t := range tokens {
     fmt.Println(t.Text, t.Type, t.Start, t.End)
 }
 ```
 
-O modo columns retorna um erro não-nil: `columns mode is only available in the JavaScript package`.
+O modo columns retorna um erro não nulo: `columns mode is only available in the JavaScript package`.
 
 ## Tipos de token
 
@@ -99,9 +99,9 @@ O tokenizador emite constantes `CharType` do parser central. No modo query, os t
 | `flyqlBoolean` | `true`, `false` | Literais booleanos |
 | `flyqlNull` | `null` | Literal null |
 | `flyqlColumn` | `alice`, `Infinity` | Valor sem aspas que não é um literal — tratado como referência de coluna |
-| `flyqlPipe` | `\|` | Pipe separador de transformers |
-| `flyqlTransformer` | `upper`, `chars` | Nomes de transformers |
-| `flyqlArgument` | `25` (dentro de `chars(25)`) | Argumento de transformer |
+| `flyqlPipe` | `\|` | O pipe separador de transformadores |
+| `flyqlTransformer` | `upper`, `chars` | Nomes de transformadores |
+| `flyqlArgument` | `25` (dentro de `chars(25)`) | Argumento de transformador |
 | `flyqlParameter` | `$name`, `$1` | Placeholders de parâmetros |
 | `flyqlWildcard` | `*` | Curinga dentro de valores |
 | `space` | ` ` | Espaço em branco entre tokens |
@@ -125,7 +125,7 @@ Essa lógica só roda no modo query. O modo columns não tem conceito de valor.
 
 ## Regra numérica canônica
 
-Um token de valor só é classificado como `number` quando corresponde exatamente a esta expressão regular:
+Um token de valor só é classificado como `number` quando corresponde exatamente a este regex:
 
 ```
 ^-?\d+(\.\d+)?([eE][+-]?\d+)?$
@@ -138,7 +138,7 @@ Isto é **intencionalmente mais restrito** que `parseFloat` do JavaScript, `floa
 - literais hexadecimais como `0x1F`
 - números cercados por espaços como `  42  `
 
-As três linguagens compartilham a mesma expressão regular, então `val=Infinity` é tokenizado de forma idêntica em JavaScript, Python e Go.
+As três linguagens compartilham o mesmo regex, então `val=Infinity` é tokenizado de forma idêntica em JavaScript, Python e Go.
 
 ## Token ERROR final
 
@@ -161,10 +161,10 @@ Entrada vazia retorna lista vazia, nunca um token error final.
 
 - **O modo columns é exclusivo do JavaScript.** Apenas o parser de colunas do JavaScript registra saída tipada por caractere; os parsers de colunas do Python e do Go não fazem isso, então `tokenize()` nessas linguagens não consegue se estender ao modo columns.
 - **Offsets em code points.** Em todas as linguagens, `start` e `end` contam code points Unicode: cada caractere faz o offset avançar exatamente um — seja ASCII ou não, incluindo emojis e outros caracteres fora do BMP. Seja qual for a entrada, Python, Go e JavaScript dão os mesmos offsets; não são bytes (Go) nem unidades UTF-16 (JavaScript). Se o seu editor usar outro sistema de coordenadas, faça a conversão do seu lado.
-- **Sem números de linha ou coluna.** Os tokens só expõem offsets de caractere. Se você precisa de pares `(linha, coluna)` para um editor, calcule a partir de `start` sobre o texto original.
+- **Sem números de linha ou coluna.** Os tokens só expõem offsets de caractere. Se você precisa de pares `(line, column)` para um editor, calcule a partir de `start` sobre o texto original.
 
 ## Veja também
 
-- [Matriz de API multi-linguagem](/pt-br/advanced/api-matrix/) — o nome canônico da função em cada linguagem.
-- [Início rápido de JavaScript](/pt-br/getting-started/javascript/) — lista completa dos imports de subpath do pacote, incluindo `flyql/highlight` para saída HTML.
+- [Matriz de API entre linguagens](/pt-br/advanced/api-matrix/) — o nome canônico da função em cada linguagem.
+- [Início rápido de JavaScript](/pt-br/getting-started/javascript/) — lista completa dos imports de subcaminho do pacote, incluindo `flyql/highlight` para saída HTML.
 - [AST e Geradores Customizados](/pt-br/advanced/ast/) — a árvore de mais alto nível que você obtém de `parse()`. `tokenize()` complementa, não substitui: dá uma visão plana onde `parse()` dá uma árvore.

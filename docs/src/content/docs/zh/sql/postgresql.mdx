@@ -8,6 +8,7 @@ import SqlExamplesTable from '../../../../components/SqlExamplesTable.astro'
 import { rows as basicExamples } from '../../../../snippets/sql/postgresql/basic-examples.js'
 import { rows as booleanOperators } from '../../../../snippets/sql/postgresql/boolean-operators.js'
 import { rows as listMembership } from '../../../../snippets/sql/postgresql/list-membership.js'
+import { rows as truthyChecks } from '../../../../snippets/sql/postgresql/truthy-checks.js'
 import { rows as containment } from '../../../../snippets/sql/postgresql/containment.js'
 import { rows as jsonbString } from '../../../../snippets/sql/postgresql/jsonb-string.js'
 import { rows as jsonbNumeric } from '../../../../snippets/sql/postgresql/jsonb-numeric.js'
@@ -15,78 +16,108 @@ import { rows as hstoreColumns } from '../../../../snippets/sql/postgresql/hstor
 import { rows as arrayColumns } from '../../../../snippets/sql/postgresql/array-columns.js'
 import { rows as transformers } from '../../../../snippets/sql/postgresql/transformers.js'
 
-PostgreSQL 生成的 SQL 使用双引号包裹标识符，正则使用 <FlyqlToken type="operator">{'~'}</FlyqlToken>，布尔操作符通常输出为大写 <FlyqlToken type="operator">and</FlyqlToken>/<FlyqlToken type="operator">or</FlyqlToken>。
+PostgreSQL 的 SQL 使用双引号包裹标识符，正则使用 <FlyqlToken type="operator">{'~'}</FlyqlToken>，输出大写的 <FlyqlToken type="operator">and</FlyqlToken>/<FlyqlToken type="operator">or</FlyqlToken>，并使用 JSONB 操作符访问嵌套数据。
 
 ## 基础示例
 
-<SqlExamplesTable rows={basicExamples} />
+<SqlExamplesTable rows={basicExamples} sqlHeader="生成的 SQL" />
 
 ## 布尔操作符
 
-PostgreSQL 使用大写 <FlyqlToken type="operator">and</FlyqlToken>/<FlyqlToken type="operator">or</FlyqlToken>（与 ClickHouse 和 StarRocks 不同）：
+PostgreSQL 输出大写的 `AND`/`OR`：
 
-<SqlExamplesTable rows={booleanOperators} />
+<SqlExamplesTable rows={booleanOperators} sqlHeader="生成的 SQL" />
 
-## 列表成员
+## 列表成员检查
 
-<SqlExamplesTable rows={listMembership} />
+<SqlExamplesTable rows={listMembership} sqlHeader="生成的 SQL" />
 
-## 包含检查 (`has` / `not has`)
+## 真值检查
 
-<FlyqlToken type="operator">has</FlyqlToken> 操作符根据列类型生成不同 SQL：
+裸列引用（`active`、`not active`）会生成与类型相关的 SQL——不存在单一的“为真值”表达式，因为哪些值算作假值取决于列类型。
+
+<SqlExamplesTable
+    rows={truthyChecks}
+    sqlHeader="生成的 SQL"
+    metaHeader="列类型"
+    metaLabels={['String', 'Int / Float', 'Bool', 'Date', '取反的 String']}
+/>
+
+## 包含检查（`has` / `not has`）
+
+<FlyqlToken type="operator">has</FlyqlToken> 操作符会根据列类型生成不同的 SQL：
 
 <SqlExamplesTable
     rows={containment}
+    sqlHeader="生成的 SQL"
     metaHeader="列类型"
-    metaLabels={["String", "String（取反）", "Array", "Array（取反）", "JSONB", "JSONB（取反）", "Hstore"]}
+    metaLabels={[
+        'String',
+        'String（取反）',
+        'Array',
+        'Array（取反）',
+        'JSONB',
+        'JSONB（取反）',
+        'Hstore',
+    ]}
 />
 
 ## JSONB 列
 
-PostgreSQL 通过 `jsonb_typeof()` 配合 JSONB 操作符访问嵌套 JSON。
+PostgreSQL 使用 JSONB 操作符，并通过 `jsonb_typeof()` 进行类型检查。这种两分支的包裹形式是叶子辅助函数输出的复合表达式——它不会被顶层 WHERE 树的简化去掉。
 
 ### 字符串比较
 
-<SqlExamplesTable rows={jsonbString} />
+<SqlExamplesTable rows={jsonbString} sqlHeader="生成的 SQL" />
 
 ### 数值比较
 
-<SqlExamplesTable rows={jsonbNumeric} />
+数值比较会对提取出的值进行类型转换：
 
-### JSONB 操作符说明
+<SqlExamplesTable rows={jsonbNumeric} sqlHeader="生成的 SQL" />
 
-- `->`：返回 JSONB，常用于中间路径访问
-- `->>`：返回文本，常用于最终值提取
-- `jsonb_typeof()`：在比较前验证 JSON 值类型
+### JSONB 操作符
 
-## Hstore / Map 列
+- `->` 返回 JSONB（用于中间路径的遍历）
+- `->>` 返回文本（用于最终值的提取）
+- `jsonb_typeof()` 在比较前检查 JSON 类型
 
-<SqlExamplesTable rows={hstoreColumns} />
+## Hstore（Map）列
+
+PostgreSQL 使用 hstore 类型，并通过 `->` 操作符访问键：
+
+<SqlExamplesTable rows={hstoreColumns} sqlHeader="生成的 SQL" />
 
 ## 数组列
 
-PostgreSQL 数组是 1-based，FlyQL 会自动把 0-based 下标转换过去：
+PostgreSQL 数组从 1 开始——FlyQL 会自动转换从 0 开始的索引：
 
-<SqlExamplesTable rows={arrayColumns} />
+<SqlExamplesTable rows={arrayColumns} sqlHeader="生成的 SQL" />
 
-## 列定义示例
+### 列设置
 
-PostgreSQL 不需要 `jsonString` 参数，JSONB 类型通过列类型识别：
+原生 `jsonb`/`json` 列通过数据库原始类型识别。内容为有效 JSON 的 text/varchar 列用合成原始类型 `jsonstring` 声明：
 
 ```go
+// Go
 columns := map[string]*postgresql.Column{
     "message": postgresql.NewColumn(postgresql.ColumnDef{Name: "message", Type: "varchar"}),
     "data":    postgresql.NewColumn(postgresql.ColumnDef{Name: "data", Type: "jsonb"}),
+    "log":     postgresql.NewColumn(postgresql.ColumnDef{Name: "log", Type: "jsonstring"}),
 }
 ```
 
 ```javascript
+// JavaScript
 const columns = {
     message: newColumn({ name: "message", type: "varchar" }),
     data:    newColumn({ name: "data", type: "jsonb" }),
+    log:     newColumn({ name: "log", type: "jsonstring" }),
 }
 ```
 
 ## 转换器
 
-<SqlExamplesTable rows={transformers} />
+转换器会生成 PostgreSQL 标准的函数调用，转换器内部的标识符使用双引号包裹：
+
+<SqlExamplesTable rows={transformers} sqlHeader="生成的 SQL" />

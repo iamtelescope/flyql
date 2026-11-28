@@ -34,9 +34,9 @@ Beide Seiten des Operators sind erforderlich — ein <FlyqlToken type="key">Schl
 
 Numerische Vergleichsoperatoren sind für numerische Werte ausgelegt.
 
-## Zeichenkettenvergleich
+## String-Vergleich
 
-Dieselben Operatoren (<FlyqlToken type="operator">{'>'}</FlyqlToken>, <FlyqlToken type="operator">{'>='}</FlyqlToken>, <FlyqlToken type="operator">{'<'}</FlyqlToken>, <FlyqlToken type="operator">{'<='}</FlyqlToken>) funktionieren auch mit Zeichenkettenwerten und führen dabei einen lexikografischen (alphabetischen) Vergleich durch:
+Dieselben Operatoren (<FlyqlToken type="operator">{'>'}</FlyqlToken>, <FlyqlToken type="operator">{'>='}</FlyqlToken>, <FlyqlToken type="operator">{'<'}</FlyqlToken>, <FlyqlToken type="operator">{'<='}</FlyqlToken>) funktionieren auch mit String-Werten und führen dabei einen lexikografischen (alphabetischen) Vergleich durch:
 
 <FlyqlCode code={`name > 'm'`} />
 <FlyqlCode code={`path <= '/api/z'`} />
@@ -54,7 +54,7 @@ Dieselben Operatoren (<FlyqlToken type="operator">{'>'}</FlyqlToken>, <FlyqlToke
 Regex-Muster folgen der Syntax der Zieldatenbank oder der Laufzeitumgebung. Siehe [Musterabgleich](/de/syntax/pattern-matching/) für Regex-Flags und Details.
 
 :::note
-Die Operatoren `~` und `!~` können nicht mit temporalen Funktionswerten verwendet werden (z.B. `ago(1h)`, `now()`). Dies erzeugt einen Parse-Fehler. Ebenso sind die Operatoren `in`, `has`, `like` und `ilike` nicht mit Funktionswerten kompatibel.
+Die Operatoren `~` und `!~` können nicht mit temporalen Funktionswerten verwendet werden (z. B. `ago(1h)`, `now()`). Dies erzeugt einen Parse-Fehler. Ebenso sind die Operatoren `in`, `has`, `like` und `ilike` nicht mit Funktionswerten kompatibel.
 :::
 
 ## Listenzugehörigkeit
@@ -72,19 +72,19 @@ Siehe die Seite [Listen](/de/syntax/lists/) für detaillierte Regeln zur Listens
 |----------|------|----------|
 | <FlyqlToken type="operator">like</FlyqlToken> | Like-Muster | <FlyqlCode code={`message like 'error%'`} inline /> |
 | <FlyqlToken type="operator">not like</FlyqlToken> | Kein Like-Muster | <FlyqlCode code={`host not like 'test%'`} inline /> |
-| <FlyqlToken type="operator">ilike</FlyqlToken> | Groß-/Kleinschreibung ignorierend | <FlyqlCode code={`message ilike 'Error%'`} inline /> |
-| <FlyqlToken type="operator">not ilike</FlyqlToken> | Groß-/Kleinschreibung ignorierend, negiert | <FlyqlCode code={`host not ilike 'TEST%'`} inline /> |
+| <FlyqlToken type="operator">ilike</FlyqlToken> | Like ohne Beachtung der Groß-/Kleinschreibung | <FlyqlCode code={`message ilike 'Error%'`} inline /> |
+| <FlyqlToken type="operator">not ilike</FlyqlToken> | Kein Like ohne Beachtung der Groß-/Kleinschreibung | <FlyqlCode code={`host not ilike 'TEST%'`} inline /> |
 
 <FlyqlCode code={`message like '%timeout%'`} />
 <FlyqlCode code={`host not like '%-staging'`} />
 <FlyqlCode code={`path ilike '/API/%'`} />
 
-SQL-artiger Musterabgleich mit zwei Wildcards:
+Musterabgleich im SQL-Stil mit zwei Wildcards:
 
-- <FlyqlToken type="operator">%</FlyqlToken> — entspricht einer beliebigen Zeichenfolge (auch leer)
-- <FlyqlToken type="operator">_</FlyqlToken> — entspricht genau einem Zeichen
+- <FlyqlToken type="operator">%</FlyqlToken> — passt auf eine beliebige Zeichenfolge (auch eine leere)
+- <FlyqlToken type="operator">_</FlyqlToken> — passt auf genau ein Zeichen
 
-Wildcards können mit einem Backslash escaped werden, um sie wörtlich zu verwenden: `\%` entspricht einem literalen `%`, `\_` entspricht einem literalen `_`.
+Escape Wildcards mit einem Backslash, um sie wörtlich zu matchen: `\%` passt auf ein literales `%`, `\_` passt auf ein literales `_`.
 
 Siehe [Musterabgleich](/de/syntax/pattern-matching/) für weitere Details und Beispiele.
 
@@ -98,15 +98,15 @@ Siehe [Musterabgleich](/de/syntax/pattern-matching/) für weitere Details und Be
 <FlyqlCode code={`message has 'timeout'`} />
 <FlyqlCode code={`tags not has 'deprecated'`} />
 
-Der <FlyqlToken type="operator">has</FlyqlToken> Operator führt eine typabhängige Enthalten-Prüfung aus:
+Der Operator <FlyqlToken type="operator">has</FlyqlToken> führt eine typabhängige Enthalten-Prüfung aus:
 
 - **String** — Teilstring-Match: <FlyqlCode code={`message has 'error'`} inline /> ist true, wenn <FlyqlToken type="key">message</FlyqlToken> <FlyqlToken type="string">"error"</FlyqlToken> enthält
-- **Map** — Schlüsselerkennung: <FlyqlCode code={`metadata has 'region'`} inline /> ist true, wenn die Map einen Schlüssel <FlyqlToken type="string">"region"</FlyqlToken> hat
+- **Map** — Schlüsselexistenz: <FlyqlCode code={`metadata has 'region'`} inline /> ist true, wenn die Map einen Schlüssel <FlyqlToken type="string">"region"</FlyqlToken> hat
 - **Array/List** — Elementzugehörigkeit: <FlyqlCode code={`tags has 'web'`} inline /> ist true, wenn das Array <FlyqlToken type="string">"web"</FlyqlToken> enthält
-- **JSON** — Schlüsselerkennung: <FlyqlCode code={`data has 'name'`} inline /> ist true, wenn das JSON-Objekt einen Schlüssel <FlyqlToken type="string">"name"</FlyqlToken> hat
-- **Null/leer** — immer false für <FlyqlToken type="operator">has</FlyqlToken> und <FlyqlToken type="operator">not has</FlyqlToken>
+- **JSON** — Schlüsselexistenz: <FlyqlCode code={`data has 'name'`} inline /> ist true, wenn das JSON-Objekt einen Schlüssel <FlyqlToken type="string">"name"</FlyqlToken> hat
+- **Null/leer** — immer false, sowohl für <FlyqlToken type="operator">has</FlyqlToken> als auch für <FlyqlToken type="operator">not has</FlyqlToken>
 
-<FlyqlToken type="operator">has</FlyqlToken> akzeptiert einen einzelnen Wert, keine Liste. Verwende <FlyqlToken type="operator">in</FlyqlToken>, um die Zugehörigkeit zu einer Wertemenge zu prüfen.
+<FlyqlToken type="operator">has</FlyqlToken> akzeptiert einen einzelnen Wert (keine Liste). Verwende <FlyqlToken type="operator">in</FlyqlToken>, um die Zugehörigkeit zu einer Wertemenge zu prüfen.
 
 ## Operatorübersicht
 
@@ -126,5 +126,5 @@ Der <FlyqlToken type="operator">has</FlyqlToken> Operator führt eine typabhäng
 | <FlyqlToken type="operator">not has</FlyqlToken> | Enthält nicht | <FlyqlCode code={`msg not has 'ok'`} inline /> |
 | <FlyqlToken type="operator">like</FlyqlToken> | Like-Muster | <FlyqlCode code={`msg like 'err%'`} inline /> |
 | <FlyqlToken type="operator">not like</FlyqlToken> | Kein Like-Muster | <FlyqlCode code={`msg not like 'ok%'`} inline /> |
-| <FlyqlToken type="operator">ilike</FlyqlToken> | Like (Groß-/Kleinschreibung ignorierend) | <FlyqlCode code={`msg ilike 'Err%'`} inline /> |
-| <FlyqlToken type="operator">not ilike</FlyqlToken> | Kein Like (Groß-/Kleinschreibung ignorierend) | <FlyqlCode code={`msg not ilike 'Ok%'`} inline /> |
+| <FlyqlToken type="operator">ilike</FlyqlToken> | Like (ohne Beachtung der Groß-/Kleinschreibung) | <FlyqlCode code={`msg ilike 'Err%'`} inline /> |
+| <FlyqlToken type="operator">not ilike</FlyqlToken> | Kein Like (ohne Beachtung der Groß-/Kleinschreibung) | <FlyqlCode code={`msg not ilike 'Ok%'`} inline /> |

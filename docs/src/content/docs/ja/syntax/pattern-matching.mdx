@@ -8,7 +8,7 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
 ## Regex マッチ
 
-値を正規表現に一致させるには <FlyqlToken type="operator">{'~'}</FlyqlToken>、否定するには <FlyqlToken type="operator">{'!~'}</FlyqlToken> を使います。
+値を regex に一致させるには <FlyqlToken type="operator">{'~'}</FlyqlToken>、その一致を否定するには <FlyqlToken type="operator">{'!~'}</FlyqlToken> を使います。
 
 <FlyqlCode code={`message ~ "error.*timeout"`} />
 <FlyqlCode code={`path !~ "^/health"`} />
@@ -25,7 +25,35 @@ regex の構文はターゲットのバックエンドによって異なりま�
 - **ClickHouse**: `match()` 関数を使用（RE2 構文）
 - **PostgreSQL**: <FlyqlToken type="operator">{'~'}</FlyqlToken> と <FlyqlToken type="operator">{'!~'}</FlyqlToken> 演算子を使用（POSIX regex）
 - **StarRocks**: `regexp` 関数を使用
-- **メモリ上の matcher**: ホスト言語の regex engine を使用（Go `regexp`、Python `re2`、JS `RegExp`）
+- **メモリ上の matcher**: ホスト言語の regex エンジンを使用
+  - Go: 標準ライブラリの `regexp`（RE2 ベース、常に利用可能）
+  - Python: オプションの `[re2]` extra による `google-re2`（`~` 演算子と LIKE 演算子に必要。ない場合は `ERR_RE2_MISSING` を送出）
+  - JavaScript: `regexEngine` オプションで選択したエンジン。デフォルトのエンジンはありません。[JavaScript の Regex エンジン](#javascript-の-regex-エンジン)を参照してください
+
+  移植性のあるパターンでは、後方参照と先読みを避けてください。RE2 エンジンは、3 つの言語すべてでこの両方を拒否します。これらを受け入れるのは JavaScript の `'native'` エンジンだけです。
+
+### JavaScript の Regex エンジン
+
+JavaScript 組み込みの `RegExp` はバックトラックします。`(a+)+$` のような短いパターン 1 つで、イベントループが非常に長い時間ブロックされることがあるため、ユーザーに由来するパターンに `RegExp` を使うのは安全ではありません。このため、JavaScript の matcher にはデフォルトの regex エンジンがありません。`match()` または `Evaluator` の `regexEngine` オプションでエンジンを選択します。このオプションがない場合、<FlyqlToken type="operator">{'~'}</FlyqlToken> と <FlyqlToken type="operator">{'!~'}</FlyqlToken> は `FlyqlError`（コード `regex_engine_missing`）を送出します。`RegExp` への暗黙のフォールバックはありません。`like` と `ilike` を含むその他の演算子はすべて、エンジンなしで動作します。
+
+推奨するエンジンは RE2 で、線形時間でマッチします。Python と Go の matcher が使うものと同じ regex 方言です。FlyQL は RE2 パッケージに依存していません。パッケージをインストールして、それを渡してください。[`re2js`](https://www.npmjs.com/package/re2js) は純粋な JavaScript による移植版で、Node.js でもブラウザでも動作します。
+
+```javascript
+import { RE2JS } from 're2js'
+import { match, Evaluator } from 'flyql/matcher'
+
+match('message ~ "error.*timeout"', data, null, { regexEngine: RE2JS })
+
+const evaluator = new Evaluator({ regexEngine: RE2JS })
+```
+
+`regexEngine` には次のいずれかの値を指定できます。
+
+| 値 | 用途 |
+|----|------|
+| `RE2JS` のような、`compile(pattern)` 関数を持つ RE2 実装 | 推奨。線形時間で動作し、ユーザーに由来するパターンに対しても安全です。 |
+| 関数 `(pattern, flags) => compiled` | その他のエンジン向け。`flags` には `i`、`m`、`s`、`u` の文字が 0 個以上含まれます。`compiled` は、テキスト全体を対象に検索する `test(text)` 関数を持つ必要があります。ネイティブアドオン [`re2`](https://www.npmjs.com/package/re2) の例: `(pattern, flags) => new RE2(pattern, flags)`。 |
+| `'native'` | オプトアウト: 組み込みの `RegExp` を使います。パターンの出どころを信頼できる場合にのみ使ってください。 |
 
 スペースや特殊文字を含むパターンはクォートしてください。
 
@@ -51,7 +79,7 @@ regex の構文はターゲットのバックエンドによって異なりま�
 
 <FlyqlCode code={`log ~ "(?m)^ERROR"`} />
 
-`(?m)` なしの場合、`^ERROR` は文字列全体が「ERROR」で始まるときのみマッチします。`(?m)` ありの場合、「INFO first\nERROR second」にもマッチします。なぜなら「ERROR」が行頭に出現するためです。
+`(?m)` なしの場合、`^ERROR` は文字列全体が「ERROR」で始まるときのみマッチします。`(?m)` ありの場合は、「ERROR」が行頭に現れるため、「INFO first\nERROR second」にもマッチします。
 
 #### `(?s)` — Dotall
 
@@ -63,7 +91,7 @@ regex の構文はターゲットのバックエンドによって異なりま�
 
 #### フラグの組み合わせ
 
-フラグは 1 つのグループ内で組み合わせ可能です。
+フラグは 1 つのグループ内で組み合わせることができます。
 
 <FlyqlCode code={`log ~ "(?im)^ERROR"`} />
 <FlyqlCode code={`log ~ "(?ims)^START.*END$"`} />
@@ -81,7 +109,7 @@ regex の構文はターゲットのバックエンドによって異なりま�
 | **Python matcher** | Yes | Yes | Yes |
 | **JavaScript matcher** | Yes | Yes | Yes |
 
-大文字小文字を区別しないマッチと否定を組み合わせることで、大小文字に関係なく特定パターンを除外できます。
+大文字小文字を区別しないマッチと否定を組み合わせることで、大文字小文字に関係なくパターンを除外できます。
 
 <FlyqlCode code={`message ~ "(?i)error" and message !~ "(?i)warning"`} />
 
@@ -106,10 +134,10 @@ SQL スタイルのワイルドカードパターンマッチには <FlyqlToken 
 
 | ワイルドカード | 意味 | 例 | 一致する値 |
 |---------------|------|-----|-----------|
-| `%` | 任意の文字列（空文字を含む） | <FlyqlCode code={`host like 'prod%'`} inline /> | `prod`, `prod-1`, `production` |
-| `_` | ちょうど 1 文字 | <FlyqlCode code={`code like 'E__'`} inline /> | `E01`, `Exx`。`E1` や `Error` には一致しない |
+| `%` | 任意の文字列（空文字列を含む） | <FlyqlCode code={`host like 'prod%'`} inline /> | `prod`、`prod-1`、`production` |
+| `_` | ちょうど 1 文字 | <FlyqlCode code={`code like 'E__'`} inline /> | `E01`、`Exx`。`E1` や `Error` には一致しない |
 
-ワイルドカードはパターン内のどこにでも配置できます — 先頭、中間、末尾、組み合わせ。
+ワイルドカードはパターン内のどこにでも配置できます — 先頭、中間、末尾、またはその組み合わせです。
 
 <FlyqlCode code={`message like '%timeout%'`} />
 <FlyqlCode code={`host like 'web-_-prod'`} />
@@ -122,7 +150,7 @@ SQL スタイルのワイルドカードパターンマッチには <FlyqlToken 
 <FlyqlCode code={`value like '100\\%'`} />
 <FlyqlCode code={`col like 'foo\\_bar'`} />
 
-`100\%` はリテラル文字列 "100%" に一致し、"100" に任意の文字列が続くものには一致しません。
+`100\%` はリテラル文字列「100%」に一致し、「100」に任意の文字列が続くものには一致しません。
 
 ### 大文字小文字を区別しないマッチ
 
@@ -139,15 +167,33 @@ SQL スタイルのワイルドカードパターンマッチには <FlyqlToken 
 | 部分文字列を含む | <FlyqlCode code={`key like '%word%'`} inline /> | <FlyqlCode code={`msg like '%error%'`} inline /> |
 | 複雑なパターン | <FlyqlCode code={`key ~ "pattern"`} inline /> | <FlyqlCode code={`host ~ "^prod-[0-9]+"`} inline /> |
 
-単純なワイルドカードマッチには <FlyqlToken type="operator">like</FlyqlToken> を使い、文字クラス、選択、その他の高度なパターンが必要な場合は regex (<FlyqlToken type="operator">{'~'}</FlyqlToken>) を使ってください。
+単純なワイルドカードマッチには <FlyqlToken type="operator">like</FlyqlToken> を使い、文字クラス、選択、その他の高度なパターンが必要な場合は regex（<FlyqlToken type="operator">{'~'}</FlyqlToken>）を使ってください。
 
 ### バックエンドのサポート状況
 
-すべての SQL バックエンド（ClickHouse、PostgreSQL、StarRocks）はネイティブの `LIKE` / `ILIKE` / `NOT LIKE` / `NOT ILIKE` SQL 演算子を出力します。メモリ上の matcher はパターンを内部で regex に変換します。
+すべての SQL バックエンド（ClickHouse、PostgreSQL、StarRocks）はネイティブの `LIKE` / `ILIKE` / `NOT LIKE` / `NOT ILIKE` SQL 演算子を出力します。Python と Go では、メモリ上の matcher はパターンを内部で regex に変換します（どちらも RE2 エンジンを使います）。JavaScript の matcher は `LIKE` に `RegExp` を使いません。バックトラックしない専用の matcher を持っているため、`%` ワイルドカードを多く含むパターンでもイベントループをブロックすることはありません。[JavaScript の LIKE 処理量の上限](#javascript-の-like-処理量の上限)を参照してください。`LIKE` に regex エンジンは必要ありません。JavaScript の `~` と `!~` 演算子は、選択したエンジンを使います。[JavaScript の Regex エンジン](#javascript-の-regex-エンジン)を参照してください。
 
 :::note
 StarRocks の `ILIKE` はバージョン 2.5 以降が必要です。
 :::
+
+### JavaScript の LIKE 処理量の上限
+
+JavaScript の matcher はパターンを `%` ごとに分割し、各部分を左から右へ検索します。ほとんどすべてのパターンで、処理量は値の長さとパターンの長さの合計に対して線形です。これには、`%error%`、`api-%-prod`、`E__` のように、各部分がリテラルテキストのみ、または `_` のみであるパターンと、`%` を含まないパターンがすべて含まれます。
+
+1 種類のパターンだけは、これより多くの処理を必要とすることがあります。2 つの `%` の間にあり、リテラルテキストと `_` が混在する部分（`%a_b%` など）で、そのテキストが値の中に何度も現れる場合です。matcher は、その検索での文字の比較回数を数えます。1 つの値に対する 1 回の比較でこの回数が `maxLikeSteps` を超えると、matcher は `FlyqlError`（コード `like_work_limit_exceeded`）を送出するため、ユーザーに由来するパターンがイベントループをブロックすることはありません。デフォルトは `DEFAULT_MAX_LIKE_STEPS` で、値は 10,000,000、数十ミリ秒の処理に相当します。通常のパターンと値がこの上限に近づくことはありません。
+
+上限は、`match()` または `Evaluator` の `maxLikeSteps` オプションで設定します。0 以下を指定すると上限がなくなります。パターンの出どころを信頼できる場合にのみ、そうしてください。
+
+```javascript
+import { match, DEFAULT_MAX_LIKE_STEPS } from 'flyql/matcher'
+
+match("message like '%a_b%'", data) // limit: DEFAULT_MAX_LIKE_STEPS
+match("message like '%a_b%'", data, null, { maxLikeSteps: 100_000 }) // lower limit
+match("message like '%a_b%'", data, null, { maxLikeSteps: 0 }) // no limit
+```
+
+Python と Go の matcher は、線形時間で動作する RE2 エンジンで `LIKE` を評価するため、このようなオプションはありません。
 
 ## 例
 

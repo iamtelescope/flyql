@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/iamtelescope/flyql/golang/flyqltype"
+	"github.com/iamtelescope/flyql/golang/v2/flyqltype"
 )
 
 func TestUpperTransformer(t *testing.T) {
@@ -158,6 +158,54 @@ func TestSplitTransformerSQLEscaping(t *testing.T) {
 				t.Errorf("SQL() = %q, want substring %q", got, tt.wantSub)
 			}
 		})
+	}
+}
+
+func TestSplitTransformerSQLDialectLiterals(t *testing.T) {
+	s := Split{}
+
+	tests := []struct {
+		name      string
+		dialect   string
+		delimiter string
+		want      string
+	}{
+		{"postgresql plain delimiter", "postgresql", ",", "STRING_TO_ARRAY(col, ',')"},
+		// With standard_conforming_strings=on, a backslash is a literal
+		// character in a plain '...' literal. Thus \' must be in E'...'.
+		{"postgresql quote", "postgresql", "'))) OR TRUE --", "STRING_TO_ARRAY(col, E'\\'))) OR TRUE --')"},
+		{"postgresql backslash", "postgresql", "\\", "STRING_TO_ARRAY(col, E'\\\\')"},
+		{"starrocks quote", "starrocks", "'", "SPLIT(col, '\\'')"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := s.SQL(tt.dialect, "col", []any{tt.delimiter}); got != tt.want {
+				t.Errorf("SQL() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestSQLStringLiteral(t *testing.T) {
+	tests := []struct {
+		dialect string
+		value   any
+		want    string
+	}{
+		{"clickhouse", "a,b", "'a,b'"},
+		{"postgresql", "a,b", "'a,b'"},
+		{"starrocks", "a,b", "'a,b'"},
+		{"clickhouse", "a'b\\", "'a\\'b\\\\'"},
+		{"starrocks", "a'b\\", "'a\\'b\\\\'"},
+		{"postgresql", "a'b\\", "E'a\\'b\\\\'"},
+		{"postgresql", "a\nb", "E'a\\nb'"},
+		{"clickhouse", "a\nb", "'a\\nb'"},
+		{"postgresql", 5, "'5'"},
+	}
+	for _, tt := range tests {
+		if got := SQLStringLiteral(tt.dialect, tt.value); got != tt.want {
+			t.Errorf("SQLStringLiteral(%q, %#v) = %q, want %q", tt.dialect, tt.value, got, tt.want)
+		}
 	}
 }
 

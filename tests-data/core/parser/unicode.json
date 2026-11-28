@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "description": "Non-ASCII (Unicode) parser cases. Regression coverage for byte-vs-codepoint offset handling: quoted keys, quoted values, escaped quotes, and bool operators following multi-byte text must parse identically across languages. Includes astral (non-BMP / surrogate-pair) and CJK characters so Go (rune), Python (code point), and JS (UTF-16) all agree on the parsed value.",
+  "description": "Non-ASCII (Unicode) parser cases. Regression coverage for byte-vs-codepoint offset handling: quoted keys, quoted values, escaped quotes, and bool operators following multi-byte text must parse identically across languages. Includes astral (non-BMP / surrogate-pair) and CJK characters so Go (rune), Python (code point), and JS (UTF-16) all agree on the parsed value. Also covers unquoted keys and column references with letters and digits of other scripts (Cyrillic, CJK, Greek, accented Latin): all three parsers accept them without quotes.",
   "test_suite": "unicode",
   "tests": [
     {
@@ -269,6 +269,261 @@
             "operator": "=",
             "value": 500,
             "value_type": "int"
+          },
+          "left": null,
+          "right": null
+        }
+      }
+    },
+    {
+      "name": "unquoted_cyrillic_key",
+      "input": "имя='значение'",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "negated": false,
+        "expression": {
+          "key": "имя",
+          "operator": "=",
+          "value": "значение",
+          "value_type": "string"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "unquoted_cyrillic_key_number",
+      "input": "счёт>15",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "negated": false,
+        "expression": {
+          "key": "счёт",
+          "operator": ">",
+          "value": 15,
+          "value_type": "int"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "unquoted_cjk_key",
+      "input": "名前='x'",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "negated": false,
+        "expression": {
+          "key": "名前",
+          "operator": "=",
+          "value": "x",
+          "value_type": "string"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "unquoted_accented_latin_key",
+      "input": "café='x'",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "negated": false,
+        "expression": {
+          "key": "café",
+          "operator": "=",
+          "value": "x",
+          "value_type": "string"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "unquoted_greek_key",
+      "input": "όνομα='x'",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "negated": false,
+        "expression": {
+          "key": "όνομα",
+          "operator": "=",
+          "value": "x",
+          "value_type": "string"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "unquoted_key_with_non_ascii_digit",
+      "input": "ключ٣='x'",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "negated": false,
+        "expression": {
+          "key": "ключ٣",
+          "operator": "=",
+          "value": "x",
+          "value_type": "string"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "unquoted_cyrillic_nested_key",
+      "input": "данные.город='москва'",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "negated": false,
+        "expression": {
+          "key": "данные.город",
+          "operator": "=",
+          "value": "москва",
+          "value_type": "string"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "unquoted_cyrillic_key_with_transformer",
+      "input": "имя|upper='X'",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "negated": false,
+        "expression": {
+          "key": "имя|upper",
+          "operator": "=",
+          "value": "X",
+          "value_type": "string"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "unquoted_cyrillic_key_like",
+      "input": "имя like 'ал%'",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "negated": false,
+        "expression": {
+          "key": "имя",
+          "operator": "like",
+          "value": "ал%",
+          "value_type": "string"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "unquoted_cyrillic_column_value",
+      "input": "name=имя",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "negated": false,
+        "expression": {
+          "key": "name",
+          "operator": "=",
+          "value": "имя",
+          "value_type": "column"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "unquoted_cyrillic_key_and_column_value",
+      "input": "город=столица",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "negated": false,
+        "expression": {
+          "key": "город",
+          "operator": "=",
+          "value": "столица",
+          "value_type": "column"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "unquoted_cyrillic_keys_and",
+      "input": "имя='алиса' and город='москва'",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "and",
+        "negated": false,
+        "expression": null,
+        "left": {
+          "bool_operator": "",
+          "negated": false,
+          "expression": {
+            "key": "имя",
+            "operator": "=",
+            "value": "алиса",
+            "value_type": "string"
+          },
+          "left": null,
+          "right": null
+        },
+        "right": {
+          "bool_operator": "",
+          "negated": false,
+          "expression": {
+            "key": "город",
+            "operator": "=",
+            "value": "москва",
+            "value_type": "string"
+          },
+          "left": null,
+          "right": null
+        }
+      }
+    },
+    {
+      "name": "unquoted_mixed_script_keys_or",
+      "input": "name='alice' or имя='алиса'",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "or",
+        "negated": false,
+        "expression": null,
+        "left": {
+          "bool_operator": "",
+          "negated": false,
+          "expression": {
+            "key": "name",
+            "operator": "=",
+            "value": "alice",
+            "value_type": "string"
+          },
+          "left": null,
+          "right": null
+        },
+        "right": {
+          "bool_operator": "",
+          "negated": false,
+          "expression": {
+            "key": "имя",
+            "operator": "=",
+            "value": "алиса",
+            "value_type": "string"
           },
           "left": null,
           "right": null

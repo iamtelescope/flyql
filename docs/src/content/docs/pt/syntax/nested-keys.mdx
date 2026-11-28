@@ -6,7 +6,7 @@ description: Travessia de caminhos separados por pontos e segmentos de chave ent
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
 import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
-## Notacao por Pontos
+## Notação por Pontos
 
 Utilize caminhos separados por pontos para aceder a campos aninhados em JSON, Map ou dados estruturados:
 
@@ -14,42 +14,66 @@ Utilize caminhos separados por pontos para aceder a campos aninhados em JSON, Ma
 <FlyqlCode code={`response.headers.content_type = "application/json"`} />
 <FlyqlCode code={`metadata.labels.env = 'prod'`} />
 
-Cada segmento separado por ponto percorre um nivel na estrutura aninhada. Os geradores SQL traduzem estes caminhos para a sintaxe correcta de cada dialecto de base de dados (acesso a caminhos JSON, consultas em Map, etc.).
+Cada segmento separado por ponto percorre um nível na estrutura aninhada. Os geradores SQL traduzem estes caminhos para a sintaxe correta de cada dialeto de base de dados (acesso a caminhos JSON, pesquisas em Map, etc.).
 
 ## Segmentos de Chave entre Aspas
 
-Quando um segmento de chave contem um ponto, coloque-o entre aspas para que o ponto nao seja tratado como separador:
+Quando o próprio segmento de chave contém um ponto, coloque-o entre aspas para que o ponto não seja tratado como separador:
 
 <FlyqlCode code={`"foo.bar".baz = value`} />
 
 Aqui:
-- `"foo.bar"` e um unico segmento de chave (o ponto e literal)
-- <FlyqlToken type="key">baz</FlyqlToken> e filho de `"foo.bar"`
+- `"foo.bar"` é um único segmento de chave (o ponto é literal)
+- <FlyqlToken type="key">baz</FlyqlToken> é filho de `"foo.bar"`
 
-Sem aspas, <FlyqlToken type="key">foo.bar.baz</FlyqlToken> seria tres segmentos: <FlyqlToken type="key">foo</FlyqlToken> → <FlyqlToken type="key">bar</FlyqlToken> → <FlyqlToken type="key">baz</FlyqlToken>.
+Sem aspas, <FlyqlToken type="key">foo.bar.baz</FlyqlToken> seriam três segmentos: <FlyqlToken type="key">foo</FlyqlToken> → <FlyqlToken type="key">bar</FlyqlToken> → <FlyqlToken type="key">baz</FlyqlToken>.
 
 ### Regras de Aspas
 
-Tanto aspas simples como aspas duplas funcionam para segmentos de chave:
+Tanto as aspas simples como as aspas duplas funcionam para segmentos de chave:
 
 <FlyqlCode code={`"foo.bar".baz = value`} />
 <FlyqlCode code={`'foo.bar'.baz = value`} />
 
-Apenas os segmentos que contem pontos precisam de estar entre aspas:
+Apenas os segmentos que contêm pontos precisam de estar entre aspas:
 
 <FlyqlCode code={`metadata."dotted.key".value = 123`} />
 
-Os identificadores entre aspas tambem permitem usar [palavras reservadas](/pt/syntax/reserved-words/) como nomes de colunas — por exemplo, <FlyqlCode code={`"not" = 1`} inline />.
+Os identificadores entre aspas também permitem usar [palavras reservadas](/pt/syntax/reserved-words/) como nomes de colunas — por exemplo, <FlyqlCode code={`"not" = 1`} inline />.
+
+## Caracteres em Nomes de Chave
+
+Um segmento de chave sem aspas pode conter:
+
+- letras de qualquer sistema de escrita (latino, cirílico, grego, CJK, árabe e outros)
+- dígitos decimais de qualquer sistema de escrita
+- os caracteres `_`, `-`, `:`, `/` e `@`
+
+<FlyqlCode code={`имя = 'алиса' and данные.город = 'москва'`} />
+<FlyqlCode code={`名前 = 'x' or café = 'y'`} />
+
+Todos os outros caracteres precisam de aspas. São exemplos um espaço, um símbolo como `€`, um emoji e um carácter que não é uma letra nem um dígito decimal (`½`, `²`):
+
+<FlyqlCode code={`"unit price €" > 10`} />
+
+A mesma regra aplica-se a uma referência de coluna sem aspas no lado do valor (<FlyqlCode code={`name = имя`} inline />) e aos nomes de colunas e aliases numa [lista de colunas](/pt/syntax/renderers/).
+
+A regra é a mesma em Python, Go e JavaScript, com duas limitações:
+
+- **O Python aceita mais alguns caracteres** num nome sem aspas. O seu teste é `str.isalnum()`, que também aceita caracteres numéricos como `½` e `Ⅷ`. O Go e o JavaScript aceitam apenas letras (categoria Unicode `L`) e dígitos decimais (categoria `Nd`). Para uma consulta que tenha de funcionar nas três linguagens, coloque entre aspas um nome com um carácter desses.
+- **O parser de listas de colunas do JavaScript** lê unidades de código UTF-16. Numa lista de colunas, coloque entre aspas um nome que tenha uma letra fora do Plano Multilingue Básico (por exemplo, `𝓐`). O parser de consultas do JavaScript não tem esta limitação.
+
+Cada gerador SQL coloca o nome entre aspas conforme o seu dialeto exige. Por exemplo, o ClickHouse só aceita um identificador sem aspas se for ASCII, pelo que o gerador ClickHouse emite `` `имя` `` entre acentos graves.
 
 ## Profundidade do Caminho
 
-Nao ha limite de profundidade de aninhamento:
+Não há limite para a profundidade de aninhamento:
 
 <FlyqlCode code={`a.b.c.d.e = value`} />
 
-Cada segmento e percorrido por ordem ao gerar SQL ou ao avaliar em memoria.
+Cada segmento é percorrido por ordem ao gerar SQL ou ao avaliar em memória.
 
-## Combinacao com Operadores
+## Combinação com Operadores
 
 As chaves aninhadas funcionam com todos os operadores:
 
@@ -61,12 +85,12 @@ As chaves aninhadas funcionam com todos os operadores:
 
 ## Acesso a Elementos de Array
 
-Para colunas tipadas como arrays, utilize segmentos de caminho numericos baseados em zero para aceder aos elementos:
+Para colunas com o tipo array, utilize segmentos de caminho numéricos com índice a partir de zero para aceder aos elementos:
 
 <FlyqlCode code={`tags.0 = 'important'`} />
 <FlyqlCode code={`tags.1 = 'second'`} />
 
-A indexacao de arrays no FlyQL e **baseada em 0 em todos os dialectos SQL e no matcher em memoria**. Os geradores traduzem o indice flyql para a convencao SQL nativa de cada destino: os arrays no ClickHouse, StarRocks e PostgreSQL sao indexados a partir de 1 ao nivel de SQL, pelo que `tags.0` em flyql e emitido como `tags[1]` em cada dialecto (com aspas de identificadores e forma de funcao especificas do dialecto). Isto significa que a mesma expressao flyql produz strings SQL diferentes por dialecto mas **avalia para o mesmo resultado** sobre os mesmos dados subjacentes.
+A indexação de arrays no FlyQL é **baseada em 0 em todos os dialetos SQL e no matcher em memória**. Os geradores traduzem o índice flyql para a convenção SQL nativa de cada destino — os arrays do ClickHouse, do StarRocks e do PostgreSQL são todos indexados a partir de 1 ao nível do SQL, pelo que `tags.0` em flyql é emitido como `tags[1]` em todos os dialetos (com as aspas de identificadores e a forma da função específicas de cada dialeto). Isto significa que a mesma expressão flyql produz strings SQL diferentes em cada dialeto, mas **é avaliada com o mesmo resultado** sobre os mesmos dados subjacentes.
 
 ## Exemplos
 

@@ -1,16 +1,15 @@
 ---
 title: Renderers
-description: Anzeige-Metadaten an aliasierte SELECT-Spalten anhängen, ohne das generierte SQL zu beeinflussen
+description: Hänge Anzeige-Metadaten an SELECT-Spalten mit Alias an, ohne das generierte SQL zu beeinflussen
 ---
 
-Renderers hängen Anzeige-Metadaten an aliasierte SELECT-Spalten an. Sie werden
-von flyql geparst und validiert, **beeinflussen aber niemals die SQL- oder
-Matcher-Ausgabe**. Im Gegensatz zu [Transformers](/syntax/transformers/), die
-ändern, was die Datenbank zurückgibt, beschreiben Renderers, wie deine
-Anwendung einen Wert darstellen soll — die Interpretation liegt vollständig
-bei dir.
+Renderers hängen Anzeige-Metadaten an SELECT-Spalten mit Alias an. Sie werden von flyql
+geparst und validiert, **beeinflussen aber niemals die SQL- oder Matcher-Ausgabe**. Anders als
+[Transformers](/de/syntax/transformers/), die ändern, was die Datenbank
+zurückgibt, beschreiben Renderers, wie deine Anwendung einen Wert darstellen soll —
+die Interpretation liegt vollständig in deiner Verantwortung.
 
-## Post-Alias-Pipe-Syntax
+## Pipe-Syntax nach dem Alias
 
 Eine Renderer-Kette kommt **nach** dem Alias, getrennt durch eine Pipe (`|`):
 
@@ -40,12 +39,12 @@ Transformers werden vor dem Alias ausgeführt; Renderers danach:
 url|upper as u|href("https://{{value}}")
 ```
 
-Der Transformer `upper` beeinflusst das generierte SQL. Der Renderer `href`
+Der Transformer `upper` beeinflusst das generierte SQL. Der Renderer `href` tut das
 nicht.
 
 ## Renderers ohne Argumente
 
-Renderers ohne Argumente werden genauso geparst wie argumentlose Transformers:
+Renderers ohne Argumente werden genauso geparst wie Transformers ohne Argumente:
 
 ```
 url as link|plain
@@ -53,7 +52,7 @@ url as link|plain
 
 ## Renderers aktivieren
 
-Das Parsen von Renderers ist opt-in über ein Parser-Capability-Flag:
+Das Parsen von Renderers ist ein Opt-in über ein Capability-Flag des Parsers:
 
 **Python**
 ```python
@@ -64,7 +63,7 @@ cols = parse('url as link|href("/{{value}}")',
 
 **Go**
 ```go
-import "github.com/iamtelescope/flyql/golang/columns"
+import "github.com/iamtelescope/flyql/golang/v2/columns"
 caps := columns.Capabilities{Transformers: true, Renderers: true}
 cols, _ := columns.Parse(`url as link|href("/{{value}}")`, caps)
 ```
@@ -76,21 +75,21 @@ const cols = parse('url as link|href("/{{value}}")',
     { transformers: true, renderers: true })
 ```
 
-Wenn `renderers` auf `false` steht (Standard), löst ein Post-Alias-`|` einen
+Wenn `renderers` auf `false` steht (der Standard), löst ein `|` nach dem Alias einen
 `ParserError` mit errno `11` und der Meldung `"renderers are not enabled"` aus.
 
 ## Leere Standard-Registry
 
-Im Gegensatz zu [`TransformerRegistry.default_registry()`](/advanced/custom-transformers/),
+Anders als [`TransformerRegistry.default_registry()`](/de/advanced/custom-transformers/),
 die vier eingebaute Transformers mitliefert (`upper`, `lower`, `len`, `split`),
-ist `RendererRegistry.default_registry()` **absichtlich leer**. flyql core
+ist `RendererRegistry.default_registry()` **absichtlich leer**. Der flyql-Core
 macht keine Annahmen über deine Rendering-Technologie (HTML, Markdown,
-React, Vue usw.). Du musst [eigene Renderers registrieren](/advanced/custom-renderers/),
+React, Vue usw.). Du musst [eigene Renderers registrieren](/de/advanced/custom-renderers/),
 bevor der Validator sie erkennt.
 
-Das bedeutet: Damit Renderers in einem Validator oder Editor nützlich sind,
-musst du eine Registry bereitstellen; andernfalls erzeugt jeder referenzierte
-Renderer eine `unknown_renderer`-Diagnose.
+Das bedeutet: Damit Renderers in einem Validator oder Editor nützlich sind, musst
+du eine Registry bereitstellen; andernfalls erzeugt jeder referenzierte Renderer
+eine `unknown_renderer`-Diagnose.
 
 ## Renderers vs. Transformers
 
@@ -103,5 +102,5 @@ Renderer eine `unknown_renderer`-Diagnose.
 | Eingabe-/Ausgabe-Typsystem | ja (Kettentypisierung) | nein              |
 | Interpretation            | flyql führt aus      | deine App führt aus  |
 
-Siehe [Benutzerdefinierte Renderers](/advanced/custom-renderers/) für
-Registrierung und Validierungs-Hooks.
+Siehe [Benutzerdefinierte Renderers](/de/advanced/custom-renderers/) für Registrierung und
+Validierungs-Hooks.

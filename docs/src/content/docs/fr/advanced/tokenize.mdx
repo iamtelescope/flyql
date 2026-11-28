@@ -1,11 +1,11 @@
 ---
 title: Tokeniseur
-description: Transforme une expression FlyQL en une liste plate de tokens typés — une primitive partagee pour les colorisateurs, formateurs et outils d'editeur
+description: Transforme une expression FlyQL en une liste plate de tokens typés — une primitive partagée pour les colorateurs syntaxiques, les formateurs et les outils d'éditeur
 ---
 
-`tokenize()` est une fonction pure qui transforme une expression FlyQL en une liste plate de tokens typés. C'est la base commune sur laquelle peuvent se construire tous les colorisateurs de syntaxe, pretty-printers et formateurs FlyQL. La fonction est disponible dans les trois langages avec une sémantique strictement identique — la même entrée produit les mêmes tokens en JavaScript, Python et Go.
+`tokenize()` est une fonction pure qui transforme une expression FlyQL en une liste plate de tokens typés. C'est la base commune sur laquelle peuvent se construire tous les colorateurs syntaxiques, pretty-printers et formateurs FlyQL. La fonction est disponible dans les trois langages avec une sémantique strictement identique — la même entrée produit les mêmes tokens en JavaScript, Python et Go.
 
-Utilise-la lorsque tu as besoin d'un contrôle au niveau du token sur le rendu (sortie console ANSI, HTML personnalisé, décorations d'éditeur, linters basés sur les tokens). Si tu n'as besoin que d'une chaîne HTML, préfère l'aide de plus haut niveau [`flyql/highlight`](/fr/getting-started/javascript/#imports-de-sous-chemins-disponibles) (JavaScript uniquement).
+Utilisez-la lorsque vous avez besoin d'un contrôle au niveau du token sur le rendu (sortie console ANSI, HTML personnalisé, décorations d'éditeur, linters basés sur les tokens). Si vous n'avez besoin que d'une chaîne HTML, préférez l'aide de plus haut niveau [`flyql/highlight`](/fr/getting-started/javascript/#imports-de-sous-chemins-disponibles) (JavaScript uniquement).
 
 ## Forme du token
 
@@ -18,7 +18,7 @@ Chaque token est un enregistrement simple avec quatre champs :
 | `start` | `int` | Offset de caractère (base 0) du premier caractère de `text`. |
 | `end` | `int` | Offset de caractère (base 0) juste après le dernier caractère — `end == start + len(text)`. |
 
-Les tokens satisfont deux invariants sur lesquels tu peux compter :
+Les tokens satisfont deux invariants sur lesquels vous pouvez compter :
 
 - **Aller-retour :** concaténer le `text` de chaque token dans l'ordre reproduit exactement l'entrée d'origine.
 - **Offsets sans trou :** `tokens[0].start == 0`, `tokens[i].start == tokens[i-1].end` pour tout `i > 0`, et `tokens[-1].end == len(input)` (pour les entrées non vides).
@@ -47,7 +47,7 @@ const tokens = tokenize("status=200 and region='us-east'")
 //   { text: "'us-east'", type: 'string',        start: 22, end: 31 },
 // ]
 
-// Mode columns (JavaScript uniquement)
+// Columns-mode tokens (JavaScript only)
 const columnTokens = tokenize('id as user_id', { mode: 'columns' })
 ```
 
@@ -60,7 +60,7 @@ tokens = tokenize("status=200 and region='us-east'")
 for t in tokens:
     print(t.text, t.type.value, t.start, t.end)
 
-# Le Token Python est un dataclass frozen avec les champs : text, type, start, end
+# Python Token is a frozen dataclass with fields: text, type, start, end
 ```
 
 Le mode columns n'est pas pris en charge en Python et lève `ValueError` :
@@ -73,37 +73,37 @@ tokenize("id", mode="columns")
 ### Go
 
 ```go
-import "github.com/iamtelescope/flyql/golang"
+import "github.com/iamtelescope/flyql/golang/v2"
 
 tokens, err := flyql.Tokenize("status=200 and region='us-east'", "query")
 if err != nil {
-    // non-nil pour les modes non pris en charge ; "query" ne renvoie jamais d'erreur
+    // non-nil for unsupported modes; "query" never errors
 }
 for _, t := range tokens {
     fmt.Println(t.Text, t.Type, t.Start, t.End)
 }
 ```
 
-Le mode columns renvoie une erreur non-nil : `columns mode is only available in the JavaScript package`.
+Le mode columns renvoie une erreur non nil : `columns mode is only available in the JavaScript package`.
 
 ## Types de token
 
-Le tokeniseur émet les constantes `CharType` du parseur central. En mode query, les types intéressants sont :
+Le tokeniseur émet les constantes `CharType` du parseur principal. En mode query, les types intéressants sont :
 
 | Type | Exemple | Quand il est produit |
 |------|---------|----------------------|
 | `flyqlKey` | `status`, `meta.region` | Noms de champ à gauche d'un opérateur |
 | `flyqlOperator` | `=`, `!=`, `>=`, `and`, `or`, `not` | Opérateurs de comparaison et booléens |
 | `number` | `200`, `-42`, `3.14`, `1e5` | Littéraux numériques (voir [règle numérique canonique](#règle-numérique-canonique)) |
-| `string` | `'ok'`, `"hello"` | Littéraux de chaîne entre quotes |
+| `string` | `'ok'`, `"hello"` | Littéraux de chaîne entre guillemets |
 | `flyqlBoolean` | `true`, `false` | Littéraux booléens |
 | `flyqlNull` | `null` | Littéral null |
-| `flyqlColumn` | `alice`, `Infinity` | Valeur non quotée qui n'est pas un littéral — traitée comme une référence de colonne |
-| `flyqlPipe` | `\|` | Pipe séparateur de transformers |
-| `flyqlTransformer` | `upper`, `chars` | Noms de transformers |
-| `flyqlArgument` | `25` (dans `chars(25)`) | Argument de transformer |
-| `flyqlParameter` | `$name`, `$1` | Placeholders de paramètres |
-| `flyqlWildcard` | `*` | Wildcard dans une valeur |
+| `flyqlColumn` | `alice`, `Infinity` | Valeur sans guillemets qui n'est pas un littéral — traitée comme une référence de colonne |
+| `flyqlPipe` | `\|` | Le pipe séparateur de transformateurs |
+| `flyqlTransformer` | `upper`, `chars` | Noms de transformateurs |
+| `flyqlArgument` | `25` (dans `chars(25)`) | Argument de transformateur |
+| `flyqlParameter` | `$name`, `$1` | Espaces réservés de paramètres |
+| `flyqlWildcard` | `*` | Joker dans une valeur |
 | `space` | ` ` | Espace entre tokens |
 | `flyqlError` | `y` dans `x!y` | Queue de l'entrée que le parseur n'a pas pu consommer |
 
@@ -125,7 +125,7 @@ Cette logique ne s'exécute qu'en mode query. Le mode columns n'a pas de notion 
 
 ## Règle numérique canonique
 
-Un token de valeur n'est classé `number` que s'il correspond exactement à cette expression régulière :
+Un token de valeur n'est classé `number` que s'il correspond exactement à cette regex :
 
 ```
 ^-?\d+(\.\d+)?([eE][+-]?\d+)?$
@@ -138,11 +138,11 @@ Elle est **volontairement plus stricte** que `parseFloat` en JavaScript, `float(
 - littéraux hexadécimaux comme `0x1F`
 - nombres entourés d'espaces comme `  42  `
 
-Les trois langages partagent la même expression régulière, donc `val=Infinity` est tokenisé de façon identique en JavaScript, Python et Go.
+Les trois langages partagent la même regex, donc `val=Infinity` est tokenisé de façon identique en JavaScript, Python et Go.
 
 ## Token ERROR final
 
-Si le parseur s'arrête avant d'avoir consommé toute l'entrée, `tokenize` ajoute un dernier token couvrant la queue non parsée :
+Si le parseur s'arrête avant d'avoir consommé toute l'entrée, `tokenize` ajoute un dernier token couvrant la queue non analysée :
 
 ```javascript
 tokenize('x!y')
@@ -160,11 +160,11 @@ Une entrée vide retourne une liste vide, jamais un token d'erreur final.
 ## Limitations
 
 - **Le mode columns est réservé à JavaScript.** Seul le parseur de colonnes JavaScript enregistre une sortie à caractères typés ; les parseurs de colonnes Python et Go ne le font pas, donc `tokenize()` dans ces langages ne peut pas s'étendre au mode columns.
-- **Offsets en points de code.** Dans tous les langages, `start` et `end` se comptent en points de code Unicode : chaque caractère fait avancer l'offset d'exactement un, qu'il soit ASCII ou non, emojis et autres caractères hors BMP compris. Quelle que soit l'entrée, Python, Go et JavaScript donnent les mêmes offsets ; ce ne sont ni des octets (Go) ni des unités UTF-16 (JavaScript). Si ton éditeur utilise un autre système de coordonnées, fais la conversion de ton côté.
-- **Pas de numéros de ligne ou de colonne.** Les tokens n'exposent que des offsets de caractère. Si tu as besoin de paires `(ligne, colonne)` pour un éditeur, calcule-les à partir de `start` et du texte source.
+- **Offsets en points de code.** Dans tous les langages, `start` et `end` se comptent en points de code Unicode : chaque caractère fait avancer l'offset d'exactement un, qu'il soit ASCII ou non, emojis et autres caractères hors BMP compris. Quelle que soit l'entrée, Python, Go et JavaScript donnent les mêmes offsets ; ce ne sont ni des offsets en octets (Go) ni des offsets en unités de code UTF-16 (JavaScript). Si votre éditeur utilise un autre système de coordonnées, faites la conversion de votre côté.
+- **Pas de numéros de ligne ou de colonne.** Les tokens n'exposent que des offsets de caractère. Si vous avez besoin de paires `(line, column)` pour un éditeur, calculez-les à partir de `start` et du texte source.
 
 ## Voir aussi
 
-- [Matrice d'API multi-langages](/fr/advanced/api-matrix/) — le nom de fonction canonique pour chaque langage.
-- [Démarrage JavaScript](/fr/getting-started/javascript/) — liste complète des imports par subpath du paquet, y compris `flyql/highlight` pour une sortie HTML.
-- [AST et generateurs personnalises](/fr/advanced/ast/) — l'arbre de plus haut niveau que tu obtiens de `parse()`. `tokenize()` le complète, il ne le remplace pas : il te donne une vue plate là où `parse()` te donne un arbre.
+- [Matrice API multi-langages](/fr/advanced/api-matrix/) — le nom de fonction canonique pour chaque langage.
+- [Démarrage rapide JavaScript](/fr/getting-started/javascript/) — liste complète des imports de sous-chemins du paquet, y compris `flyql/highlight` pour une sortie HTML.
+- [AST et générateurs personnalisés](/fr/advanced/ast/) — l'arbre de plus haut niveau que vous obtenez de `parse()`. `tokenize()` le complète, il ne le remplace pas : il vous donne une vue plate là où `parse()` vous donne un arbre.

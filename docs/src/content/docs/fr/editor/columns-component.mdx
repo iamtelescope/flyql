@@ -1,9 +1,9 @@
 ---
 title: Composant Columns
-description: Composant FlyqlColumns pour l'edition d'expressions de colonnes
+description: Composant FlyqlColumns pour l'édition d'expressions de colonnes
 ---
 
-Le composant `FlyqlColumns` fournit un champ de saisie dedie aux expressions de colonnes — selection, filtrage et application de transformateurs sur les colonnes.
+Le composant `FlyqlColumns` fournit un champ de saisie dédié aux expressions de colonnes — sélection, filtrage et application de transformateurs sur les colonnes.
 
 ## Configuration rapide
 
@@ -38,22 +38,46 @@ function onParsed(parsed) {
 
 ## Props
 
-| Prop | Type | Defaut | Description |
+| Prop | Type | Défaut | Description |
 |------|------|--------|-------------|
 | `modelValue` | `String` | `''` | Texte de l'expression (v-model) |
-| `columns` | `Object` | `{}` | [Schema](/fr/editor/schema/) des colonnes |
-| `capabilities` | `Object` | `null` | Capacites du parseur (par ex., `{ transformers: true }`) |
-| `onKeyDiscovery` | `Function` | `null` | Callback de decouverte de cles distantes |
+| `columns` | `Object` | `{}` | [Schéma](/fr/editor/schema/) des colonnes |
+| `capabilities` | `Object` | `null` | Capacités du parseur (par ex. `{ transformers: true }`) |
+| `registry` | `TransformerRegistry` | `null` | Registre de transformateurs personnalisé (voir [Transformateurs personnalisés](/fr/advanced/custom-transformers/)) |
+| `rendererRegistry` | `RendererRegistry` | `null` | Registre de renderers personnalisé (voir [Renderers personnalisés](/fr/advanced/custom-renderers/)). Avec `null`, l'éditeur désactive entièrement l'analyse des renderers ; fournir un registre quelconque (même vide) active la grammaire `\|` post-alias. |
+| `onKeyDiscovery` | `Function` | `null` | Callback de découverte de clés distantes |
 | `placeholder` | `String` | `''` | Texte de remplacement |
 | `autofocus` | `Boolean` | `false` | Focus automatique au montage |
-| `debug` | `Boolean` | `false` | Journalisation de debogage |
-| `dark` | `Boolean` | `false` | Activer le theme sombre ([voir theming](/fr/editor/theming/)) |
+| `debug` | `Boolean` | `false` | Journalisation de débogage |
+| `dark` | `Boolean` | `false` | Activer le thème sombre ([voir les thèmes](/fr/editor/theming/)) |
 | `label` | `String` | `''` | Texte affiché dans le champ, à gauche de la requête |
 | `icon` | `String \| Object \| Function \| Boolean` | `null` | Icône affichée avant le libellé : une chaîne est rendue comme texte, un composant tel quel, `false` la supprime |
 | `multiline` | `Boolean` | `true` | Autoriser la saisie multiligne. Avec `false`, les sauts de ligne deviennent des espaces et le champ reste sur une ligne |
-| `hasClear` | `Boolean` | `false` | Afficher un bouton d'effacement au bord droit ; il n'apparait que si le champ a une valeur |
+| `hasClear` | `Boolean` | `false` | Afficher un bouton d'effacement au bord de fin ; il n'apparaît que si le champ a une valeur |
 | `clearButtonLabel` | `String` | `'Clear'` | Nom accessible du bouton d'effacement |
-| `panelContainer` | `String \| Object` | `'body'` | Ou porter le panneau de suggestions : un selecteur ou un element. Par defaut `body` |
+| `panelContainer` | `String \| Object` | `'body'` | Où porter le panneau de suggestions : un sélecteur ou un élément. Par défaut `body` |
+
+### Exemple — avec un registre de renderers
+
+```vue
+<script setup>
+import { FlyqlColumns } from 'flyql-vue'
+import { Renderer, RendererRegistry, ArgSpec } from 'flyql/renderers'
+import { Type } from 'flyql'
+
+class HrefRenderer extends Renderer {
+    get name() { return 'href' }
+    get argSchema() { return [new ArgSpec(Type.String, true)] }
+}
+
+const rendererRegistry = new RendererRegistry()
+rendererRegistry.register(new HrefRenderer())
+</script>
+
+<template>
+  <FlyqlColumns v-model="query" :columns="schema" :renderer-registry="rendererRegistry" />
+</template>
+```
 
 ## Libellé et icône
 
@@ -79,39 +103,39 @@ Les slots `icon` et `label` ont priorité sur les props lorsque vous avez besoin
 </template>
 ```
 
-## Evenements
+## Événements
 
-| Evenement | Payload | Description |
+| Événement | Payload | Description |
 |-----------|---------|-------------|
-| `update:modelValue` | `string` | Le texte de l'expression a change (v-model) |
-| `update:parsed` | `ParsedColumn[]` | Tableau de colonnes analysees mis a jour |
-| `submit` | — | L'utilisateur a appuye sur Ctrl/Cmd+Entree |
+| `update:modelValue` | `string` | Le texte de l'expression a changé (v-model) |
+| `update:parsed` | `ParsedColumn[]` | Tableau de colonnes analysées mis à jour |
+| `submit` | — | L'utilisateur a appuyé sur Ctrl/Cmd+Entrée |
 | `parse-error` | `string` | Message d'erreur d'analyse |
-| `focus` | — | Le composant a recu le focus |
+| `focus` | — | Le composant a reçu le focus |
 | `blur` | — | Le composant a perdu le focus |
 
-## Methodes exposees
+## Méthodes exposées
 
-| Methode | Retour | Description |
+| Méthode | Retour | Description |
 |---------|--------|-------------|
 | `focus()` | — | Mettre le focus sur le champ |
 | `blur()` | — | Retirer le focus du champ |
 | `getQueryStatus()` | `{ valid: boolean, message: string }` | Valider l'expression |
-| `getParsedColumns()` | `ParsedColumn[]` | Obtenir le tableau de colonnes analysees |
+| `getParsedColumns()` | `ParsedColumn[]` | Obtenir le tableau de colonnes analysées |
 
 ## Syntaxe des expressions de colonnes
 
-Les expressions de colonnes utilisent un format separe par des virgules avec des transformateurs et alias optionnels :
+Les expressions de colonnes utilisent un format séparé par des virgules avec des transformateurs et alias optionnels :
 
 ```
 message, status|upper, host as h, metadata.labels.env
 ```
 
-| Element | Syntaxe | Exemple |
+| Élément | Syntaxe | Exemple |
 |---------|---------|---------|
 | Colonne | `name` | `message` |
 | Transformateur | `name\|transformer` | `status\|upper` |
 | Transformateur avec arguments | `name\|transformer(arg)` | `name\|truncate(50)` |
 | Alias | `name as alias` | `host as h` |
-| Imbriquee | `parent.child` | `metadata.labels.env` |
-| Transformateurs chaines | `name\|t1\|t2` | `msg\|lower\|truncate(100)` |
+| Imbriquée | `parent.child` | `metadata.labels.env` |
+| Transformateurs chaînés | `name\|t1\|t2` | `msg\|lower\|truncate(100)` |

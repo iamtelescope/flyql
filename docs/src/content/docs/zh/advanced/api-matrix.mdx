@@ -3,122 +3,139 @@ title: 跨语言 API 矩阵
 description: Go、Python 和 JavaScript 公共 API 函数与类型的完整映射
 ---
 
-FlyQL provides identical functionality across Go, Python, and JavaScript. This matrix maps every public API function and type across all three languages.
+FlyQL 在 Go、Python 和 JavaScript 中提供完全相同的功能。本矩阵列出了每个公共 API 函数和类型在三种语言中的对应关系。
 
-## Naming Convention
+## 命名约定
 
-| Convention | Go | Python | JavaScript |
+| 约定 | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Functions | PascalCase | snake_case | camelCase |
-| Types/Classes | PascalCase | PascalCase | PascalCase |
-| Constants | PascalCase | UPPER_SNAKE (enum) | UPPER_SNAKE (frozen object) |
+| 函数 | PascalCase | snake_case | camelCase |
+| 类型/类 | PascalCase | PascalCase | PascalCase |
+| 常量 | PascalCase | UPPER_SNAKE（枚举） | UPPER_SNAKE（冻结对象） |
 
-**Rule:** Given an operation name and a language, the function name follows the convention above. For example, "parse key" → `ParseKey` (Go), `parse_key` (Python), `parseKey` (JavaScript).
+**规则：** 给定操作名称和语言，函数名遵循上述约定。例如，“parse key” → `ParseKey`（Go）、`parse_key`（Python）、`parseKey`（JavaScript）。
 
-## Core — Parse & AST
+## 核心 — 解析与 AST
 
-| Operation | Go | Python | JavaScript |
+| 操作 | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Parse query | `Parse(query)` | `parse(query)` | `parse(query)` |
-| Parse key | `ParseKey(key)` | `parse_key(key)` | `parseKey(key)` |
-| Bind parameters | `BindParams(node, params)` | `bind_params(node, params)` | `bindParams(node, params)` |
-| **Types** | | | |
-| AST node | `Node` | `Node` | `Node` |
-| Expression | `Expression` | `Expression` | `Expression` |
-| Key | `Key` | `Key` | `Key` |
-| Parameter | `Parameter` | `Parameter` | `Parameter` |
-| FunctionCall | `FunctionCall` | `FunctionCall` | `FunctionCall` |
-| Column | `Column` | `Column` | `Column` |
-| Column schema | `ColumnSchema` | `ColumnSchema` | `ColumnSchema` |
-| Range | `Range` | `Range` | `Range` |
-| Operators | string constants | `Operator`, `BoolOperator` (enums) | `Operator`, `BoolOperator` |
-| Value types | `types.Integer`, etc. | `LiteralKind.INTEGER`, etc. | `LiteralKind.INTEGER`, etc. |
+| 解析查询 | `Parse(query)` | `parse(query)` | `parse(query)` |
+| 解析键 | `ParseKey(key)` | `parse_key(key)` | `parseKey(key)` |
+| 绑定参数 | `BindParams(node, params)` | `bind_params(node, params)` | `bindParams(node, params)` |
+| **类型** | | | |
+| AST 节点 | `Node` | `Node` | `Node` |
+| 表达式 | `Expression` | `Expression` | `Expression` |
+| 键 | `Key` | `Key` | `Key` |
+| 参数 | `Parameter` | `Parameter` | `Parameter` |
+| 函数调用 | `FunctionCall` | `FunctionCall` | `FunctionCall` |
+| 列 | `Column` | `Column` | `Column` |
+| 列 schema | `ColumnSchema` | `ColumnSchema` | `ColumnSchema` |
+| 范围 | `Range` | `Range` | `Range` |
+| 操作符 | 字符串常量 | `Operator`、`BoolOperator`（枚举） | `Operator`、`BoolOperator` |
+| 列/值类型（[`flyql.Type`](/zh/advanced/column-types/)） | `flyql.Type`（`flyql.TypeString`、...） | `Type`（`Type.String`、...） | `Type`（`Type.String`、...） |
+| 解析器字面量种类 | `literal.Integer` 等 | `LiteralKind.INTEGER` 等 | `LiteralKind.INTEGER` 等 |
 
-## Generators — WHERE Clause
+## 生成器 — WHERE 子句
 
-| Operation | Go | Python | JavaScript |
+| 操作 | Go | Python | JavaScript |
 |-----------|------|--------|------------|
 | AST → WHERE SQL | `ToSQLWhere(root, columns)` | `to_sql_where(root, columns)` | `generateWhere(root, columns)` |
-| Expression → SQL | `ExpressionToSQLWhere(expr, columns)` | `expression_to_sql_where(expr, columns)` | _(internal)_ |
-| Escape parameter | `EscapeParam(item)` | `escape_param(item)` | `escapeParam(item)` |
-| Escape identifier | `EscapeIdentifier(name)` _(PG only)_ | `escape_identifier(name)` _(PG only)_ | `escapeIdentifier(name)` _(PG only)_ |
+| 表达式 → SQL | `ExpressionToSQLWhere(expr, columns)` | `expression_to_sql_where(expr, columns)` | _（内部）_ |
+| 转义参数 | `EscapeParam(item)` | `escape_param(item)` | `escapeParam(item)` |
+| 转义标识符 | `EscapeIdentifier(name)` _（仅 PG）_ | `escape_identifier(name)` _（仅 PG）_ | `escapeIdentifier(name)` _（仅 PG）_ |
+| 为标识符加引号 | _（内部）_ | _（内部）_ | `quoteIdentifier(name)` _（仅 StarRocks）_ |
 
-All three dialects (ClickHouse, PostgreSQL, StarRocks) expose the same function names. Import from the dialect-specific subpath:
+三种方言（ClickHouse、PostgreSQL、StarRocks）都暴露相同的函数名。请从各方言对应的子路径导入：
 
-| Dialect | Go | Python | JavaScript |
+| 方言 | Go | Python | JavaScript |
 |---------|------|--------|------------|
 | ClickHouse | `generators/clickhouse` | `flyql.generators.clickhouse.generator` | `flyql/generators/clickhouse` |
 | PostgreSQL | `generators/postgresql` | `flyql.generators.postgresql.generator` | `flyql/generators/postgresql` |
 | StarRocks | `generators/starrocks` | `flyql.generators.starrocks.generator` | `flyql/generators/starrocks` |
 
-## Generators — SELECT Clause
+## 生成器 — SELECT 子句
 
-| Operation | Go | Python | JavaScript |
+| 操作 | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Columns → SELECT SQL | `ToSQLSelect(text, columns)` | `to_sql_select(text, columns)` | `generateSelect(text, columns)` |
-| **Result types** | `SelectResult`, `SelectColumn` | `SelectResult`, `SelectColumn` | _(returned as object)_ |
+| 列 → SELECT SQL | `ToSQLSelect(text, columns)` | `to_sql_select(text, columns)` | `generateSelect(text, columns)` |
+| **结果类型** | `SelectResult`, `SelectColumn` | `SelectResult`, `SelectColumn` | _（以对象形式返回）_ |
 
-## Matcher
+## 匹配器
 
-| Operation | Go | Python | JavaScript |
+| 操作 | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Evaluate AST | `evaluator.Evaluate(root, record)` | `evaluator.evaluate(root, record)` | `evaluator.evaluate(root, record)` |
-| Convenience match | `Match(query, data)` | _(use Evaluator)_ | `match(query, data)` |
-| **Types** | | | |
+| 对 AST 求值 | `evaluator.Evaluate(root, record)` | `evaluator.evaluate(root, record)` | `evaluator.evaluate(root, record)` |
+| 便捷匹配 | `Match(query, data)` | _（使用 Evaluator）_ | `match(query, data)` |
+| `~` / `!~` 的正则引擎 | 标准库 `regexp` _（内置）_ | `google-re2` _（`[re2]` extra）_ | `regexEngine` 选项 _（必填，无默认值）_ |
+| `like` / `ilike` 的工作量上限 | — _（线性引擎）_ | — _（线性引擎）_ | `maxLikeSteps` 选项 _（默认值 `DEFAULT_MAX_LIKE_STEPS`）_ |
+| **类型** | | | |
 | Evaluator | `NewEvaluator()` | `Evaluator()` | `Evaluator()` |
 | Record | `NewRecord(data)` | `Record(data=data)` | `Record(data)` |
 
-## Columns (Schema Parser)
+## 列（Schema 解析器）
 
-| Operation | Go | Python | JavaScript |
+| 操作 | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Parse columns | `Parse(text)` | `parse(text)` | `parse(text)` |
-| Parse to dicts | _(N/A)_ | `parse_to_dicts(text)` | `parseToDicts(text)` |
-| Parse to JSON | `ParseToJSON(text)` | `parse_to_json(text)` | `parseToJson(text)` |
-| Validate | `Diagnose(parsed, schema)` | `diagnose(parsed, schema)` | `diagnose(parsed, schema)` |
-| **Types** | | | |
-| Parsed column | `ParsedColumn` | `ParsedColumn` | `ParsedColumn` |
+| 解析列 | `Parse(text)` | `parse(text)` | `parse(text)` |
+| 解析为字典 | _（不适用）_ | `parse_to_dicts(text)` | `parseToDicts(text)` |
+| 解析为 JSON | `ParseToJSON(text)` | `parse_to_json(text)` | `parseToJson(text)` |
+| 校验 | `Diagnose(parsed, schema)` | `diagnose(parsed, schema)` | `diagnose(parsed, schema)` |
+| **类型** | | | |
+| 解析后的列 | `ParsedColumn` | `ParsedColumn` | `ParsedColumn` |
 
 ## 分词器
 
-[分词器](/zh/advanced/tokenize/)是一个共享原语，它把 parser 的逐字符输出按 `{text, type, start, end}` 形态聚合为带类型的 token。你可以在 FlyQL 之上用它来搭建自定义的高亮器或格式化器。
+[分词器](/zh/advanced/tokenize/)是一个共享原语，它把解析器的逐字符输出聚合为带类型的 token，形式为 `{text, type, start, end}`。你可以用它在 FlyQL 之上构建自定义的高亮器或格式化器。
 
-| Operation | Go | Python | JavaScript |
+| 操作 | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Tokenize query | `Tokenize(text, "query")` | `tokenize(text)` | `tokenize(text)` |
-| Tokenize columns | _(N/A)_ | _(抛出 `ValueError`)_ | `tokenize(text, { mode: 'columns' })` |
-| **Types** | | | |
-| Token | `Token` (plain struct) | `Token` (frozen dataclass) | plain object |
+| 对查询分词 | `Tokenize(text, "query")` | `tokenize(text)` | `tokenize(text)` |
+| 对列分词 | _（不适用）_ | _（抛出 `ValueError`）_ | `tokenize(text, { mode: 'columns' })` |
+| **类型** | | | |
+| Token | `Token`（普通 struct） | `Token`（冻结的 dataclass） | 普通对象 |
 
-Columns 模式仅限 JavaScript。Python 会抛出 `ValueError`，Go 返回带消息 `columns mode is only available in the JavaScript package` 的 non-nil 错误。
+列模式仅限 JavaScript。Python 会抛出 `ValueError`，Go 会返回一个非 nil 错误，消息为 `columns mode is only available in the JavaScript package`。
 
-## Transformers
+## 转换器
 
-| Operation | Go | Python | JavaScript |
+| 操作 | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Registry | `DefaultRegistry()` | `default_registry()` | `defaultRegistry()` |
-| **Types** | | | |
-| Transformer interface | `Transformer` (interface) | `Transformer` (ABC) | `Transformer` (class) |
-| Transformer type | `Type` | `Type` | `Type` |
-| Arg spec | `ArgSpec` | `ArgSpec` | `ArgSpec` |
-| Registry type | `TransformerRegistry` | `TransformerRegistry` | `TransformerRegistry` |
+| 注册器 | `DefaultRegistry()` | `default_registry()` | `defaultRegistry()` |
+| 把字符串参数编码为 SQL 字面量 | `SQLStringLiteral(dialect, value)` | `sql_string_literal(dialect, value)` | `sqlStringLiteral(dialect, value)` |
+| **类型** | | | |
+| 转换器接口 | `Transformer`（接口） | `Transformer`（ABC） | `Transformer`（类） |
+| 转换器输入/输出类型 | `flyql.Type` | `Type` | `Type` |
+| 参数规格 | `ArgSpec` | `ArgSpec` | `ArgSpec` |
+| 注册器类型 | `TransformerRegistry` | `TransformerRegistry` | `TransformerRegistry` |
 
-## Validator / Diagnostics
+转换器的 SQL 方法所接收的参数来自查询文本。每个字符串参数都应使用字面量编码器处理；参见[自定义转换器 → 安全性](/zh/advanced/custom-transformers/#安全性)。
 
-| Operation | Go | Python | JavaScript |
+## 校验器 / 诊断
+
+| 操作 | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Diagnose AST | `Diagnose(root, schema)` | `diagnose(root, schema)` | `diagnose(root, schema)` |
-| Build schema from columns | `FromColumns(cols)` | `ColumnSchema.from_columns(cols)` | `ColumnSchema.fromColumns(cols)` |
-| Build schema from plain object | `FromPlainObject(obj)` | `ColumnSchema.from_plain_object(obj)` | `ColumnSchema.fromPlainObject(obj)` |
-| Resolve nested path | `schema.Resolve(segments)` | `schema.resolve(segments)` | `schema.resolve(segments)` |
-| **Types** | | | |
-| Diagnostic | `Diagnostic` | `Diagnostic` | `Diagnostic` |
-| Column schema | `*ColumnSchema` | `ColumnSchema` | `ColumnSchema` |
+| 诊断 AST | `Diagnose(root, schema)` | `diagnose(root, schema)` | `diagnose(root, schema)` |
+| 从列构建 schema | `FromColumns(cols)` | `ColumnSchema.from_columns(cols)` | `ColumnSchema.fromColumns(cols)` |
+| 从普通对象构建 schema | `FromPlainObject(obj)` | `ColumnSchema.from_plain_object(obj)` | `ColumnSchema.fromPlainObject(obj)` |
+| 解析嵌套路径 | `schema.Resolve(segments)` | `schema.resolve(segments)` | `schema.resolve(segments)` |
+| **类型** | | | |
+| 诊断 | `Diagnostic` | `Diagnostic` | `Diagnostic` |
+| 列 schema | `*ColumnSchema` | `ColumnSchema` | `ColumnSchema` |
 
-## Top-Level Package Imports
+## 方言 → flyql.ColumnSchema 桥接
 
-**Python** — `from flyql import parse, bind_params, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Diagnostic, diagnose, LiteralKind`
+每个方言包都暴露一个辅助函数，把方言特有的 Column 列表桥接为规范的 `flyql.ColumnSchema`，供校验器使用。完整约定见[列类型](/zh/advanced/column-types/)。
 
-**JavaScript** — `import { parse, bindParams, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, LiteralKind } from 'flyql'`
+| 方言 | Go | Python | JavaScript |
+|---------|------|--------|------------|
+| ClickHouse | `clickhouse.ToFlyQLSchema(cols)` | `clickhouse.to_flyql_schema(cols)` | `toFlyQLSchema(cols)` |
+| PostgreSQL | `postgresql.ToFlyQLSchema(cols)` | `postgresql.to_flyql_schema(cols)` | `toFlyQLSchema(cols)` |
+| StarRocks | `starrocks.ToFlyQLSchema(cols)` | `starrocks.to_flyql_schema(cols)` | `toFlyQLSchema(cols)` |
 
-**Go** — `import "github.com/iamtelescope/flyql/golang"` (core), dialect-specific generator imports separately
+## 顶层包导入
+
+**Python** — `from flyql import parse, bind_params, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Diagnostic, diagnose, Type, LiteralKind`
+
+**JavaScript** — `import { parse, bindParams, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Type, LiteralKind } from 'flyql'`
+
+**Go** — `import "github.com/iamtelescope/flyql/golang/v2"`（核心包，导出 `flyql.Type` 和 `flyql.Type*` 常量），各方言的生成器需单独导入

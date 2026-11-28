@@ -3,6 +3,14 @@ title: Python 快速开始
 description: 在 Python 项目中安装并使用 FlyQL
 ---
 
+import { Code } from '@astrojs/starlight/components'
+import parseSnippet from '@snippets/python/getting_started/parse.py?raw'
+import generateSnippet from '@snippets/python/getting_started/generate_clickhouse.py?raw'
+import matchSnippet from '@snippets/python/getting_started/match.py?raw'
+import columnsSnippet from '@snippets/python/getting_started/columns.py?raw'
+import transformersSnippet from '@snippets/python/getting_started/transformers.py?raw'
+import parametersSnippet from '@snippets/python/getting_started/parameters.py?raw'
+
 ## 安装
 
 FlyQL 的 Python 版本已在 PyPI 上发布：
@@ -11,122 +19,54 @@ FlyQL 的 Python 版本已在 PyPI 上发布：
 pip install flyql
 ```
 
-这会安装 `flyql` 包以及其依赖 `google-re2`。
+这会安装 `flyql` 包及其依赖 `google-re2`。
 
 **要求：** Python 3.10+
 
 ## 解析查询
 
-```python
-from flyql import parse
+<Code code={parseSnippet.trim()} lang="python" />
 
-result = parse("status = 200 and active")
-print(result.root)
-```
-
-`parse()` 返回一个带有 `root` 节点的解析结果对象。输入无效时会抛出 `ParserError`。
+`parse()` 返回一个 `ParseResult` 对象，其中的 `root` 节点表示 AST。输入无效时会抛出 `ParserError`。
 
 ## 生成 SQL
 
-使用生成器可将 AST 转换为 WHERE 条件片段。每种数据库方言都有对应的生成器。
+使用生成器可以把 AST 转换为 WHERE 子句。每种数据库方言都有自己的生成器。
 
 ### ClickHouse
 
-```python
-from flyql import parse
-from flyql.generators.clickhouse.generator import to_sql_where
-from flyql.generators.clickhouse.column import Column
+<Code code={generateSnippet.trim()} lang="python" />
 
-result = parse("status >= 400 and host like 'prod%'")
-
-columns = {
-    "status": Column("status", False, "UInt32"),
-    "host": Column("host", False, "String"),
-}
-
-sql = to_sql_where(result.root, columns)
-print(sql)
-```
-
-PostgreSQL 和 StarRocks 的生成器用法相同，只需要改为从 `flyql.generators.postgresql` 或 `flyql.generators.starrocks` 导入即可。
+PostgreSQL 和 StarRocks 的生成器遵循相同的模式——只需改为从 `flyql.generators.postgresql` 或 `flyql.generators.starrocks` 导入。
 
 ## 内存匹配
 
-不生成 SQL，直接在内存记录上执行匹配：
+不生成 SQL，直接针对一条数据记录对查询求值。Python 没有提供顶层的 `match(query, data)` 辅助函数（Go 和 JavaScript 有）——请直接使用 `Evaluator`：
 
-```python
-from flyql import parse
-from flyql.matcher import Evaluator, Record
-
-
-result = parse("status = 200 and active")
-
-data = {
-    "status": 200,
-    "active": True,
-    "host": "prod-api-01",
-}
-
-evaluator = Evaluator()
-matches = evaluator.evaluate(result.root, Record(data))
-print(f"Matches: {matches}")  # True
-```
+<Code code={matchSnippet.trim()} lang="python" />
 
 ## 解析列表达式
 
-列表达式可以被解析为包含字段段、转换器和别名的结构化数据：
+把列表达式解析为包含片段、转换器和别名的结构化数据：
 
-```python
-from flyql.columns import parse, parse_to_json
-
-parsed = parse("message, status")
-for col in parsed:
-    print(f"{col.name} (display: {col.display_name!r}, segments: {col.segments})")
-
-with_transforms = parse("message|chars(25) as msg, status", capabilities={"transformers": True})
-
-json_str = parse_to_json("message, status|upper", capabilities={"transformers": True})
-print(json_str)
-```
+<Code code={columnsSnippet.trim()} lang="python" />
 
 ## 参数化查询
 
 使用 `$name` 和 `$1` 占位符，然后在运行时通过 `bind_params()` 解析它们：
 
-```python
-from flyql import parse, bind_params
-from flyql.generators.clickhouse.generator import to_sql_where, Column
-
-ast = parse("status = $code and env = $env")
-bind_params(ast.root, {"code": 200, "env": "prod"})
-
-columns = {
-    "status": Column("status", False, "UInt32"),
-    "env": Column("env", False, "String"),
-}
-sql = to_sql_where(ast.root, columns)
-print(sql)
-```
+<Code code={parametersSnippet.trim()} lang="python" />
 
 完整参考见[参数](/zh/syntax/parameters/)。
 
-## 带转换器的查询
+## 在查询中使用转换器
 
-```python
-from flyql import parse
-from flyql.generators.clickhouse.generator import to_sql_where, Column
+解析带转换器的查询并生成 SQL：
 
-result = parse("message|upper = 'ERROR'")
+<Code code={transformersSnippet.trim()} lang="python" />
 
-columns = {"message": Column("message", False, "String")}
-sql = to_sql_where(result.root, columns)
-print(sql)  # equals(upper(message), 'ERROR')
-```
-
-完整语法见[转换器](/zh/syntax/transformers/)。
+完整的语法参考见[转换器](/zh/syntax/transformers/)。
 
 ## 下一步
 
-- [语法参考](/zh/syntax/)：查看所有操作符、布尔逻辑、模式匹配等内容
-- [SQL 方言](/zh/sql/)：了解不同数据库的 SQL 生成差异
-
+- [语法参考](/zh/syntax/) — 所有操作符、布尔逻辑、模式匹配等内容

@@ -17,6 +17,7 @@ import {
     BACKSLASH,
     NEWLINE,
 } from './constants.js'
+import { UNICODE_LETTER_OR_DIGIT } from '../core/char.js'
 
 export class Char {
     constructor(value, pos, line, linePos) {
@@ -28,7 +29,7 @@ export class Char {
 
     isColumnValue() {
         return (
-            /[a-zA-Z0-9]/.test(this.value) ||
+            UNICODE_LETTER_OR_DIGIT.test(this.value) ||
             this.value === UNDERSCORE ||
             this.value === HYPHEN ||
             this.value === DOT ||
@@ -56,7 +57,7 @@ export class Char {
     }
 
     isTransformerValue() {
-        return /[a-zA-Z0-9]/.test(this.value) || this.value === UNDERSCORE
+        return UNICODE_LETTER_OR_DIGIT.test(this.value) || this.value === UNDERSCORE
     }
 
     isAliasChar() {

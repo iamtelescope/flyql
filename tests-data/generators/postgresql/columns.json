@@ -115,6 +115,11 @@
       "name": "field",
       "type": "text",
       "values": null
+    },
+    "имя": {
+      "name": "имя",
+      "type": "text",
+      "values": null
     }
   }
 }

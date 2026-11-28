@@ -154,6 +154,36 @@
       ]
     },
     {
+      "name": "transformer_string_arg_non_ascii",
+      "input": "message|split(\"é 日本 😀\")|split('ж')",
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "message",
+          "transformers": [
+            {
+              "name": "split",
+              "arguments": [
+                "é 日本 😀"
+              ]
+            },
+            {
+              "name": "split",
+              "arguments": [
+                "ж"
+              ]
+            }
+          ],
+          "alias": null,
+          "segments": [
+            "message"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        }
+      ]
+    },
+    {
       "name": "transformer_string_arg_double_quote",
       "input": "message|split(\"\\t\")",
       "expected_result": "success",

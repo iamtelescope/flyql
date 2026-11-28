@@ -3,6 +3,17 @@ title: JavaScript क्विकस्टार्ट
 description: JavaScript प्रोजेक्ट में FlyQL इंस्टॉल और उपयोग करें
 ---
 
+import { Code } from '@astrojs/starlight/components'
+import Snippet from '../../../../components/Snippet.astro'
+import parseSnippet from '@snippets/javascript/getting-started/parse.mjs?raw'
+import otherGeneratorsSnippet from '@snippets/javascript/getting-started/other-generators.mjs?raw'
+import parseErrorSnippet from '@snippets/javascript/getting-started/parse-error.mjs?raw'
+import generateSnippet from '@snippets/javascript/getting-started/generate-clickhouse.mjs?raw'
+import matchSnippet from '@snippets/javascript/getting-started/match.mjs?raw'
+import columnsSnippet from '@snippets/javascript/getting-started/columns.mjs?raw'
+import transformersSnippet from '@snippets/javascript/getting-started/transformers.mjs?raw'
+import parametersSnippet from '@snippets/javascript/getting-started/parameters.mjs?raw'
+
 ## इंस्टॉलेशन
 
 ```bash
@@ -13,121 +24,45 @@ npm install flyql
 
 ## क्वेरी पार्स करें
 
-```javascript
-import { parse } from 'flyql'
-
-const result = parse("status = 200 and active")
-console.log(result.root)
-```
+<Code code={parseSnippet.trim()} lang="javascript" />
 
 `parse()` AST का प्रतिनिधित्व करने वाले `root` नोड के साथ एक `ParseResult` ऑब्जेक्ट लौटाता है। अमान्य इनपुट पर यह `ParserError` फेंकता है:
 
-```javascript
-import { parse, ParserError } from 'flyql'
-
-try {
-    const result = parse("status = 200 and active")
-    console.log(result.root)
-} catch (err) {
-    if (err instanceof ParserError) {
-        console.error(`Parse error: ${err.message}`)
-    }
-}
-```
+<Code code={parseErrorSnippet.trim()} lang="javascript" />
 
 ## SQL उत्पन्न करें
 
-AST को पैरामीटराइज़्ड WHERE क्लॉज़ में बदलने के लिए जनरेटर का उपयोग करें। प्रत्येक डेटाबेस बोली एक अलग सबपाथ इम्पोर्ट है।
+AST को WHERE क्लॉज़ में बदलने के लिए जनरेटर का उपयोग करें। प्रत्येक डेटाबेस डायलेक्ट एक अलग सबपथ इम्पोर्ट है।
 
 ### ClickHouse
 
-```javascript
-import { parse } from 'flyql'
-import { generateWhere, newColumn } from 'flyql/generators/clickhouse'
+<Code code={generateSnippet.trim()} lang="javascript" />
 
-const result = parse("status >= 400 and host like 'prod%'")
-
-const columns = {
-    status: newColumn({ name: "status", type: "UInt32" }),
-    host: newColumn({ name: "host", type: "String" }),
-}
-
-const sql = generateWhere(result.root, columns)
-console.log(sql)
-```
-
-### अन्य बोलियाँ
+### अन्य डायलेक्ट
 
 PostgreSQL और StarRocks जनरेटर समान पैटर्न का पालन करते हैं:
 
-```javascript
-import { generateWhere, newColumn } from 'flyql/generators/postgresql'
-import { generateWhere, newColumn } from 'flyql/generators/starrocks'
-```
+<Snippet code={otherGeneratorsSnippet} lang="javascript" />
 
-नोट: तीनों `newColumn` factories की एक ही आकृति है — `newColumn({ name, type, values? })`।
+तीनों डायलेक्ट की `newColumn` फ़ैक्टरी एक ही options-ऑब्जेक्ट आकार साझा करती हैं: `newColumn({ name, type, values? })`। जो कॉलम text/varchar फ़ील्ड में JSON संग्रहीत करते हैं, उन्हें `type: "jsonstring"` के साथ घोषित किया जाता है।
 
 ## इन-मेमोरी मैच
 
 SQL उत्पन्न किए बिना डेटा रिकॉर्ड के विरुद्ध क्वेरी का मूल्यांकन करें:
 
-```javascript
-import { match } from 'flyql/matcher'
+<Code code={matchSnippet.trim()} lang="javascript" />
 
-const data = {
-    status: 200,
-    active: true,
-    host: "prod-api-01",
-}
+## कॉलम अभिव्यक्ति पार्स करें
 
-const matches = match("status = 200 and active", data)
-console.log(`Matches: ${matches}`) // true
-```
+कॉलम अभिव्यक्ति को खंडों, ट्रांसफ़ॉर्मर, और एलियास के साथ संरचित डेटा में पार्स करें:
 
-## कॉलम एक्सप्रेशन पार्स करें
-
-कॉलम एक्सप्रेशन को सेगमेंट, ट्रांसफ़ॉर्मर, और उपनामों के साथ संरचित डेटा में पार्स करें:
-
-```javascript
-import { parse, parseToJson } from 'flyql/columns'
-
-// Parse basic columns (transformers disabled by default)
-const parsed = parse("message, status")
-for (const col of parsed) {
-    console.log(`${col.name} (display: ${JSON.stringify(col.displayName)}, segments: ${col.segments})`)
-}
-
-// Enable transformers via capabilities
-const withTransforms = parse("message|chars(25) as msg, status", { transformers: true })
-
-// Or serialize directly to JSON for API responses
-const json = parseToJson("message, status|upper", { transformers: true })
-console.log(json)
-```
+<Code code={columnsSnippet.trim()} lang="javascript" />
 
 ## पैरामीटराइज़्ड क्वेरी
 
 `$name` और `$1` प्लेसहोल्डर का उपयोग करें, फिर रनटाइम पर `bindParams()` के साथ उन्हें हल करें:
 
-```javascript
-import { parse, bindParams } from 'flyql'
-import { generateWhere, newColumn } from 'flyql/generators/clickhouse'
-
-// Named parameters
-const ast = parse('status = $code and env = $env')
-bindParams(ast.root, { code: 200, env: 'prod' })
-
-const columns = {
-    status: newColumn({ name: 'status', type: 'UInt32' }),
-    env: newColumn({ name: 'env', type: 'String' }),
-}
-const sql = generateWhere(ast.root, columns)
-console.log(sql)
-
-// Positional parameters
-const ast2 = parse('status = $1 and env = $2')
-bindParams(ast2.root, { '1': 200, '2': 'prod' })
-```
+<Code code={parametersSnippet.trim()} lang="javascript" />
 
 पूर्ण संदर्भ के लिए [पैरामीटर](/hi/syntax/parameters/) देखें।
 
@@ -135,32 +70,23 @@ bindParams(ast2.root, { '1': 200, '2': 'prod' })
 
 ट्रांसफ़ॉर्मर के साथ क्वेरी पार्स करें और SQL उत्पन्न करें:
 
-```javascript
-import { parse } from 'flyql'
-import { generateWhere, newColumn } from 'flyql/generators/clickhouse'
-
-// Parse a transformer query
-const result = parse("message|upper = 'ERROR'")
-
-// Generate SQL for ClickHouse
-const columns = { message: newColumn({ name: 'message', type: 'String' }) }
-const sql = generateWhere(result.root, columns)
-console.log(sql) // equals(upper(message), 'ERROR')
-```
+<Code code={transformersSnippet.trim()} lang="javascript" />
 
 पूर्ण सिंटैक्स संदर्भ के लिए [ट्रांसफ़ॉर्मर](/hi/syntax/transformers/) देखें।
 
-## उपलब्ध सबपाथ इम्पोर्ट
+## उपलब्ध सबपथ इम्पोर्ट
 
 | इम्पोर्ट पथ | सामग्री |
 |-------------|----------|
 | `flyql` | कोर पार्सर (`parse`, `ParserError`, ऑपरेटर, स्थिरांक) |
 | `flyql/core` | कोर पार्सर मॉड्यूल सीधे |
-| `flyql/columns` | कॉलम एक्सप्रेशन पार्सर |
+| `flyql/columns` | कॉलम अभिव्यक्ति पार्सर |
 | `flyql/generators/clickhouse` | ClickHouse SQL जनरेटर |
 | `flyql/generators/postgresql` | PostgreSQL SQL जनरेटर |
 | `flyql/generators/starrocks` | StarRocks SQL जनरेटर |
 | `flyql/matcher` | इन-मेमोरी रिकॉर्ड मैचर |
+| `flyql/transformers` | ट्रांसफ़ॉर्मर रजिस्ट्री और अंतर्निहित ट्रांसफ़ॉर्मर |
+| `flyql/highlight` | HTML सिंटैक्स हाइलाइटर (`tokenize` को रैप करता है) |
 | `flyql/tokenize` | शुद्ध [टोकनाइज़र](/hi/advanced/tokenize/) प्रिमिटिव — कस्टम फ़ॉर्मेटर के लिए सपाट टाइप किए गए टोकन |
 
 ## आगे क्या

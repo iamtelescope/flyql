@@ -4,6 +4,57 @@ All notable changes to FlyQL are documented here. The format mirrors the changel
 
 FlyQL follows [Semantic Versioning](VERSIONING.md) starting with `1.0.0`. Versions `0.0.x` were pre-release development iterations and are not individually documented.
 
+## 2026.11.27
+Version: **2.0.0**
+
+Six security fixes from a review of the three implementations, nested columns in the SQL generators, unquoted names with letters of any script in every language, and Unicode fixes in the Go parsers. This is a major version: two changes in the JavaScript matcher can break existing code, and the Go module has a new import path. See the changes in behaviour below.
+
+Security fixes:
+
+- **PostgreSQL injection through the `split()` delimiter** (Python, JavaScript, Go). The delimiter was escaped with `\'` inside a plain `'...'` literal. PostgreSQL reads a backslash escape only in an `E'...'` literal, so the quote closed the string and the rest of the delimiter became SQL: `message|split("'))) OR TRUE --") has "x"` removed the conditions around the filter. The delimiter now goes through one dialect-aware encoder, which emits `E'...'` for PostgreSQL when the value needs an escape. Parentheses around the generated fragment did not prevent this.
+- **StarRocks injection through a quoted struct path segment** (Python, JavaScript, Go). The fields of a `STRUCT` path were joined inside backticks with no escape, so a backtick in a quoted segment closed the identifier: `` profile."role` = 0) OR TRUE -- " = 0 ``. Each field is now quoted separately and an embedded backtick is doubled, in all operators and in `SELECT`.
+- **JavaScript `LIKE` / `ILIKE` could block the event loop.** The matcher compiled the pattern to a `RegExp`, and a pattern with many `%` wildcards backtracked without a limit on a 41-character value. `LIKE` now has its own matcher with no backtracking. It splits the pattern at each `%` and searches for the parts from left to right, so the work is linear in the length of the value plus the length of the pattern: a 100 KB pattern against a 100 KB value takes a few milliseconds. One kind of pattern can need more work, and a new work limit stops it, see `maxLikeSteps` below. The results are the same as before, including the case rules of `ILIKE`.
+- **Go parser copied the token for each character.** A long literal, key, list value, parameter name, or transformer argument made the parser allocate memory in proportion to the square of its length (874 MB for a 40,000-byte literal). The parser now collects each token in a buffer; the same literal allocates 12 MB. The Go column-list parser had the same fault for a column name, an alias, a transformer or renderer name, and their arguments (822 MB for a 40,000-byte alias), and has the same fix.
+- **Python parsers did quadratic work on a long token.** The query parser, the key parser, and the column-list parser added each character to a string attribute, and CPython copies the full string each time. A 400,000-character value took 4.4 seconds to parse, and a 1.6 MB value more than a minute. The parsers now collect each token in a list; the 400,000-character value takes 0.35 seconds.
+- **JavaScript regex (`~`, `!~`) could block the event loop.** The matcher used the built-in `RegExp`, which backtracks: a pattern such as `(a+)+$` on a 41-character value did not finish. The matcher now has no default regex engine. The host selects one with the new `regexEngine` option, and there is no silent fallback to `RegExp`. See the changes in behaviour below.
+
+If untrusted users can write queries, upgrade when you generate PostgreSQL SQL and the `split` transformer is available, when you generate StarRocks SQL for a schema with `STRUCT` columns, when you use the JavaScript matcher, or when you parse queries or column lists in Go or Python and do not limit their length.
+
+New features:
+
+- **Nested columns in the SQL generators** (Python, JavaScript, Go; ClickHouse, PostgreSQL, StarRocks). A generator column can have children, each with its own type, SQL expression, and allowed values. A key such as `subject.kind` then resolves to the child `kind` of the column `subject`, in `WHERE`, in `SELECT`, and in a column reference on the value side. Before, a generator found a column by the first key segment only and read all other segments as a path inside that column. The schema bridge carries the children to the validator and the editor. Flat columns behave as before. See [Nested Columns](https://docs.flyql.dev/sql/#nested-columns).
+- **`to_flyql_schema(columns)`** in the three Python dialect packages (`flyql.generators.clickhouse`, `.postgresql`, `.starrocks`). The documentation named this function, but Python did not have it; Go and JavaScript did.
+- **Unquoted names with letters and digits of any script, in every language.** Python and Go already accepted `имя = 'алиса'`; JavaScript accepted ASCII only, so the editor marked as an error a query that the backend ran. The JavaScript query parser, column-list parser, validator, and editor now use the same rule: a letter or a decimal digit of any script, plus `_`, `-`, `:`, `/`, `@`. Other characters need quotes, as before. See [Characters in Key Names](https://docs.flyql.dev/syntax/nested-keys/#characters-in-key-names).
+- **`sql_string_literal(dialect, value)`** (Python), **`sqlStringLiteral`** (JavaScript), **`SQLStringLiteral`** (Go), exported from the transformers package. A custom transformer must use it for each string argument that it puts into SQL. See [Custom Transformers](https://docs.flyql.dev/advanced/custom-transformers/#security).
+- **`quoteIdentifier(name)`** exported from `flyql/generators/starrocks` (JavaScript).
+- **`regexEngine` option of `match()` and `Evaluator`** (JavaScript). It accepts an RE2 implementation such as `RE2JS` from the `re2js` package (recommended: linear time, and the same regex dialect as the Python and Go matchers), a factory function, or `'native'`. FlyQL has no dependency on an RE2 package. See [JavaScript Regex Engine](https://docs.flyql.dev/syntax/pattern-matching/#javascript-regex-engine).
+- **`maxLikeSteps` option of `match()` and `Evaluator`** (JavaScript), and the exported constant `DEFAULT_MAX_LIKE_STEPS` (10,000,000). It is the work limit for one `like` / `ilike` comparison. Zero or less removes the limit. See [JavaScript LIKE Work Limit](https://docs.flyql.dev/syntax/pattern-matching/#javascript-like-work-limit).
+
+Bug fixes:
+
+- **Go garbled non-ASCII characters in keys.** The key parser turned each byte of a multi-byte character into its own character, so `msg."é"` gave the segment `Ã©`. Key segments, escaped characters, and transformer arguments are affected. The Go column-list parser had the same fault for aliases and transformer arguments (`message as имя` gave `ÐÐÑ`) and rejected some non-ASCII column names.
+- **Ranges inside a key with non-ASCII characters.** In Go, the ranges of key segments and transformers after a non-ASCII character were byte offsets added to a code-point offset, so a diagnostic pointed too far to the right. JavaScript had the same fault for characters outside the Basic Multilingual Plane, such as an emoji. All ranges are now code-point offsets.
+- **ClickHouse generator in Python and Go left a non-ASCII column name unquoted**, which ClickHouse rejects. The name is now put in backticks, as the JavaScript generator already did.
+- **The validators reported `invalid_column_value` for a non-ASCII column reference** on the value side, such as `name = имя`. The check now accepts the same letters as the parser.
+- **Python raised `ValueError` for a very long number.** A positional parameter such as `$1` or a duration such as `ago(1h)` with more than 4,300 digits made `parse()` raise the `ValueError` of CPython's integer conversion limit, which is not a FlyQL error. A long parameter index now parses, and a long duration number gives the parser error `invalid duration value`.
+- **JavaScript editor:** a partly typed child of a column with a non-ASCII name (`данные.го`) is no longer marked as an unknown column while the user types.
+
+Changes in behaviour:
+
+- **Go: the module path is now `github.com/iamtelescope/flyql/golang/v2`.** Go requires the `/v2` suffix in the path of a version 2 module. Run `go get github.com/iamtelescope/flyql/golang/v2` and add `/v2` to each import, for example `github.com/iamtelescope/flyql/golang/v2/generators/postgresql`. The package names and the API do not change.
+- **JavaScript matcher: `~` and `!~` need `regexEngine`.** Without it they throw a `FlyqlError` with the new code `regex_engine_missing`. To keep the old behaviour, pass `{ regexEngine: 'native' }`. To be safe with patterns from users, pass an RE2 engine; RE2 rejects a pattern with a backreference or a lookahead, as Python and Go do. All other operators, `like` and `ilike` included, are not affected.
+- **JavaScript matcher: `like` and `ilike` have a work limit.** A pattern part that mixes literal text and `_` between two `%`, such as `%a_b%`, can need more than linear work when its text occurs many times in the value. After 10,000,000 character comparisons in one such search, the matcher throws a `FlyqlError` with the new code `like_work_limit_exceeded`. Usual patterns and values do not come near the limit, and a pattern without such a part is never limited. To remove the limit, pass `{ maxLikeSteps: 0 }`.
+- **Go column-list parser positions** are now code-point offsets, the same unit as the query parser. Nothing changes for ASCII input. For non-ASCII input, the error positions and the ranges change from byte offsets.
+- **Go and Python:** the parser keeps at most 64 characters of a key-value operator. A longer run of operator characters was always an error; the `unknown operator` message now shows the first 64 characters.
+- **Generated SQL for the fixed cases** changes: a `split` delimiter with a quote or a backslash on PostgreSQL, a struct field name with a backtick on StarRocks, and a non-ASCII column name on ClickHouse in Python and Go.
+
+Documentation:
+
+- [Custom Transformers](https://docs.flyql.dev/advanced/custom-transformers/#security) said that a transformer's SQL method never receives user input. That was wrong: its arguments come from the query text. The section now describes how to encode them.
+- New sections: [Characters in Key Names](https://docs.flyql.dev/syntax/nested-keys/#characters-in-key-names), struct columns in [StarRocks](https://docs.flyql.dev/sql/starrocks/#struct-columns), and identifier quoting in [ClickHouse](https://docs.flyql.dev/sql/clickhouse/).
+- [Pattern Matching](https://docs.flyql.dev/syntax/pattern-matching/) and the security policy describe the JavaScript `LIKE` matcher, its work limit, and the regex engine option.
+- Corrections where the documentation did not agree with the code. [Custom Transformers](https://docs.flyql.dev/advanced/custom-transformers/) used a `TransformerType` that does not exist: the type is `Type`, a transformer has a `description` member, and the Go example now compiles. [Column Types](https://docs.flyql.dev/advanced/column-types/) lists 13 values, with `DateTime`. The default of the editor's `debounceMs` is 150 ms. The list example in [AST](https://docs.flyql.dev/advanced/ast/) shows `valuesTypes`.
+
 ## 2026.08.25
 Version: **1.4.0**
 

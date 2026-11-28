@@ -47,7 +47,7 @@ import listTypePy from '@snippets/python/recipes/list_type_consistency.py?raw'
 import listTypeGo from '@snippets/go/recipes/list_type_consistency/main.go?raw'
 import listTypeJs from '@snippets/javascript/recipes/list-type-consistency.mjs?raw'
 
-Esta página reúne dez padrões comuns de consulta FlyQL. Cada receita mostra a consulta FlyQL, depois o código completo **parse → generate → run** em Python, Go e JavaScript, com um link "Ver também" para a página de referência relevante. Cada snippet é um ficheiro real no diretório `snippets/recipes/` de cada linguagem e pode ser executado de forma independente.
+Esta página reúne dez padrões comuns de consulta FlyQL. Cada receita mostra a consulta FlyQL, depois o código completo **parse → generate → run** em Python, Go e JavaScript, com uma ligação «Ver também» para a página de referência relevante. Cada snippet é um ficheiro real no diretório `snippets/recipes/` de cada linguagem e pode ser executado de forma independente.
 
 ## Filtrar registos onde `status` é exatamente `200`
 
@@ -71,7 +71,7 @@ Um filtro de igualdade simples. Ambos os lados de <FlyqlToken type="operator">=<
 
 ## Filtrar registos ativos com prioridade alta ou severidade crítica
 
-Uma verificação truthy (<FlyqlCode code={`active`} inline />) combinada com um grupo <FlyqlToken type="operator">or</FlyqlToken> entre parênteses. Os parênteses são obrigatórios: sem eles, a precedência padrão (<FlyqlToken type="operator">and</FlyqlToken> liga-se mais fortemente que <FlyqlToken type="operator">or</FlyqlToken>) alteraria o significado.
+Uma verificação truthy (<FlyqlCode code={`active`} inline />) combinada com um grupo <FlyqlToken type="operator">or</FlyqlToken> entre parênteses. Os parênteses são obrigatórios: sem eles, a precedência predefinida (<FlyqlToken type="operator">and</FlyqlToken> liga mais fortemente do que <FlyqlToken type="operator">or</FlyqlToken>) alteraria o significado.
 
 <FlyqlCode code={`active and (priority = 'high' or severity = 'critical')`} />
 
@@ -91,7 +91,7 @@ Uma verificação truthy (<FlyqlCode code={`active`} inline />) combinada com um
 
 ## Filtrar registos com preço maior que `50.00` e quantidade no máximo `10`
 
-Duas comparações numéricas de intervalo unidas por <FlyqlToken type="operator">and</FlyqlToken>. Literais decimais como <FlyqlCode code={`50.00`} inline /> são interpretados como float; literais inteiros como <FlyqlCode code={`10`} inline /> como int.
+Duas comparações numéricas de intervalo unidas por <FlyqlToken type="operator">and</FlyqlToken>. Os literais decimais como <FlyqlCode code={`50.00`} inline /> são analisados como float; os literais inteiros como <FlyqlCode code={`10`} inline /> como int.
 
 <FlyqlCode code={`price > 50.00 and quantity <= 10`} />
 
@@ -107,11 +107,11 @@ Duas comparações numéricas de intervalo unidas por <FlyqlToken type="operator
 </TabItem>
 </Tabs>
 
-**Ver também:** [Operadores de Comparação](/pt/syntax/operators/) e [Valores e Tipos](/pt/syntax/values/) para regras de tipagem de literais.
+**Ver também:** [Operadores de Comparação](/pt/syntax/operators/#comparação-numérica) e [Valores e Tipos](/pt/syntax/values/) para regras de tipagem de literais.
 
 ## Filtrar registos onde `event_type` é `'login'` ou `'logout'`
 
-Duas verificações de igualdade contra a mesma coluna unidas por <FlyqlToken type="operator">or</FlyqlToken>. Repare nas **aspas simples obrigatórias** à volta de <FlyqlCode code={`'login'`} inline /> e <FlyqlCode code={`'logout'`} inline />: sem aspas, FlyQL interpretaria <FlyqlCode code={`login`} inline /> como referência de coluna, não como literal de string.
+Duas verificações de igualdade contra a mesma coluna unidas por <FlyqlToken type="operator">or</FlyqlToken>. Repare nas **aspas simples obrigatórias** à volta de <FlyqlCode code={`'login'`} inline /> e <FlyqlCode code={`'logout'`} inline />: sem aspas, o FlyQL interpretaria <FlyqlCode code={`login`} inline /> como uma referência de coluna, não como um literal de string.
 
 <FlyqlCode code={`event_type = 'login' or event_type = 'logout'`} />
 
@@ -133,7 +133,7 @@ Para listas de valores, prefira a forma <FlyqlToken type="operator">in</FlyqlTok
 
 ## Filtrar contas ativadas, não suspensas e com último login
 
-Três condições truthy/falsy encadeadas com <FlyqlToken type="operator">and</FlyqlToken>. Uma chave isolada (sem operador nem valor) é uma [verificação truthy](/pt/syntax/values/); <FlyqlCode code={`not suspended`} inline /> inverte a verificação truthy numa verificação falsy.
+Três condições truthy/falsy encadeadas com <FlyqlToken type="operator">and</FlyqlToken>. Uma chave isolada (sem operador nem valor) é uma [verificação truthy](/pt/syntax/values/#expressões-truthyfalsy); <FlyqlCode code={`not suspended`} inline /> inverte a verificação truthy numa verificação falsy.
 
 <FlyqlCode code={`enabled and not suspended and last_login`} />
 
@@ -149,11 +149,11 @@ Três condições truthy/falsy encadeadas com <FlyqlToken type="operator">and</F
 </TabItem>
 </Tabs>
 
-**Ver também:** [Valores e Tipos — Truthy/Falsy](/pt/syntax/values/).
+**Ver também:** [Valores e Tipos — Truthy/Falsy](/pt/syntax/values/#expressões-truthyfalsy).
 
-## Mensagens que correspondem a `(?i)error` mas não a `(?i)warning`
+## Filtrar mensagens que correspondem a `(?i)error` mas não a `(?i)warning`
 
-Correspondência regex (<FlyqlToken type="operator">{'~'}</FlyqlToken>) e não-correspondência regex (<FlyqlToken type="operator">{'!~'}</FlyqlToken>). A flag inline `(?i)` torna a correspondência insensível a maiúsculas/minúsculas.
+Correspondência regex (<FlyqlToken type="operator">{'~'}</FlyqlToken>) e não-correspondência regex (<FlyqlToken type="operator">{'!~'}</FlyqlToken>). A flag inline `(?i)` faz a correspondência sem distinção de maiúsculas e minúsculas.
 
 <FlyqlCode code={`message ~ "(?i)error" and message !~ "(?i)warning"`} />
 
@@ -171,9 +171,9 @@ Correspondência regex (<FlyqlToken type="operator">{'~'}</FlyqlToken>) e não-c
 
 **Ver também:** [Correspondência de Padrões](/pt/syntax/pattern-matching/) para flags regex, escapes e notas de dialeto.
 
-## Tarefas pendentes que estão atrasadas ou são urgentes
+## Filtrar tarefas pendentes que estão atrasadas ou são urgentes
 
-Uma verificação truthy em <FlyqlCode code={`pending`} inline /> combinada com um grupo <FlyqlToken type="operator">or</FlyqlToken> entre parênteses. A comparação de data <FlyqlCode code={`due_date < '2023-12-31'`} inline /> usa um literal string ISO-8601; ClickHouse, PostgreSQL e StarRocks convertem-no num valor `DATE` na fronteira da base de dados.
+Uma verificação truthy em <FlyqlCode code={`pending`} inline /> combinada com um grupo <FlyqlToken type="operator">or</FlyqlToken> entre parênteses. A comparação de data <FlyqlCode code={`due_date < '2023-12-31'`} inline /> usa um literal de string ISO-8601; ClickHouse, PostgreSQL e StarRocks convertem-no num valor `DATE` na fronteira da base de dados.
 
 <FlyqlCode code={`pending and (due_date < '2023-12-31' or priority = 'urgent')`} />
 
@@ -189,7 +189,7 @@ Uma verificação truthy em <FlyqlCode code={`pending`} inline /> combinada com 
 </TabItem>
 </Tabs>
 
-**Ver também:** [Datas](/pt/syntax/dates/) para a semântica de literais string vs. funções temporais.
+**Ver também:** [Datas](/pt/syntax/dates/) para a semântica de datas com literais de string vs. funções temporais.
 
 ## Filtrar produtos em stock, em categorias selecionadas, com avaliação alta
 
@@ -233,9 +233,9 @@ A mesma AST analisada que alimenta os geradores SQL pode ser percorrida para pro
 
 ## Consistência de Tipos em Listas IN
 
-O parser **sempre** aceita listas heterogéneas como <FlyqlCode code={`[200, 'ok', 404]`} inline />. Os geradores SQL executam a verificação de consistência de tipos **apenas** quando (a) a coluna tem um tipo declarado, (b) a chave não é segmentada e (c) a lista é homogénea (`len(set(values_types)) == 1`). Listas heterogéneas, chaves segmentadas e colunas sem tipo contornam todas a verificação no local da chamada.
+O parser aceita sempre listas heterogéneas como <FlyqlCode code={`[200, 'ok', 404]`} inline />. Os geradores SQL executam a verificação de consistência de tipos **apenas** quando (a) a coluna tem um tipo declarado, (b) a chave não é segmentada e (c) a lista é homogénea (`len(set(values_types)) == 1`). Listas heterogéneas, chaves segmentadas e colunas sem tipo contornam todas a verificação no local da chamada.
 
-A receita demonstra três casos contra colunas tipadas: uma correspondência homogénea, um bypass heterogéneo e um caso homogéneo com tipo errado que lança o erro canónico `type mismatch in IN list: ...`. O texto do erro é idêntico em Python, Go e JavaScript.
+A receita demonstra três casos contra colunas tipadas: uma correspondência homogénea, um caso heterogéneo que contorna a verificação e um caso homogéneo com tipo errado que lança o erro canónico `type mismatch in IN list: ...`. O texto do erro é idêntico em Python, Go e JavaScript.
 
 <Tabs syncKey="lang">
 <TabItem label="Python">

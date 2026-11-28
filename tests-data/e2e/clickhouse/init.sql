@@ -33,12 +33,13 @@ CREATE TABLE flyql_cyrillic_test (
     message String,
     name String,
     env String,
-    count Int64
+    count Int64,
+    `город` String
 ) ENGINE = MergeTree() ORDER BY id;
 
 INSERT INTO flyql_cyrillic_test VALUES
-(1, 'привет',     'алиса', 'прод', 10),
-(2, 'мир',        'борис', 'тест', 20),
-(3, 'привет мир', 'алиса', 'прод', 30),
-(4, 'hello',      'alice', 'prod', 40),
-(5, 'ка''та',     'влад',  'прод', 50);
+(1, 'привет',     'алиса', 'прод', 10, 'москва'),
+(2, 'мир',        'борис', 'тест', 20, 'питер'),
+(3, 'привет мир', 'алиса', 'прод', 30, 'москва'),
+(4, 'hello',      'alice', 'prod', 40, 'london'),
+(5, 'ка''та',     'влад',  'прод', 50, 'казань');

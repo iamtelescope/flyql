@@ -1,34 +1,34 @@
 ---
 title: Renderizadores Customizados
-description: Registre definicoes de renderizadores e hooks de validacao para sua aplicacao
+description: Registre definições de renderizadores e hooks de validação para a sua aplicação
 ---
 
 :::note
-Os renderizadores nunca executam dentro do flyql -- sua aplicacao e responsavel por
+Os renderizadores nunca são executados dentro do flyql — a sua aplicação é responsável por
 interpretar `parsed_column.renderers` e renderizar o valor.
 :::
 
 :::note
-`metadata` e de formato livre e definido pelo desenvolvedor. O core do flyql e o editor nunca
-leem nenhuma chave especifica dele. Se voce deseja campos padronizados, defina-os
-na sua propria aplicacao e documente-os junto com seus renderizadores registrados.
+`metadata` é de formato livre e definido pelo desenvolvedor. O núcleo do flyql e o editor nunca
+leem nenhuma chave específica dele. Se você quiser campos padronizados, defina-os
+na sua própria aplicação e documente-os junto com os seus renderizadores registrados.
 :::
 
-Consulte a [pagina de sintaxe de Renderizadores](/syntax/renderers/) para gramatica e
-semantica. Esta pagina cobre a API de registro para adicionar seus proprios
+Consulte a [página de sintaxe de Renderizadores](/pt-br/syntax/renderers/) para a gramática e a
+semântica. Esta página cobre a API de registro para adicionar os seus próprios
 renderizadores ao validador e ao editor.
 
 ## A interface Renderer
 
 Um `Renderer` declara:
 
-- **`name`** -- o identificador que os usuarios digitam apos o pipe do alias
-- **`arg_schema`** -- uma tupla de entradas `ArgSpec(type, required)` que
-  controlam a validacao de contagem e tipo de argumentos
-- **`metadata`** -- um dict/map/objeto opcional de formato livre para uso da
-  aplicacao; o flyql nunca inspeciona seu conteudo
-- **`diagnose(args, parsed_column)`** -- um hook opcional por renderizador
-  que retorna `Diagnostic[]` para validacao customizada
+- **`name`** — o identificador que os usuários digitam após o pipe do alias
+- **`arg_schema`** — uma tupla de entradas `ArgSpec(type, required)` que
+  controlam a validação da quantidade e do tipo dos argumentos
+- **`metadata`** — um dict/map/objeto opcional de formato livre para uso da
+  aplicação; o flyql nunca inspeciona o seu conteúdo
+- **`diagnose(args, parsed_column)`** — um hook opcional por renderizador
+  que retorna `Diagnostic[]` para validação customizada
 
 ## Exemplo em Python
 
@@ -68,13 +68,13 @@ registry.register(HrefRenderer())
 cols = parse('url as link|href("/users/{{value}}")',
              capabilities={"transformers": True, "renderers": True})
 
-# ...em seguida execute o validador com ambos os registros:
+# ...then run the validator with both registries:
 diags = diagnose(cols, schema, renderer_registry=registry)
 ```
 
-## Hook de cadeia no nivel do registro
+## Hook de cadeia no nível do registro
 
-Para regras no nivel da cadeia (ex.: "proibir `href` apos `truncate`") use
+Para regras no nível da cadeia (ex.: "proibir `href` após `truncate`"), use
 `set_diagnose`:
 
 ```python
@@ -93,17 +93,17 @@ def chain_rule(parsed_column, chain):
 registry.set_diagnose(chain_rule)
 ```
 
-O hook de cadeia executa apos os hooks `diagnose` por renderizador e apos as
-verificacoes integradas de nome desconhecido / contagem de argumentos / tipo de argumento.
+O hook de cadeia é executado após os hooks `diagnose` por renderizador e após as
+verificações integradas de nome desconhecido / quantidade de argumentos / tipo de argumento.
 
 ## Exemplo em Go
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang"
-    "github.com/iamtelescope/flyql/golang/columns"
-    "github.com/iamtelescope/flyql/golang/flyqltype"
-    "github.com/iamtelescope/flyql/golang/transformers"
+    flyql "github.com/iamtelescope/flyql/golang/v2"
+    "github.com/iamtelescope/flyql/golang/v2/columns"
+    "github.com/iamtelescope/flyql/golang/v2/flyqltype"
+    "github.com/iamtelescope/flyql/golang/v2/transformers"
 )
 
 type HrefRenderer struct{ columns.BaseRenderer }
@@ -152,11 +152,11 @@ const cols = parse('url as link|href("/users/{{value}}")',
 const diags = diagnose(cols, schema, null, registry)
 ```
 
-## Integracao com o editor flyql-vue
+## Integração com o editor flyql-vue
 
 O componente Vue `FlyqlColumns` aceita uma prop `rendererRegistry`. Quando
-fornecida, o editor habilita a analise de renderizadores pos-alias, emite sugestoes
-de renderizadores e exibe diagnosticos de renderizadores:
+ela é fornecida, o editor habilita o parse de renderizadores pós-alias, emite sugestões
+de renderizadores e exibe diagnósticos de renderizadores:
 
 ```vue
 <template>
@@ -169,13 +169,13 @@ de renderizadores e exibe diagnosticos de renderizadores:
 </template>
 ```
 
-Quando `rendererRegistry` e omitido ou `null`, a analise de renderizadores e desabilitada
-completamente -- usuarios que digitam `|` pos-alias veem uma rejeicao no nivel do parser
-ao inves de diagnosticos `unknown_renderer` a cada tecla pressionada. Consulte
-[Componente Columns](/editor/columns-component/) para a referencia completa de props.
+Quando `rendererRegistry` é omitida ou `null`, o parse de renderizadores é desabilitado
+por completo — os usuários que digitam `|` pós-alias veem uma rejeição no nível do parser
+em vez de diagnósticos `unknown_renderer` a cada tecla pressionada. Consulte
+[Componente Columns](/pt-br/editor/columns-component/) para a referência completa de props.
 
-## Veja tambem
+## Veja também
 
-- [Sintaxe de Renderizadores](/syntax/renderers/) -- gramatica e semantica
-- [Transformadores Customizados](/advanced/custom-transformers/) -- API de registro
-  para o sistema irmao de transformadores
+- [Sintaxe de Renderizadores](/pt-br/syntax/renderers/) — gramática e semântica
+- [Transformadores Customizados](/pt-br/advanced/custom-transformers/) — API de registro
+  para o sistema irmão de transformadores

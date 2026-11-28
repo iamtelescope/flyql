@@ -1,44 +1,72 @@
 ---
-title: Correspondencia de Padroes
-description: Correspondencia por regex e wildcards no FlyQL
+title: Correspondência de Padrões
+description: Correspondência por regex e wildcards no FlyQL
 ---
 
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
 import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
-## Correspondencia Regex
+## Correspondência Regex
 
-Use <FlyqlToken type="operator">{'~'}</FlyqlToken> para verificar se um valor corresponde a uma expressao regular, e <FlyqlToken type="operator">{'!~'}</FlyqlToken> para negar a correspondencia:
+Use <FlyqlToken type="operator">{'~'}</FlyqlToken> para verificar se um valor corresponde a uma expressão regular, e <FlyqlToken type="operator">{'!~'}</FlyqlToken> para negar a correspondência:
 
 <FlyqlCode code={`message ~ "error.*timeout"`} />
 <FlyqlCode code={`path !~ "^/health"`} />
 
 | Operador | Significado |
 |----------|-------------|
-| <FlyqlToken type="operator">{'~'}</FlyqlToken> | O valor corresponde ao padrao regex |
-| <FlyqlToken type="operator">{'!~'}</FlyqlToken> | O valor nao corresponde ao padrao regex |
+| <FlyqlToken type="operator">{'~'}</FlyqlToken> | O valor corresponde ao padrão regex |
+| <FlyqlToken type="operator">{'!~'}</FlyqlToken> | O valor não corresponde ao padrão regex |
 
-### Sintaxe de Padroes Regex
+### Sintaxe de Padrões Regex
 
 A sintaxe regex depende do backend de destino:
 
-- **ClickHouse** — utiliza a funcao `match()` (sintaxe RE2)
+- **ClickHouse** — utiliza a função `match()` (sintaxe RE2)
 - **PostgreSQL** — utiliza os operadores <FlyqlToken type="operator">{'~'}</FlyqlToken> e <FlyqlToken type="operator">{'!~'}</FlyqlToken> (regex POSIX)
-- **StarRocks** — utiliza a funcao `regexp`
-- **Matcher em memoria** — utiliza o motor de regex da linguagem anfitria (Go `regexp`, Python `re2`, JS `RegExp`)
+- **StarRocks** — utiliza a função `regexp`
+- **Matcher em memória** — utiliza o motor de regex da linguagem anfitriã:
+  - Go: `regexp` da biblioteca padrão (baseado em RE2, sempre disponível)
+  - Python: `google-re2` através do extra opcional `[re2]` (necessário para `~` e para os operadores LIKE; caso contrário, lança `ERR_RE2_MISSING`)
+  - JavaScript: o motor que selecionar com a opção `regexEngine`. Não há motor predefinido; consulte [Motor de Regex do JavaScript](#motor-de-regex-do-javascript)
 
-Coloque o padrao entre aspas quando contiver espacos ou caracteres especiais:
+  Os padrões portáveis devem evitar retrorreferências e lookahead. Um motor RE2 rejeita ambos, nas três linguagens. Só o motor `'native'` do JavaScript os aceita.
+
+### Motor de Regex do JavaScript
+
+O `RegExp` integrado do JavaScript faz backtracking. Um padrão curto como `(a+)+$` pode bloquear o event loop durante muito tempo, pelo que o `RegExp` não é seguro para um padrão que vem de um utilizador. Por este motivo, o matcher JavaScript não tem um motor de regex predefinido: seleciona-se um com a opção `regexEngine` de `match()` ou de `Evaluator`. Sem ela, <FlyqlToken type="operator">{'~'}</FlyqlToken> e <FlyqlToken type="operator">{'!~'}</FlyqlToken> lançam um `FlyqlError` (código `regex_engine_missing`). Não há recurso silencioso ao `RegExp`. Todos os outros operadores, incluindo `like` e `ilike`, funcionam sem um motor.
+
+O motor recomendado é o RE2, que faz a correspondência em tempo linear. É o mesmo dialeto de regex que os matchers Python e Go usam. O FlyQL não depende de nenhum pacote RE2: instale um e passe-o como opção. [`re2js`](https://www.npmjs.com/package/re2js) é uma implementação em JavaScript puro que funciona em Node.js e no navegador:
+
+```javascript
+import { RE2JS } from 're2js'
+import { match, Evaluator } from 'flyql/matcher'
+
+match('message ~ "error.*timeout"', data, null, { regexEngine: RE2JS })
+
+const evaluator = new Evaluator({ regexEngine: RE2JS })
+```
+
+`regexEngine` aceita um destes valores:
+
+| Valor | Utilização |
+|-------|------------|
+| Uma implementação de RE2 com uma função `compile(pattern)`, como `RE2JS` | Recomendado. Tempo linear, seguro para padrões de utilizadores. |
+| Uma função `(pattern, flags) => compiled` | Para outros motores. `flags` contém zero ou mais das letras `i`, `m`, `s`, `u`. `compiled` tem de ter uma função `test(text)` que procure em todo o texto. Exemplo para o add-on nativo [`re2`](https://www.npmjs.com/package/re2): `(pattern, flags) => new RE2(pattern, flags)`. |
+| `'native'` | A opção de exclusão: o `RegExp` integrado. Use-o apenas se confiar na origem dos padrões. |
+
+Coloque o padrão entre aspas quando contiver espaços ou caracteres especiais:
 
 <FlyqlCode code={`message ~ "connection (refused|reset)"`} />
 <FlyqlCode code={`host ~ "^prod-[0-9]+"`} />
 
 ### Flags Regex
 
-Pode modificar o comportamento da regex utilizando flags inline no inicio do padrao com a sintaxe `(?...)`. O FlyQL suporta tres flags que funcionam em todos os backends:
+Pode modificar o comportamento da regex utilizando flags inline no início do padrão com a sintaxe `(?...)`. O FlyQL suporta três flags que funcionam em todos os backends:
 
-#### `(?i)` — Insensivel a Maiusculas/Minusculas
+#### `(?i)` — Sem Distinção de Maiúsculas e Minúsculas
 
-Faz com que o padrao corresponda independentemente das maiusculas e minusculas:
+Faz com que o padrão corresponda independentemente das maiúsculas e minúsculas:
 
 <FlyqlCode code={`message ~ "(?i)error"`} />
 <FlyqlCode code={`level ~ "(?i)^(warn|error|fatal)$"`} />
@@ -47,47 +75,47 @@ Faz com que o padrao corresponda independentemente das maiusculas e minusculas:
 
 #### `(?m)` — Multilinha
 
-Altera `^` e `$` para corresponder ao inicio e fim de cada **linha** em vez da string inteira:
+Altera `^` e `$` para corresponderem ao início e ao fim de cada **linha** em vez da string inteira:
 
 <FlyqlCode code={`log ~ "(?m)^ERROR"`} />
 
-Sem `(?m)`, `^ERROR` so corresponde se a string inteira comecar com "ERROR". Com `(?m)`, tambem corresponde a "INFO first\nERROR second" porque "ERROR" aparece no inicio de uma linha.
+Sem `(?m)`, `^ERROR` só corresponde se a string inteira começar por "ERROR". Com `(?m)`, também corresponde a "INFO first\nERROR second" porque "ERROR" aparece no início de uma linha.
 
 #### `(?s)` — Dotall
 
-Faz com que `.` corresponda a **qualquer** caractere, incluindo quebras de linha. Por defeito, `.` nao corresponde a `\n`:
+Faz com que `.` corresponda a **qualquer** carácter, incluindo quebras de linha. Por omissão, `.` não corresponde a `\n`:
 
 <FlyqlCode code={`log ~ "(?s)start.*end"`} />
 
-Sem `(?s)`, `start.*end` nao corresponde a "start\nend" porque `.` nao atravessa a quebra de linha. Com `(?s)`, corresponde.
+Sem `(?s)`, `start.*end` não corresponde a "start\nend" porque `.` não atravessa a quebra de linha. Com `(?s)`, corresponde.
 
 #### Combinar Flags
 
-As flags podem ser combinadas num unico grupo:
+As flags podem ser combinadas num único grupo:
 
 <FlyqlCode code={`log ~ "(?im)^ERROR"`} />
 <FlyqlCode code={`log ~ "(?ims)^START.*END$"`} />
 
 #### Suporte por Backend
 
-As tres flags funcionam em todos os backends do FlyQL:
+As três flags funcionam em todos os backends do FlyQL:
 
 | Backend | `(?i)` | `(?m)` | `(?s)` |
 |---------|--------|--------|--------|
 | **ClickHouse** | Sim | Sim | Sim |
 | **PostgreSQL** | Sim | Sim | Sim |
 | **StarRocks** | Sim | Sim | Sim |
-| **Go matcher** | Sim | Sim | Sim |
-| **Python matcher** | Sim | Sim | Sim |
-| **JavaScript matcher** | Sim | Sim | Sim |
+| **Matcher Go** | Sim | Sim | Sim |
+| **Matcher Python** | Sim | Sim | Sim |
+| **Matcher JavaScript** | Sim | Sim | Sim |
 
-Combine correspondencia insensivel a maiusculas/minusculas com negacao para excluir padroes independentemente das maiusculas:
+Combine a correspondência sem distinção de maiúsculas e minúsculas com a negação para excluir padrões independentemente das maiúsculas e minúsculas:
 
 <FlyqlCode code={`message ~ "(?i)error" and message !~ "(?i)warning"`} />
 
-## Correspondencia LIKE
+## Correspondência LIKE
 
-Use <FlyqlToken type="operator">like</FlyqlToken> e <FlyqlToken type="operator">ilike</FlyqlToken> para correspondencia de padroes estilo SQL com wildcards:
+Use <FlyqlToken type="operator">like</FlyqlToken> e <FlyqlToken type="operator">ilike</FlyqlToken> para a correspondência de padrões ao estilo SQL com wildcards:
 
 <FlyqlCode code={`host like 'prod%'`} />
 <FlyqlCode code={`service like 'api-%'`} />
@@ -95,21 +123,21 @@ Use <FlyqlToken type="operator">like</FlyqlToken> e <FlyqlToken type="operator">
 
 | Operador | Significado |
 |----------|-------------|
-| <FlyqlToken type="operator">like</FlyqlToken> | O valor corresponde ao padrao (sensivel a maiusculas) |
-| <FlyqlToken type="operator">not like</FlyqlToken> | O valor nao corresponde ao padrao |
-| <FlyqlToken type="operator">ilike</FlyqlToken> | O valor corresponde ao padrao (insensivel a maiusculas) |
-| <FlyqlToken type="operator">not ilike</FlyqlToken> | O valor nao corresponde ao padrao (insensivel a maiusculas) |
+| <FlyqlToken type="operator">like</FlyqlToken> | O valor corresponde ao padrão (com distinção de maiúsculas e minúsculas) |
+| <FlyqlToken type="operator">not like</FlyqlToken> | O valor não corresponde ao padrão |
+| <FlyqlToken type="operator">ilike</FlyqlToken> | O valor corresponde ao padrão (sem distinção de maiúsculas e minúsculas) |
+| <FlyqlToken type="operator">not ilike</FlyqlToken> | O valor não corresponde ao padrão (sem distinção de maiúsculas e minúsculas) |
 
 ### Wildcards
 
-Dois caracteres wildcard estao disponiveis nos padroes <FlyqlToken type="operator">like</FlyqlToken> / <FlyqlToken type="operator">ilike</FlyqlToken>:
+Estão disponíveis dois caracteres wildcard nos padrões <FlyqlToken type="operator">like</FlyqlToken> / <FlyqlToken type="operator">ilike</FlyqlToken>:
 
 | Wildcard | Significado | Exemplo | Corresponde a |
 |----------|-------------|---------|---------------|
-| `%` | Qualquer sequencia de caracteres (incluindo vazio) | <FlyqlCode code={`host like 'prod%'`} inline /> | `prod`, `prod-1`, `production` |
-| `_` | Exactamente um caractere | <FlyqlCode code={`code like 'E__'`} inline /> | `E01`, `Exx`, mas nao `E1` ou `Error` |
+| `%` | Qualquer sequência de caracteres (incluindo a vazia) | <FlyqlCode code={`host like 'prod%'`} inline /> | `prod`, `prod-1`, `production` |
+| `_` | Exatamente um carácter | <FlyqlCode code={`code like 'E__'`} inline /> | `E01`, `Exx`, mas não `E1` nem `Error` |
 
-Os wildcards podem aparecer em qualquer posicao do padrao — inicio, meio, fim ou combinados:
+Os wildcards podem aparecer em qualquer posição do padrão — início, meio, fim ou combinados:
 
 <FlyqlCode code={`message like '%timeout%'`} />
 <FlyqlCode code={`host like 'web-_-prod'`} />
@@ -117,37 +145,55 @@ Os wildcards podem aparecer em qualquer posicao do padrao — inicio, meio, fim 
 
 ### Escapar Wildcards
 
-Para corresponder a um `%` ou `_` literal, escape com uma barra invertida:
+Para corresponder a um `%` ou `_` literal, escape-o com uma barra invertida:
 
 <FlyqlCode code={`value like '100\\%'`} />
 <FlyqlCode code={`col like 'foo\\_bar'`} />
 
-`100\%` corresponde a cadeia literal "100%", nao a "100" seguido de qualquer coisa.
+`100\%` corresponde à string literal "100%", não a "100" seguido de qualquer coisa.
 
-### Correspondencia Insensivel a Maiusculas
+### Correspondência Sem Distinção de Maiúsculas e Minúsculas
 
-Use <FlyqlToken type="operator">ilike</FlyqlToken> para correspondencia de padroes insensivel a maiusculas:
+Use <FlyqlToken type="operator">ilike</FlyqlToken> para a correspondência de padrões sem distinção de maiúsculas e minúsculas:
 
 <FlyqlCode code={`message ilike '%error%'`} />
 <FlyqlCode code={`host not ilike 'TEST%'`} />
 
 ### LIKE vs. Regex
 
-| Caso de uso | Sintaxe | Exemplo |
-|-------------|---------|---------|
-| Correspondencia por prefixo | <FlyqlCode code={`key like 'prefix%'`} inline /> | <FlyqlCode code={`host like 'prod%'`} inline /> |
-| Contem | <FlyqlCode code={`key like '%word%'`} inline /> | <FlyqlCode code={`msg like '%error%'`} inline /> |
-| Padrao complexo | <FlyqlCode code={`key ~ "pattern"`} inline /> | <FlyqlCode code={`host ~ "^prod-[0-9]+"`} inline /> |
+| Caso de utilização | Sintaxe | Exemplo |
+|--------------------|---------|---------|
+| Correspondência por prefixo | <FlyqlCode code={`key like 'prefix%'`} inline /> | <FlyqlCode code={`host like 'prod%'`} inline /> |
+| Contém | <FlyqlCode code={`key like '%word%'`} inline /> | <FlyqlCode code={`msg like '%error%'`} inline /> |
+| Padrão complexo | <FlyqlCode code={`key ~ "pattern"`} inline /> | <FlyqlCode code={`host ~ "^prod-[0-9]+"`} inline /> |
 
-Use <FlyqlToken type="operator">like</FlyqlToken> para correspondencia simples com wildcards. Use regex (<FlyqlToken type="operator">{'~'}</FlyqlToken>) quando necessitar de classes de caracteres, alternacao ou outros padroes avancados.
+Use <FlyqlToken type="operator">like</FlyqlToken> para a correspondência simples com wildcards. Use regex (<FlyqlToken type="operator">{'~'}</FlyqlToken>) quando necessitar de classes de caracteres, alternância ou outros padrões avançados.
 
 ### Suporte por Backend
 
-Todos os backends SQL (ClickHouse, PostgreSQL, StarRocks) emitem operadores SQL nativos `LIKE` / `ILIKE` / `NOT LIKE` / `NOT ILIKE`. O matcher em memoria converte o padrao em regex internamente.
+Todos os backends SQL (ClickHouse, PostgreSQL, StarRocks) emitem operadores SQL nativos `LIKE` / `ILIKE` / `NOT LIKE` / `NOT ILIKE`. O matcher em memória converte internamente o padrão numa regex em Python e Go (ambos usam um motor RE2). O matcher JavaScript não usa `RegExp` para `LIKE`: tem o seu próprio matcher, sem backtracking, pelo que um padrão com muitos wildcards `%` não pode bloquear o event loop; consulte [Limite de Trabalho do LIKE em JavaScript](#limite-de-trabalho-do-like-em-javascript). `LIKE` não precisa de um motor de regex. Os operadores `~` e `!~` em JavaScript usam o motor que selecionar; consulte [Motor de Regex do JavaScript](#motor-de-regex-do-javascript).
 
 :::note
-StarRocks `ILIKE` requer a versao 2.5 ou posterior.
+O `ILIKE` do StarRocks requer a versão 2.5 ou posterior.
 :::
+
+### Limite de Trabalho do LIKE em JavaScript
+
+O matcher JavaScript divide um padrão em cada `%` e procura as partes da esquerda para a direita. Para quase todos os padrões, o trabalho é linear no comprimento do valor mais o comprimento do padrão. Isto inclui cada padrão em que uma parte é apenas texto literal ou apenas `_`, como `%error%`, `api-%-prod` ou `E__`, e cada padrão sem `%`.
+
+Um tipo de padrão pode precisar de mais trabalho: uma parte que mistura texto literal e `_` e que está entre dois `%`, como `%a_b%`, quando o seu texto ocorre muitas vezes no valor. O matcher conta as comparações de caracteres dessa procura. Quando uma comparação de um valor usa mais de `maxLikeSteps` dessas comparações, o matcher lança um `FlyqlError` (código `like_work_limit_exceeded`), pelo que um padrão que vem de um utilizador não pode bloquear o event loop. O valor predefinido é `DEFAULT_MAX_LIKE_STEPS`, que é 10,000,000, algumas dezenas de milissegundos de trabalho. Os padrões e valores habituais não chegam perto dele.
+
+Defina o limite com a opção `maxLikeSteps` de `match()` ou de `Evaluator`. Zero ou menos remove o limite; faça-o apenas se confiar na origem dos padrões.
+
+```javascript
+import { match, DEFAULT_MAX_LIKE_STEPS } from 'flyql/matcher'
+
+match("message like '%a_b%'", data) // limit: DEFAULT_MAX_LIKE_STEPS
+match("message like '%a_b%'", data, null, { maxLikeSteps: 100_000 }) // lower limit
+match("message like '%a_b%'", data, null, { maxLikeSteps: 0 }) // no limit
+```
+
+Os matchers Python e Go avaliam `LIKE` com um motor RE2, que é linear, e não têm essa opção.
 
 ## Exemplos
 

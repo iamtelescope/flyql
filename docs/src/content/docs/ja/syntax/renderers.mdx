@@ -3,7 +3,9 @@ title: Renderers
 description: エイリアス付き SELECT カラムに表示メタデータを付与する（生成される SQL には影響しません）
 ---
 
-Renderers はエイリアス付き SELECT カラムに表示メタデータを付与します。flyql によってパースおよびバリデーションされますが、**SQL や matcher の出力には一切影響しません**。値を変換する [transformers](/syntax/transformers/) とは異なり、renderers はアプリケーションが値をどのようにレンダリングするかを記述するものであり、解釈は完全にアプリケーション側の責任です。
+Renderers はエイリアス付き SELECT カラムに表示メタデータを付与します。
+flyql によってパースおよびバリデーションされますが、**SQL や matcher の出力には一切影響しません**。
+データベースが返す内容を変える [transformers](/ja/syntax/transformers/) とは異なり、renderers はアプリケーションが値をどのようにレンダリングするかを記述するものであり、解釈は完全にアプリケーション側の責任です。
 
 ## エイリアス後のパイプ構文
 
@@ -23,7 +25,8 @@ url as link|href("http://{{value}}")
 url as link|href("http://{{value}}")|badge("info")
 ```
 
-Renderers は左から右へ順番にパースされ、順序付きリストとして格納されます。チェーンのセマンティクスは完全にアプリケーション側に委ねられており、flyql は renderers に対して入出力型システムを課しません。
+Renderers は左から右へ順番にパースされ、順序付きリストになります。
+チェーンのセマンティクスは完全にアプリケーション側に委ねられており、flyql は renderers に対して入出力の型システムを課しません。
 
 ## Renderers と transformers の併用
 
@@ -33,11 +36,12 @@ Transformers はエイリアスの前に実行され、renderers はエイリア
 url|upper as u|href("https://{{value}}")
 ```
 
-transformer `upper` は生成される SQL に影響します。renderer `href` は影響しません。
+transformer `upper` は生成される SQL に影響します。
+renderer `href` は影響しません。
 
 ## 引数なしの renderers
 
-引数なしの renderers は、引数なしの transformers と同じ構文でパースされます。
+引数なしの renderers は、引数なしの transformers と同じようにパースされます。
 
 ```
 url as link|plain
@@ -45,7 +49,7 @@ url as link|plain
 
 ## Renderers の有効化
 
-Renderer のパースは parser のケーパビリティフラグによるオプトイン方式です。
+renderer のパースは、parser のケーパビリティフラグで明示的に有効にします。
 
 **Python**
 ```python
@@ -56,7 +60,7 @@ cols = parse('url as link|href("/{{value}}")',
 
 **Go**
 ```go
-import "github.com/iamtelescope/flyql/golang/columns"
+import "github.com/iamtelescope/flyql/golang/v2/columns"
 caps := columns.Capabilities{Transformers: true, Renderers: true}
 cols, _ := columns.Parse(`url as link|href("/{{value}}")`, caps)
 ```
@@ -72,19 +76,22 @@ const cols = parse('url as link|href("/{{value}}")',
 
 ## デフォルトの空レジストリ
 
-4 つの組み込み transformer（`upper`、`lower`、`len`、`split`）を含む [`TransformerRegistry.default_registry()`](/advanced/custom-transformers/) とは異なり、`RendererRegistry.default_registry()` は**設計上空**です。flyql コアはレンダリング技術（HTML、markdown、React、Vue など）について一切仮定しません。バリデーターが renderer を認識できるようにするには、[独自の renderers を登録](/advanced/custom-renderers/)する必要があります。
+4 つの組み込み transformer（`upper`、`lower`、`len`、`split`）を含む [`TransformerRegistry.default_registry()`](/ja/advanced/custom-transformers/) とは異なり、`RendererRegistry.default_registry()` は**設計上、空**です。
+flyql コアは、レンダリング技術（HTML、markdown、React、Vue など）について一切仮定しません。
+validator が renderer を認識できるようにするには、先に[独自の renderers を登録](/ja/advanced/custom-renderers/)する必要があります。
 
-つまり、renderer をバリデーターや editor で有効に使うにはレジストリを提供する必要があり、そうでなければ参照されたすべての renderer が `unknown_renderer` 診断を生成します。
+つまり、renderer を validator やエディタで役立てるには、レジストリを提供する必要があります。
+提供しない場合、参照されたすべての renderer が `unknown_renderer` 診断を生成します。
 
 ## Renderers と transformers の比較
 
 | 観点                      | Transformers         | Renderers            |
 | ------------------------- | -------------------- | -------------------- |
 | 構文上の位置              | エイリアスの前       | エイリアスの**後**   |
-| 生成される SQL に影響     | はい                 | **いいえ**           |
-| matcher の出力に影響      | はい                 | **いいえ**           |
+| 生成される SQL に影響     | あり                 | **なし**             |
+| matcher の出力に影響      | あり                 | **なし**             |
 | デフォルトレジストリ      | 4 つの組み込み       | 空                   |
-| 入出力型システム          | あり（チェーン型付け）| なし                |
+| 入出力の型システム        | あり（チェーンの型付け）| なし              |
 | 解釈                      | flyql が実行         | アプリが実行         |
 
-[Custom Renderers](/advanced/custom-renderers/) で登録方法とバリデーションフックを確認してください。
+登録とバリデーションフックについては、[カスタム Renderers](/ja/advanced/custom-renderers/) を参照してください。

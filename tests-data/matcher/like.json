@@ -4,6 +4,24 @@
   "test_suite": "like",
   "tests": [
     {
+      "name": "like_many_wildcards_no_match",
+      "query": "msg like '%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%b'",
+      "data": {"msg": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!"},
+      "expected": false
+    },
+    {
+      "name": "like_many_wildcards_match",
+      "query": "msg like '%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%b'",
+      "data": {"msg": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab"},
+      "expected": true
+    },
+    {
+      "name": "ilike_many_wildcards_no_match",
+      "query": "msg ilike '%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%a%b'",
+      "data": {"msg": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA!"},
+      "expected": false
+    },
+    {
       "name": "like_suffix_match",
       "query": "msg like 'hello%'",
       "data": {"msg": "hello world"},

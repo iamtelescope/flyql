@@ -1,9 +1,9 @@
 ---
-title: Выбор колонок
-description: Компонент FlyqlColumns для редактирования списка колонок
+title: Компонент колонок
+description: Компонент FlyqlColumns для редактирования выражений колонок
 ---
 
-Компонент `FlyqlColumns` предоставляет отдельное поле ввода для выражений столбцов — выбор, фильтрация и применение трансформеров к столбцам.
+Компонент `FlyqlColumns` предоставляет отдельное поле ввода для выражений колонок — выбора, фильтрации колонок и применения к ним трансформеров.
 
 ## Быстрое подключение
 
@@ -41,23 +41,47 @@ function onParsed(parsed) {
 | Prop | Тип | По умолчанию | Описание |
 |------|-----|--------------|----------|
 | `modelValue` | `String` | `''` | Текст выражения (v-model) |
-| `columns` | `Object` | `{}` | [Схема столбцов](/ru/editor/schema/) |
+| `columns` | `Object` | `{}` | [Схема](/ru/editor/schema/) колонок |
 | `capabilities` | `Object` | `null` | Возможности парсера (например, `{ transformers: true }`) |
-| `onKeyDiscovery` | `Function` | `null` | Функция обратного вызова для удалённого обнаружения ключей |
-| `placeholder` | `String` | `''` | Текст-подсказка |
-| `autofocus` | `Boolean` | `false` | Автоматический фокус при монтировании |
+| `registry` | `TransformerRegistry` | `null` | Пользовательский реестр трансформеров (см. [Пользовательские трансформеры](/ru/advanced/custom-transformers/)) |
+| `rendererRegistry` | `RendererRegistry` | `null` | Пользовательский реестр рендереров (см. [Пользовательские рендереры](/ru/advanced/custom-renderers/)). При `null` редактор полностью отключает разбор рендереров; передача любого реестра (даже пустого) включает грамматику `\|` после алиаса. |
+| `onKeyDiscovery` | `Function` | `null` | Обратный вызов для удалённого обнаружения ключей |
+| `placeholder` | `String` | `''` | Текст плейсхолдера |
+| `autofocus` | `Boolean` | `false` | Автофокус при монтировании |
 | `debug` | `Boolean` | `false` | Отладочное логирование |
-| `dark` | `Boolean` | `false` | Включить тёмную тему ([см. темы](/ru/editor/theming/)) |
+| `dark` | `Boolean` | `false` | Включить тёмную тему ([см. раздел о темах](/ru/editor/theming/)) |
 | `label` | `String` | `''` | Текст внутри поля, слева от запроса |
 | `icon` | `String \| Object \| Function \| Boolean` | `null` | Иконка перед подписью: строка выводится как текст, компонент — как есть, `false` убирает её |
 | `multiline` | `Boolean` | `true` | Разрешить многострочный ввод. При `false` переносы строк заменяются пробелами, а поле остаётся однострочным |
-| `hasClear` | `Boolean` | `false` | Показывать кнопку очистки у правого края; появляется, только когда в поле есть значение |
+| `hasClear` | `Boolean` | `false` | Показывать кнопку очистки у конечного края; она появляется, только когда в поле есть значение |
 | `clearButtonLabel` | `String` | `'Clear'` | Доступное имя кнопки очистки |
-| `panelContainer` | `String \| Object` | `'body'` | Куда портировать панель подсказок: селектор или элемент. По умолчанию `body` |
+| `panelContainer` | `String \| Object` | `'body'` | Куда переносить (через портал) панель подсказок: селектор или элемент. По умолчанию `body` |
+
+### Пример — с реестром рендереров
+
+```vue
+<script setup>
+import { FlyqlColumns } from 'flyql-vue'
+import { Renderer, RendererRegistry, ArgSpec } from 'flyql/renderers'
+import { Type } from 'flyql'
+
+class HrefRenderer extends Renderer {
+    get name() { return 'href' }
+    get argSchema() { return [new ArgSpec(Type.String, true)] }
+}
+
+const rendererRegistry = new RendererRegistry()
+rendererRegistry.register(new HrefRenderer())
+</script>
+
+<template>
+  <FlyqlColumns v-model="query" :columns="schema" :renderer-registry="rendererRegistry" />
+</template>
+```
 
 ## Подпись и иконка
 
-`label` и `icon` занимают общее место слева в поле, перед текстом запроса. Клик по любому из них ставит фокус в поле ввода, а слишком длинная подпись обрезается многоточием на половине ширины поля, а не сжимает ввод. Текстовый `label` также становится доступным именем поля, заменяя стандартный `aria-label` компонента.
+`label` и `icon` занимают общее место слева в поле, перед текстом запроса. Клик по любому из них ставит фокус в поле ввода, а слишком длинная подпись обрезается многоточием на половине ширины поля и не сжимает поле ввода. Текстовый `label` также становится доступным именем поля ввода, заменяя стандартный `aria-label` компонента.
 
 ```vue
 <template>
@@ -84,24 +108,24 @@ function onParsed(parsed) {
 | Событие | Данные | Описание |
 |---------|--------|----------|
 | `update:modelValue` | `string` | Текст выражения изменился (v-model) |
-| `update:parsed` | `ParsedColumn[]` | Обновлён разобранный массив столбцов |
+| `update:parsed` | `ParsedColumn[]` | Массив разобранных колонок обновлён |
 | `submit` | — | Пользователь нажал Ctrl/Cmd+Enter |
 | `parse-error` | `string` | Сообщение об ошибке разбора |
 | `focus` | — | Компонент получил фокус |
 | `blur` | — | Компонент потерял фокус |
 
-## Доступные методы
+## Публичные методы
 
 | Метод | Возвращает | Описание |
 |-------|------------|----------|
 | `focus()` | — | Установить фокус на поле ввода |
 | `blur()` | — | Снять фокус с поля ввода |
 | `getQueryStatus()` | `{ valid: boolean, message: string }` | Проверить выражение |
-| `getParsedColumns()` | `ParsedColumn[]` | Получить разобранный массив столбцов |
+| `getParsedColumns()` | `ParsedColumn[]` | Получить массив разобранных колонок |
 
-## Синтаксис выражений столбцов
+## Синтаксис выражений колонок
 
-Выражения столбцов используют формат через запятую с опциональными трансформерами и псевдонимами:
+Выражения колонок записываются через запятую с необязательными трансформерами и алиасами:
 
 ```
 message, status|upper, host as h, metadata.labels.env
@@ -109,9 +133,9 @@ message, status|upper, host as h, metadata.labels.env
 
 | Часть | Синтаксис | Пример |
 |-------|-----------|--------|
-| Столбец | `name` | `message` |
+| Колонка | `name` | `message` |
 | Трансформер | `name\|transformer` | `status\|upper` |
 | Трансформер с аргументами | `name\|transformer(arg)` | `name\|truncate(50)` |
-| Псевдоним | `name as alias` | `host as h` |
-| Вложенный ключ | `parent.child` | `metadata.labels.env` |
+| Алиас | `name as alias` | `host as h` |
+| Вложенный путь | `parent.child` | `metadata.labels.env` |
 | Цепочка трансформеров | `name\|t1\|t2` | `msg\|lower\|truncate(100)` |

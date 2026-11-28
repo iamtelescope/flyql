@@ -3,6 +3,7 @@ package flyql
 import (
 	"errors"
 	"regexp"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -58,31 +59,30 @@ func Tokenize(text, mode string) ([]Token, error) {
 
 	tokens := make([]Token, 0)
 	if len(typed) > 0 {
-		curText := string(typed[0].Value)
+		var curText strings.Builder
+		curText.WriteRune(typed[0].Value)
 		curType := typed[0].Type
 		curStart := typed[0].Pos
+		flush := func() {
+			text := curText.String()
+			tokens = append(tokens, Token{
+				Text:  text,
+				Type:  curType,
+				Start: curStart,
+				End:   curStart + utf8.RuneCountInString(text),
+			})
+			curText.Reset()
+		}
 		for i := 1; i < len(typed); i++ {
 			c := typed[i]
-			if c.Type == curType {
-				curText += string(c.Value)
-			} else {
-				tokens = append(tokens, Token{
-					Text:  curText,
-					Type:  curType,
-					Start: curStart,
-					End:   curStart + utf8.RuneCountInString(curText),
-				})
-				curText = string(c.Value)
+			if c.Type != curType {
+				flush()
 				curType = c.Type
 				curStart = c.Pos
 			}
+			curText.WriteRune(c.Value)
 		}
-		tokens = append(tokens, Token{
-			Text:  curText,
-			Type:  curType,
-			Start: curStart,
-			End:   curStart + utf8.RuneCountInString(curText),
-		})
+		flush()
 	}
 
 	for i := range tokens {

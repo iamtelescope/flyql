@@ -3,66 +3,66 @@ title: Справочник ошибок
 description: Как читать диагностики и ошибки парсера flyql
 ---
 
-{/* generated translation; review pending */}
-
 import { Tabs, TabItem } from '@astrojs/starlight/components'
 
-flyql поставляет единый реестр всех диагностических кодов и errno парсера. Реестр -- единственный источник истины, который держит Python, JavaScript и Go синхронизированными, и каждый `Diagnostic` или ошибка парсера, которые видит потребитель, несут опциональную ссылку на него.
+flyql поставляет единый реестр всех диагностических кодов и errno парсера. Реестр — единственный источник истины, который держит Python, JavaScript и Go синхронизированными, и каждый `Diagnostic` или ошибка парсера, которые видит потребитель, несут опциональную ссылку на него.
 
 ## Реестр ошибок
 
-The file `errors/registry.json` enumerates every error flyql can raise or report. Each entry has:
+Файл `errors/registry.json` перечисляет все ошибки, которые flyql может вызвать или сообщить. У каждой записи есть:
 
-- a `name` (symbolic, e.g. `ERR_KEY_PARSE_FAILED`, `CODE_UNKNOWN_COLUMN`)
-- a canonical `message` template
-- an optional `description` (human-readable context)
-- an optional `dynamic_message` flag (true when the runtime message interpolates context the template doesn't show)
+- `name` (символьное имя, например `ERR_KEY_PARSE_FAILED`, `CODE_UNKNOWN_COLUMN`)
+- канонический шаблон `message`
+- необязательное `description` (понятный человеку контекст)
+- необязательный флаг `dynamic_message` (true, когда сообщение времени выполнения подставляет контекст, которого нет в шаблоне)
 
-A codegen step (`make generate-errors`) produces per-language modules from the registry — constants, message maps, and a `REGISTRY` map of `ErrorEntry` records — so consumers never read the JSON at runtime.
+Шаг кодогенерации (`make generate-errors`) создаёт из реестра модули для каждого языка — константы, карты сообщений и карту `REGISTRY` с записями `ErrorEntry`, — поэтому потребители никогда не читают JSON во время выполнения.
 
-The registry has four categories:
+В реестре четыре категории:
 
-| Category | Code type | Used by |
+| Категория | Тип кода | Где используется |
 |---|---|---|
-| `core_parser` | int | `Parser.parse()` errors |
-| `columns_parser` | int | `columns.Parser.parse()` errors |
-| `validator` | string | `diagnose()` (core + columns validators) |
-| `matcher` | string | `Evaluator` runtime errors (Python only — JS uses native `RegExp`, Go uses stdlib `regexp`) |
+| `core_parser` | int | ошибки `Parser.parse()` |
+| `columns_parser` | int | ошибки `columns.Parser.parse()` |
+| `validator` | string | `diagnose()` (валидаторы ядра и колонок) |
+| `matcher` | string | ошибки времени выполнения `Evaluator`: `re2_missing` (Python, без extra `[re2]`), `regex_engine_missing` (JavaScript, без опции `regexEngine`) и `like_work_limit_exceeded` (JavaScript, сравнение `like` использовало больше `maxLikeSteps` шагов). Go использует `regexp` из стандартной библиотеки, и таких ошибок у него нет |
 
-The `matcher` category does **not** ship a `REGISTRY` map — matcher raises plain `FlyqlError`, not `Diagnostic` or `ParserError`. Other categories all expose `*_REGISTRY` (Py/JS) or `*Registry` (Go).
+Категория `matcher` **не** поставляет карту `REGISTRY` — матчер вызывает обычный `FlyqlError`, а не `Diagnostic` или `ParserError`. Все остальные категории предоставляют `*_REGISTRY` (Py/JS) или `*Registry` (Go).
 
 ## Чтение Diagnostic
 
-Validators return `Diagnostic` instances. The shape is identical across languages, with the registry entry on the `error` field (Py/JS) or `Entry` field (Go — the rename avoids a clash with the `Error()` method on Go error types).
+Валидаторы возвращают экземпляры `Diagnostic`. Их форма одинакова во всех языках, а запись реестра находится в поле `error` (Py/JS) или в поле `Entry` (Go — переименование исключает конфликт с методом `Error()` типов ошибок Go).
 
-| Field | Type | Meaning |
+| Поле | Тип | Значение |
 |---|---|---|
-| `range` | `Range` | source span the user must edit to fix the issue |
-| `message` | `string` | rich, interpolated message (e.g. `"column 'foo' is not defined"`) |
-| `severity` | `"error" \| "warning"` | severity level decided at the emit site |
-| `code` | `string` | short identifier (e.g. `"unknown_column"`) |
-| `error` / `Entry` | `ErrorEntry?` | registry entry for this `code`, or `null`/zero-value if the code isn't in the registry |
+| `range` | `Range` | диапазон исходного текста, который пользователь должен изменить, чтобы устранить проблему |
+| `message` | `string` | подробное сообщение с подставленными значениями (например, `"column 'foo' is not defined"`) |
+| `severity` | `"error" \| "warning"` | уровень серьёзности, который задаётся в месте выдачи диагностики |
+| `code` | `string` | короткий идентификатор (например, `"unknown_column"`) |
+| `error` / `Entry` | `ErrorEntry?` | запись реестра для этого `code` либо `null`/нулевое значение, если кода нет в реестре |
 
-The nested `ErrorEntry` shape:
+Значения `range` во всех языках — это смещения в кодовых точках Unicode, в тех же единицах, что и у [токенизатора](/ru/advanced/tokenize/): каждый символ увеличивает смещение на единицу. Это относится и к диапазонам сегментов ключа и трансформеров внутри ключа с не-ASCII символами, и к диапазонам, которые сообщает парсер списка колонок в Go.
 
-| Field | Type | Meaning |
+Форма вложенной записи `ErrorEntry`:
+
+| Поле | Тип | Значение |
 |---|---|---|
-| `code` | `int \| string` | same as the parent diagnostic's `code` (parsers use ints) |
-| `name` | `string` | symbolic name for static lookup (e.g. `"CODE_UNKNOWN_COLUMN"`) |
-| `message` | `string` | canonical registry template (un-interpolated) |
-| `description` | `string` | longer human-readable context (often empty until backfilled) |
-| `dynamic_message` / `dynamicMessage` / `DynamicMessage` | `bool` | true when the runtime message carries context the template doesn't |
+| `code` | `int \| string` | то же, что `code` родительской диагностики (парсеры используют целые числа) |
+| `name` | `string` | символьное имя для статического поиска (например, `"CODE_UNKNOWN_COLUMN"`) |
+| `message` | `string` | канонический шаблон из реестра (без подстановок) |
+| `description` | `string` | более длинный, понятный человеку контекст (часто пуст, пока не заполнен) |
+| `dynamic_message` / `dynamicMessage` / `DynamicMessage` | `bool` | true, когда сообщение времени выполнения несёт контекст, которого нет в шаблоне |
 
 ## Чтение ParserError
 
-`ParserError` (Py/JS) and `*ParseError` / `*ParserError` (Go) carry the same registry pointer:
+`ParserError` (Py/JS) и `*ParseError` / `*ParserError` (Go) несут тот же указатель на реестр:
 
-| Field | Type | Meaning |
+| Поле | Тип | Значение |
 |---|---|---|
-| `errno` (Py/JS) / `Code` (Go) | `int` | numeric error code |
-| `message` (Py/JS) / `Message` (Go) | `string` | rich runtime message |
-| `range` (Py/JS) / `Range` (Go) | `Range?` | source span (core parser only — columns parser does not report a range) |
-| `error` (Py/JS) / `Entry` (Go) | `ErrorEntry` (`?` in Py/JS) | registry entry, populated at the terminal raise/return site |
+| `errno` (Py/JS) / `Code` (Go) | `int` | числовой код ошибки |
+| `message` (Py/JS) / `Message` (Go) | `string` | подробное сообщение времени выполнения |
+| `range` (Py/JS) / `Range` (Go) | `Range?` | диапазон исходного текста (только парсер ядра — парсер колонок диапазон не сообщает) |
+| `error` (Py/JS) / `Entry` (Go) | `ErrorEntry` (`?` в Py/JS) | запись реестра, заполняется в конечной точке вызова/возврата ошибки |
 
 ## Примеры использования
 
@@ -125,7 +125,7 @@ for (const d of diagnose(parse("foo='X'").root, schema)) {
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang"
+    flyql "github.com/iamtelescope/flyql/golang/v2"
 )
 
 result, err := flyql.Parse("a=")
@@ -153,32 +153,32 @@ for _, d := range flyql.Diagnose(ast.Root, schema, nil) {
 </TabItem>
 </Tabs>
 
-Note the field-name asymmetry: Go uses `Entry`; Python and JavaScript use `error`. Go convention reserves the field/method name `Error` for the `Error() string` method on error types, so the registry pointer lives under `Entry`.
+Обратите внимание на асимметрию имён полей: Go использует `Entry`, а Python и JavaScript — `error`. По соглашению Go имя поля/метода `Error` зарезервировано для метода `Error() string` типов ошибок, поэтому указатель на реестр находится в `Entry`.
 
 ## Коды с динамическим сообщением
 
-Some entries carry `dynamic_message: true`. For these, the runtime `message` interpolates context the registry template doesn't capture. Examples:
+Некоторые записи имеют `dynamic_message: true`. Для них `message` времени выполнения подставляет контекст, которого нет в шаблоне реестра. Примеры:
 
-- `ERR_UNEXPECTED_EOF` template: `"unexpected EOF"`. Runtime: `"unexpected EOF after 'not'"`.
-- `ERR_KEY_PARSE_FAILED` template: `"key parsing failed"`. Runtime: the wrapped key parser's specific message.
+- Шаблон `ERR_UNEXPECTED_EOF`: `"unexpected EOF"`. Во время выполнения: `"unexpected EOF after 'not'"`.
+- Шаблон `ERR_KEY_PARSE_FAILED`: `"key parsing failed"`. Во время выполнения: конкретное сообщение вложенного парсера ключа.
 
-Consumer contract:
+Контракт для потребителя:
 
-- **Tooltips and human-facing display**: prefer the runtime `message`. Use `error.description` (when non-empty) as supplementary context.
-- **Aggregation, grouping, structured logging**: use `error.code` as the key. Use `error.message` only when you need the canonical template for log fingerprints.
-- **Static analysis or doc deep-linking**: use `error.name` (symbolic) — the most stable identifier across releases.
+- **Всплывающие подсказки и отображение для человека**: предпочитайте `message` времени выполнения. Используйте `error.description` (если оно не пустое) как дополнительный контекст.
+- **Агрегация, группировка, структурированное логирование**: используйте `error.code` как ключ. Используйте `error.message`, только когда нужен канонический шаблон для отпечатков логов.
+- **Статический анализ или прямые ссылки на документацию**: используйте `error.name` (символьное имя) — самый стабильный идентификатор между релизами.
 
 ## Опциональное поле `error`
 
-The `error` / `Entry` field is **optional** — it can be missing (`null` in Py/JS, zero-value `ErrorEntry{}` in Go) when:
+Поле `error` / `Entry` **опционально** — оно может отсутствовать (`null` в Py/JS, нулевое значение `ErrorEntry{}` в Go), когда:
 
-- User code constructs a `Diagnostic` directly with a code that isn't in the registry (e.g. flyql-vue editor wiring with codes like `"syntax"` or `"deprecated"`).
-- Renderer extension hooks return user-supplied diagnostics with custom codes.
-- External callers construct a `ParserError` without passing the new arg.
+- Пользовательский код создаёт `Diagnostic` напрямую с кодом, которого нет в реестре (например, обвязка редактора flyql-vue с кодами вроде `"syntax"` или `"deprecated"`).
+- Хуки расширения рендереров возвращают пользовательские диагностики с собственными кодами.
+- Внешний код создаёт `ParserError`, не передавая новый аргумент.
 
-Internal validators and parsers always populate the field via centralized helpers (`make_diag` Py / `makeDiag` JS / `MakeDiag` Go). On registry miss the helpers return the diagnostic with `error=None` / `error=null` / zero-value `Entry` rather than panicking. Drift between code constants and the registry is caught at build time by the parity tests.
+Внутренние валидаторы и парсеры всегда заполняют поле через централизованные вспомогательные функции (`make_diag` в Py / `makeDiag` в JS / `MakeDiag` в Go). Если кода нет в реестре, эти функции возвращают диагностику с `error=None` / `error=null` / нулевым значением `Entry`, а не паникуют. Расхождение между константами кодов и реестром выявляют тесты паритета на этапе сборки.
 
-Defensive consumer pattern:
+Защитный шаблон для потребителя:
 
 <Tabs syncKey="lang">
 <TabItem label="Python">
@@ -214,13 +214,13 @@ if d.Entry.Name != "" {
 
 ## Категории кратко
 
-| Category | Code type | Holds | REGISTRY emitted |
+| Категория | Тип кода | Что содержит | REGISTRY создаётся |
 |---|---|---|---|
-| `core_parser` | `int` | parser errnos surfaced by `ParserError` / `*ParseError` | yes |
-| `columns_parser` | `int` | columns parser errnos | yes |
-| `validator` | `string` | validator diagnostic codes (12 entries) | yes |
-| `matcher` | `string` | matcher runtime errors (Python only) | no — matcher raises `FlyqlError` |
+| `core_parser` | `int` | errno парсера, которые выдают `ParserError` / `*ParseError` | да |
+| `columns_parser` | `int` | errno парсера колонок | да |
+| `validator` | `string` | диагностические коды валидатора (12 записей) | да |
+| `matcher` | `string` | ошибки времени выполнения матчера (`re2_missing` в Python, `regex_engine_missing` и `like_work_limit_exceeded` в JavaScript) | нет — матчер вызывает `FlyqlError` |
 
 ## Полный список кодов
 
-The complete list of names, messages, and descriptions lives in [`errors/registry.json`](https://github.com/iamtelescope/flyql/blob/main/errors/registry.json) in the repository. Auto-rendering this list from the registry at docs build time is planned future work.
+Полный список имён, сообщений и описаний находится в файле [`errors/registry.json`](https://github.com/iamtelescope/flyql/blob/main/errors/registry.json) в репозитории. Автоматическая генерация этого списка из реестра при сборке документации запланирована на будущее.

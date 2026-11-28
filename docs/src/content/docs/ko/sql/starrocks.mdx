@@ -8,6 +8,7 @@ import SqlExamplesTable from '../../../../components/SqlExamplesTable.astro'
 import { rows as basicExamples } from '../../../../snippets/sql/starrocks/basic-examples.js'
 import { rows as booleanOperators } from '../../../../snippets/sql/starrocks/boolean-operators.js'
 import { rows as listMembership } from '../../../../snippets/sql/starrocks/list-membership.js'
+import { rows as truthyChecks } from '../../../../snippets/sql/starrocks/truthy-checks.js'
 import { rows as containment } from '../../../../snippets/sql/starrocks/containment.js'
 import { rows as jsonNative } from '../../../../snippets/sql/starrocks/json-native.js'
 import { rows as jsonString } from '../../../../snippets/sql/starrocks/json-string.js'
@@ -15,73 +16,96 @@ import { rows as mapColumns } from '../../../../snippets/sql/starrocks/map-colum
 import { rows as arrayColumns } from '../../../../snippets/sql/starrocks/array-columns.js'
 import { rows as transformers } from '../../../../snippets/sql/starrocks/transformers.js'
 
-StarRocks SQL은 identifier를 backtick으로 감싸며, regex에는 `regexp()`, JSON 접근에는 JSON 문자열화된 key와 함께 `->`를 사용합니다.
+StarRocks SQL은 식별자를 백틱으로 감싸며, regex에는 `regexp()`, JSON 접근에는 JSON 문자열로 변환한 키와 함께 `->`를 사용합니다.
 
 ## 기본 예제
 
-<SqlExamplesTable rows={basicExamples} />
+<SqlExamplesTable rows={basicExamples} sqlHeader="생성된 SQL" />
 
 ## 불리언 연산자
 
-<SqlExamplesTable rows={booleanOperators} />
+<SqlExamplesTable rows={booleanOperators} sqlHeader="생성된 SQL" />
 
 ## 리스트 멤버십
 
-<SqlExamplesTable rows={listMembership} />
+<SqlExamplesTable rows={listMembership} sqlHeader="생성된 SQL" />
+
+## Truthy 검사
+
+단독 컬럼 참조(`active`, `not active`)는 타입을 고려한 SQL을 생성합니다. 무엇을 falsy로 볼지는 컬럼 타입마다 다르므로, 하나로 통일된 "truthy 여부" 표현식은 없습니다.
+
+<SqlExamplesTable
+    rows={truthyChecks}
+    sqlHeader="생성된 SQL"
+    metaHeader="컬럼 타입"
+    metaLabels={['String', 'Int / Float', 'Bool', 'Date', '부정된 String']}
+/>
 
 ## 포함 검사 (`has` / `not has`)
 
-<FlyqlToken type="operator">has</FlyqlToken> operator는 column 타입에 따라 서로 다른 SQL을 생성합니다.
+<FlyqlToken type="operator">has</FlyqlToken> 연산자는 컬럼 타입에 따라 서로 다른 SQL을 생성합니다.
 
 <SqlExamplesTable
     rows={containment}
-    metaHeader="Column Type"
-    metaLabels={["String", "String (negated)", "Array", "Array (negated)", "Map", "Map (negated)", "Native JSON"]}
+    sqlHeader="생성된 SQL"
+    metaHeader="컬럼 타입"
+    metaLabels={[
+        'String',
+        'String (부정)',
+        'Array',
+        'Array (부정)',
+        'Map',
+        'Map (부정)',
+        '네이티브 JSON',
+    ]}
 />
 
-## JSON Columns
+## JSON 컬럼
 
-StarRocks는 두 가지 JSON column 타입을 지원하며, 생성되는 SQL도 서로 다릅니다.
+StarRocks는 두 가지 JSON 컬럼 타입을 지원하며, 생성되는 SQL도 서로 다릅니다.
 
-### Native JSON Type
+### 네이티브 JSON 타입
 
-native JSON column은 JSON 문자열화된 key와 함께 `->` operator를 사용합니다.
+네이티브 JSON 컬럼은 JSON 문자열로 변환한 키와 함께 `->` 연산자를 사용합니다.
 
-<SqlExamplesTable rows={jsonNative} />
+<SqlExamplesTable rows={jsonNative} sqlHeader="생성된 SQL" />
 
-### JSON String Type
+### JSON 문자열 타입
 
-문자열로 JSON을 저장하는 column은 순회 전에 `parse_json()`이 필요합니다.
+JSON을 문자열로 저장하는 컬럼(합성 원시 타입 `jsonstring`으로 선언)은 순회 전에 `parse_json()`이 필요합니다.
 
-<SqlExamplesTable rows={jsonString} />
+<SqlExamplesTable rows={jsonString} sqlHeader="생성된 SQL" />
+
+## Struct 컬럼
+
+`STRUCT` 컬럼에 대한 경로는 필드마다 백틱으로 감싼 식별자 하나씩으로 출력됩니다. `object.a.b`는 `` `object`.`a`.`b` ``가 됩니다. 필드 이름은 쿼리 텍스트에서 오기 때문에 하나씩 따로 따옴표 처리하며, 이름 안의 백틱은 두 번 씁니다. `` object."a`b" `` 같은 따옴표로 감싼 세그먼트는 ``` `object`.`a``b` ```가 됩니다. 이 텍스트는 하나의 필드 이름으로 남으며 SQL이 될 수 없습니다.
 
 ## 중첩 복합 타입
 
-StarRocks 제너레이터는 세그먼트 경로를 하나의 컨테이너 타입에 속한 것으로 처리하며, 현재 `Map(K, Struct)`, `Array(Map)`, 또는 자기 자신이 `Map`/`Array`인 `Struct` 필드와 같은 혼합 중첩을 내려가지 않습니다. 이런 컬럼의 경우 경로를 평평하게 만들거나 내부 값을 별도 컬럼으로 노출하세요.
+StarRocks 생성기는 세그먼트로 나뉜 경로를 하나의 컨테이너 타입에 속한 것으로 처리합니다. 현재는 `Map(K, Struct)`, `Array(Map)`, 또는 그 자체가 `Map`/`Array`인 `Struct` 필드와 같은 혼합 중첩을 따라 내려가지 않습니다. 이런 컬럼은 경로를 평탄화하거나 내부 값을 별도 컬럼으로 노출하세요.
 
-## Map Columns
+## Map 컬럼
 
-Map column은 bracket 표기와 직접 비교를 사용합니다.
+Map 컬럼은 대괄호 표기법과 직접 비교를 사용합니다.
 
-<SqlExamplesTable rows={mapColumns} />
+<SqlExamplesTable rows={mapColumns} sqlHeader="생성된 SQL" />
 
-## Array Columns
+## Array 컬럼
 
-FlyQL의 배열 인덱스는 0 기반이며, StarRocks 배열은 SQL 계층에서 1 기반이므로 StarRocks 생성기는 SQL을 생성할 때 인덱스에 1을 더합니다.
+FlyQL의 배열 인덱스는 0부터 시작합니다. StarRocks 배열은 SQL 계층에서 1부터 시작하므로, StarRocks 생성기는 SQL을 출력할 때 인덱스에 1을 더합니다.
 
-<SqlExamplesTable rows={arrayColumns} />
+<SqlExamplesTable rows={arrayColumns} sqlHeader="생성된 SQL" />
 
-### Column Setup
+### 컬럼 설정
 
-{/* TODO: native-speaker review */}
-JSON 내용을 가진 text/varchar 컬럼은 ClickHouse와 동일하게 합성 원시 타입 `jsonstring`으로 선언합니다.
+내용이 유효한 JSON인 text/varchar 컬럼은 ClickHouse와 마찬가지로 합성 원시 타입 `jsonstring`으로 선언합니다.
 
 ```go
 // Go
 columns := map[string]*starrocks.Column{
     "message": starrocks.NewColumn(starrocks.ColumnDef{Name: "message", Type: "VARCHAR(255)"}),
-    "data":    starrocks.NewColumn(starrocks.ColumnDef{Name: "data", Type: "JSON"}),      // native JSON
-    "log":     starrocks.NewColumn(starrocks.ColumnDef{Name: "log", Type: "jsonstring"}),       // JSON string
+    "data":    starrocks.NewColumn(starrocks.ColumnDef{Name: "data", Type: "JSON"}),         // native JSON
+    "log":     starrocks.NewColumn(starrocks.ColumnDef{Name: "log", Type: "jsonstring"}),    // JSON-in-text
 }
 ```
 
@@ -89,13 +113,13 @@ columns := map[string]*starrocks.Column{
 // JavaScript
 const columns = {
     message: newColumn({ name: "message", type: "VARCHAR(255)" }),
-    data:    newColumn({ name: "data", type: "JSON" }),      // native JSON
-    log:     newColumn({ name: "log", type: "jsonstring" }),       // JSON string
+    data:    newColumn({ name: "data", type: "JSON" }),         // native JSON
+    log:     newColumn({ name: "log", type: "jsonstring" }),    // JSON-in-text
 }
 ```
 
 ## Transformers
 
-Transformer는 backtick으로 감싼 column 이름과 함께 StarRocks 표준 함수 호출을 생성합니다.
+Transformer는 컬럼 이름을 백틱으로 감싼 StarRocks 표준 함수 호출을 생성합니다.
 
-<SqlExamplesTable rows={transformers} />
+<SqlExamplesTable rows={transformers} sqlHeader="생성된 SQL" />

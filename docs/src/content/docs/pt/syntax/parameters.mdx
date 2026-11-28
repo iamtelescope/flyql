@@ -12,7 +12,7 @@ Esta é a forma segura de criar modelos de consultas: mantém-se o texto da cons
 
 ## Porquê Parâmetros
 
-Um caso de uso típico é uma ferramenta ou painel que executa a mesma forma de consulta com entradas diferentes:
+Um caso de utilização típico é uma ferramenta ou painel que executa a mesma forma de consulta com entradas diferentes:
 
 <FlyqlCode code={`status = $code and env = $env`} />
 
@@ -186,7 +186,7 @@ bind_params(parse("a = $x").root, {"x": 1, "y": 2})
 # FlyqlError: unused parameter: y
 ```
 
-Isto é mais estrito do que os drivers SQL típicos, que frequentemente adiam a validação de parâmetros para o momento da execução da consulta. Detetar estes erros no momento do binding mantém os enganos visíveis.
+Isto é mais estrito do que os drivers SQL típicos, que frequentemente adiam a validação de parâmetros para o momento da execução da consulta. Detetar estes erros no momento da ligação mantém os enganos visíveis.
 
 ### Parâmetros Posicionais
 

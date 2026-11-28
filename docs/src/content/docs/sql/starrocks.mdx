@@ -74,6 +74,10 @@ Columns storing JSON as a string (declared with the synthetic `jsonstring` raw t
 
 <SqlExamplesTable rows={jsonString} />
 
+## Struct Columns
+
+A path on a `STRUCT` column is emitted as one backtick-quoted identifier for each field: `object.a.b` gives `` `object`.`a`.`b` ``. The field names come from the query text, so each one is quoted separately and an embedded backtick is doubled. A quoted segment such as `` object."a`b" `` gives ``` `object`.`a``b` ```: the text stays one field name and cannot become SQL.
+
 ## Nested Complex Types
 
 The StarRocks generator treats a segmented path as belonging to a single container type — it does not currently descend through mixed nesting such as `Map(K, Struct)`, `Array(Map)`, or `Struct` fields that are themselves `Map`/`Array`. For such columns, flatten the path or expose the inner value as a separate column.

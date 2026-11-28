@@ -3,7 +3,11 @@ title: Renderers
 description: Attacher des métadonnées d'affichage aux colonnes SELECT aliasées sans affecter le SQL généré
 ---
 
-Les renderers attachent des métadonnées d'affichage aux colonnes SELECT aliasées. Ils sont analysés et validés par flyql mais **n'affectent jamais le SQL ou la sortie du matcher**. Contrairement aux [transformateurs](/syntax/transformers/), qui modifient ce que la base de données retourne, les renderers décrivent comment votre application devrait afficher une valeur — l'interprétation est entièrement de votre responsabilité.
+Les renderers attachent des métadonnées d'affichage aux colonnes SELECT aliasées. Ils sont analysés
+et validés par flyql mais **n'affectent jamais le SQL ni la sortie du matcher**. Contrairement aux
+[transformateurs](/fr/syntax/transformers/), qui modifient ce que la base de données
+retourne, les renderers décrivent comment votre application doit afficher une valeur —
+l'interprétation est entièrement de votre responsabilité.
 
 ## Syntaxe pipe post-alias
 
@@ -23,7 +27,9 @@ Empilez plusieurs renderers avec des pipes supplémentaires :
 url as link|href("http://{{value}}")|badge("info")
 ```
 
-Les renderers sont analysés de gauche à droite dans une liste ordonnée. La sémantique de chaîne est entièrement à la charge de votre application — flyql n'impose pas de système de types entrée/sortie sur les renderers.
+Les renderers sont analysés de gauche à droite dans une liste ordonnée. La sémantique de la chaîne
+est entièrement à la charge de votre application — flyql n'impose pas de système de types
+d'entrée/sortie aux renderers.
 
 ## Renderers et transformateurs ensemble
 
@@ -33,7 +39,8 @@ Les transformateurs s'exécutent avant l'alias ; les renderers après :
 url|upper as u|href("https://{{value}}")
 ```
 
-Le transformateur `upper` affecte le SQL généré. Le renderer `href` non.
+Le transformateur `upper` affecte le SQL généré. Le renderer `href` ne
+l'affecte pas.
 
 ## Renderers sans arguments
 
@@ -45,7 +52,7 @@ url as link|plain
 
 ## Activer les renderers
 
-L'analyse des renderers est opt-in via un flag de capacité du parser :
+L'analyse des renderers est optionnelle et s'active via un indicateur de capacité du parseur :
 
 **Python**
 ```python
@@ -68,13 +75,21 @@ const cols = parse('url as link|href("/{{value}}")',
     { transformers: true, renderers: true })
 ```
 
-Quand `renderers` est `false` (par défaut), un `|` post-alias lève une `ParserError` avec errno `11` et le message `"renderers are not enabled"`.
+Quand `renderers` vaut `false` (valeur par défaut), un `|` post-alias lève une
+`ParserError` avec l'errno `11` et le message `"renderers are not enabled"`.
 
 ## Registre par défaut vide
 
-Contrairement à [`TransformerRegistry.default_registry()`](/advanced/custom-transformers/), qui fournit quatre transformateurs intégrés (`upper`, `lower`, `len`, `split`), `RendererRegistry.default_registry()` est **vide par conception**. Le cœur de flyql ne fait aucune hypothèse sur votre technologie de rendu (HTML, markdown, React, Vue, etc.). Vous devez [enregistrer vos propres renderers](/advanced/custom-renderers/) avant que le validateur ne les reconnaisse.
+Contrairement à [`TransformerRegistry.default_registry()`](/fr/advanced/custom-transformers/),
+qui fournit quatre transformateurs intégrés (`upper`, `lower`, `len`, `split`),
+`RendererRegistry.default_registry()` est **vide par conception**. Le cœur de flyql
+ne fait aucune hypothèse sur votre technologie de rendu (HTML, markdown,
+React, Vue, etc.). Vous devez [enregistrer vos propres renderers](/fr/advanced/custom-renderers/)
+avant que le validateur ne les reconnaisse.
 
-Cela signifie que pour que les renderers soient utiles dans un validateur ou un éditeur, vous devez fournir un registre ; sinon chaque renderer référencé produira un diagnostic `unknown_renderer`.
+Cela signifie que pour que les renderers soient utiles dans un validateur ou un éditeur, vous
+devez fournir un registre ; sinon chaque renderer référencé produira
+un diagnostic `unknown_renderer`.
 
 ## Renderers vs. transformateurs
 
@@ -82,9 +97,10 @@ Cela signifie que pour que les renderers soient utiles dans un validateur ou un 
 | ------------------------- | -------------------- | -------------------- |
 | Position dans la syntaxe  | avant l'alias        | **après** l'alias    |
 | Affecte le SQL généré     | oui                  | **non**              |
-| Affecte la sortie matcher | oui                  | **non**              |
+| Affecte la sortie du matcher | oui               | **non**              |
 | Registre par défaut       | 4 intégrés           | vide                 |
-| Système de types E/S      | oui (typage chaîné)  | non                  |
-| Interprétation            | flyql exécute        | votre app exécute    |
+| Système de types d'entrée/sortie | oui (typage de la chaîne) | non         |
+| Interprétation            | flyql exécute        | votre application exécute |
 
-Voir [Custom Renderers](/advanced/custom-renderers/) pour l'enregistrement et les hooks de validation.
+Voir [Renderers personnalisés](/fr/advanced/custom-renderers/) pour l'enregistrement et
+les hooks de validation.

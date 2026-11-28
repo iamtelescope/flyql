@@ -41,6 +41,30 @@ Only the segments containing dots need to be quoted:
 
 Quoted identifiers also let you use [reserved words](/syntax/reserved-words/) as column names — for example, <FlyqlCode code={`"not" = 1`} inline />.
 
+## Characters in Key Names
+
+An unquoted key segment can contain:
+
+- letters of any script (Latin, Cyrillic, Greek, CJK, Arabic, and others)
+- decimal digits of any script
+- the characters `_`, `-`, `:`, `/` and `@`
+
+<FlyqlCode code={`имя = 'алиса' and данные.город = 'москва'`} />
+<FlyqlCode code={`名前 = 'x' or café = 'y'`} />
+
+All other characters need quotes. Examples are a space, a symbol such as `€`, an emoji, and a character that is not a letter or a decimal digit (`½`, `²`):
+
+<FlyqlCode code={`"unit price €" > 10`} />
+
+The same rule applies to an unquoted column reference on the value side (<FlyqlCode code={`name = имя`} inline />) and to column names and aliases in a [column list](/syntax/renderers/).
+
+The rule is the same in Python, Go, and JavaScript, with two limits:
+
+- **Python accepts some more characters** in an unquoted name. Its test is `str.isalnum()`, which also accepts numeric characters such as `½` and `Ⅷ`. Go and JavaScript accept only letters (Unicode category `L`) and decimal digits (category `Nd`). For a query that must work in all three languages, quote a name with such a character.
+- **The JavaScript column-list parser** reads UTF-16 code units. In a column list, quote a name that has a letter outside the Basic Multilingual Plane (for example `𝓐`). The JavaScript query parser does not have this limit.
+
+Each SQL generator quotes the name as its dialect requires. For example, ClickHouse accepts a bare identifier only if it is ASCII, so the ClickHouse generator emits `` `имя` `` in backticks.
+
 ## Path Depth
 
 There is no limit on nesting depth:

@@ -1,6 +1,6 @@
 ---
 title: Dialectes SQL
-description: Comment FlyQL genere du SQL pour ClickHouse, PostgreSQL et StarRocks
+description: Comment FlyQL génère du SQL pour ClickHouse, PostgreSQL et StarRocks
 ---
 
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
@@ -9,23 +9,23 @@ import SqlExamplesTable from '../../../../components/SqlExamplesTable.astro'
 import { rows as mapAccess } from '../../../../snippets/sql/shared/map-access.js'
 import { rows as arrayAccess } from '../../../../snippets/sql/shared/array-access.js'
 
-Les generateurs FlyQL produisent un fragment de clause WHERE sous forme de chaine SQL brute avec toutes les valeurs embarquees (echappees). La meme requete FlyQL genere un SQL different selon le dialecte cible.
+Les générateurs FlyQL produisent un fragment de clause WHERE sous forme de chaîne SQL brute avec toutes les valeurs embarquées (échappées). La même requête FlyQL génère un SQL différent selon le dialecte cible.
 
-## Dialectes supportes
+## Dialectes supportés
 
-- [ClickHouse](/fr/sql/clickhouse/) — pas de guillemets sur les colonnes, `match()` pour les regex, fonctions `JSONExtract` pour les chaines JSON
-- [PostgreSQL](/fr/sql/postgresql/) — identifiants entre guillemets doubles, `~` pour les regex, operateurs JSONB
-- [StarRocks](/fr/sql/starrocks/) — identifiants entre backticks, `regexp()` pour les regex, `parse_json()` pour les chaines JSON
+- [ClickHouse](/fr/sql/clickhouse/) — pas de guillemets sur les colonnes, `match()` pour les regex, fonctions `JSONExtract` pour les chaînes JSON
+- [PostgreSQL](/fr/sql/postgresql/) — identifiants entre guillemets doubles, `~` pour les regex, opérateurs JSONB
+- [StarRocks](/fr/sql/starrocks/) — identifiants entre backticks, `regexp()` pour les regex, `parse_json()` pour les chaînes JSON
 
-## Differences principales
+## Différences principales
 
-| Fonctionnalite | ClickHouse | PostgreSQL | StarRocks |
+| Fonctionnalité | ClickHouse | PostgreSQL | StarRocks |
 |---------|-----------|-----------|-----------|
-| Guillemets colonnes | Aucun | `"name"` | `` `name` `` |
+| Guillemets des colonnes | Aucun | `"name"` | `` `name` `` |
 | Regex | `match(col, 'pat')` | `"col" ~ 'pat'` | `` regexp(`col`, 'pat') `` |
-| Regex inverse | `NOT match(col, 'pat')` | `"col" !~ 'pat'` | `` NOT regexp(`col`, 'pat') `` |
+| Regex niée | `NOT match(col, 'pat')` | `"col" !~ 'pat'` | `` NOT regexp(`col`, 'pat') `` |
 | Joker | `col LIKE 'val%'` | `"col" LIKE 'val%'` | `` `col` LIKE 'val%' `` |
-| Operateurs booleens | `AND` / `OR` | `AND` / `OR` | `AND` / `OR` |
+| Opérateurs booléens | `AND` / `OR` | `AND` / `OR` | `AND` / `OR` |
 | `IN []` vide | `0` | `FALSE` | `0` |
 | `NOT IN []` vide | `1` | `TRUE` | `1` |
 | <FlyqlToken type="operator">has</FlyqlToken> sur String | `position(col, 'v') > 0` | `position('v' in "col") > 0` | `` INSTR(`col`, 'v') > 0 `` |
@@ -33,18 +33,18 @@ Les generateurs FlyQL produisent un fragment de clause WHERE sous forme de chain
 | <FlyqlToken type="operator">has</FlyqlToken> sur Map | `mapContains(col, 'k')` | `"col" ? 'k'` | `` array_contains(map_keys(`col`), 'k') `` |
 | <FlyqlToken type="operator">has</FlyqlToken> sur JSON | `JSONHas(toJSONString(col), 'k')` | `"col" ? 'k'` | `json_exists(...)` |
 
-## Acces JSON — La plus grande difference
+## Accès JSON — la plus grande différence
 
-Chaque dialecte gere les colonnes JSON imbriquees de maniere tres differente :
+Chaque dialecte gère les colonnes JSON imbriquées de manière très différente :
 
-**Entree FlyQL :** <FlyqlCode code={`data.user.name = 'john'`} inline />
+**Entrée FlyQL :** <FlyqlCode code={`data.user.name = 'john'`} inline />
 
 **ClickHouse** (colonne JSON native) :
 ```sql
 data.`user`.`name` = 'john'
 ```
 
-**ClickHouse** (JSON stocke comme chaine) :
+**ClickHouse** (JSON stocké comme chaîne) :
 ```sql
 multiIf(JSONType(data, 'user', 'name') = 'String',
   equals(JSONExtractString(data, 'user', 'name'), 'john'), 0)
@@ -63,36 +63,36 @@ multiIf(JSONType(data, 'user', 'name') = 'String',
 
 Consultez la page de chaque dialecte pour des exemples complets.
 
-## Acces aux Maps
-
-**Entree FlyQL :** <FlyqlCode code={`metadata.key1 = 'value1'`} inline />
+## Accès aux Maps
 
 <SqlExamplesTable
     rows={mapAccess}
-    metaHeader="Dialect"
+    sqlHeader="SQL généré"
+    metaHeader="Dialecte"
     metaLabels={['ClickHouse', 'PostgreSQL', 'StarRocks']}
 />
 
-ClickHouse utilise les fonctions `equals()`/`notEquals()` pour l'acces aux Maps. PostgreSQL utilise l'operateur hstore `->`. StarRocks utilise directement la notation entre crochets.
+ClickHouse utilise les fonctions `equals()`/`notEquals()` pour l'accès aux Maps. PostgreSQL utilise l'opérateur hstore `->`. StarRocks utilise directement la notation entre crochets.
 
-## Acces aux tableaux
+## Accès aux tableaux
 
-**Entree FlyQL :** <FlyqlCode code={`tags.0 = 'first'`} inline /> (index base 0 en FlyQL)
+Les indices de tableau FlyQL sont uniformément en base 0. Les trois dialectes utilisent des tableaux en base 1 au niveau SQL, les générateurs ajoutent donc 1 à l'index flyql avant de l'émettre.
 
 <SqlExamplesTable
     rows={arrayAccess}
-    metaHeader="Dialect"
+    sqlHeader="SQL généré"
+    metaHeader="Dialecte"
     metaLabels={['ClickHouse', 'PostgreSQL', 'StarRocks']}
 />
 
-Les indices de tableau FlyQL sont uniformement en base 0. Les trois dialectes utilisent des tableaux base 1 au niveau SQL, les generateurs ajoutent donc 1 a l'index flyql avant de l'emettre. La meme expression FlyQL produit des chaines SQL differentes par dialecte (a cause de la mise entre guillemets des identifiants et de la syntaxe des fonctions), mais s'evalue au meme resultat sur les memes donnees sous-jacentes.
+La même expression FlyQL produit des chaînes SQL différentes selon le dialecte (à cause de la mise entre guillemets des identifiants et de la syntaxe des fonctions), mais s'évalue au même résultat sur les mêmes données sous-jacentes.
 
 ## Format de sortie
 
-Les generateurs retournent un fragment de clause WHERE — pas de mot-cle `WHERE`, pas de parametres substitues. Toutes les valeurs sont echappees et embarquees directement :
+Les générateurs retournent un fragment de clause WHERE — pas de mot-clé `WHERE`, pas d'espaces réservés paramétrés. Toutes les valeurs sont échappées et embarquées directement :
 
 ```
-message = 'hello' and count > 10
+message = 'hello' AND count > 10
 ```
 
 Et non :

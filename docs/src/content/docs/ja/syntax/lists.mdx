@@ -16,10 +16,10 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 ## 構文ルール
 
 - 値は角括弧 <FlyqlToken type="operator">[ ]</FlyqlToken> で囲み、カンマ区切りで記述します
-- リスト内の値はすべて同じ型である必要があります（文字列のみ、または数値のみ）
-- 文字列はクォートが必要です: <FlyqlCode code={`['a', 'b', 'c']`} inline />
+- 値には異なる型を混在できます: <FlyqlCode code={`[200, 'ok', true, null]`} inline />
+- 文字列値はクォートが必要です: <FlyqlCode code={`['a', 'b', 'c']`} inline />
 - 数値はクォートしません: <FlyqlCode code={`[1, 2, 3]`} inline />
-- カンマや角括弧の前後のスペースは任意です
+- カンマや角括弧の前後にはスペースを入れられます
 
 ### 文字列リスト
 
@@ -43,35 +43,35 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
 <FlyqlCode code={`status not in []`} />
 
-空の <FlyqlToken type="operator">not in</FlyqlToken> リストは常に true です。すべてが空リストに「not in」です。
+空の <FlyqlToken type="operator">not in</FlyqlToken> リストは常に true です。すべての値は空リストに「含まれない」ためです。
 
 ## 混在型
 
-リストは異種値をサポートします。文字列・数値・真偽値・null を混在させることができます。
+リストは異なる型の値の混在をサポートします。文字列、数値、boolean、null を混在させることができます。
 
 <FlyqlCode code={`field in [200, 'ok', true, null]`} />
 
-parse 済み expression の `valuesTypes` 配列に各要素の型が記録されます（例: `["int", "string", "bool", "null"]`）。空リストの場合、`valuesTypes` は `null` です。
+各要素の型は、パース済みの式の `valuesTypes` 配列に記録されます（例: `["int", "string", "bool", "null"]`）。空リストの場合、`valuesTypes` は `null` です。
 
-SQL generator はリストを処理する際、リスト値の型が対象カラムの型と互換性があるかを検証します。たとえば数値カラムに文字列値を渡すと、SQL 生成時に validation error になります。
+SQL generator はリストを処理する際、リスト値の型が対象カラムの型と互換性があるかを検証します。たとえば数値カラムに文字列値を渡すと、SQL 生成時に検証エラーになります。
 
 ## IN リストの型整合性
 
-parser は **常に** 異種型リストを受け付けます — 型検証は parser ではなく SQL generator に存在します。各 generator（ClickHouse、PostgreSQL、StarRocks）はエラーをスローする前に同じ二段階のスキップロジックを適用します。
+parser は**常に**型が混在したリストを受け付けます — 型検証は parser ではなく SQL generator で行われます。各 generator（ClickHouse、PostgreSQL、StarRocks）は、エラーを送出する前に同じ 2 層のスキップロジックを適用します。
 
 ### 第 1 層 — 呼び出し側ゲート
 
-validator を呼び出す前に、generator は次の 3 つの条件をチェックします:
+validator を呼び出す前に、generator は次の 3 つの条件をチェックします。
 
 1. カラムに**宣言された型**がある（`column.flyqlType()` が空でも `Unknown` でもない）。
-2. key が**分割されていない**（`category` のような単一セグメント。`meta.category` ではない）。
-3. リストが**同質**である — 全要素が同じ値型を持つ（Python では `len(set(values_types)) == 1`、JavaScript では `new Set(valuesTypes).size === 1`、Go でも同様）。
+2. キーが**セグメント化されていない**（`meta.category` ではなく、`category` のような単一セグメントのキー）。
+3. リストが**同種**である — すべての要素が同じ値型を持つ（Python では `len(set(values_types)) == 1`、JavaScript では `new Set(valuesTypes).size === 1`、Go でも同等）。
 
-これらのうち**いずれか**が偽であれば、validator は完全にスキップされ、SQL はそのまま生成されます。異種型リスト、型のないカラムに対するリスト、分割 key（JSON パス、配列インデックス）に対するリストはすべて通過します。
+これらのうち**いずれか**が偽であれば、validator は完全にスキップされ、SQL はそのまま生成されます。型が混在したリストは通過します。型のないカラムに対するリストも通過します。セグメント化されたキー（JSON パス、配列インデックス）に対するリストも通過します。
 
 ### 第 2 層 — 要素チェック
 
-呼び出し側ゲートを通過した場合、validator は各要素を反復して、次の互換性マップに従って最初の非互換値でエラーをスローします:
+呼び出し側ゲートの条件を満たした場合、validator は各要素を順に調べ、次の互換性マップに従って、最初の互換性のない値でエラーを送出します。
 
 | カラム型 | 許容される要素型 |
 |----------|------------------|
@@ -81,11 +81,11 @@ validator を呼び出す前に、generator は次の 3 つの条件をチェッ
 | `Bool`   | `bool`、`int`    |
 | `Date`   | `string`         |
 
-その他のカラム型（`Array`、`Map`、`JSON`、`JSONString`、`Struct`、`Duration`、`Unknown`）はマップに無く、要素チェックを暗黙的にバイパスします。
+その他のカラム型（`Array`、`Map`、`JSON`、`JSONString`、`Struct`、`Duration`、`Unknown`）はマップに含まれず、要素チェックを暗黙的にバイパスします。
 
 ### エラー文字列
 
-検証に失敗した場合、3 つの実装すべてが**同一の**エラーメッセージをスローします:
+検証に失敗した場合、3 つの実装すべてが**同一の**エラーメッセージを送出します。
 
 <FlyqlCode code={`type mismatch in IN list: {column_type} column cannot contain {value_type} values`} />
 
@@ -95,9 +95,9 @@ validator を呼び出す前に、generator は次の 3 つの条件をチェッ
 - Go: `errors.New("type mismatch in IN list: int column cannot contain string values")`
 - JavaScript: `new Error("type mismatch in IN list: int column cannot contain string values")`
 
-サブストリング `type mismatch in IN list:` は 3 言語・3 SQL 方言で安定しているため、grep で安全に検索できます。
+部分文字列 `type mismatch in IN list:` は 3 つの言語と 3 つの SQL 方言のすべてで変わらないため、grep で安全に検索できます。
 
-3 ケース（同質マッチ、異種型バイパス、同質型違いエラー）の実行可能なエンドツーエンドのデモは、[レシピ — IN リストの型整合性](/ja/syntax/recipes/#in-リストの型整合性) を参照してください。
+3 つのケース（同種リストの一致、型混在リストのバイパス、同種リストの型違いエラー）すべてを実行できるエンドツーエンドのデモは、[レシピ — IN リストの型整合性](/ja/syntax/recipes/#in-リストの型整合性) を参照してください。
 
 ## 値の許可リスト
 
@@ -109,11 +109,11 @@ validator を呼び出す前に、generator は次の 3 つの条件をチェッ
 
 ## NOT IN と SQL NULL
 
-SQL は三値論理に従います。`col NOT IN (...)` は `col` が `NULL` の行に対して true にならず、それらの行は黙って結果から除外されます。
+SQL は三値論理に従います。`col NOT IN (...)` は `col` が `NULL` の行に対して true にならず、それらの行は警告なしに結果から除外されます。
 
 <FlyqlCode code={`resolution not in ['fixed', 'wont_fix']`} />
 
-生成される `resolution NOT IN ('fixed', 'wont_fix')` は、resolution が SQL `NULL` の行を返**しません**。それらを含めるには、明示的な null チェックを追加します:
+生成される `resolution NOT IN ('fixed', 'wont_fix')` は、resolution が SQL の `NULL` である行を**返しません**。それらを含めるには、明示的な null チェックを追加してください。
 
 <FlyqlCode code={`resolution = null or resolution not in ['fixed', 'wont_fix']`} />
 
@@ -121,7 +121,7 @@ SQL は三値論理に従います。`col NOT IN (...)` は `col` が `NULL` の
 
 <FlyqlCode code={`not resolution or resolution not in ['fixed', 'wont_fix']`} />
 
-インメモリ matcher にはこの罠はありません — `not in` をレコード値に対して直接評価するため、null や未存在の値も `not in` リストにマッチします。同じクエリが両方のパスを通る場合は、この挙動の違いに注意してください。
+メモリ上の matcher にはこの落とし穴はありません — `not in` をレコード値に対して直接評価するため、null や未存在の値も `not in` リストにマッチします。同じクエリが両方のパスを通る場合は、この動作の違いに注意してください。
 
 ## リスト内のパラメータ
 

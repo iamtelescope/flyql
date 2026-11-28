@@ -9,21 +9,21 @@ import SqlExamplesTable from '../../../../components/SqlExamplesTable.astro'
 import { rows as mapAccess } from '../../../../snippets/sql/shared/map-access.js'
 import { rows as arrayAccess } from '../../../../snippets/sql/shared/array-access.js'
 
-Os geradores FlyQL produzem um fragmento de cláusula WHERE como uma string SQL simples com todos os valores incorporados (escapados). A mesma consulta FlyQL gera SQL diferente dependendo do dialeto alvo.
+Os geradores FlyQL produzem um fragmento de cláusula WHERE como uma string SQL simples com todos os valores incorporados (escapados). A mesma consulta FlyQL gera SQL diferente consoante o dialeto de destino.
 
 ## Dialetos Suportados
 
 - [ClickHouse](/pt/sql/clickhouse/) — sem aspas nas colunas, `match()` para regex, funções `JSONExtract` para strings JSON
 - [PostgreSQL](/pt/sql/postgresql/) — identificadores entre aspas duplas, `~` para regex, operadores JSONB
-- [StarRocks](/pt/sql/starrocks/) — identificadores entre crases, `regexp()` para regex, `parse_json()` para strings JSON
+- [StarRocks](/pt/sql/starrocks/) — identificadores entre acentos graves, `regexp()` para regex, `parse_json()` para strings JSON
 
 ## Principais Diferenças
 
 | Funcionalidade | ClickHouse | PostgreSQL | StarRocks |
 |---------|-----------|-----------|-----------|
-| Aspas de colunas | Nenhuma | `"name"` | `` `name` `` |
+| Aspas nas colunas | Nenhumas | `"name"` | `` `name` `` |
 | Regex | `match(col, 'pat')` | `"col" ~ 'pat'` | `` regexp(`col`, 'pat') `` |
-| Regex negado | `NOT match(col, 'pat')` | `"col" !~ 'pat'` | `` NOT regexp(`col`, 'pat') `` |
+| Regex negada | `NOT match(col, 'pat')` | `"col" !~ 'pat'` | `` NOT regexp(`col`, 'pat') `` |
 | Wildcard | `col LIKE 'val%'` | `"col" LIKE 'val%'` | `` `col` LIKE 'val%' `` |
 | Operadores booleanos | `AND` / `OR` | `AND` / `OR` | `AND` / `OR` |
 | `IN []` vazio | `0` | `FALSE` | `0` |
@@ -35,7 +35,7 @@ Os geradores FlyQL produzem um fragmento de cláusula WHERE como uma string SQL 
 
 ## Acesso a JSON — A Maior Diferença
 
-Cada dialeto trata colunas JSON aninhadas de forma muito diferente:
+Cada dialeto trata as colunas JSON aninhadas de forma muito diferente:
 
 **Entrada FlyQL:** <FlyqlCode code={`data.user.name = 'john'`} inline />
 
@@ -61,38 +61,38 @@ multiIf(JSONType(data, 'user', 'name') = 'String',
 `data`->'\"user\"'->'\"name\"' = 'john'
 ```
 
-Consulte cada página de dialeto para exemplos completos.
+Consulte a página de cada dialeto para ver exemplos completos.
 
 ## Acesso a Map
 
-**Entrada FlyQL:** <FlyqlCode code={`metadata.key1 = 'value1'`} inline />
-
 <SqlExamplesTable
     rows={mapAccess}
-    metaHeader="Dialect"
+    sqlHeader="SQL gerado"
+    metaHeader="Dialeto"
     metaLabels={['ClickHouse', 'PostgreSQL', 'StarRocks']}
 />
 
-O ClickHouse utiliza funções `equals()`/`notEquals()` para acesso a Map. O PostgreSQL utiliza o operador hstore `->`. O StarRocks utiliza notação de colchetes diretamente.
+O ClickHouse utiliza as funções `equals()`/`notEquals()` para o acesso a Map. O PostgreSQL utiliza o operador hstore `->`. O StarRocks utiliza diretamente a notação de parênteses retos.
 
 ## Acesso a Array
 
-**Entrada FlyQL:** <FlyqlCode code={`tags.0 = 'first'`} inline /> (índice baseado em 0 no FlyQL)
+Os índices de array do FlyQL são uniformemente baseados em 0. Os três dialetos usam arrays baseados em 1 na camada SQL, pelo que os geradores adicionam 1 ao índice flyql antes da emissão.
 
 <SqlExamplesTable
     rows={arrayAccess}
-    metaHeader="Dialect"
+    sqlHeader="SQL gerado"
+    metaHeader="Dialeto"
     metaLabels={['ClickHouse', 'PostgreSQL', 'StarRocks']}
 />
 
-Os índices de array do FlyQL são uniformemente baseados em 0. Os três dialetos usam arrays baseados em 1 na camada SQL, pelo que os geradores adicionam 1 ao índice flyql antes da emissão. A mesma expressão FlyQL produz strings SQL diferentes por dialeto (devido às aspas de identificadores e à sintaxe de funções), mas avalia para o mesmo resultado sobre os mesmos dados subjacentes.
+A mesma expressão FlyQL produz strings SQL diferentes por dialeto (devido às aspas dos identificadores e à sintaxe das funções), mas é avaliada com o mesmo resultado sobre os mesmos dados subjacentes.
 
 ## Formato de Saída
 
-Os geradores devolvem um fragmento de cláusula WHERE — sem a palavra-chave `WHERE`, sem placeholders parametrizados. Todos os valores são escapados e incorporados diretamente:
+Os geradores devolvem um fragmento de cláusula WHERE — sem a palavra-chave `WHERE`, sem marcadores de posição parametrizados. Todos os valores são escapados e incorporados diretamente:
 
 ```
-message = 'hello' and count > 10
+message = 'hello' AND count > 10
 ```
 
 Não:

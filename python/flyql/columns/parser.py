@@ -9,6 +9,7 @@ from .constants import (
     VALID_ALIAS_OPERATOR,
 )
 from flyql.core.range import Range
+from flyql.core._token_buffer import TokenBuffer
 from flyql.errors_generated import (
     COLUMNS_ERR_EXPECTED_CLOSING_PAREN,
     COLUMNS_ERR_INVALID_CHAR_AFTER_ARGS,
@@ -31,6 +32,13 @@ from flyql.errors_generated import (
 
 
 class Parser:
+    column = TokenBuffer()
+    alias = TokenBuffer()
+    transformer = TokenBuffer()
+    transformer_argument = TokenBuffer()
+    renderer = TokenBuffer()
+    renderer_argument = TokenBuffer()
+
     def __init__(self, capabilities: Optional[Dict[str, Any]] = None) -> None:
         defaults: Dict[str, Any] = {"transformers": False, "renderers": False}
         if capabilities is not None:
@@ -241,35 +249,35 @@ class Parser:
         if self.char:
             if self._column_start < 0:
                 self._column_start = self.char.pos
-            self.column += self.char.value
+            Parser.column.append(self, self.char.value)
 
     def extend_transformer(self) -> None:
         if self.char:
             if self._transformer_start < 0:
                 self._transformer_start = self.char.pos
-            self.transformer += self.char.value
+            Parser.transformer.append(self, self.char.value)
 
     def extend_transformer_argument(self) -> None:
         if self.char:
             if self._transformer_arg_start < 0:
                 self._transformer_arg_start = self.char.pos
-            self.transformer_argument += self.char.value
+            Parser.transformer_argument.append(self, self.char.value)
 
     def extend_renderer(self) -> None:
         if self.char:
             if self._renderer_start < 0:
                 self._renderer_start = self.char.pos
-            self.renderer += self.char.value
+            Parser.renderer.append(self, self.char.value)
 
     def extend_renderer_argument(self) -> None:
         if self.char:
             if self._renderer_arg_start < 0:
                 self._renderer_arg_start = self.char.pos
-            self.renderer_argument += self.char.value
+            Parser.renderer_argument.append(self, self.char.value)
 
     def extend_alias(self) -> None:
         if self.char:
-            self.alias += self.char.value
+            Parser.alias.append(self, self.char.value)
 
     def extend_alias_operator(self) -> None:
         if self.char:
@@ -698,7 +706,9 @@ class Parser:
         if not self.char:
             return
         if self.char.is_space():
-            if self.alias == "":
+            # Do not read `self.alias` here: this branch runs for each space
+            # in the alias, and a read joins the collected pieces.
+            if Parser.alias.is_empty(self):
                 return
             self.extend_alias()
         elif self.char.is_column_value():

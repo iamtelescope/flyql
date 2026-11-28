@@ -13,17 +13,17 @@ FlyQL-Generatoren erzeugen ein WHERE-Klausel-Fragment als einfachen SQL-String m
 
 ## Unterstützte Dialekte
 
-- [ClickHouse](/de/sql/clickhouse/) – keine Anführungszeichen für Spalten, `match()` für Regex, `JSONExtract`-Funktionen für JSON-Strings
-- [PostgreSQL](/de/sql/postgresql/) – doppelt quotierte Bezeichner, `~` für Regex, JSONB-Operatoren
-- [StarRocks](/de/sql/starrocks/) – mit Backticks quotierte Bezeichner, `regexp()` für Regex, `parse_json()` für JSON-Strings
+- [ClickHouse](/de/sql/clickhouse/) — keine Quotierung von Spalten, `match()` für Regex, `JSONExtract`-Funktionen für JSON-Strings
+- [PostgreSQL](/de/sql/postgresql/) — doppelt quotierte Bezeichner, `~` für Regex, JSONB-Operatoren
+- [StarRocks](/de/sql/starrocks/) — mit Backticks quotierte Bezeichner, `regexp()` für Regex, `parse_json()` für JSON-Strings
 
 ## Zentrale Unterschiede
 
-| Feature | ClickHouse | PostgreSQL | StarRocks |
-|---------|------------|------------|-----------|
+| Merkmal | ClickHouse | PostgreSQL | StarRocks |
+|---------|-----------|-----------|-----------|
 | Spaltenquotierung | Keine | `"name"` | `` `name` `` |
 | Regex | `match(col, 'pat')` | `"col" ~ 'pat'` | `` regexp(`col`, 'pat') `` |
-| Negiertes Regex | `NOT match(col, 'pat')` | `"col" !~ 'pat'` | `` NOT regexp(`col`, 'pat') `` |
+| Negierte Regex | `NOT match(col, 'pat')` | `"col" !~ 'pat'` | `` NOT regexp(`col`, 'pat') `` |
 | Wildcard | `col LIKE 'val%'` | `"col" LIKE 'val%'` | `` `col` LIKE 'val%' `` |
 | Boolesche Operatoren | `AND` / `OR` | `AND` / `OR` | `AND` / `OR` |
 | Leeres `IN []` | `0` | `FALSE` | `0` |
@@ -33,7 +33,7 @@ FlyQL-Generatoren erzeugen ein WHERE-Klausel-Fragment als einfachen SQL-String m
 | Map-<FlyqlToken type="operator">has</FlyqlToken> | `mapContains(col, 'k')` | `"col" ? 'k'` | `` array_contains(map_keys(`col`), 'k') `` |
 | JSON-<FlyqlToken type="operator">has</FlyqlToken> | `JSONHas(toJSONString(col), 'k')` | `"col" ? 'k'` | `json_exists(...)` |
 
-## JSON-Zugriff – der größte Unterschied
+## JSON-Zugriff — der größte Unterschied
 
 Jeder Dialekt behandelt verschachtelte JSON-Spalten sehr unterschiedlich:
 
@@ -65,34 +65,34 @@ Vollständige Beispiele findest du auf den jeweiligen Dialektseiten.
 
 ## Map-Zugriff
 
-**FlyQL-Eingabe:** <FlyqlCode code={`metadata.key1 = 'value1'`} inline />
-
 <SqlExamplesTable
     rows={mapAccess}
-    metaHeader="Dialect"
+    sqlHeader="Generiertes SQL"
+    metaHeader="Dialekt"
     metaLabels={['ClickHouse', 'PostgreSQL', 'StarRocks']}
 />
 
-ClickHouse verwendet `equals()` / `notEquals()` für Map-Zugriffe. PostgreSQL verwendet den hstore-Operator `->`. StarRocks verwendet direkte Klammernotation.
+ClickHouse verwendet für Map-Zugriffe die Funktionen `equals()`/`notEquals()`. PostgreSQL verwendet den hstore-Operator `->`. StarRocks verwendet direkt die Klammernotation.
 
 ## Array-Zugriff
 
-**FlyQL-Eingabe:** <FlyqlCode code={`tags.0 = 'first'`} inline /> (0-basiert in FlyQL)
+FlyQL-Array-Indizes sind einheitlich 0-basiert. Alle drei Dialekte verwenden auf der SQL-Ebene 1-basierte Arrays, sodass die Generatoren vor dem Erzeugen 1 zum flyql-Index addieren.
 
 <SqlExamplesTable
     rows={arrayAccess}
-    metaHeader="Dialect"
+    sqlHeader="Generiertes SQL"
+    metaHeader="Dialekt"
     metaLabels={['ClickHouse', 'PostgreSQL', 'StarRocks']}
 />
 
-FlyQL-Array-Indizes sind in allen Dialekten einheitlich 0-basiert. Alle drei Dialekte verwenden auf der SQL-Ebene 1-basierte Arrays, sodass die Generatoren vor dem Erzeugen 1 zum flyql-Index addieren. Derselbe FlyQL-Ausdruck erzeugt pro Dialekt unterschiedliche SQL-Strings (aufgrund von Bezeichner-Quotierung und Funktionssyntax), wird aber gegen dieselben zugrunde liegenden Daten zum gleichen Ergebnis ausgewertet.
+Derselbe FlyQL-Ausdruck erzeugt pro Dialekt unterschiedliche SQL-Strings (aufgrund von Bezeichner-Quotierung und Funktionssyntax), wird aber gegen dieselben zugrunde liegenden Daten zum gleichen Ergebnis ausgewertet.
 
 ## Ausgabeformat
 
-Generatoren geben ein WHERE-Klausel-Fragment zurück – ohne `WHERE`-Keyword und ohne parametrisierte Platzhalter. Alle Werte werden escaped und direkt eingebettet:
+Generatoren geben ein WHERE-Klausel-Fragment zurück — ohne das Schlüsselwort `WHERE` und ohne parametrisierte Platzhalter. Alle Werte werden escaped und direkt eingebettet:
 
 ```
-message = 'hello' and count > 10
+message = 'hello' AND count > 10
 ```
 
 Nicht:

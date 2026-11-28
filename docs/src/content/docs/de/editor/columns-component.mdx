@@ -3,7 +3,7 @@ title: Columns-Komponente
 description: FlyqlColumns-Komponente zum Bearbeiten von Spaltenausdrücken
 ---
 
-Die `FlyqlColumns`-Komponente bietet ein dediziertes Eingabefeld für Spaltenausdrücke – zum Auswählen, Filtern und Anwenden von Transformern auf Spalten.
+Die `FlyqlColumns`-Komponente bietet ein eigenes Eingabefeld für Spaltenausdrücke — zum Auswählen und Filtern von Spalten und zum Anwenden von Transformers auf Spalten.
 
 ## Schnellstart
 
@@ -38,26 +38,50 @@ function onParsed(parsed) {
 
 ## Props
 
-| Prop | Typ | Default | Beschreibung |
-|------|-----|---------|--------------|
-| `modelValue` | `String` | `''` | Ausdruckstext (`v-model`) |
+| Prop | Typ | Standard | Beschreibung |
+|------|-----|----------|--------------|
+| `modelValue` | `String` | `''` | Ausdruckstext (v-model) |
 | `columns` | `Object` | `{}` | Spalten-[Schema](/de/editor/schema/) |
 | `capabilities` | `Object` | `null` | Parser-Capabilities (z. B. `{ transformers: true }`) |
-| `onKeyDiscovery` | `Function` | `null` | Callback-Funktion für Remote-Key-Discovery |
+| `registry` | `TransformerRegistry` | `null` | Benutzerdefinierte Transformer-Registry (siehe [Benutzerdefinierte Transformers](/de/advanced/custom-transformers/)) |
+| `rendererRegistry` | `RendererRegistry` | `null` | Benutzerdefinierte Renderer-Registry (siehe [Benutzerdefinierte Renderers](/de/advanced/custom-renderers/)). Bei `null` deaktiviert der Editor das Parsen von Renderers vollständig; jede übergebene Registry (auch eine leere) aktiviert die `\|`-Grammatik nach dem Alias. |
+| `onKeyDiscovery` | `Function` | `null` | Callback für die Remote-Schlüsselerkennung |
 | `placeholder` | `String` | `''` | Platzhaltertext |
 | `autofocus` | `Boolean` | `false` | Beim Mounten automatisch fokussieren |
 | `debug` | `Boolean` | `false` | Debug-Logging |
 | `dark` | `Boolean` | `false` | Dunkles Theme aktivieren ([siehe Theming](/de/editor/theming/)) |
-| `label` | `String` | `''` | Text im Feld, links von der Eingabe |
+| `label` | `String` | `''` | Text im Feld, links von der Abfrage |
 | `icon` | `String \| Object \| Function \| Boolean` | `null` | Icon vor dem Label: ein String wird als Text gerendert, eine Komponente unverändert, `false` entfernt es |
 | `multiline` | `Boolean` | `true` | Mehrzeilige Eingabe erlauben. Bei `false` werden Zeilenumbrüche zu Leerzeichen und das Feld bleibt einzeilig |
 | `hasClear` | `Boolean` | `false` | Löschen-Button am rechten Rand anzeigen; erscheint nur, wenn das Feld einen Wert hat |
 | `clearButtonLabel` | `String` | `'Clear'` | Zugänglicher Name des Löschen-Buttons |
-| `panelContainer` | `String \| Object` | `'body'` | Wohin das Vorschlagsfeld portiert wird: Selektor oder Element. Standard ist `body` |
+| `panelContainer` | `String \| Object` | `'body'` | Wohin das Vorschlags-Panel portiert wird: ein Selektor oder ein Element. Standard ist `body` |
+
+### Beispiel — mit Renderer-Registry
+
+```vue
+<script setup>
+import { FlyqlColumns } from 'flyql-vue'
+import { Renderer, RendererRegistry, ArgSpec } from 'flyql/renderers'
+import { Type } from 'flyql'
+
+class HrefRenderer extends Renderer {
+    get name() { return 'href' }
+    get argSchema() { return [new ArgSpec(Type.String, true)] }
+}
+
+const rendererRegistry = new RendererRegistry()
+rendererRegistry.register(new HrefRenderer())
+</script>
+
+<template>
+  <FlyqlColumns v-model="query" :columns="schema" :renderer-registry="rendererRegistry" />
+</template>
+```
 
 ## Label und Icon
 
-`label` und `icon` teilen sich den Bereich links im Feld, vor dem Abfragetext. Ein Klick darauf fokussiert die Eingabe; ein zu langes Label wird bei der halben Feldbreite mit Auslassungspunkten gekürzt, statt die Eingabe zu verkleinern. Ein Text-`label` wird außerdem zum zugänglichen Namen der Eingabe und ersetzt das Standard-`aria-label` der Komponente.
+`label` und `icon` teilen sich den Bereich links im Feld, vor dem Abfragetext. Ein Klick auf eines von beiden fokussiert die Eingabe; ein zu langes Label wird bei der halben Feldbreite mit Auslassungspunkten gekürzt, statt die Eingabe zu verkleinern. Ein Text-`label` wird außerdem zum zugänglichen Namen der Eingabe und ersetzt das Standard-`aria-label` der Komponente.
 
 ```vue
 <template>
@@ -68,7 +92,7 @@ function onParsed(parsed) {
 </template>
 ```
 
-Die Slots `icon` und `label` haben Vorrang vor den Props, wenn Sie reichhaltigere Inhalte brauchen:
+Die Slots `icon` und `label` haben Vorrang vor den Props, wenn du reichhaltigere Inhalte brauchst:
 
 ```vue
 <template>
@@ -83,14 +107,14 @@ Die Slots `icon` und `label` haben Vorrang vor den Props, wenn Sie reichhaltiger
 
 | Event | Payload | Beschreibung |
 |-------|---------|--------------|
-| `update:modelValue` | `string` | Ausdruckstext wurde geändert (`v-model`) |
+| `update:modelValue` | `string` | Ausdruckstext wurde geändert (v-model) |
 | `update:parsed` | `ParsedColumn[]` | Geparstes Spaltenarray wurde aktualisiert |
 | `submit` | — | Benutzer hat Ctrl/Cmd+Enter gedrückt |
-| `parse-error` | `string` | Parse-Fehlermeldung |
+| `parse-error` | `string` | Meldung des Parse-Fehlers |
 | `focus` | — | Komponente hat Fokus erhalten |
 | `blur` | — | Komponente hat Fokus verloren |
 
-## Exponierte Methoden
+## Bereitgestellte Methoden
 
 | Methode | Rückgabe | Beschreibung |
 |---------|----------|--------------|
@@ -101,7 +125,7 @@ Die Slots `icon` und `label` haben Vorrang vor den Props, wenn Sie reichhaltiger
 
 ## Syntax von Spaltenausdrücken
 
-Spaltenausdrücke verwenden ein komma-separiertes Format mit optionalen Transformern und Aliasen:
+Spaltenausdrücke verwenden ein kommagetrenntes Format mit optionalen Transformers und Aliassen:
 
 ```
 message, status|upper, host as h, metadata.labels.env
@@ -114,4 +138,4 @@ message, status|upper, host as h, metadata.labels.env
 | Transformer mit Argumenten | `name\|transformer(arg)` | `name\|truncate(50)` |
 | Alias | `name as alias` | `host as h` |
 | Verschachtelt | `parent.child` | `metadata.labels.env` |
-| Verkettete Transformer | `name\|t1\|t2` | `msg\|lower\|truncate(100)` |
+| Verkettete Transformers | `name\|t1\|t2` | `msg\|lower\|truncate(100)` |

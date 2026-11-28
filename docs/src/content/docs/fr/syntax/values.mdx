@@ -1,12 +1,12 @@
 ---
 title: Valeurs et types
-description: Types de valeurs, litteraux types et expressions dans FlyQL
+description: Types de valeurs, littéraux typés et expressions dans FlyQL
 ---
 
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
 import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
-FlyQL prend en charge 10 types de valeurs : **Integer**, **BigInt**, **Float**, **String**, **Boolean**, **Null**, **Array**, **Column**, **Function** et **Parameter**. Chaque valeur dans l'AST possede un champ `value_type` explicite.
+FlyQL prend en charge 10 types de valeurs : **Integer**, **BigInt**, **Float**, **String**, **Boolean**, **Null**, **Array**, **Column**, **Function** et **Parameter**. Chaque valeur dans l'AST possède un champ `value_type` explicite.
 
 ## Types de valeurs
 
@@ -22,7 +22,7 @@ AST : `value_type: "int"`
 
 ### BigInt
 
-Entiers depassant la plage int64 (Go/Python) ou `MAX_SAFE_INTEGER` (JavaScript) :
+Entiers dépassant la plage int64 (Go/Python) ou `MAX_SAFE_INTEGER` (JavaScript) :
 
 <FlyqlCode code={`id = 18446744073709551615`} />
 
@@ -30,7 +30,7 @@ AST : `value_type: "bigint"`
 
 ### Float
 
-Nombres avec un point decimal :
+Nombres avec un point décimal :
 
 <FlyqlCode code={`price > 9.99`} />
 <FlyqlCode code={`ratio = 3.14`} />
@@ -39,20 +39,20 @@ Nombres avec un point decimal :
 AST : `value_type: "float"`
 
 :::caution[Les chaînes doivent être entre guillemets]
-Une erreur fréquente : <FlyqlCode code={`level = 'error'`} inline /> correspond à la **chaîne** `error`, mais <FlyqlCode code={`level = error`} inline /> correspond à la **référence de colonne** `error` (c'est-à-dire « la colonne nommée `error` »). FlyQL ne convertit jamais silencieusement un identifiant non quoté en chaîne.
+Une erreur fréquente : <FlyqlCode code={`level = 'error'`} inline /> correspond à la **chaîne** `error`, mais <FlyqlCode code={`level = error`} inline /> correspond à la **référence de colonne** `error` (c'est-à-dire « la colonne nommée `error` »). FlyQL ne convertit jamais silencieusement un identifiant sans guillemets en chaîne.
 
 | FlyQL | Signification |
 |-------|---------------|
-| <FlyqlCode code={`level = 'error'`} inline /> | `level` égale la chaîne `error` |
-| <FlyqlCode code={`level = "error"`} inline /> | `level` égale la chaîne `error` (les guillemets simples et doubles sont équivalents) |
-| <FlyqlCode code={`level = error`} inline /> | `level` égale la valeur de la colonne nommée `error` (comparaison colonne-à-colonne) |
+| <FlyqlCode code={`level = 'error'`} inline /> | `level` est égal à la chaîne `error` |
+| <FlyqlCode code={`level = "error"`} inline /> | `level` est égal à la chaîne `error` (les guillemets simples et doubles sont équivalents) |
+| <FlyqlCode code={`level = error`} inline /> | `level` est égal à la valeur de la colonne nommée `error` (comparaison colonne à colonne) |
 
-Si une requête renvoie silencieusement zéro résultat ou produit du SQL inattendu comme `level = error_column_name`, c'est la première chose à vérifier. Voir [Référence de colonne](#référence-de-colonne) pour la forme de comparaison colonne-à-colonne.
+Si une requête renvoie silencieusement zéro résultat ou produit du SQL inattendu comme `level = error_column_name`, c'est la première chose à vérifier. Voir [Référence de colonne](#référence-de-colonne) pour la forme de comparaison colonne à colonne.
 :::
 
 ### String
 
-Les valeurs textuelles **doivent etre entre guillemets** simples ou doubles. Les valeurs sans guillemets sont interpretees comme des references de colonne, pas comme des chaines.
+Les valeurs textuelles **doivent être entre guillemets** simples ou doubles. Les valeurs sans guillemets sont interprétées comme des références de colonne, pas comme des chaînes.
 
 <FlyqlCode code={`level = 'error'`} />
 <FlyqlCode code={`user = "John Doe"`} />
@@ -61,38 +61,38 @@ Les valeurs textuelles **doivent etre entre guillemets** simples ou doubles. Les
 
 AST : `value_type: "string"`
 
-Echappez les guillemets avec un antislash :
+Échappez les guillemets avec une barre oblique inverse :
 
 <FlyqlCode code={`user = 'John\\'s'`} />
 <FlyqlCode code={`message = "said \\"hello\\""`} />
 
 :::tip
-Les guillemets simples et doubles sont interchangeables : choisissez le delimiteur qui evite d'avoir a echapper. Utilisez les guillemets doubles quand la valeur contient des apostrophes, et les guillemets simples quand elle contient des guillemets doubles :
+Les guillemets simples et doubles sont interchangeables : choisissez le délimiteur qui évite d'avoir à échapper. Utilisez les guillemets doubles quand la valeur contient des apostrophes, et les guillemets simples quand elle contient des guillemets doubles :
 
 <FlyqlCode code={`user = "John's"`} />
 <FlyqlCode code={`message = 'said "hello"'`} />
 :::
 
 :::note[Types de colonnes Date vs. DateTime]
-Les schémas de colonnes distinguent **`Type.Date`** (uniquement jour calendaire — `YYYYMMDD`) de **`Type.DateTime`** (instant dans le temps avec résolution à la milliseconde). Le matcher utilise le type déclaré pour convertir les littéraux chaîne ISO-8601 et les valeurs temporelles natives côté droit. Les colonnes DateTime peuvent déclarer des métadonnées optionnelles `tz` (IANA) et `unit` (`ms` / `s` / `ns`) pour désambiguïser les chaînes naïves et les valeurs numériques.
+Les schémas de colonnes distinguent **`Type.Date`** (uniquement jour calendaire — `YYYYMMDD`) de **`Type.DateTime`** (instant dans le temps avec résolution à la milliseconde). Le matcher utilise le type déclaré pour convertir les littéraux de chaîne ISO-8601 et les valeurs temporelles natives côté droit. Les colonnes DateTime peuvent déclarer des métadonnées optionnelles `tz` (IANA) et `unit` (`ms` / `s` / `ns`) pour désambiguïser les chaînes naïves et les valeurs numériques.
 
 Voir [Dates](/fr/syntax/dates) pour le contrat iso8601 complet, les règles de repli de tz, la gestion de l'heure d'été, et la liste des types de valeur d'enregistrement supportés.
 :::
 
 ### Boolean
 
-Les mots-cles <FlyqlToken type="boolean">true</FlyqlToken> et <FlyqlToken type="boolean">false</FlyqlToken> (en minuscules, sensible a la casse) :
+Les mots-clés <FlyqlToken type="boolean">true</FlyqlToken> et <FlyqlToken type="boolean">false</FlyqlToken> (en minuscules, sensibles à la casse) :
 
 <FlyqlCode code={`active = true`} />
 <FlyqlCode code={`debug = false`} />
 <FlyqlCode code={`active != true`} />
 
-AST : `value_type: "bool"`, la valeur est un booleen natif.
+AST : `value_type: "bool"`, la valeur est un booléen natif.
 
-Les variantes en majuscules (`True`, `FALSE`) sont traitees comme des references de colonne, pas comme des booleens.
+Les variantes avec majuscules (`True`, `FALSE`) sont traitées comme des références de colonne, pas comme des booléens.
 
-**Generation SQL :**
-| Dialecte | FlyQL | SQL genere |
+**Génération SQL :**
+| Dialecte | FlyQL | SQL généré |
 |----------|-------|------------|
 | ClickHouse | <FlyqlCode code={`field = true`} inline /> | `field = true` |
 | ClickHouse | <FlyqlCode code={`field = false`} inline /> | `field = false` |
@@ -103,18 +103,22 @@ Les variantes en majuscules (`True`, `FALSE`) sont traitees comme des references
 
 ### Null
 
-Le mot-cle <FlyqlToken type="null">null</FlyqlToken> (en minuscules, sensible a la casse) :
+Le mot-clé <FlyqlToken type="null">null</FlyqlToken> (en minuscules, sensible à la casse) :
 
 <FlyqlCode code={`field = null`} />
 <FlyqlCode code={`field != null`} />
 
 AST : `value_type: "null"`, la valeur est un null natif.
 
-Les variantes en majuscules (`Null`, `NULL`) sont traitees comme des references de colonne, pas comme null.
+Les variantes avec majuscules (`Null`, `NULL`) sont traitées comme des références de colonne, pas comme null.
 
-### Reference de colonne
+**Restrictions :** Seuls les opérateurs <FlyqlToken type="operator">=</FlyqlToken> et <FlyqlToken type="operator">!=</FlyqlToken> sont valides avec null. L'utilisation de <FlyqlToken type="operator">{'>'}</FlyqlToken>, <FlyqlToken type="operator">{'<'}</FlyqlToken>, <FlyqlToken type="operator">{'>='}</FlyqlToken>, <FlyqlToken type="operator">{'<='}</FlyqlToken>, <FlyqlToken type="operator">{'~'}</FlyqlToken> ou <FlyqlToken type="operator">{'!~'}</FlyqlToken> avec null produit une erreur d'analyse.
 
-Toute valeur sans guillemets qui n'est pas un nombre, un booleen, null ou une fonction temporelle est traitee comme une **reference de colonne** — un pointeur vers une autre colonne pour des comparaisons colonne-a-colonne :
+**Génération SQL :** <FlyqlCode code={`field = null`} inline /> émet `field IS NULL`, <FlyqlCode code={`field != null`} inline /> émet `field IS NOT NULL` (tous les dialectes).
+
+### Référence de colonne
+
+Toute valeur sans guillemets qui n'est pas un nombre, un booléen, null ou une fonction temporelle est traitée comme une **référence de colonne** — un pointeur vers une autre colonne pour des comparaisons colonne à colonne :
 
 <FlyqlCode code={`price > min_price`} />
 <FlyqlCode code={`updated_at > created_at`} />
@@ -122,25 +126,21 @@ Toute valeur sans guillemets qui n'est pas un nombre, un booleen, null ou une fo
 
 AST : `value_type: "column"`
 
-Si vous souhaitez comparer a une valeur de type chaine, vous **devez** utiliser des guillemets :
+Si vous souhaitez faire correspondre une valeur de type chaîne, vous **devez** utiliser des guillemets :
 
 <FlyqlCode code={`level = 'error'`} />
 
-Sans guillemets, <FlyqlCode code={`level = error`} inline /> traite `error` comme une reference a une colonne nommee `error`.
-
-**Restrictions :** Seuls les operateurs <FlyqlToken type="operator">=</FlyqlToken> et <FlyqlToken type="operator">!=</FlyqlToken> sont valides avec null. L'utilisation de <FlyqlToken type="operator">{'>'}</FlyqlToken>, <FlyqlToken type="operator">{'<'}</FlyqlToken>, <FlyqlToken type="operator">{'>='}</FlyqlToken>, <FlyqlToken type="operator">{'<='}</FlyqlToken>, <FlyqlToken type="operator">{'~'}</FlyqlToken> ou <FlyqlToken type="operator">{'!~'}</FlyqlToken> avec null produit une erreur d'analyse.
-
-**Generation SQL :** <FlyqlCode code={`field = null`} inline /> produit `field IS NULL`, <FlyqlCode code={`field != null`} inline /> produit `field IS NOT NULL` (tous les dialectes).
+Sans guillemets, <FlyqlCode code={`level = error`} inline /> traite `error` comme une référence à une colonne nommée `error`.
 
 ### Array
 
-Les tableaux sont utilises avec les operateurs <FlyqlToken type="operator">in</FlyqlToken> et <FlyqlToken type="operator">not in</FlyqlToken>. Les elements peuvent etre de types mixtes (heterogenes) :
+Les tableaux sont utilisés avec les opérateurs <FlyqlToken type="operator">in</FlyqlToken> et <FlyqlToken type="operator">not in</FlyqlToken>. Les éléments peuvent être de types mixtes (hétérogènes) :
 
 <FlyqlCode code={`status in [200, 201, 202]`} />
 <FlyqlCode code={`name in ['alice', 'bob']`} />
 <FlyqlCode code={`field in [1, "hello", true, null]`} />
 
-Chaque element possede son propre type dans le tableau `values_types`.
+Chaque élément possède son propre type dans le tableau `values_types`.
 
 ## Liste de valeurs autorisées
 
@@ -166,42 +166,42 @@ La liste de valeurs autorisées ne contraint que les **valeurs d'égalité** :
 
 Les éléments null et les références de colonne dans les listes <FlyqlToken type="operator">in</FlyqlToken> / <FlyqlToken type="operator">not in</FlyqlToken> sont également ignorés.
 
-La chaîne vide n'est **pas** exemptée : si une colonne peut légitimement contenir `''`, ajoutez `""` à sa liste `values`. La forme falsy à clé nue (<FlyqlCode code={`not status`} inline />) est une vérification de présence et n'est jamais validée contre la liste de valeurs autorisées.
+La chaîne vide n'est **pas** exemptée : si une colonne peut légitimement contenir `''`, ajoutez `""` à sa liste `values`. La forme falsy à clé nue (<FlyqlCode code={`not status`} inline />) est une vérification de présence et n'est jamais validée par rapport à la liste de valeurs autorisées.
 
 ## Expressions truthy/falsy
 
-Une cle autonome sans operateur verifie si le champ a une valeur vraie (truthy) :
+Une clé autonome sans opérateur vérifie si le champ a une valeur truthy :
 
 <FlyqlCode code={`active`} />
 <FlyqlCode code={`message and status`} />
 
-Une valeur est consideree **falsy** si elle est :
+Une valeur est considérée comme **falsy** si elle est :
 - `null` / `None` / absente
-- Chaine vide `""`
+- Chaîne vide `""`
 - Zero `0`
-- Booleen <FlyqlToken type="boolean">false</FlyqlToken>
+- Booléen <FlyqlToken type="boolean">false</FlyqlToken>
 
 Tout le reste est **truthy**.
 
-Utilisez <FlyqlToken type="operator">not</FlyqlToken> pour verifier les valeurs falsy :
+Utilisez <FlyqlToken type="operator">not</FlyqlToken> pour vérifier les valeurs falsy :
 
 <FlyqlCode code={`not archived`} />
 <FlyqlCode code={`active and not debug`} />
 
-Les verifications truthy/falsy sont distinctes des comparaisons avec null : <FlyqlCode code={`not field`} inline /> correspond lorsque le champ est null, vide ou zero. <FlyqlCode code={`field = null`} inline /> correspond uniquement lorsque le champ est specifiquement null.
+Les vérifications truthy/falsy sont distinctes des comparaisons avec null : <FlyqlCode code={`not field`} inline /> correspond lorsque le champ est null, vide ou zéro. <FlyqlCode code={`field = null`} inline /> correspond uniquement lorsque le champ est spécifiquement null.
 
 ## Espaces
 
-FlyQL tolere les espaces. Les espaces autour des operateurs sont facultatifs :
+FlyQL tolère les espaces. Les espaces autour des opérateurs sont facultatifs :
 
 <FlyqlCode code={`status = 200`} />
 <FlyqlCode code={`status =200`} />
 
-Tous les exemples ci-dessus sont equivalents.
+Tous les exemples ci-dessus sont équivalents.
 
 ## Constantes LiteralKind
 
-Les valeurs d'expression analysees portent une etiquette `LiteralKind`. Les constantes sont exportees depuis le package racine dans chaque implementation.
+Les valeurs d'expression analysées portent une étiquette `LiteralKind`. Les constantes sont exportées depuis le paquet racine dans chaque implémentation.
 
 **Python :**
 ```python
@@ -226,21 +226,21 @@ import { LiteralKind } from 'flyql'
 
 ## Fonctions temporelles
 
-FlyQL prend en charge les appels de fonctions temporelles comme valeurs du cote droit des expressions de comparaison. Elles permettent des filtres relatifs au temps sans coder en dur les horodatages.
+FlyQL prend en charge les appels de fonctions temporelles comme valeurs du côté droit des expressions de comparaison. Elles permettent des filtres relatifs au temps sans coder en dur les horodatages.
 
 AST : `value_type: "function"`, `value` est un objet `FunctionCall`.
 
 ### `ago(duration)`
 
-Renvoie un horodatage relatif a l'heure actuelle. Prend en charge les durees composees.
+Renvoie un horodatage relatif à l'heure actuelle. Prend en charge les durées composées.
 
 <FlyqlCode code={`timestamp > ago(1h)`} />
 <FlyqlCode code={`created_at >= ago(7d)`} />
 <FlyqlCode code={`updated_at > ago(1h30m)`} />
 
-**Unites (minuscules) :** `s` (secondes), `m` (minutes), `h` (heures), `d` (jours), `w` (semaines).
+**Unités (minuscules) :** `s` (secondes), `m` (minutes), `h` (heures), `d` (jours), `w` (semaines).
 
-**Grammaire.** Une duree est une ou plusieurs paires `<entier><unite>`. Les unites doivent apparaitre dans un **ordre strictement decroissant** et **au plus une fois chacune** : `w > d > h > m > s`. Cela suit la convention Prometheus / Grafana / Loki.
+**Grammaire.** Une durée est une ou plusieurs paires `<integer><unit>`. Les unités doivent apparaître dans un **ordre strictement décroissant** et **au plus une fois chacune** : `w > d > h > m > s`. Cela suit la convention Prometheus / Grafana / Loki.
 
 Valide :
 
@@ -249,15 +249,15 @@ Valide :
 <FlyqlCode code={`ago(1w2d3h4m5s)`} />
 <FlyqlCode code={`ago(1w30s)`} />
 
-Rejete lors de l'analyse :
+Rejeté lors de l'analyse :
 
-- `ago(30m1h)` — unites dans le mauvais ordre
-- `ago(1h1h)` — unite repetee
-- `ago(3h1w)` — unite plus grande apres plus petite
-- `ago(1H)` — les lettres d'unite doivent etre en minuscules
+- `ago(30m1h)` — unités dans le mauvais ordre
+- `ago(1h1h)` — unité répétée
+- `ago(3h1w)` — unité plus grande après une plus petite
+- `ago(1H)` — les lettres d'unité doivent être en minuscules
 
-:::note[Pourquoi pas de mois / annee ?]
-Les unites de mois et d'annee ne sont **pas** prises en charge intentionnellement : leur longueur varie (28 a 31 jours, 365/366 jours), de sorte que le meme litteral signifierait un nombre different de secondes selon le contexte. Les fenetres temporelles relatives au calendrier sont exprimees via [`startOf('month')`](#startofunit).
+:::note[Pourquoi pas de mois ni d'année ?]
+Les unités de mois et d'année ne sont intentionnellement **pas** prises en charge : leur longueur varie (28 à 31 jours, 365/366 jours), de sorte que le même littéral signifierait un nombre différent de secondes selon le contexte. Les fenêtres temporelles relatives au calendrier s'expriment plutôt via [`startOf('month')`](#startofunit).
 :::
 
 ### `now()`
@@ -275,23 +275,23 @@ Renvoie la date du jour. Accepte un argument optionnel de fuseau horaire IANA.
 
 ### `startOf(unit)`
 
-Renvoie le debut du jour, de la semaine (lundi) ou du mois en cours. Accepte un fuseau horaire optionnel.
+Renvoie le début du jour, de la semaine (lundi) ou du mois en cours. Accepte un fuseau horaire optionnel.
 
 <FlyqlCode code={`created_at > startOf('day')`} />
 <FlyqlCode code={`created_at > startOf('week')`} />
 <FlyqlCode code={`created_at > startOf('month', 'Asia/Tokyo')`} />
 
-**Unites valides :** `'day'`, `'week'`, `'month'`
+**Unités valides :** `'day'`, `'week'`, `'month'`
 
-### Restrictions sur les operateurs
+### Restrictions sur les opérateurs
 
-Les fonctions temporelles ne peuvent etre utilisees qu'avec les operateurs de comparaison : `=`, `!=`, `>`, `>=`, `<`, `<=`.
+Les fonctions temporelles ne peuvent être utilisées qu'avec les opérateurs de comparaison : `=`, `!=`, `>`, `>=`, `<`, `<=`.
 
-L'utilisation de `~` ou `!~` avec une fonction temporelle produit une erreur d'analyse. Les operateurs comme `in`, `has`, `like` et `ilike` utilisent des chemins d'analyse separes et ne sont pas compatibles avec les valeurs de fonction.
+L'utilisation de `~` ou `!~` avec une fonction temporelle produit une erreur d'analyse. Les opérateurs comme `in`, `has`, `like` et `ilike` utilisent des chemins d'analyse séparés et ne sont pas compatibles avec les valeurs de fonction.
 
-### Reference de colonne sans parentheses
+### Référence de colonne sans parenthèses
 
-Les noms de fonctions sans parentheses sont traites comme des references de colonne, pas comme des appels de fonction :
+Les noms de fonctions nus, sans parenthèses, sont traités comme des références de colonne, pas comme des appels de fonction :
 
 <FlyqlCode code={`field = ago`} />
 
@@ -299,7 +299,7 @@ Cela produit `value_type: "column"`, pas un appel de fonction.
 
 ## Parameter
 
-Les espaces reserves de parametres (`$name` pour les nommes, `$1` pour les positionnels) remplacent des valeurs a resoudre a l'execution par `bindParams()`. Ils peuvent apparaitre partout ou une valeur litterale est valide — y compris dans les listes IN, les arguments de fonctions temporelles et les arguments de transformateurs.
+Les espaces réservés de paramètres (`$name` pour les nommés, `$1` pour les positionnels) remplacent des valeurs à résoudre à l'exécution par `bindParams()`. Ils peuvent apparaître partout où une valeur littérale est valide — y compris dans les listes IN, les arguments de fonctions temporelles et les arguments de transformateurs.
 
 <FlyqlCode code={`status = $code`} />
 <FlyqlCode code={`level in [$primary, 'warn']`} />
@@ -307,5 +307,5 @@ Les espaces reserves de parametres (`$name` pour les nommes, `$1` pour les posit
 
 AST : `value_type: "parameter"`, la valeur est un objet `Parameter` avec les champs `name` et `positional`.
 
-Voir [Parametres](/fr/syntax/parameters/) pour la reference complete.
+Voir [Paramètres](/fr/syntax/parameters/) pour la référence complète.
 

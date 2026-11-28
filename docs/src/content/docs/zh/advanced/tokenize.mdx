@@ -1,9 +1,9 @@
 ---
 title: 分词器
-description: 将 FlyQL 表达式转换为带类型的扁平 token 列表 —— 面向高亮器、格式化器与编辑器工具的共享原语
+description: 将 FlyQL 表达式转换为带类型的扁平 token 列表——面向高亮器、格式化器与编辑器工具的共享原语
 ---
 
-`tokenize()` 是一个纯函数，它将 FlyQL 表达式转换为带类型的扁平 token 列表。它是所有 FlyQL 语法高亮器、pretty-printer 和格式化器的共同基础。该函数在三种语言中都可用，且语义按字节完全相同 —— 同一份输入在 JavaScript、Python 和 Go 中产生相同的 token。
+`tokenize()` 是一个纯函数，它将 FlyQL 表达式转换为带类型的扁平 token 列表。它是所有 FlyQL 语法高亮器、美化输出工具和格式化器都可以依托的共同基础。该函数在三种语言中都可用，且语义逐字节一致——同一份输入在 JavaScript、Python 和 Go 中产生相同的 token。
 
 当你需要对渲染做 token 级控制时使用它（ANSI 控制台输出、自定义 HTML、编辑器装饰、基于 token 的 linter）。如果只需要 HTML 字符串，请优先使用更高层的 [`flyql/highlight`](/zh/getting-started/javascript/#可用的子路径导入) 辅助函数（仅 JavaScript）。
 
@@ -16,7 +16,7 @@ description: 将 FlyQL 表达式转换为带类型的扁平 token 列表 —— 
 | `text` | `string` | 原始输入中该 token 覆盖的片段 |
 | `type` | `string` | `CharType` 值之一（见[下文](#token-类型)） |
 | `start` | `int` | `text` 第一个字符从 0 开始的偏移 |
-| `end` | `int` | 最后一个字符之后一位、从 0 开始的偏移 —— `end == start + len(text)` |
+| `end` | `int` | 最后一个字符之后一位、从 0 开始的偏移——`end == start + len(text)` |
 
 Token 满足两个可依赖的不变量：
 
@@ -27,7 +27,7 @@ Token 满足两个可依赖的不变量：
 
 ## API
 
-`tokenize` 接受一个输入字符串和一个可选的 mode。只有 `"query"` 模式在三种语言中都已实现；`"columns"` 模式仅 JavaScript 支持。
+`tokenize` 接受一个输入字符串和一个可选的模式。只有 `"query"` 模式在三种语言中都已实现；`"columns"` 模式仅 JavaScript 支持。
 
 ### JavaScript
 
@@ -47,7 +47,7 @@ const tokens = tokenize("status=200 and region='us-east'")
 //   { text: "'us-east'", type: 'string',        start: 22, end: 31 },
 // ]
 
-// Columns 模式（仅 JavaScript）
+// Columns-mode tokens (JavaScript only)
 const columnTokens = tokenize('id as user_id', { mode: 'columns' })
 ```
 
@@ -60,10 +60,10 @@ tokens = tokenize("status=200 and region='us-east'")
 for t in tokens:
     print(t.text, t.type.value, t.start, t.end)
 
-# Python 的 Token 是一个 frozen dataclass，字段为 text、type、start、end
+# Python Token is a frozen dataclass with fields: text, type, start, end
 ```
 
-Python 不支持 columns 模式，会抛出 `ValueError`：
+Python 不支持列模式，会抛出 `ValueError`：
 
 ```python
 tokenize("id", mode="columns")
@@ -77,39 +77,39 @@ import "github.com/iamtelescope/flyql/golang"
 
 tokens, err := flyql.Tokenize("status=200 and region='us-east'", "query")
 if err != nil {
-    // 对于不支持的模式返回 non-nil；"query" 永远不会报错
+    // non-nil for unsupported modes; "query" never errors
 }
 for _, t := range tokens {
     fmt.Println(t.Text, t.Type, t.Start, t.End)
 }
 ```
 
-Columns 模式会返回 non-nil 错误：`columns mode is only available in the JavaScript package`。
+列模式会返回非 nil 错误：`columns mode is only available in the JavaScript package`。
 
 ## Token 类型
 
-分词器输出的是核心解析器中的 `CharType` 常量。在 query 模式下，值得注意的类型包括：
+分词器输出的是核心解析器中的 `CharType` 常量。在查询模式下，值得关注的类型有：
 
 | 类型 | 示例 | 生成时机 |
 |------|------|----------|
-| `flyqlKey` | `status`, `meta.region` | 运算符左侧的字段名 |
-| `flyqlOperator` | `=`, `!=`, `>=`, `and`, `or`, `not` | 比较与布尔运算符 |
-| `number` | `200`, `-42`, `3.14`, `1e5` | 数值字面量（见[标准数值规则](#标准数值规则)） |
+| `flyqlKey` | `status`, `meta.region` | 操作符左侧的字段名 |
+| `flyqlOperator` | `=`, `!=`, `>=`, `and`, `or`, `not` | 比较与布尔操作符 |
+| `number` | `200`, `-42`, `3.14`, `1e5` | 数值字面量（见[规范数值规则](#规范数值规则)） |
 | `string` | `'ok'`, `"hello"` | 带引号的字符串字面量 |
 | `flyqlBoolean` | `true`, `false` | 布尔字面量 |
 | `flyqlNull` | `null` | null 字面量 |
-| `flyqlColumn` | `alice`, `Infinity` | 非字面量的无引号值 —— 视为列引用 |
-| `flyqlPipe` | `\|` | transformer 分隔管道 |
-| `flyqlTransformer` | `upper`, `chars` | transformer 名称 |
-| `flyqlArgument` | `25`（`chars(25)` 内） | transformer 参数 |
+| `flyqlColumn` | `alice`, `Infinity` | 不是字面量的无引号值——视为列引用 |
+| `flyqlPipe` | `\|` | 转换器分隔符（管道符） |
+| `flyqlTransformer` | `upper`, `chars` | 转换器名称 |
+| `flyqlArgument` | `25`（`chars(25)` 内） | 转换器参数 |
 | `flyqlParameter` | `$name`, `$1` | 参数占位符 |
 | `flyqlWildcard` | `*` | 值中的通配符 |
 | `space` | ` ` | token 之间的空白 |
 | `flyqlError` | `x!y` 中的 `y` | 解析器无法消费的输入尾部 |
 
-Columns 模式使用自己的集合：`column`、`alias`、`aliasOperator`、`operator`、`transformer`、`argument`、`space`、`error`。
+列模式使用自己的一组类型：`column`、`alias`、`aliasOperator`、`operator`、`transformer`、`argument`、`space`、`error`。
 
-注意 `flyqlValue` **从不出现**在输出中 —— 解析器产生的原始值 token 在 `tokenize` 返回之前都会被下面的规则升级。
+注意 `flyqlValue` **从不出现**在输出中——解析器产生的原始值 token 在 `tokenize` 返回之前都会被下面的规则升级。
 
 ## VALUE 升级规则
 
@@ -117,21 +117,21 @@ Columns 模式使用自己的集合：`column`、`alias`、`aliasOperator`、`op
 
 1. `"true"` 或 `"false"` → `flyqlBoolean`
 2. `"null"` → `flyqlNull`
-3. 匹配[标准数值规则](#标准数值规则) → `number`
+3. 匹配[规范数值规则](#规范数值规则) → `number`
 4. 以 `'` 或 `"` 开头 → `string`
 5. 否则 → `flyqlColumn`
 
-该逻辑只在 query 模式下运行。columns 模式没有“值”的概念。
+该逻辑只在查询模式下运行。列模式没有“值”的概念。
 
-## 标准数值规则
+## 规范数值规则
 
-值 token 只有在完全匹配下面这个正则表达式时才被归类为 `number`：
+值 token 只有在完全匹配下面这个正则时才被归类为 `number`：
 
 ```
 ^-?\d+(\.\d+)?([eE][+-]?\d+)?$
 ```
 
-它**有意比** JavaScript `parseFloat`、Python `float()` 或 Go `strconv.ParseFloat` **更窄**。下列输入**不是**数字，会回落为 `flyqlColumn`：
+这**有意地**比 JavaScript `parseFloat`、Python `float()` 或 Go `strconv.ParseFloat` **更严格**。下列输入**不是**数字，会落入 `flyqlColumn`：
 
 - `Infinity`、`-Infinity`
 - `NaN`
@@ -153,18 +153,18 @@ tokenize('x!y')
 // ]
 ```
 
-这样即便输入非法，往返一致性不变量也能保持。格式化器可以用一个独特的样式来渲染尾部的 `flyqlError` token（或 columns 模式下的 `error` token）—— JavaScript 的 `highlight()` 辅助函数使用 CSS 类 `flyql-error`。
+这样即使输入格式有误，往返一致性也能保持。格式化器可以用独特的样式渲染尾部的 `flyqlError` token（或列模式下的 `error` token）——JavaScript 的 `highlight()` 辅助函数使用 CSS 类 `flyql-error`。
 
-空输入返回空列表，不会产生尾部 error token。
+空输入返回空列表，绝不会产生尾部错误 token。
 
 ## 限制
 
-- **columns 模式仅限 JavaScript。** 只有 JavaScript 的 columns 解析器会记录带类型的字符输出；Python 和 Go 的 columns 解析器都不会，因此这两种语言的 `tokenize()` 无法扩展到 columns 模式。
-- **码点偏移。** 在所有语言里，`start`/`end` 都以 Unicode 码点为单位：无论是否 ASCII，包括表情符号等 BMP 以外的字符，每个字符都让偏移正好加一。无论输入是什么，Python、Go 和 JavaScript 给出的偏移都一致；它既不是字节（Go），也不是 UTF-16 单元（JavaScript）。如果你的编辑器用的是另一套坐标系，请自行换算。
-- **没有行号或列号。** token 只暴露字符偏移。若编辑器需要 `(line, column)`，请基于 `start` 和源文本自行计算。
+- **列模式仅限 JavaScript。** 只有 JavaScript 的列解析器会记录带类型的字符输出；Python 和 Go 的列解析器不会，因此这两种语言的 `tokenize()` 无法扩展到列模式。
+- **码点偏移。** 在所有语言中，`start`/`end` 都是 Unicode 码点偏移——无论是否 ASCII（包括表情符号等星平面/非 BMP 字符），每个字符都让偏移正好加一。对任何输入，Python、Go 和 JavaScript 给出的偏移都相同；它们不是字节偏移（Go），也不是 UTF-16 码元偏移（JavaScript）。如果你的编辑器使用不同的坐标系，请自行换算。
+- **没有行号或列号。** token 只暴露字符偏移。如果编辑器需要 `(line, column)` 对，请根据 `start` 和源文本计算。
 
 ## 参见
 
-- [跨语言 API 矩阵](/zh/advanced/api-matrix/) —— 每种语言中的规范函数名。
-- [JavaScript 快速入门](/zh/getting-started/javascript/) —— 包 subpath import 的完整列表，包含用于 HTML 输出的 `flyql/highlight`。
-- [AST 与自定义生成器](/zh/advanced/ast/) —— `parse()` 返回的更高层的树。`tokenize()` 是它的补充，而不是替代：`parse()` 给你一棵树，`tokenize()` 给你扁平视图。
+- [跨语言 API 矩阵](/zh/advanced/api-matrix/) — 每种语言中的规范函数名。
+- [JavaScript 快速开始](/zh/getting-started/javascript/) — 包的子路径导入完整列表，包括用于 HTML 输出的 `flyql/highlight`。
+- [AST 与自定义生成器](/zh/advanced/ast/) — 你从 `parse()` 得到的更高层的树。`tokenize()` 是补充而不是替代：`parse()` 给你一棵树，而它给你一个扁平视图。

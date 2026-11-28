@@ -5,21 +5,21 @@ description: 为 ClickHouse、PostgreSQL 和 StarRocks 的 WHERE 与 SELECT 子�
 
 import { Tabs, TabItem, Code } from '@astrojs/starlight/components'
 
-生成器默认输出单行 SQL。在需要人类可读预览或调试日志的场景下，`format: true` 会在布尔运算符处拆分 WHERE 子句，并将 SELECT 每列单独一行。输出差异仅在空白 — 括号结构、语义和执行结果都完全相同。
+生成器默认输出单行 SQL。在需要人类可读的预览或调试日志时，`format: true` 会在布尔操作符处拆分 WHERE 子句，并让 SELECT 中每列单独占一行。输出与未格式化的结果只有空白不同——括号相同、语义相同、执行结果相同。
 
 ## 选项
 
-三项选项，在 Python / Go / JS 中完全等价（按各自语言的命名约定）：
+共三个选项，在 Python、Go 和 JS 中完全一致（按各语言的命名约定）：
 
 | 字段 | 默认值 | 说明 |
 | --- | --- | --- |
 | `format` / `Format` | `false` | 启用格式化。 |
-| `indent_char` / `IndentChar` / `indentChar` | `" "` | 组成一单位缩进的字符。 |
-| `indent_count` / `IndentCount` / `indentCount` | `2` | 使用多少个 `indent_char` 组成一单位。 |
+| `indent_char` / `IndentChar` / `indentChar` | `" "` | 用于一个缩进单位的字符。 |
+| `indent_count` / `IndentCount` / `indentCount` | `2` | 多少个 `indent_char` 组成一个缩进单位。 |
 
-若 `indent_count` 为负，各个端口都会截断为 `0`；为 `0` 时会换行但不缩进。
+负的 `indent_count` 在每种语言实现中都会被限制为 `0`；为零时输出多行但不缩进。
 
-## 调用格式化生成器
+## 调用带格式化的生成器
 
 <Tabs syncKey="lang">
 <TabItem label="Python">
@@ -94,7 +94,7 @@ console.log(generateSelect('a, b, count', columns, null, options).sql)
 
 ## WHERE 的换行规则
 
-叶子节点永远不换行。原子对 (`a AND b`) 保持在同一行。只要合成节点包含嵌套的运算符或多行子节点，就会触发换行。
+叶子节点永远不换行。原子叶子对（`a AND b`）保持在同一行。任何包含嵌套操作符或多行子节点的组合都会触发换行。
 
 ### 原子对 — 保持在一行
 
@@ -104,7 +104,7 @@ console.log(generateSelect('a, b, count', columns, null, options).sql)
 a = 1 AND b = 2
 ```
 
-### 优先级混合 — 在较低优先级的运算符处换行
+### 混合优先级 — 在较低优先级的操作符处换行
 
 **输入：** `a = 1 and b = 2 or count = 3`
 
@@ -113,7 +113,7 @@ a = 1 AND b = 2
 OR count = 3
 ```
 
-### 强制括号，单行主体 — 括号保持内联
+### 强制括号，单行主体 — 括号保持在一行
 
 **输入：** `a = 1 and (b = 2 or count = 3)`
 
@@ -134,7 +134,7 @@ AND (
 )
 ```
 
-### NOT 带多行主体
+### 带多行主体的 NOT
 
 **输入：** `not (a = 1 and b = 2 or count = 3)`
 
@@ -147,7 +147,7 @@ NOT (
 
 ## SELECT 的换行规则
 
-SELECT 第一列左对齐（调用方自己拼上 `SELECT`），其余列统一缩进一个单位。尾逗号风格，最后一列后面不加逗号。
+SELECT 的第一列左对齐（由调用方在前面加上 `SELECT`），其余列缩进一个单位。采用尾逗号风格，最后一列后面不加逗号。
 
 **输入：** `message, count, price, active, created_at`
 
@@ -161,6 +161,6 @@ message,
 
 ## 语义保证
 
-格式化输出与未格式化输出的差异仅在空白 — 括号结构一致、运算符一致、取值一致。格式化器绝不会添加或删除任何括号。内部 SQL 片段 (`multiIf(...)`、`ago(...)`、转换器输出、JSON / Map 路径访问) 原样透传。
+格式化输出与未格式化输出的差异仅在空白——括号结构相同、操作符相同、值相同。格式化器绝不会添加或删除括号。内部 SQL 片段（`multiIf(...)`、`ago(...)`、转换器输出的表达式、JSON/map 路径访问）会原样通过。
 
-可视化布局取决于语法树的形状，而不是源代码的原始格式。`a AND b AND c` 这类同优先级链会被扁平化，因为解析器不会保留用户在结合律等价分组周围写的括号。
+决定视觉布局的是语法树的形状，而不是源文本的原始格式。`a AND b AND c` 这类同优先级的链会被展平，因为解析器不会保留用户在结合性等价的分组周围写的括号。

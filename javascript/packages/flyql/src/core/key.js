@@ -1,6 +1,51 @@
 import { KeyParseError } from './exceptions.js'
 import { Range } from './range.js'
 
+const HAS_SURROGATE = /[\uD800-\uDFFF]/
+
+/** Number of code points in `text`. */
+function codePointLength(text) {
+    if (!HAS_SURROGATE.test(text)) return text.length
+    let count = 0
+    for (const _ch of text) count++
+    return count
+}
+
+/**
+ * Maps a UTF-16 offset in a string to a code point offset. The key parser
+ * reads UTF-16 code units, but all ranges are code point offsets, the same
+ * unit as the query parser. The two units differ only for a character outside
+ * the Basic Multilingual Plane (a surrogate pair), so there is no table for a
+ * string without surrogates.
+ */
+class CodePointOffsets {
+    constructor(text) {
+        this.table = null
+        if (!HAS_SURROGATE.test(text)) return
+        this.table = new Array(text.length + 1)
+        let count = 0
+        let i = 0
+        while (i < text.length) {
+            const size = text.codePointAt(i) > 0xffff ? 2 : 1
+            for (let j = 0; j < size; j++) this.table[i + j] = count
+            i += size
+            count++
+        }
+        this.table[text.length] = count
+    }
+
+    /**
+     * Code point offset for the UTF-16 offset `pos`. A position after the end
+     * of the string (used by some error ranges) keeps its distance from the end.
+     */
+    at(pos) {
+        if (this.table === null || pos < 0) return pos
+        const last = this.table.length - 1
+        if (pos > last) return this.table[last] + pos - last
+        return this.table[pos]
+    }
+}
+
 /**
  * Transformer — a parsed transformer invocation from a key pipeline
  * (e.g. upper or format("YYYY")). Carries source ranges so tooling
@@ -44,6 +89,7 @@ export class KeyParser {
         this.input = ''
         this.pos = 0
         this.baseOffset = 0
+        this.offsets = new CodePointOffsets('')
         this.segments = []
         this.quotedSegments = []
         this.segmentRanges = []
@@ -90,7 +136,7 @@ export class KeyParser {
         } else {
             throw new KeyParseError(
                 `Key parsing error: Incomplete escape sequence at position ${this.pos}`,
-                new Range(this.baseOffset + this.pos, this.baseOffset + this.pos + 1),
+                new Range(this.baseOffset + this.offsets.at(this.pos), this.baseOffset + this.offsets.at(this.pos) + 1),
             )
         }
     }
@@ -120,7 +166,7 @@ export class KeyParser {
 
         throw new KeyParseError(
             `Key parsing error: Unterminated quoted segment starting at position ${this.pos}`,
-            new Range(this.baseOffset + this.pos, this.baseOffset + this.pos),
+            new Range(this.baseOffset + this.offsets.at(this.pos), this.baseOffset + this.offsets.at(this.pos)),
         )
     }
 
@@ -159,6 +205,7 @@ export class KeyParser {
         this.input = keyString
         this.pos = 0
         this.baseOffset = baseOffset
+        this.offsets = new CodePointOffsets(keyString)
         this.segments = []
         this.quotedSegments = []
         this.segmentRanges = []
@@ -167,7 +214,7 @@ export class KeyParser {
         this.currentSegmentHasContent = false
         this.currentSegmentStart = -1
 
-        const keyRange = new Range(baseOffset, baseOffset + keyString.length)
+        const keyRange = new Range(baseOffset, baseOffset + codePointLength(keyString))
 
         if (!this.input) {
             return new Key([], this.input, [], [], keyRange, [])
@@ -180,14 +227,14 @@ export class KeyParser {
 
             let segStart
             if (this.currentSegmentStart === -1) {
-                segStart = this.baseOffset + segStartBefore
+                segStart = this.baseOffset + this.offsets.at(segStartBefore)
             } else {
-                segStart = this.baseOffset + this.currentSegmentStart
+                segStart = this.baseOffset + this.offsets.at(this.currentSegmentStart)
             }
 
             this.segments.push(this.currentSegment)
             this.quotedSegments.push(this.currentSegmentQuoted)
-            this.segmentRanges.push(new Range(segStart, this.baseOffset + segEnd))
+            this.segmentRanges.push(new Range(segStart, this.baseOffset + this.offsets.at(segEnd)))
             this.currentSegment = ''
             this.currentSegmentQuoted = false
             this.currentSegmentHasContent = false
@@ -198,7 +245,12 @@ export class KeyParser {
                 if (this.pos >= this.input.length) {
                     this.segments.push('')
                     this.quotedSegments.push(false)
-                    this.segmentRanges.push(new Range(this.baseOffset + this.pos, this.baseOffset + this.pos))
+                    this.segmentRanges.push(
+                        new Range(
+                            this.baseOffset + this.offsets.at(this.pos),
+                            this.baseOffset + this.offsets.at(this.pos),
+                        ),
+                    )
                 }
             }
         }
@@ -210,6 +262,7 @@ export class KeyParser {
 function parseTransformerArguments(argsStr, baseOffset) {
     const args = []
     const ranges = []
+    const offsets = new CodePointOffsets(argsStr)
     let i = 0
     while (i < argsStr.length) {
         while (i < argsStr.length && argsStr[i] === ' ') i++
@@ -236,12 +289,12 @@ function parseTransformerArguments(argsStr, baseOffset) {
             } else {
                 throw new KeyParseError(
                     'unclosed string in transformer arguments',
-                    new Range(baseOffset + argStart, baseOffset + i),
+                    new Range(baseOffset + offsets.at(argStart), baseOffset + offsets.at(i)),
                 )
             }
             const argEnd = i
             args.push(val)
-            ranges.push(new Range(baseOffset + argStart, baseOffset + argEnd))
+            ranges.push(new Range(baseOffset + offsets.at(argStart), baseOffset + offsets.at(argEnd)))
         } else {
             let val = ''
             while (i < argsStr.length && argsStr[i] !== ',' && argsStr[i] !== ' ') {
@@ -251,7 +304,7 @@ function parseTransformerArguments(argsStr, baseOffset) {
             const argEnd = i
             const num = Number(val)
             args.push(val !== '' && !isNaN(num) ? num : val)
-            ranges.push(new Range(baseOffset + argStart, baseOffset + argEnd))
+            ranges.push(new Range(baseOffset + offsets.at(argStart), baseOffset + offsets.at(argEnd)))
         }
         while (i < argsStr.length && (argsStr[i] === ' ' || argsStr[i] === ',')) i++
     }
@@ -260,38 +313,40 @@ function parseTransformerArguments(argsStr, baseOffset) {
 
 function parseTransformerSpec(spec, baseOffset) {
     const parenIndex = spec.indexOf('(')
+    const specLength = codePointLength(spec)
     if (parenIndex === -1) {
         return new Transformer(
             spec,
             [],
-            new Range(baseOffset, baseOffset + spec.length),
-            new Range(baseOffset, baseOffset + spec.length),
+            new Range(baseOffset, baseOffset + specLength),
+            new Range(baseOffset, baseOffset + specLength),
             [],
         )
     }
     const name = spec.substring(0, parenIndex)
+    const nameLength = codePointLength(name)
     const closeIndex = spec.lastIndexOf(')')
     if (closeIndex === -1) {
         const partialArgsStr = spec.substring(parenIndex + 1)
         const { args, ranges } =
             partialArgsStr.length > 0
-                ? parseTransformerArguments(partialArgsStr, baseOffset + parenIndex + 1)
+                ? parseTransformerArguments(partialArgsStr, baseOffset + nameLength + 1)
                 : { args: [], ranges: [] }
         return new Transformer(
             name,
             args,
-            new Range(baseOffset, baseOffset + spec.length),
-            new Range(baseOffset, baseOffset + parenIndex),
+            new Range(baseOffset, baseOffset + specLength),
+            new Range(baseOffset, baseOffset + nameLength),
             ranges,
         )
     }
     const argsStr = spec.substring(parenIndex + 1, closeIndex)
-    const { args, ranges } = parseTransformerArguments(argsStr, baseOffset + parenIndex + 1)
+    const { args, ranges } = parseTransformerArguments(argsStr, baseOffset + nameLength + 1)
     return new Transformer(
         name,
         args,
-        new Range(baseOffset, baseOffset + spec.length),
-        new Range(baseOffset, baseOffset + parenIndex),
+        new Range(baseOffset, baseOffset + specLength),
+        new Range(baseOffset, baseOffset + nameLength),
         ranges,
     )
 }
@@ -305,20 +360,20 @@ export function parseKey(keyString, baseOffset = 0) {
     const key = parser.parse(baseKeyString, baseOffset)
 
     if (transformerSpecs.length > 0) {
-        let runningOffset = baseOffset + baseKeyString.length + 1
+        let runningOffset = baseOffset + codePointLength(baseKeyString) + 1
         key.transformers = transformerSpecs.map((spec) => {
             const parsed = parseTransformerSpec(spec, runningOffset)
             if (!parsed.name) {
                 throw new KeyParseError(
                     'empty transformer name in key',
-                    new Range(runningOffset, runningOffset + spec.length),
+                    new Range(runningOffset, runningOffset + codePointLength(spec)),
                 )
             }
-            runningOffset += spec.length + 1
+            runningOffset += codePointLength(spec) + 1
             return parsed
         })
         key.raw = keyString
-        key.range = new Range(baseOffset, baseOffset + keyString.length)
+        key.range = new Range(baseOffset, baseOffset + codePointLength(keyString))
     }
 
     return key

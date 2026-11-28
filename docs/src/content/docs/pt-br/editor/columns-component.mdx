@@ -43,6 +43,8 @@ function onParsed(parsed) {
 | `modelValue` | `String` | `''` | Texto da expressão (v-model) |
 | `columns` | `Object` | `{}` | [Schema](/pt-br/editor/schema/) de colunas |
 | `capabilities` | `Object` | `null` | Capacidades do parser (ex.: `{ transformers: true }`) |
+| `registry` | `TransformerRegistry` | `null` | Registro de transformadores customizados (veja [Transformadores Customizados](/pt-br/advanced/custom-transformers/)) |
+| `rendererRegistry` | `RendererRegistry` | `null` | Registro de renderizadores customizados (veja [Renderizadores Customizados](/pt-br/advanced/custom-renderers/)). Com `null`, o editor desabilita por completo o parse de renderizadores; fornecer qualquer registro (mesmo vazio) habilita a gramática `\|` pós-alias. |
 | `onKeyDiscovery` | `Function` | `null` | Callback de descoberta remota de chaves |
 | `placeholder` | `String` | `''` | Texto do placeholder |
 | `autofocus` | `Boolean` | `false` | Foco automático ao montar |
@@ -54,6 +56,28 @@ function onParsed(parsed) {
 | `hasClear` | `Boolean` | `false` | Mostrar um botão de limpar na extremidade final; só aparece quando o campo tem valor |
 | `clearButtonLabel` | `String` | `'Clear'` | Nome acessível do botão de limpar |
 | `panelContainer` | `String \| Object` | `'body'` | Onde portar o painel de sugestões: um seletor ou um elemento. Padrão `body` |
+
+### Exemplo — com registro de renderizadores
+
+```vue
+<script setup>
+import { FlyqlColumns } from 'flyql-vue'
+import { Renderer, RendererRegistry, ArgSpec } from 'flyql/renderers'
+import { Type } from 'flyql'
+
+class HrefRenderer extends Renderer {
+    get name() { return 'href' }
+    get argSchema() { return [new ArgSpec(Type.String, true)] }
+}
+
+const rendererRegistry = new RendererRegistry()
+rendererRegistry.register(new HrefRenderer())
+</script>
+
+<template>
+  <FlyqlColumns v-model="query" :columns="schema" :renderer-registry="rendererRegistry" />
+</template>
+```
 
 ## Rótulo e ícone
 

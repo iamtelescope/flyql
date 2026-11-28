@@ -3,122 +3,139 @@ title: क्रॉस-लैंग्वेज API मैट्रिक्स
 description: Go, Python और JavaScript में सार्वजनिक API फ़ंक्शन और प्रकारों की पूर्ण मैपिंग
 ---
 
-FlyQL provides identical functionality across Go, Python, and JavaScript. This matrix maps every public API function and type across all three languages.
+FlyQL Go, Python, और JavaScript में समान कार्यक्षमता प्रदान करता है। यह मैट्रिक्स तीनों भाषाओं में हर सार्वजनिक API फ़ंक्शन और प्रकार की मैपिंग दिखाता है।
 
-## Naming Convention
+## नामकरण परंपरा
 
-| Convention | Go | Python | JavaScript |
+| परंपरा | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Functions | PascalCase | snake_case | camelCase |
-| Types/Classes | PascalCase | PascalCase | PascalCase |
-| Constants | PascalCase | UPPER_SNAKE (enum) | UPPER_SNAKE (frozen object) |
+| फ़ंक्शन | PascalCase | snake_case | camelCase |
+| प्रकार/क्लास | PascalCase | PascalCase | PascalCase |
+| स्थिरांक | PascalCase | UPPER_SNAKE (enum) | UPPER_SNAKE (फ़्रोज़न ऑब्जेक्ट) |
 
-**Rule:** Given an operation name and a language, the function name follows the convention above. For example, "parse key" → `ParseKey` (Go), `parse_key` (Python), `parseKey` (JavaScript).
+**नियम:** ऑपरेशन का नाम और भाषा दी हो, तो फ़ंक्शन का नाम ऊपर दी गई परंपरा का पालन करता है। उदाहरण के लिए, "parse key" → `ParseKey` (Go), `parse_key` (Python), `parseKey` (JavaScript)।
 
-## Core — Parse & AST
+## कोर — पार्स और AST
 
-| Operation | Go | Python | JavaScript |
+| ऑपरेशन | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Parse query | `Parse(query)` | `parse(query)` | `parse(query)` |
-| Parse key | `ParseKey(key)` | `parse_key(key)` | `parseKey(key)` |
-| Bind parameters | `BindParams(node, params)` | `bind_params(node, params)` | `bindParams(node, params)` |
-| **Types** | | | |
-| AST node | `Node` | `Node` | `Node` |
-| Expression | `Expression` | `Expression` | `Expression` |
-| Key | `Key` | `Key` | `Key` |
-| Parameter | `Parameter` | `Parameter` | `Parameter` |
+| क्वेरी पार्स करना | `Parse(query)` | `parse(query)` | `parse(query)` |
+| कुंजी पार्स करना | `ParseKey(key)` | `parse_key(key)` | `parseKey(key)` |
+| पैरामीटर बाइंड करना | `BindParams(node, params)` | `bind_params(node, params)` | `bindParams(node, params)` |
+| **प्रकार** | | | |
+| AST नोड | `Node` | `Node` | `Node` |
+| अभिव्यक्ति | `Expression` | `Expression` | `Expression` |
+| कुंजी | `Key` | `Key` | `Key` |
+| पैरामीटर | `Parameter` | `Parameter` | `Parameter` |
 | FunctionCall | `FunctionCall` | `FunctionCall` | `FunctionCall` |
-| Column | `Column` | `Column` | `Column` |
-| Column schema | `ColumnSchema` | `ColumnSchema` | `ColumnSchema` |
-| Range | `Range` | `Range` | `Range` |
-| Operators | string constants | `Operator`, `BoolOperator` (enums) | `Operator`, `BoolOperator` |
-| Value types | `types.Integer`, etc. | `LiteralKind.INTEGER`, etc. | `LiteralKind.INTEGER`, etc. |
+| कॉलम | `Column` | `Column` | `Column` |
+| कॉलम स्कीमा | `ColumnSchema` | `ColumnSchema` | `ColumnSchema` |
+| रेंज | `Range` | `Range` | `Range` |
+| ऑपरेटर | स्ट्रिंग स्थिरांक | `Operator`, `BoolOperator` (enum) | `Operator`, `BoolOperator` |
+| कॉलम/मान प्रकार ([`flyql.Type`](/hi/advanced/column-types/)) | `flyql.Type` (`flyql.TypeString`, ...) | `Type` (`Type.String`, ...) | `Type` (`Type.String`, ...) |
+| पार्सर लिटरल किस्म | `literal.Integer`, आदि | `LiteralKind.INTEGER`, आदि | `LiteralKind.INTEGER`, आदि |
 
-## Generators — WHERE Clause
+## जनरेटर — WHERE क्लॉज़
 
-| Operation | Go | Python | JavaScript |
+| ऑपरेशन | Go | Python | JavaScript |
 |-----------|------|--------|------------|
 | AST → WHERE SQL | `ToSQLWhere(root, columns)` | `to_sql_where(root, columns)` | `generateWhere(root, columns)` |
-| Expression → SQL | `ExpressionToSQLWhere(expr, columns)` | `expression_to_sql_where(expr, columns)` | _(internal)_ |
-| Escape parameter | `EscapeParam(item)` | `escape_param(item)` | `escapeParam(item)` |
-| Escape identifier | `EscapeIdentifier(name)` _(PG only)_ | `escape_identifier(name)` _(PG only)_ | `escapeIdentifier(name)` _(PG only)_ |
+| अभिव्यक्ति → SQL | `ExpressionToSQLWhere(expr, columns)` | `expression_to_sql_where(expr, columns)` | _(आंतरिक)_ |
+| पैरामीटर एस्केप करना | `EscapeParam(item)` | `escape_param(item)` | `escapeParam(item)` |
+| आइडेंटिफ़ायर एस्केप करना | `EscapeIdentifier(name)` _(केवल PG)_ | `escape_identifier(name)` _(केवल PG)_ | `escapeIdentifier(name)` _(केवल PG)_ |
+| आइडेंटिफ़ायर उद्धृत करना | _(आंतरिक)_ | _(आंतरिक)_ | `quoteIdentifier(name)` _(केवल StarRocks)_ |
 
-All three dialects (ClickHouse, PostgreSQL, StarRocks) expose the same function names. Import from the dialect-specific subpath:
+तीनों डायलेक्ट (ClickHouse, PostgreSQL, StarRocks) समान फ़ंक्शन नाम उपलब्ध कराते हैं। डायलेक्ट-विशिष्ट सबपथ से इम्पोर्ट करें:
 
-| Dialect | Go | Python | JavaScript |
+| डायलेक्ट | Go | Python | JavaScript |
 |---------|------|--------|------------|
 | ClickHouse | `generators/clickhouse` | `flyql.generators.clickhouse.generator` | `flyql/generators/clickhouse` |
 | PostgreSQL | `generators/postgresql` | `flyql.generators.postgresql.generator` | `flyql/generators/postgresql` |
 | StarRocks | `generators/starrocks` | `flyql.generators.starrocks.generator` | `flyql/generators/starrocks` |
 
-## Generators — SELECT Clause
+## जनरेटर — SELECT क्लॉज़
 
-| Operation | Go | Python | JavaScript |
+| ऑपरेशन | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Columns → SELECT SQL | `ToSQLSelect(text, columns)` | `to_sql_select(text, columns)` | `generateSelect(text, columns)` |
-| **Result types** | `SelectResult`, `SelectColumn` | `SelectResult`, `SelectColumn` | _(returned as object)_ |
+| कॉलम → SELECT SQL | `ToSQLSelect(text, columns)` | `to_sql_select(text, columns)` | `generateSelect(text, columns)` |
+| **परिणाम प्रकार** | `SelectResult`, `SelectColumn` | `SelectResult`, `SelectColumn` | _(ऑब्जेक्ट के रूप में लौटाया जाता है)_ |
 
-## Matcher
+## मैचर
 
-| Operation | Go | Python | JavaScript |
+| ऑपरेशन | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Evaluate AST | `evaluator.Evaluate(root, record)` | `evaluator.evaluate(root, record)` | `evaluator.evaluate(root, record)` |
-| Convenience match | `Match(query, data)` | _(use Evaluator)_ | `match(query, data)` |
-| **Types** | | | |
+| AST का मूल्यांकन | `evaluator.Evaluate(root, record)` | `evaluator.evaluate(root, record)` | `evaluator.evaluate(root, record)` |
+| सुविधाजनक मैच | `Match(query, data)` | _(Evaluator का उपयोग करें)_ | `match(query, data)` |
+| `~` / `!~` के लिए रेगेक्स इंजन | stdlib `regexp` _(अंतर्निहित)_ | `google-re2` _(`[re2]` extra)_ | `regexEngine` विकल्प _(आवश्यक, कोई डिफ़ॉल्ट नहीं)_ |
+| `like` / `ilike` के लिए कार्य सीमा | — _(रैखिक इंजन)_ | — _(रैखिक इंजन)_ | `maxLikeSteps` विकल्प _(डिफ़ॉल्ट `DEFAULT_MAX_LIKE_STEPS`)_ |
+| **प्रकार** | | | |
 | Evaluator | `NewEvaluator()` | `Evaluator()` | `Evaluator()` |
 | Record | `NewRecord(data)` | `Record(data=data)` | `Record(data)` |
 
-## Columns (Schema Parser)
+## कॉलम (स्कीमा पार्सर)
 
-| Operation | Go | Python | JavaScript |
+| ऑपरेशन | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Parse columns | `Parse(text)` | `parse(text)` | `parse(text)` |
-| Parse to dicts | _(N/A)_ | `parse_to_dicts(text)` | `parseToDicts(text)` |
-| Parse to JSON | `ParseToJSON(text)` | `parse_to_json(text)` | `parseToJson(text)` |
-| Validate | `Diagnose(parsed, schema)` | `diagnose(parsed, schema)` | `diagnose(parsed, schema)` |
-| **Types** | | | |
-| Parsed column | `ParsedColumn` | `ParsedColumn` | `ParsedColumn` |
+| कॉलम पार्स करना | `Parse(text)` | `parse(text)` | `parse(text)` |
+| dict में पार्स करना | _(लागू नहीं)_ | `parse_to_dicts(text)` | `parseToDicts(text)` |
+| JSON में पार्स करना | `ParseToJSON(text)` | `parse_to_json(text)` | `parseToJson(text)` |
+| मान्य करना | `Diagnose(parsed, schema)` | `diagnose(parsed, schema)` | `diagnose(parsed, schema)` |
+| **प्रकार** | | | |
+| पार्स किया गया कॉलम | `ParsedColumn` | `ParsedColumn` | `ParsedColumn` |
 
 ## टोकनाइज़र
 
-[टोकनाइज़र](/hi/advanced/tokenize/) एक साझा प्रिमिटिव है जो parser के प्रति-अक्षर आउटपुट को `{text, type, start, end}` आकार के टाइप किए गए टोकनों में समूहित करता है। FlyQL के ऊपर कस्टम हाइलाइटर या फ़ॉर्मेटर बनाने के लिए इसका उपयोग करें।
+[टोकनाइज़र](/hi/advanced/tokenize/) एक साझा प्रिमिटिव है जो पार्सर के प्रति-वर्ण आउटपुट को `{text, type, start, end}` वाले टाइप किए गए टोकन में समूहित करता है। FlyQL के ऊपर कस्टम हाइलाइटर या फ़ॉर्मेटर बनाने के लिए इसका उपयोग करें।
 
-| Operation | Go | Python | JavaScript |
+| ऑपरेशन | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Tokenize query | `Tokenize(text, "query")` | `tokenize(text)` | `tokenize(text)` |
-| Tokenize columns | _(N/A)_ | _(`ValueError` फेंकता है)_ | `tokenize(text, { mode: 'columns' })` |
-| **Types** | | | |
-| Token | `Token` (plain struct) | `Token` (frozen dataclass) | plain object |
+| क्वेरी टोकनाइज़ करना | `Tokenize(text, "query")` | `tokenize(text)` | `tokenize(text)` |
+| कॉलम टोकनाइज़ करना | _(लागू नहीं)_ | _(`ValueError` फेंकता है)_ | `tokenize(text, { mode: 'columns' })` |
+| **प्रकार** | | | |
+| टोकन | `Token` (सादा struct) | `Token` (फ़्रोज़न dataclass) | सादा ऑब्जेक्ट |
 
 Columns मोड केवल JavaScript में है। Python `ValueError` फेंकता है और Go संदेश `columns mode is only available in the JavaScript package` के साथ non-nil त्रुटि लौटाता है।
 
-## Transformers
+## ट्रांसफ़ॉर्मर
 
-| Operation | Go | Python | JavaScript |
+| ऑपरेशन | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Registry | `DefaultRegistry()` | `default_registry()` | `defaultRegistry()` |
-| **Types** | | | |
-| Transformer interface | `Transformer` (interface) | `Transformer` (ABC) | `Transformer` (class) |
-| Transformer type | `Type` | `Type` | `Type` |
-| Arg spec | `ArgSpec` | `ArgSpec` | `ArgSpec` |
-| Registry type | `TransformerRegistry` | `TransformerRegistry` | `TransformerRegistry` |
+| रजिस्ट्री | `DefaultRegistry()` | `default_registry()` | `defaultRegistry()` |
+| स्ट्रिंग आर्गुमेंट को SQL लिटरल के रूप में एन्कोड करना | `SQLStringLiteral(dialect, value)` | `sql_string_literal(dialect, value)` | `sqlStringLiteral(dialect, value)` |
+| **प्रकार** | | | |
+| ट्रांसफ़ॉर्मर इंटरफ़ेस | `Transformer` (इंटरफ़ेस) | `Transformer` (ABC) | `Transformer` (क्लास) |
+| ट्रांसफ़ॉर्मर इनपुट/आउटपुट प्रकार | `flyql.Type` | `Type` | `Type` |
+| आर्गुमेंट स्पेक | `ArgSpec` | `ArgSpec` | `ArgSpec` |
+| रजिस्ट्री प्रकार | `TransformerRegistry` | `TransformerRegistry` | `TransformerRegistry` |
 
-## Validator / Diagnostics
+ट्रांसफ़ॉर्मर की SQL विधि को उसके आर्गुमेंट क्वेरी टेक्स्ट से मिलते हैं। प्रत्येक स्ट्रिंग आर्गुमेंट के लिए लिटरल एन्कोडर का उपयोग करें; देखें [कस्टम ट्रांसफ़ॉर्मर → सुरक्षा](/hi/advanced/custom-transformers/#सुरक्षा)।
 
-| Operation | Go | Python | JavaScript |
+## वैलिडेटर / डायग्नोस्टिक
+
+| ऑपरेशन | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Diagnose AST | `Diagnose(root, schema)` | `diagnose(root, schema)` | `diagnose(root, schema)` |
-| Build schema from columns | `FromColumns(cols)` | `ColumnSchema.from_columns(cols)` | `ColumnSchema.fromColumns(cols)` |
-| Build schema from plain object | `FromPlainObject(obj)` | `ColumnSchema.from_plain_object(obj)` | `ColumnSchema.fromPlainObject(obj)` |
-| Resolve nested path | `schema.Resolve(segments)` | `schema.resolve(segments)` | `schema.resolve(segments)` |
-| **Types** | | | |
-| Diagnostic | `Diagnostic` | `Diagnostic` | `Diagnostic` |
-| Column schema | `*ColumnSchema` | `ColumnSchema` | `ColumnSchema` |
+| AST का डायग्नोसिस | `Diagnose(root, schema)` | `diagnose(root, schema)` | `diagnose(root, schema)` |
+| कॉलम से स्कीमा बनाना | `FromColumns(cols)` | `ColumnSchema.from_columns(cols)` | `ColumnSchema.fromColumns(cols)` |
+| सादे ऑब्जेक्ट से स्कीमा बनाना | `FromPlainObject(obj)` | `ColumnSchema.from_plain_object(obj)` | `ColumnSchema.fromPlainObject(obj)` |
+| नेस्टेड पथ हल करना | `schema.Resolve(segments)` | `schema.resolve(segments)` | `schema.resolve(segments)` |
+| **प्रकार** | | | |
+| डायग्नोस्टिक | `Diagnostic` | `Diagnostic` | `Diagnostic` |
+| कॉलम स्कीमा | `*ColumnSchema` | `ColumnSchema` | `ColumnSchema` |
 
-## Top-Level Package Imports
+## डायलेक्ट → flyql.ColumnSchema ब्रिज
 
-**Python** — `from flyql import parse, bind_params, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Diagnostic, diagnose, LiteralKind`
+प्रत्येक डायलेक्ट पैकेज एक हेल्पर उपलब्ध कराता है जो डायलेक्ट-विशिष्ट Column की सूची को वैलिडेटर के साथ उपयोग के लिए कैनोनिकल `flyql.ColumnSchema` में ब्रिज करता है। पूर्ण अनुबंध के लिए [कॉलम प्रकार](/hi/advanced/column-types/) देखें।
 
-**JavaScript** — `import { parse, bindParams, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, LiteralKind } from 'flyql'`
+| डायलेक्ट | Go | Python | JavaScript |
+|---------|------|--------|------------|
+| ClickHouse | `clickhouse.ToFlyQLSchema(cols)` | `clickhouse.to_flyql_schema(cols)` | `toFlyQLSchema(cols)` |
+| PostgreSQL | `postgresql.ToFlyQLSchema(cols)` | `postgresql.to_flyql_schema(cols)` | `toFlyQLSchema(cols)` |
+| StarRocks | `starrocks.ToFlyQLSchema(cols)` | `starrocks.to_flyql_schema(cols)` | `toFlyQLSchema(cols)` |
 
-**Go** — `import "github.com/iamtelescope/flyql/golang"` (core), dialect-specific generator imports separately
+## शीर्ष-स्तरीय पैकेज इम्पोर्ट
+
+**Python** — `from flyql import parse, bind_params, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Diagnostic, diagnose, Type, LiteralKind`
+
+**JavaScript** — `import { parse, bindParams, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Type, LiteralKind } from 'flyql'`
+
+**Go** — `import "github.com/iamtelescope/flyql/golang"` (कोर, `flyql.Type` और `flyql.Type*` स्थिरांक एक्सपोर्ट करता है), डायलेक्ट-विशिष्ट जनरेटर अलग से इम्पोर्ट किए जाते हैं

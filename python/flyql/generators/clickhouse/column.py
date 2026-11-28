@@ -232,10 +232,14 @@ def normalize_clickhouse_type(ch_type: str) -> Type:
     return Type.Unknown
 
 
+_BARE_IDENTIFIER_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
 def _escape_identifier(name: str) -> str:
-    needs_quoting = name[:1].isdigit() or any(
-        not (c.isalnum() or c == "_") for c in name
-    )
+    # ClickHouse accepts a bare identifier only if it is ASCII letters, ASCII
+    # digits and "_", and it does not start with a digit. All other names
+    # (a non-ASCII name included) must be in backticks.
+    needs_quoting = name != "" and _BARE_IDENTIFIER_RE.fullmatch(name) is None
     if not needs_quoting:
         return name
     escaped = name.replace("`", "``")

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
-	"unicode"
 
 	flyql "github.com/iamtelescope/flyql/golang"
 	"github.com/iamtelescope/flyql/golang/flyqltype"
@@ -195,13 +194,14 @@ func (c *Column) RawType() string { return c.rawType }
 func (c *Column) FlyQLType() flyqltype.Type { return c.flyqlType }
 
 func escapeIdentifier(name string) string {
+	// ClickHouse accepts a bare identifier only if it is ASCII letters, ASCII
+	// digits and "_", and it does not start with a digit. All other names
+	// (a non-ASCII name included) must be in backticks.
 	needsQuoting := false
 	for i, c := range name {
-		if i == 0 && unicode.IsDigit(c) {
-			needsQuoting = true
-			break
-		}
-		if !unicode.IsLetter(c) && !unicode.IsDigit(c) && c != '_' {
+		isDigit := c >= '0' && c <= '9'
+		isLetter := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+		if (i == 0 && isDigit) || (!isLetter && !isDigit && c != '_') {
 			needsQuoting = true
 			break
 		}

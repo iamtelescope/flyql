@@ -1,5 +1,5 @@
 ---
-title: SQL बोलियाँ
+title: SQL डायलेक्ट
 description: FlyQL कैसे ClickHouse, PostgreSQL और StarRocks के लिए SQL उत्पन्न करता है
 ---
 
@@ -9,13 +9,13 @@ import SqlExamplesTable from '../../../../components/SqlExamplesTable.astro'
 import { rows as mapAccess } from '../../../../snippets/sql/shared/map-access.js'
 import { rows as arrayAccess } from '../../../../snippets/sql/shared/array-access.js'
 
-FlyQL जनरेटर एक WHERE क्लॉज़ फ़्रैगमेंट को सादे SQL स्ट्रिंग के रूप में उत्पन्न करते हैं, जिसमें सभी मान एम्बेडेड (एस्केप्ड) होते हैं। वही FlyQL क्वेरी लक्ष्य बोली के आधार पर अलग-अलग SQL उत्पन्न करती है।
+FlyQL जनरेटर एक WHERE क्लॉज़ फ़्रैगमेंट को सादी SQL स्ट्रिंग के रूप में उत्पन्न करते हैं, जिसमें सभी मान एम्बेड किए हुए (एस्केप किए हुए) होते हैं। वही FlyQL क्वेरी लक्ष्य डायलेक्ट के आधार पर अलग-अलग SQL उत्पन्न करती है।
 
-## समर्थित बोलियाँ
+## समर्थित डायलेक्ट
 
-- [ClickHouse](/hi/sql/clickhouse/) — कोई कॉलम कोटिंग नहीं, रेगेक्स के लिए `match()`, JSON स्ट्रिंग्स के लिए `JSONExtract` फ़ंक्शन
-- [PostgreSQL](/hi/sql/postgresql/) — डबल-कोटेड आइडेंटिफ़ायर, रेगेक्स के लिए `~`, JSONB ऑपरेटर
-- [StarRocks](/hi/sql/starrocks/) — बैकटिक-कोटेड आइडेंटिफ़ायर, रेगेक्स के लिए `regexp()`, JSON स्ट्रिंग्स के लिए `parse_json()`
+- [ClickHouse](/hi/sql/clickhouse/) — कोई कॉलम कोटिंग नहीं, रेगेक्स के लिए `match()`, JSON स्ट्रिंग के लिए `JSONExtract` फ़ंक्शन
+- [PostgreSQL](/hi/sql/postgresql/) — डबल उद्धरण चिह्नों में उद्धृत आइडेंटिफ़ायर, रेगेक्स के लिए `~`, JSONB ऑपरेटर
+- [StarRocks](/hi/sql/starrocks/) — बैकटिक में उद्धृत आइडेंटिफ़ायर, रेगेक्स के लिए `regexp()`, JSON स्ट्रिंग के लिए `parse_json()`
 
 ## प्रमुख अंतर
 
@@ -35,7 +35,7 @@ FlyQL जनरेटर एक WHERE क्लॉज़ फ़्रैगम�
 
 ## JSON एक्सेस — सबसे बड़ा अंतर
 
-प्रत्येक बोली नेस्टेड JSON कॉलम को बहुत अलग तरीके से हैंडल करती है:
+प्रत्येक डायलेक्ट नेस्टेड JSON कॉलम को बहुत अलग तरीके से हैंडल करता है:
 
 **FlyQL इनपुट:** <FlyqlCode code={`data.user.name = 'john'`} inline />
 
@@ -61,15 +61,14 @@ multiIf(JSONType(data, 'user', 'name') = 'String',
 `data`->'\"user\"'->'\"name\"' = 'john'
 ```
 
-प्रत्येक बोली पृष्ठ पर पूर्ण उदाहरण देखें।
+पूर्ण उदाहरणों के लिए प्रत्येक डायलेक्ट का पृष्ठ देखें।
 
 ## मैप एक्सेस
 
-**FlyQL इनपुट:** <FlyqlCode code={`metadata.key1 = 'value1'`} inline />
-
 <SqlExamplesTable
     rows={mapAccess}
-    metaHeader="Dialect"
+    sqlHeader="उत्पन्न SQL"
+    metaHeader="डायलेक्ट"
     metaLabels={['ClickHouse', 'PostgreSQL', 'StarRocks']}
 />
 
@@ -77,25 +76,26 @@ ClickHouse मैप एक्सेस के लिए `equals()`/`notEquals()
 
 ## ऐरे एक्सेस
 
-**FlyQL इनपुट:** <FlyqlCode code={`tags.0 = 'first'`} inline /> (FlyQL में 0-आधारित इंडेक्स)
+FlyQL ऐरे इंडेक्स एक समान रूप से 0-आधारित हैं। तीनों डायलेक्ट SQL परत पर 1-आधारित ऐरे का उपयोग करते हैं, इसलिए जनरेटर उत्सर्जित करने से पहले flyql इंडेक्स में 1 जोड़ते हैं।
 
 <SqlExamplesTable
     rows={arrayAccess}
-    metaHeader="Dialect"
+    sqlHeader="उत्पन्न SQL"
+    metaHeader="डायलेक्ट"
     metaLabels={['ClickHouse', 'PostgreSQL', 'StarRocks']}
 />
 
-FlyQL ऐरे इंडेक्स सभी बोलियों में एक समान रूप से 0-आधारित हैं। तीनों बोलियाँ SQL परत पर 1-आधारित ऐरे का उपयोग करती हैं, इसलिए जनरेटर उत्सर्जित करने से पहले flyql इंडेक्स में 1 जोड़ते हैं। एक ही FlyQL अभिव्यक्ति प्रत्येक बोली के लिए अलग SQL स्ट्रिंग्स उत्पन्न करती है (आइडेंटिफ़ायर कोटिंग और फ़ंक्शन सिंटैक्स के कारण), लेकिन समान अंतर्निहित डेटा पर समान परिणाम पर मूल्यांकित होती है।
+एक ही FlyQL अभिव्यक्ति प्रत्येक डायलेक्ट के लिए अलग SQL स्ट्रिंग उत्पन्न करती है (आइडेंटिफ़ायर कोटिंग और फ़ंक्शन सिंटैक्स के कारण), लेकिन समान आधारभूत डेटा पर समान परिणाम पर मूल्यांकित होती है।
 
-## आउटपुट प्रारूप
+## आउटपुट फ़ॉर्मेट
 
-जनरेटर एक WHERE क्लॉज़ फ़्रैगमेंट लौटाते हैं — कोई `WHERE` कीवर्ड नहीं, कोई पैरामीटराइज़्ड प्लेसहोल्डर नहीं। सभी मान एस्केप्ड और सीधे एम्बेडेड होते हैं:
+जनरेटर एक WHERE क्लॉज़ फ़्रैगमेंट लौटाते हैं — कोई `WHERE` कीवर्ड नहीं, कोई पैरामीटराइज़्ड प्लेसहोल्डर नहीं। सभी मान एस्केप किए जाते हैं और सीधे एम्बेड किए जाते हैं:
 
 ```
-message = 'hello' and count > 10
+message = 'hello' AND count > 10
 ```
 
-नहीं:
+यह नहीं:
 
 ```
 WHERE message = ? AND count > ?

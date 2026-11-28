@@ -2,6 +2,54 @@
 title: 更新日志
 ---
 
+## 2026.11.27
+版本：**2.0.0**
+
+对三种实现进行审查后做出的六项安全修复，所有语言均支持在不带引号的名称中使用任意文字的字母，以及 Go 解析器中的 Unicode 修复。这是一个主版本，因为 JavaScript 匹配器中的两项变更可能破坏现有代码：参见下文的行为变更。
+
+安全修复：
+
+- **通过 `split()` 分隔符进行的 PostgreSQL 注入**（Python、JavaScript、Go）。分隔符此前在普通的 `'...'` 字面量中用 `\'` 转义。PostgreSQL 只在 `E'...'` 字面量中识别反斜杠转义，于是这个引号结束了字符串，分隔符的剩余部分变成了 SQL：`message|split("'))) OR TRUE --") has "x"` 会移除该过滤条件周围的其他条件。现在分隔符统一经过一个能感知方言的编码器处理，当值需要转义时，它会为 PostgreSQL 输出 `E'...'`。生成片段外层的括号并不能防止这一问题。
+- **通过带引号的 struct 路径片段进行的 StarRocks 注入**（Python、JavaScript、Go）。`STRUCT` 路径的各字段此前未经转义就拼接在一对反引号内，因此带引号片段中的反引号会结束标识符：`` profile."role` = 0) OR TRUE -- " = 0 ``。现在每个字段都单独加引号，其中的反引号会被写成两个，所有操作符和 `SELECT` 均是如此。
+- **JavaScript 的 `LIKE` / `ILIKE` 可能阻塞事件循环。** 匹配器此前把模式编译为 `RegExp`，含有大量 `%` 通配符的模式在一个 41 个字符的值上会无限制地回溯。现在 `LIKE` 有了自己的匹配器，它不会回溯。它在每个 `%` 处拆分模式，并从左到右依次搜索各个部分，因此工作量与值的长度加上模式的长度成线性关系：用 100 KB 的模式匹配 100 KB 的值只需几毫秒。有一类模式可能需要更多的工作量，新增的工作量上限会将其中止，参见下文的 `maxLikeSteps`。结果与之前相同，包括 `ILIKE` 的大小写规则。
+- **Go 解析器每读入一个字符就复制一次 token。** 较长的字面量、键、列表值、参数名或转换器参数会使解析器分配的内存与其长度的平方成正比（40,000 字节的字面量需要 874 MB）。现在解析器把每个 token 收集到缓冲区中；同样的字面量只分配 12 MB。Go 列列表解析器在列名、别名、转换器或渲染器名称及其参数上存在同样的缺陷（40,000 字节的别名需要 822 MB），并且采用了同样的修复。
+- **Python 解析器处理较长的 token 时工作量呈平方增长。** 查询解析器、键解析器和列列表解析器此前把每个字符追加到一个字符串属性上，而 CPython 每次都会复制整个字符串。解析一个 400,000 个字符的值需要 4.4 秒，解析一个 1.6 MB 的值需要一分钟以上。现在这些解析器把每个 token 收集到列表中；400,000 个字符的值只需 0.35 秒。
+- **JavaScript 的正则（`~`、`!~`）可能阻塞事件循环。** 匹配器此前使用内置的 `RegExp`，而它会回溯：像 `(a+)+$` 这样的模式在一个 41 个字符的值上无法执行完毕。现在匹配器没有默认的正则引擎。宿主通过新增的 `regexEngine` 选项选择一个引擎，并且不会静默回退到 `RegExp`。参见下文的行为变更。
+
+如果不可信的用户可以编写查询，那么当你生成 PostgreSQL SQL 且 `split` 转换器可用时，当你为含有 `STRUCT` 列的 schema 生成 StarRocks SQL 时，当你使用 JavaScript 匹配器时，或者当你在 Go 或 Python 中解析查询或列列表且未限制其长度时，请升级。
+
+新功能：
+
+- **所有语言均支持在不带引号的名称中使用任意文字的字母和数字。** Python 和 Go 此前已经接受 `имя = 'алиса'`；JavaScript 只接受 ASCII，因此编辑器会把后端能够执行的查询标记为错误。现在 JavaScript 的查询解析器、列列表解析器、校验器和编辑器使用同一条规则：任意文字的字母或十进制数字，以及 `_`、`-`、`:`、`/`、`@`。其他字符和以前一样需要加引号。参见[键名中的字符](/zh/syntax/nested-keys/#键名中的字符)。
+- **`sql_string_literal(dialect, value)`**（Python）、**`sqlStringLiteral`**（JavaScript）、**`SQLStringLiteral`**（Go），从 transformers 包导出。自定义转换器必须对它放入 SQL 的每个字符串参数使用该函数。参见[自定义转换器](/zh/advanced/custom-transformers/#安全性)。
+- **`quoteIdentifier(name)`** 从 `flyql/generators/starrocks` 导出（JavaScript）。
+- **`match()` 和 `Evaluator` 的 `regexEngine` 选项**（JavaScript）。它接受一个 RE2 实现，例如 `re2js` 包中的 `RE2JS`（推荐：线性时间，并且与 Python 和 Go 匹配器的正则方言相同）、一个工厂函数，或者 `'native'`。FlyQL 不依赖任何 RE2 包。参见 [JavaScript 正则引擎](/zh/syntax/pattern-matching/#javascript-正则引擎)。
+- **`match()` 和 `Evaluator` 的 `maxLikeSteps` 选项**（JavaScript），以及导出的常量 `DEFAULT_MAX_LIKE_STEPS`（10,000,000）。它是一次 `like` / `ilike` 比较的工作量上限。零或更小的值会取消该上限。参见 [JavaScript LIKE 工作量上限](/zh/syntax/pattern-matching/#javascript-like-工作量上限)。
+
+Bug 修复：
+
+- **Go 会把键中的非 ASCII 字符变成乱码。** 键解析器把多字节字符的每个字节都当成一个独立的字符，因此 `msg."é"` 得到的片段是 `Ã©`。受影响的有键片段、转义字符和转换器参数。Go 列列表解析器在别名和转换器参数上存在同样的缺陷（`message as имя` 得到 `ÐÐÑ`），并且会拒绝某些非 ASCII 列名。
+- **含有非 ASCII 字符的键内部的范围。** 在 Go 中，非 ASCII 字符之后的键片段和转换器的范围是字节偏移量与码点偏移量相加的结果，因此诊断指向的位置过于偏右。JavaScript 对基本多文种平面之外的字符（例如表情符号）存在同样的缺陷。现在所有范围都是码点偏移量。
+- **Python 和 Go 的 ClickHouse 生成器没有为非 ASCII 列名加引号**，而 ClickHouse 会拒绝这样的名称。现在该名称会用反引号包裹，与 JavaScript 生成器原有的行为一致。
+- **对于值一侧的非 ASCII 列引用，校验器会报告 `invalid_column_value`**，例如 `name = имя`。现在这项检查接受的字母与解析器相同。
+- **Python 会对非常长的数字抛出 `ValueError`。** 位数超过 4,300 的位置参数（例如 `$1`）或时长（例如 `ago(1h)`）会使 `parse()` 抛出 CPython 整数转换限制的 `ValueError`，而它并不是 FlyQL 错误。现在较长的参数索引可以正常解析，较长的时长数字则会得到解析器错误 `invalid duration value`。
+- **JavaScript 编辑器：** 对于名称为非 ASCII 的列，其尚未输入完整的子字段（`данные.го`）在用户输入过程中不再被标记为未知列。
+
+行为变更：
+
+- **JavaScript 匹配器：`~` 和 `!~` 需要 `regexEngine`。** 没有它时，这两个操作符会抛出 `FlyqlError`，其错误码为新增的 `regex_engine_missing`。要保留原有行为，请传入 `{ regexEngine: 'native' }`。要安全地处理来自用户的模式，请传入一个 RE2 引擎；RE2 会拒绝含有反向引用或前瞻的模式，与 Python 和 Go 的行为一致。其他所有操作符（包括 `like` 和 `ilike`）不受影响。
+- **JavaScript 匹配器：`like` 和 `ilike` 有工作量上限。** 位于两个 `%` 之间、混合了字面文本和 `_` 的模式部分（例如 `%a_b%`），当其文本在值中多次出现时，所需的工作量可能超过线性。在一次这样的搜索中进行了 10,000,000 次字符比较之后，匹配器会抛出 `FlyqlError`，其错误码为新增的 `like_work_limit_exceeded`。常见的模式和值远远达不到该上限，不含这种部分的模式则永远不受限制。要取消该上限，请传入 `{ maxLikeSteps: 0 }`。
+- **Go 列列表解析器的位置**现在是码点偏移量，与查询解析器的单位相同。对于 ASCII 输入没有任何变化。对于非 ASCII 输入，错误位置和范围不再是字节偏移量。
+- **Go 和 Python：** 解析器最多保留键值操作符的 64 个字符。更长的一串操作符字符本来就一定是错误；现在 `unknown operator` 消息显示其前 64 个字符。
+- **已修复情形下生成的 SQL** 会发生变化：PostgreSQL 上含有引号或反斜杠的 `split` 分隔符、StarRocks 上含有反引号的 struct 字段名，以及 Python 和 Go 中 ClickHouse 上的非 ASCII 列名。
+
+文档：
+
+- [自定义转换器](/zh/advanced/custom-transformers/#安全性)此前称转换器的 SQL 方法永远不会接收到用户输入。这是错误的：它的参数来自查询文本。该章节现在说明了如何对这些参数进行编码。
+- 新增章节：[键名中的字符](/zh/syntax/nested-keys/#键名中的字符)、[StarRocks](/zh/sql/starrocks/#struct-列) 中的 struct 列，以及 [ClickHouse](/zh/sql/clickhouse/) 中的标识符引号规则。
+- [模式匹配](/zh/syntax/pattern-matching/)和安全策略说明了 JavaScript 的 `LIKE` 匹配器、它的工作量上限以及正则引擎选项。
+- 更正了文档与代码不一致之处。[自定义转换器](/zh/advanced/custom-transformers/)此前使用了并不存在的 `TransformerType`：该类型是 `Type`，转换器有一个 `description` 成员，并且 Go 示例现在可以编译。[列类型](/zh/advanced/column-types/)列出 13 个值，其中包括 `DateTime`。编辑器的 `debounceMs` 的默认值是 150 ms。[AST](/zh/advanced/ast/) 中的列表示例显示的是 `valuesTypes`。
+
 ## 2026.08.25
 版本：**1.4.0**
 
@@ -9,9 +57,9 @@ title: 更新日志
 
 新功能：
 
-- **`--flyql-panel-z-index`**（默认 `100`）。面板的层叠位置此前是写死的数值，宿主浮层若在其之上，就只能通过针对 `.flyql-panel` 写规则来解决遮挡。抽屉与模态框通常远高于 100，于是编辑器照常工作，面板却完全不可见。
-- **`FlyqlEditor` 与 `FlyqlColumns` 的 `panelContainer` 属性**（默认 `body`，两个包均支持）。接受选择器或元素；面板会挂载到那里而非 `document.body`，并继承该元素的层叠上下文，无需再计算 z-index。无法解析的目标会回退到 `body`，且每次打开面板时都会重新解析，因此晚于编辑器挂载的浮层同样有效。
-- **挂载节点上的 `data-flyql-panel` 属性**，让在外部点击时关闭浮层的宿主无需依赖内部类名即可识别面板。设置了 `panelContainer` 时，面板本就是浮层的后代，这项判断也不再需要。
+- **`--flyql-panel-z-index`**（默认 `100`）。面板的层叠位置此前是写死的数值，宿主浮层若层级高于它，就只能通过针对 `.flyql-panel` 写规则来解决冲突。抽屉与模态框通常远高于 100，这会让面板完全不可见，而编辑器仍照常工作——查询仍会被解析，建议仍会被计算，但什么都看不到。
+- **`FlyqlEditor` 与 `FlyqlColumns` 的 `panelContainer` 属性**（默认 `body`），两个包均支持。接受选择器或元素；面板会挂载到那里而非 `document.body`，并继承该元素的层叠上下文，因此无需再计算 z-index。无法解析的目标会回退到 `body`，且每次打开面板时都会重新解析目标，因此晚于编辑器挂载的宿主浮层同样能被识别。
+- **挂载节点上的 `data-flyql-panel` 属性**，让在外部 `mousedown` 时关闭浮层的宿主无需依赖内部类名即可识别面板。设置了 `panelContainer` 时，面板是浮层的后代，完全不需要这项检查。
 
 对现有用户没有任何变化：面板仍挂载到 `document.body`，层叠值仍为 100。
 
@@ -22,26 +70,26 @@ title: 更新日志
 
 新功能：
 
-- **`FlyqlEditor` 与 `FlyqlColumns` 的 `multiline` 属性**（默认 `true`，两个包均支持）。设为 `false` 时字段保持单行：Shift+Enter 不再插入换行，来自粘贴、拖放或输入法的换行会被替换为空格，长查询横向滚动而不换行。
-- **`hasClear` 与 `clearButtonLabel` 属性**（默认 `false` 与 `'Clear'`）。字段末端的清除按钮，仅在字段有值时出现。点击后会沿常规的值变更路径清空字段 —— 建议面板关闭、诊断消失，与手动删除完全一致 —— 并把焦点交还给输入框。
-- **新增主题变量** `--flyql-border-radius`、`--flyql-padding-block`、`--flyql-label-font-weight` 与 `--flyql-border-hover`，分别对应圆角、垂直内边距、标签字重与悬停边框。默认值均与当前一致，宿主未设置前不会有任何变化。参见[主题](/zh/editor/theming/)。
+- **`FlyqlEditor` 与 `FlyqlColumns` 的 `multiline` 属性**（默认 `true`），两个包均支持。设为 `false` 时字段保持单行：Shift+Enter 不再插入换行，通过粘贴、拖放或输入法进入的换行会被合并为空格，长查询横向滚动而不换行。
+- **`hasClear` 与 `clearButtonLabel` 属性**（默认 `false` 与 `'Clear'`）。位于字段末端的清除按钮，仅在字段有值时渲染。点击后会沿常规的值变更路径清空字段——建议面板关闭、诊断消失，与手动删除完全一致——并把焦点交还给输入框。
+- **新增主题变量** `--flyql-border-radius`、`--flyql-padding-block`、`--flyql-label-font-weight` 与 `--flyql-border-hover`，分别对应圆角半径、垂直内边距、标签字重与悬停边框。默认值均与当前一致，因此在宿主设置它们之前不会有任何变化。参见[主题](/zh/editor/theming/)。
 
 Bug 修复：
 
 - **起始间距不再随滚动消失。** 它原本位于输入框的 `padding-inline-start`，而横向滚动容器的内边距只在滚动位置 0 处存在，因此滚动后的查询会钻到标签下方。现在左右两侧间距都由不滚动的 `.flyql-<root>__container` 承担。
-- **高亮层在滚动到底时不再落后光标一像素。** `width: 100%` 覆盖了它的 `right` 偏移 —— 绝对定位盒中 `width` 优先于 `right` —— 导致两个文本层的滚动范围不一致。
-- **`Home` 与 `End` 会同时移动视图。** 两者都在 `preventDefault()` 之后设置选区，这会抑制浏览器自身的滚动到可视区；在可滚动的查询中光标会跑出屏幕，按键看起来毫无反应。
+- **高亮层在滚动到尽头时不再落后于光标。** 高亮层上的 `width: 100%` 覆盖了它的 `right` 偏移——在绝对定位的盒子上 `width` 优先于 `right`——导致两个文本层的滚动范围不一致。
+- **`Home` 与 `End` 会移动视图，而不只是光标。** 两者都在 `preventDefault()` 之后设置选区，这会抑制浏览器自身的滚动到可视区行为，因此在可滚动的查询中光标会跑出屏幕，按键看起来毫无反应。
 
 文档：
 
-- `submit` 事件与快捷键表写的是 Shift+Enter，但组件一直是在 Ctrl/Cmd+Enter 时触发。已在全部 11 种语言中更正，并补充了 Shift+Enter 的实际行为。
+- `submit` 事件与键盘快捷键表写的是 Shift+Enter；但组件一直是在 Ctrl/Cmd+Enter 时触发它。已在全部 11 个语言版本中更正，并同时记录了 Shift+Enter 的实际行为。
 
 直接覆盖 `.flyql-<root>__input` 内边距的宿主应重新检查：渲染结果不变，但水平内边距已移到容器上。
 
 ## 2026.08.23
 版本：**1.2.0**
 
-编辑器组件新增了与图标并列的文本标签，位于字段左侧。参见[编辑器组件](/zh/editor/)。
+编辑器组件在现有图标旁新增了文本标签，位于字段左侧的插槽中。参见[编辑器组件](/zh/editor/#标签与图标)。
 
 新功能：
 
@@ -50,36 +98,36 @@ Bug 修复：
 
 行为变更：
 
-- **图标与标签共用新的 flex 前缀元素。** `.flyql-<root>__icon` 不再使用绝对定位，而是位于 `.flyql-<root>__prefix` 内，输入框的左内边距也不再为其预留空间。自行定位该图标的样式表需要更新；仅重新映射 `--flyql-*` 变量的覆盖不受影响。
-- **`--flyql-code-font-family` 的默认值改为真实字体栈** —— `ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`，取代原先的裸 `monospace`。后者在各浏览器中解析为不同字体（macOS 上 Chrome 为 Menlo，Safari 为 Courier），从而改变图标与标签对齐所依据的度量。如需保持旧行为，请显式设置该变量。
+- **图标与标签共用新的 flex 前缀元素。** `.flyql-<root>__icon` 不再使用绝对定位——它位于 `.flyql-<root>__prefix` 内，输入框的左内边距也不再为其预留空间。自行定位该图标的样式表需要更新；仅重新映射 `--flyql-*` 变量的覆盖不受影响。
+- **`--flyql-code-font-family` 的默认值改为真实的字体栈**——`ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`——取代原先的裸 `monospace`。后者在各浏览器中解析为不同字体（macOS 上 Chrome 为 Menlo，Safari 为 Courier），从而改变图标与标签对齐所依据的度量。如需保持旧行为，请显式设置该变量。
 - **内置放大镜图标在 viewBox 中下移了一个单位**，使其圆环（而非圆环加手柄）相对文本居中。
 
-新增主题变量 —— `--flyql-label-color`、`--flyql-line-height`、`--flyql-prefix-gap`、`--flyql-icon-offset` 与 `--flyql-label-offset` —— 分别控制标签颜色、输入行框、图标/标签/文本之间的间距，以及两处视觉对齐微调。参见[主题](/zh/editor/theming/)。
+新增主题变量——`--flyql-label-color`、`--flyql-line-height`、`--flyql-prefix-gap`、`--flyql-icon-offset` 与 `--flyql-label-offset`——分别暴露标签颜色、输入行框、图标/标签/文本之间的间距，以及两处视觉对齐微调。参见[主题](/zh/editor/theming/)。
 
 ## 2026.08.14
 版本：**1.1.1**
 
 Bug 修复：
 
-- **PostgreSQL 生成器中 JSON 路径上的布尔比较。** JSON 路径上的裸布尔字面量（`jsonb_column.enabled = true`）会落入默认的文本比较，生成无效的 SQL（`text = boolean`）；而带引号的布尔值（`= 'true'`）由 `jsonb_typeof = 'string'` 守护，针对 JSON 布尔值会悄悄地匹配不到任何内容。裸布尔值现在会生成 `jsonb_typeof(...) = 'boolean'` 守护并附带 `::boolean` 转换，与数字的处理方式一致，覆盖 Go、Python 和 JavaScript。
+- **PostgreSQL 生成器中 JSON 路径上的布尔比较。** JSON 路径上的裸布尔字面量（`jsonb_column.enabled = true`）会落入默认的文本比较，生成无效的 SQL（`text = boolean`）；而带引号的布尔值（`= 'true'`）受 `jsonb_typeof = 'string'` 保护条件限制，针对 JSON 布尔值会悄悄地匹配不到任何内容。裸布尔值现在会生成 `jsonb_typeof(...) = 'boolean'` 保护条件并附带 `::boolean` 类型转换，与数字的处理方式一致，在 Go、Python 和 JavaScript 中均是如此。
 
 ## 2026.08.12
 版本：**1.1.0**
 
-列上的 `values` 允许列表现在在 SQL 生成器、内存中的 matcher 和验证器之间得到一致的强制执行——并且只在合理的地方执行。完整语义参见[值允许列表](/zh/syntax/values/#值允许列表)。
+列上的 `values` 允许列表现在在 SQL 生成器、内存匹配器和校验器之间得到一致的强制执行——并且只在合理的地方执行。完整语义参见[值允许列表](/zh/syntax/values/#值允许列表)。
 
 行为变更：
 
-- **`in` / `not in` 列表会针对允许列表进行验证。** 声明了允许列表的列上的每个列表元素都会在 SQL 生成期间被检查；不在允许列表中的元素现在会以 `unknown value` 失败，而不是悄悄地匹配零行。空值元素和列引用被豁免。此前带有拼写错误的列表元素也能生成 SQL 的查询现在会被拒绝。
-- **内存中的 matcher 强制执行允许列表。** 当使用列声明了 `values` 的模式进行求值时，不在允许列表中的 `=` / `!=` 值或 `in` 列表元素会抛出 `unknown value`（此前它会静默求值，与生成器形成破坏一致性的对比）。无模式求值不受影响。
-- **新的验证器诊断 `value_not_allowed`。** 当相等性值或 in 列表元素落在列的允许列表之外时，`diagnose()` 现在会发出带位置信息的错误。方言到核心模式的桥接（`ToFlyQLSchema` / `toFlyQLSchema`）现在会携带 `values`，因此桥接后的模式也参与该诊断。
+- **`in` / `not in` 列表会按允许列表进行校验。** 声明了允许列表的列上的每个列表元素都会在 SQL 生成期间被检查；不在允许列表中的元素现在会以 `unknown value` 失败，而不是悄悄地匹配零行。null 元素和列引用不受此限制。此前带有拼写错误的列表元素也能生成 SQL 的查询现在会被拒绝。
+- **内存匹配器强制执行允许列表。** 当使用列声明了 `values` 的 schema 进行求值时，不在允许列表中的 `=` / `!=` 值或 `in` 列表元素会抛出 `unknown value`（此前它会静默求值，与生成器的行为不一致）。不带 schema 的求值不受影响。
+- **新的校验器诊断 `value_not_allowed`。** 当相等性值或 in 列表元素落在列的允许列表之外时，`diagnose()` 现在会发出带位置信息的错误。方言到核心 schema 的桥接（`ToFlyQLSchema` / `toFlyQLSchema`）现在会携带 `values`，因此桥接后的 schema 也参与该诊断。
 
-要为某一列停用强制执行，从模式中移除它的 `values` 列表即可。
+要为某一列停用强制执行，从 schema 中移除它的 `values` 列表即可。
 
 Bug 修复：
 
-- **`= null` 在声明了允许列表的列上可用。** 空值是存在性谓词，不是域值：在具有 `values` 允许列表的列上，`col = null` / `col != null` 现在生成 `IS NULL` / `IS NOT NULL`，而不是以 `unknown value` 失败。
-- **模式不再针对允许列表检查。** 声明了允许列表的列上的 `like` / `ilike` / `~` / `!~` 模式正常生成；此前任何未逐字出现在允许列表中的模式都会被拒绝，使得这类列上的模式匹配无法进行。
+- **`= null` 在声明了允许列表的列上可用。** null 是存在性谓词，不是域值：在具有 `values` 允许列表的列上，`col = null` / `col != null` 现在生成 `IS NULL` / `IS NOT NULL`，而不是以 `unknown value` 失败。
+- **模式不再按允许列表检查。** 声明了允许列表的列上的 `like` / `ilike` / `~` / `!~` 模式会正常生成；此前任何未逐字出现在允许列表中的模式都会被拒绝，使得这类列上的模式匹配无法进行。
 - **Go PostgreSQL 生成器在允许列表检查之前解析右侧列引用。** 声明了允许列表的列上的 `col = other_column` 现在在所有生成器上都生成列与列的比较；此前 Go PostgreSQL 生成器会以 `unknown value` 拒绝它，而 ClickHouse 和 StarRocks 则接受。
 
 文档：

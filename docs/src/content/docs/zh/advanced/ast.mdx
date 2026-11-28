@@ -6,7 +6,7 @@ description: 理解 FlyQL 抽象语法树，并为任意目标语言或数据结
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
 import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
-FlyQL 解析器会生成一棵 **抽象语法树（AST）** —— 查询的结构化表示，你可以遍历它来为任意目标生成输出。内置的 SQL 生成器（ClickHouse、PostgreSQL、StarRocks）都是通过遍历同一棵 AST 实现的。你可以构建自己的生成器，用于 Elasticsearch 查询、MongoDB 过滤器、Prometheus 选择器、日志 grep 命令或任何其他目标。
+FlyQL 的解析器会生成一棵**抽象语法树（AST）**——查询的结构化表示，你可以遍历它来为任意目标生成输出。内置的 SQL 生成器（ClickHouse、PostgreSQL、StarRocks）都是通过遍历同一棵 AST 实现的。你可以构建自己的生成器，用于 Elasticsearch 查询、MongoDB 过滤器、Prometheus 选择器、日志 grep 命令或任何其他目标。
 
 ## AST 节点类型
 
@@ -14,30 +14,30 @@ AST 由三种类型组成：**Node**（树结构）、**Expression**（叶子条
 
 ### Node
 
-`Node` 要么是一个 **分支节点**（通过布尔操作符连接两棵子树），要么是一个 **叶子节点**（保存单个表达式）。它是 AST 的基础构建块。
+`Node` 要么是**分支**（用布尔操作符组合两棵子树），要么是**叶子**（保存单个表达式）。它是 AST 的基本构建块。
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
-| `boolOperator` | `string` | <FlyqlToken type="operator">and</FlyqlToken> 或 <FlyqlToken type="operator">or</FlyqlToken> —— `left` 和 `right` 的组合方式。叶子节点上为空。 |
-| `expression` | `Expression` or `null` | 条件表达式（叶子节点）。分支节点上为 `null`。 |
-| `left` | `Node` or `null` | 左子树。叶子节点上为 `null`。 |
-| `right` | `Node` or `null` | 右子树。叶子节点上为 `null`。 |
+| `boolOperator` | `string` | <FlyqlToken type="operator">and</FlyqlToken> 或 <FlyqlToken type="operator">or</FlyqlToken>——`left` 和 `right` 的组合方式。叶子节点上为空。 |
+| `expression` | `Expression` 或 `null` | 条件（如果这是叶子节点）。分支节点上为 `null`。 |
+| `left` | `Node` 或 `null` | 左子树。叶子节点上为 `null`。 |
+| `right` | `Node` 或 `null` | 右子树。叶子节点上为 `null`。 |
 | `negated` | `boolean` | 如果该节点被 <FlyqlToken type="operator">not</FlyqlToken> 包裹，则为 `true`。 |
 
 节点**要么**是叶子（`expression` 已设置，`left`/`right` 为 null），**要么**是分支（`left`/`right` 已设置，`expression` 为 null）。不会两者兼有。
 
 ### Expression
 
-`Expression` 表示单个条件 —— 一个键、一个操作符和一个值。
+`Expression` 表示单个条件——一个键、一个操作符和一个值。
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
 | `key` | `Key` | 被测试的字段（例如 <FlyqlToken type="key">status</FlyqlToken>、<FlyqlToken type="key">user.metadata.role</FlyqlToken>）。 |
 | `operator` | `string` | 以下之一：<FlyqlToken type="operator">=</FlyqlToken>、<FlyqlToken type="operator">!=</FlyqlToken>、<FlyqlToken type="operator">{'~'}</FlyqlToken>、<FlyqlToken type="operator">{'!~'}</FlyqlToken>、<FlyqlToken type="operator">{'>'}</FlyqlToken>、<FlyqlToken type="operator">{'<'}</FlyqlToken>、<FlyqlToken type="operator">{'>='}</FlyqlToken>、<FlyqlToken type="operator">{'<='}</FlyqlToken>、<FlyqlToken type="operator">truthy</FlyqlToken>、<FlyqlToken type="operator">in</FlyqlToken>、<FlyqlToken type="operator">not in</FlyqlToken>、<FlyqlToken type="operator">has</FlyqlToken>、<FlyqlToken type="operator">not has</FlyqlToken>。 |
-| `value` | `any` | 比较值。对于标量操作符，可以是字符串、数字、Boolean、Null、`FunctionCall` 或 `Parameter`。对于 <FlyqlToken type="operator">in</FlyqlToken> 和 <FlyqlToken type="operator">not in</FlyqlToken> 为空。 |
-| `valueType` | `string` or `null` | `value` 的显式类型：`"int"`、`"bigint"`、`"float"`、`"string"`、`"bool"`、`"null"`、`"function"` 或 `"parameter"`。<FlyqlToken type="operator">in</FlyqlToken>/<FlyqlToken type="operator">not in</FlyqlToken> 时为 `null`。 |
-| `values` | `array` or `null` | <FlyqlToken type="operator">in</FlyqlToken> 和 <FlyqlToken type="operator">not in</FlyqlToken> 操作符的值列表。可以是异构的，并且可以包含 `Parameter` 条目。其他操作符时为 `null`。 |
-| `valuesTypes` | `string[]` or `null` | 与 `values` 平行的逐元素类型数组。每个元素是类型常量之一（包括 `"parameter"`）。未使用 `values` 时为 `null`。 |
+| `value` | `any` | 比较值。对于标量操作符，可以是字符串、数字、布尔值、null、`FunctionCall` 或 `Parameter`。对于 <FlyqlToken type="operator">in</FlyqlToken> 和 <FlyqlToken type="operator">not in</FlyqlToken> 为空。 |
+| `valueType` | `string` 或 `null` | `value` 的显式类型：`"int"`、`"bigint"`、`"float"`、`"string"`、`"bool"`、`"null"`、`"function"` 或 `"parameter"`。<FlyqlToken type="operator">in</FlyqlToken>/<FlyqlToken type="operator">not in</FlyqlToken> 时为 `null`。 |
+| `values` | `array` 或 `null` | <FlyqlToken type="operator">in</FlyqlToken> 和 <FlyqlToken type="operator">not in</FlyqlToken> 操作符的值列表。可以是异构的，并且可以包含 `Parameter` 条目。其他操作符时为 `null`。 |
+| `valuesTypes` | `string[]` 或 `null` | 与 `values` 平行的逐元素类型数组。每个元素是类型常量之一（包括 `"parameter"`）。未使用 `values` 时为 `null`。 |
 
 ### Key
 
@@ -58,7 +58,7 @@ AST 由三种类型组成：**Node**（树结构）、**Expression**（叶子条
 | `name` | `string` | 不含 `$` 前缀的占位符标识符。命名参数：`"code"`。位置参数：`"1"`。 |
 | `positional` | `boolean` | 如果参数是位置参数（名称只包含数字），则为 `true`。 |
 
-`Parameter` 可以出现在：
+`Parameter` 可以出现在以下位置：
 - `expression.value`，此时 `valueType === "parameter"`（标量位置）
 - `expression.values` 中的某个元素（IN 列表位置）
 - `FunctionCall.parameterArgs` 中的某个元素（时间函数参数位置）
@@ -191,7 +191,7 @@ Node (branch, boolOperator: "and")
       value: "GET"
 ```
 
-### 否定
+### 取反
 
 查询：<FlyqlCode code="not status = 500" inline />
 
@@ -203,7 +203,7 @@ Node (leaf, negated: true)
     value: 500
 ```
 
-### 带括号的嵌套布尔
+### 带括号的嵌套布尔逻辑
 
 查询：<FlyqlCode code="env='prod' and (status=500 or level = 'error')" inline />
 
@@ -227,7 +227,7 @@ Node (branch, boolOperator: "and")
         value: "error"
 ```
 
-### 列表成员判断
+### 列表成员检查
 
 查询：<FlyqlCode code="status in [200, 201, 204]" inline />
 
@@ -238,10 +238,10 @@ Node (leaf)
     operator: "in"
     value: ""
     values: [200, 201, 204]
-    valuesType: "number"
+    valuesTypes: ["int", "int", "int"]
 ```
 
-### Truthy 检查
+### 真值检查
 
 查询：<FlyqlCode code="active" inline />
 
@@ -322,13 +322,13 @@ Node (leaf)
 
 AST 是一棵二叉树。处理时使用递归遍历：
 
-1. 如果节点有 `expression`（叶子节点）—— 处理该条件。
-2. 如果节点有 `left`/`right`（分支节点）—— 递归进入子节点，并用 `boolOperator` 组合结果。
-3. 如果 `negated` 为 true —— 用否定包裹结果。
+1. 如果节点有 `expression`（叶子节点）——处理该条件。
+2. 如果节点有 `left`/`right`（分支节点）——递归进入子节点，并用 `boolOperator` 组合结果。
+3. 如果 `negated` 为 true——对结果取反。
 
 ## 构建自定义生成器
 
-以下是一个完整示例，展示如何将 FlyQL AST 转换为 **Elasticsearch Query DSL** 对象。
+下面是一个完整的自定义生成器示例，它把 FlyQL AST 转换为 **Elasticsearch Query DSL** 对象。
 
 ### JavaScript
 
@@ -569,14 +569,14 @@ print(es_query)
 
 ## 内置生成器的工作原理
 
-内置 SQL 生成器遵循与上文相同的递归模式。每个生成器：
+内置的 SQL 生成器遵循与上文相同的递归模式。每个生成器会：
 
-1. **接收根 `Node`** 和列模式映射。
-2. {/* TODO: native-speaker review */} **递归遍历树：** 分支节点组合为 `left OP right`，仅在 SQL 优先级要求时才添加括号（例如，`AND` 父节点下的 `OR` 子树会保留为 `a AND (b OR c)`，而 `a AND b AND c` 这种同优先级链会扁平输出）。`NOT (...)` 始终按 SQL 惯例包裹其操作数。叶子节点成为 SQL 条件。
-3. **处理每种操作符：** 通过 switch `expression.operator` 生成特定方言的 SQL。
-4. **包裹否定节点：** 用 `NOT (...)` 包裹。
+1. **接收根 `Node`** 和一个列 schema 映射。
+2. **递归遍历树：** 分支节点组合为 `left OP right`，仅在 SQL 优先级要求时才添加括号（例如，`AND` 父节点下的 `OR` 子树会保持包裹为 `a AND (b OR c)`，而 `a AND b AND c` 这类同优先级的链会平铺输出）。`NOT (...)` 始终按 SQL 惯例包裹其操作数。叶子节点则变为 SQL 条件。
+3. **处理每个操作符**：根据 `expression.operator` 分支，输出特定方言的 SQL。
+4. **把取反的节点包裹**在 `NOT (...)` 中。
 
-自定义生成器与 SQL 生成器的关键区别在于，SQL 生成器还会根据列模式验证表达式（检查类型、允许的值以及列是否存在）。自定义生成器可以跳过这一步或实现自己的验证逻辑。
+与自定义生成器的关键区别在于，SQL 生成器还会按列 schema 校验表达式（检查类型、允许的值以及列是否存在）。自定义生成器可以跳过这一步，或实现自己的校验逻辑。
 
 ## 导出类型参考
 
@@ -616,12 +616,12 @@ import flyql "github.com/iamtelescope/flyql/golang"
 // flyql.Parameter    — parameter placeholder struct ($name / $1)
 // flyql.FunctionCall — temporal function value struct
 // flyql.Key          — field path struct
-// flyql.Range       — source position range [Start, End)
-// flyql.Column      — core column type for validator
+// flyql.Range        — source position range [Start, End)
+// flyql.Column       — core column type for validator
 // flyql.ColumnSchema — column schema container with nested resolution
 // flyql.FromColumns(cols) *ColumnSchema — build schema from flat column slice
 // flyql.Diagnose(ast, schema, registry) []Diagnostic — AST validator
-// flyql.Diagnostic  — positioned diagnostic record
+// flyql.Diagnostic   — positioned diagnostic record
 //
 // Operator constants: flyql.OpEquals, flyql.OpIn, flyql.OpTruthy, etc.
 // Bool operator constants: flyql.BoolOpAnd, flyql.BoolOpOr

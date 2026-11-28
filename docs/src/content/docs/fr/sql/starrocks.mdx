@@ -1,6 +1,6 @@
 ---
 title: StarRocks
-description: Exemples de SQL genere pour StarRocks
+description: Exemples de SQL généré pour StarRocks
 ---
 
 import FlyqlToken from '../../../../components/FlyqlToken.astro'
@@ -8,6 +8,7 @@ import SqlExamplesTable from '../../../../components/SqlExamplesTable.astro'
 import { rows as basicExamples } from '../../../../snippets/sql/starrocks/basic-examples.js'
 import { rows as booleanOperators } from '../../../../snippets/sql/starrocks/boolean-operators.js'
 import { rows as listMembership } from '../../../../snippets/sql/starrocks/list-membership.js'
+import { rows as truthyChecks } from '../../../../snippets/sql/starrocks/truthy-checks.js'
 import { rows as containment } from '../../../../snippets/sql/starrocks/containment.js'
 import { rows as jsonNative } from '../../../../snippets/sql/starrocks/json-native.js'
 import { rows as jsonString } from '../../../../snippets/sql/starrocks/json-string.js'
@@ -15,73 +16,96 @@ import { rows as mapColumns } from '../../../../snippets/sql/starrocks/map-colum
 import { rows as arrayColumns } from '../../../../snippets/sql/starrocks/array-columns.js'
 import { rows as transformers } from '../../../../snippets/sql/starrocks/transformers.js'
 
-Le SQL StarRocks utilise des identifiants entre backticks, `regexp()` pour les regex, et `->` avec des cles au format JSON pour l'acces JSON.
+Le SQL StarRocks utilise des identifiants entre backticks, `regexp()` pour les regex, et `->` avec des clés au format JSON pour l'accès JSON.
 
 ## Exemples de base
 
-<SqlExamplesTable rows={basicExamples} />
+<SqlExamplesTable rows={basicExamples} sqlHeader="SQL généré" />
 
-## Operateurs booleens
+## Opérateurs booléens
 
-<SqlExamplesTable rows={booleanOperators} />
+<SqlExamplesTable rows={booleanOperators} sqlHeader="SQL généré" />
 
-## Appartenance a une liste
+## Appartenance à une liste
 
-<SqlExamplesTable rows={listMembership} />
+<SqlExamplesTable rows={listMembership} sqlHeader="SQL généré" />
+
+## Vérifications truthy
+
+Une référence de colonne nue (`active`, `not active`) génère un SQL adapté au type — il n'existe pas d'expression « est truthy » unique, car ce qui compte comme falsy diffère selon le type de colonne.
+
+<SqlExamplesTable
+    rows={truthyChecks}
+    sqlHeader="SQL généré"
+    metaHeader="Type de colonne"
+    metaLabels={['String', 'Int / Float', 'Bool', 'Date', 'String (négation)']}
+/>
 
 ## Inclusion (`has` / `not has`)
 
-L'operateur <FlyqlToken type="operator">has</FlyqlToken> genere un SQL different selon le type de colonne :
+L'opérateur <FlyqlToken type="operator">has</FlyqlToken> génère un SQL différent selon le type de colonne :
 
 <SqlExamplesTable
     rows={containment}
+    sqlHeader="SQL généré"
     metaHeader="Type de colonne"
-    metaLabels={["String", "String (inverse)", "Array", "Array (inverse)", "Map", "Map (inverse)", "JSON natif"]}
+    metaLabels={[
+        'String',
+        'String (négation)',
+        'Array',
+        'Array (négation)',
+        'Map',
+        'Map (négation)',
+        'JSON natif',
+    ]}
 />
 
 ## Colonnes JSON
 
-StarRocks supporte deux types de colonnes JSON avec des sorties SQL differentes.
+StarRocks supporte deux types de colonnes JSON avec des sorties SQL différentes.
 
 ### Type JSON natif
 
-Les colonnes JSON natives utilisent l'operateur `->` avec des cles au format JSON :
+Les colonnes JSON natives utilisent l'opérateur `->` avec des clés au format JSON :
 
-<SqlExamplesTable rows={jsonNative} />
+<SqlExamplesTable rows={jsonNative} sqlHeader="SQL généré" />
 
-### Type JSON chaine
+### Type JSON chaîne
 
-Les colonnes stockant du JSON sous forme de chaine necessitent `parse_json()` avant la traversee :
+Les colonnes stockant du JSON sous forme de chaîne (déclarées avec le type brut synthétique `jsonstring`) nécessitent `parse_json()` avant la traversée :
 
-<SqlExamplesTable rows={jsonString} />
+<SqlExamplesTable rows={jsonString} sqlHeader="SQL généré" />
 
-## Types complexes imbriques
+## Colonnes Struct
 
-Le generateur StarRocks traite un chemin segmente comme appartenant a un seul type conteneur — il ne descend actuellement pas a travers des imbrications mixtes comme `Map(K, Struct)`, `Array(Map)` ou des champs `Struct` qui sont eux-memes des `Map`/`Array`. Pour ces colonnes, aplatissez le chemin ou exposez la valeur interne comme une colonne distincte.
+Un chemin sur une colonne `STRUCT` est émis avec un identifiant entre backticks pour chaque champ : `object.a.b` donne `` `object`.`a`.`b` ``. Les noms de champs proviennent du texte de la requête : chacun est donc mis entre backticks séparément, et un backtick présent dans le nom est doublé. Un segment entre guillemets tel que `` object."a`b" `` donne ``` `object`.`a``b` ``` : le texte reste un seul nom de champ et ne peut pas devenir du SQL.
+
+## Types complexes imbriqués
+
+Le générateur StarRocks traite un chemin segmenté comme appartenant à un seul type conteneur — il ne descend actuellement pas à travers des imbrications mixtes comme `Map(K, Struct)`, `Array(Map)` ou des champs `Struct` qui sont eux-mêmes des `Map`/`Array`. Pour ces colonnes, aplatissez le chemin ou exposez la valeur interne comme une colonne distincte.
 
 ## Colonnes Map
 
 Les colonnes Map utilisent la notation entre crochets avec comparaison directe :
 
-<SqlExamplesTable rows={mapColumns} />
+<SqlExamplesTable rows={mapColumns} sqlHeader="SQL généré" />
 
 ## Colonnes Array
 
-Les indices de tableau FlyQL sont en base 0 ; le generateur StarRocks ajoute 1 lors de l'emission du SQL parce que les tableaux StarRocks sont indexes a partir de 1 au niveau SQL :
+Les indices de tableau FlyQL sont en base 0 ; le générateur StarRocks ajoute 1 lors de l'émission du SQL parce que les tableaux StarRocks sont indexés à partir de 1 au niveau SQL :
 
-<SqlExamplesTable rows={arrayColumns} />
+<SqlExamplesTable rows={arrayColumns} sqlHeader="SQL généré" />
 
 ### Configuration des colonnes
 
-{/* TODO: native-speaker review */}
-Les colonnes text/varchar dont le contenu est du JSON valide sont declarees avec le type brut synthetique `jsonstring` (identique a ClickHouse) :
+Les colonnes text/varchar dont le contenu est du JSON valide sont déclarées avec le type brut synthétique `jsonstring` (comme pour ClickHouse) :
 
 ```go
 // Go
 columns := map[string]*starrocks.Column{
     "message": starrocks.NewColumn(starrocks.ColumnDef{Name: "message", Type: "VARCHAR(255)"}),
-    "data":    starrocks.NewColumn(starrocks.ColumnDef{Name: "data", Type: "JSON"}),      // native JSON
-    "log":     starrocks.NewColumn(starrocks.ColumnDef{Name: "log", Type: "jsonstring"}),       // JSON string
+    "data":    starrocks.NewColumn(starrocks.ColumnDef{Name: "data", Type: "JSON"}),         // native JSON
+    "log":     starrocks.NewColumn(starrocks.ColumnDef{Name: "log", Type: "jsonstring"}),    // JSON-in-text
 }
 ```
 
@@ -89,13 +113,13 @@ columns := map[string]*starrocks.Column{
 // JavaScript
 const columns = {
     message: newColumn({ name: "message", type: "VARCHAR(255)" }),
-    data:    newColumn({ name: "data", type: "JSON" }),      // native JSON
-    log:     newColumn({ name: "log", type: "jsonstring" }),       // JSON string
+    data:    newColumn({ name: "data", type: "JSON" }),         // native JSON
+    log:     newColumn({ name: "log", type: "jsonstring" }),    // JSON-in-text
 }
 ```
 
 ## Transformateurs
 
-Les transformateurs generent des appels de fonctions standard StarRocks avec des noms de colonnes entre backticks :
+Les transformateurs génèrent des appels de fonctions standard StarRocks avec des noms de colonnes entre backticks :
 
-<SqlExamplesTable rows={transformers} />
+<SqlExamplesTable rows={transformers} sqlHeader="SQL généré" />

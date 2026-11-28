@@ -49,3 +49,27 @@ func TestNormalizeClickHouseTypeNestedWrapper(t *testing.T) {
 		t.Errorf("NormalizeClickHouseType(Nullable(DateTime64(3))) = %q, want %q", result, flyqltype.Date)
 	}
 }
+
+// ClickHouse accepts a bare identifier only if it is ASCII letters, ASCII
+// digits and "_", and it does not start with a digit.
+func TestEscapeIdentifier(t *testing.T) {
+	tests := []struct {
+		name string
+		want string
+	}{
+		{"message", "message"},
+		{"_private1", "_private1"},
+		{"1st", "`1st`"},
+		{"user-id", "`user-id`"},
+		{"имя", "`имя`"},
+		{"名前", "`名前`"},
+		{"café", "`café`"},
+		{"a`b", "`a``b`"},
+		{"", ""},
+	}
+	for _, tt := range tests {
+		if got := escapeIdentifier(tt.name); got != tt.want {
+			t.Errorf("escapeIdentifier(%q) = %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}

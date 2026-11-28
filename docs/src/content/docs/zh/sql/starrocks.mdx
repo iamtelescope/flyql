@@ -8,6 +8,7 @@ import SqlExamplesTable from '../../../../components/SqlExamplesTable.astro'
 import { rows as basicExamples } from '../../../../snippets/sql/starrocks/basic-examples.js'
 import { rows as booleanOperators } from '../../../../snippets/sql/starrocks/boolean-operators.js'
 import { rows as listMembership } from '../../../../snippets/sql/starrocks/list-membership.js'
+import { rows as truthyChecks } from '../../../../snippets/sql/starrocks/truthy-checks.js'
 import { rows as containment } from '../../../../snippets/sql/starrocks/containment.js'
 import { rows as jsonNative } from '../../../../snippets/sql/starrocks/json-native.js'
 import { rows as jsonString } from '../../../../snippets/sql/starrocks/json-string.js'
@@ -15,77 +16,110 @@ import { rows as mapColumns } from '../../../../snippets/sql/starrocks/map-colum
 import { rows as arrayColumns } from '../../../../snippets/sql/starrocks/array-columns.js'
 import { rows as transformers } from '../../../../snippets/sql/starrocks/transformers.js'
 
-StarRocks 生成的 SQL 使用反引号包裹标识符，正则使用 `regexp()`，JSON 访问依赖 `->` 与 JSON 字符串形式的键。
+StarRocks 的 SQL 使用反引号包裹标识符，正则使用 `regexp()`，JSON 访问使用 `->` 搭配 JSON 字符串化的键。
 
 ## 基础示例
 
-<SqlExamplesTable rows={basicExamples} />
+<SqlExamplesTable rows={basicExamples} sqlHeader="生成的 SQL" />
 
 ## 布尔操作符
 
-<SqlExamplesTable rows={booleanOperators} />
+<SqlExamplesTable rows={booleanOperators} sqlHeader="生成的 SQL" />
 
-## 列表成员
+## 列表成员检查
 
-<SqlExamplesTable rows={listMembership} />
+<SqlExamplesTable rows={listMembership} sqlHeader="生成的 SQL" />
 
-## 包含检查 (`has` / `not has`)
+## 真值检查
 
-<FlyqlToken type="operator">has</FlyqlToken> 操作符根据列类型生成不同 SQL：
+裸列引用（`active`、`not active`）会生成与类型相关的 SQL——不存在单一的“为真值”表达式，因为哪些值算作假值取决于列类型。
+
+<SqlExamplesTable
+    rows={truthyChecks}
+    sqlHeader="生成的 SQL"
+    metaHeader="列类型"
+    metaLabels={['String', 'Int / Float', 'Bool', 'Date', '取反的 String']}
+/>
+
+## 包含检查（`has` / `not has`）
+
+<FlyqlToken type="operator">has</FlyqlToken> 操作符会根据列类型生成不同的 SQL：
 
 <SqlExamplesTable
     rows={containment}
+    sqlHeader="生成的 SQL"
     metaHeader="列类型"
-    metaLabels={["String", "String（取反）", "Array", "Array（取反）", "Map", "Map（取反）", "Native JSON"]}
+    metaLabels={[
+        'String',
+        'String（取反）',
+        'Array',
+        'Array（取反）',
+        'Map',
+        'Map（取反）',
+        '原生 JSON',
+    ]}
 />
 
 ## JSON 列
 
-StarRocks 支持原生 JSON 与字符串形式 JSON 两种模式。
+StarRocks 支持两种 JSON 列类型，它们的 SQL 输出不同。
 
-### 原生 JSON
+### 原生 JSON 类型
 
-<SqlExamplesTable rows={jsonNative} />
+原生 JSON 列使用 `->` 操作符，搭配 JSON 字符串化的键：
 
-### 字符串形式 JSON
+<SqlExamplesTable rows={jsonNative} sqlHeader="生成的 SQL" />
 
-<SqlExamplesTable rows={jsonString} />
+### JSON 字符串类型
+
+以字符串存储 JSON 的列（用合成原始类型 `jsonstring` 声明）在遍历前需要先调用 `parse_json()`：
+
+<SqlExamplesTable rows={jsonString} sqlHeader="生成的 SQL" />
+
+## Struct 列
+
+`STRUCT` 列上的路径会按字段逐个输出为用反引号包裹的标识符：`object.a.b` 生成 `` `object`.`a`.`b` ``。字段名来自查询文本，因此每个字段名都单独加引号，其中的反引号会被写成两个。像 `` object."a`b" `` 这样带引号的片段会生成 ``` `object`.`a``b` ```：这段文本始终是一个字段名，不可能变成 SQL。
 
 ## 嵌套复合类型
 
-StarRocks 生成器将分段路径视为属于单一容器类型——目前不会穿透 `Map(K, Struct)`、`Array(Map)` 或其本身为 `Map`/`Array` 的 `Struct` 字段等混合嵌套。对于这类列，请将路径拍平或将内部值暴露为单独的列。
+StarRocks 生成器将分段路径视为属于单一容器类型——目前不会深入 `Map(K, Struct)`、`Array(Map)` 或本身为 `Map`/`Array` 的 `Struct` 字段这类混合嵌套。对于这类列，请将路径展平，或将内部值作为单独的列暴露出来。
 
 ## Map 列
 
-<SqlExamplesTable rows={mapColumns} />
+Map 列使用方括号语法并直接比较：
+
+<SqlExamplesTable rows={mapColumns} sqlHeader="生成的 SQL" />
 
 ## 数组列
 
-FlyQL 数组索引为 0 起始；StarRocks 生成器在生成 SQL 时会加 1，因为 StarRocks 数组在 SQL 层为 1 起始：
+FlyQL 数组索引从 0 开始；StarRocks 生成器在输出 SQL 时会加 1，因为 StarRocks 数组在 SQL 层从 1 开始：
 
-<SqlExamplesTable rows={arrayColumns} />
+<SqlExamplesTable rows={arrayColumns} sqlHeader="生成的 SQL" />
 
-## 列定义示例
+### 列设置
 
-{/* TODO: native-speaker review */}
-与 ClickHouse 类似，内容为 JSON 的 text/varchar 列用合成原始类型 `jsonstring` 声明：
+内容为有效 JSON 的 text/varchar 列用合成原始类型 `jsonstring` 声明（与 ClickHouse 相同）：
 
 ```go
+// Go
 columns := map[string]*starrocks.Column{
     "message": starrocks.NewColumn(starrocks.ColumnDef{Name: "message", Type: "VARCHAR(255)"}),
-    "data":    starrocks.NewColumn(starrocks.ColumnDef{Name: "data", Type: "JSON"}),
-    "log":     starrocks.NewColumn(starrocks.ColumnDef{Name: "log", Type: "jsonstring"}),
+    "data":    starrocks.NewColumn(starrocks.ColumnDef{Name: "data", Type: "JSON"}),         // native JSON
+    "log":     starrocks.NewColumn(starrocks.ColumnDef{Name: "log", Type: "jsonstring"}),    // JSON-in-text
 }
 ```
 
 ```javascript
+// JavaScript
 const columns = {
     message: newColumn({ name: "message", type: "VARCHAR(255)" }),
-    data:    newColumn({ name: "data", type: "JSON" }),
-    log:     newColumn({ name: "log", type: "jsonstring" }),
+    data:    newColumn({ name: "data", type: "JSON" }),         // native JSON
+    log:     newColumn({ name: "log", type: "jsonstring" }),    // JSON-in-text
 }
 ```
 
 ## 转换器
 
-<SqlExamplesTable rows={transformers} />
+转换器会生成 StarRocks 标准的函数调用，列名使用反引号包裹：
+
+<SqlExamplesTable rows={transformers} sqlHeader="生成的 SQL" />

@@ -48,6 +48,39 @@
       }
     },
     {
+      "name": "non_ascii_unquoted_segment",
+      "input": "ключ.значение",
+      "expected_result": "success",
+      "expected_key": {
+        "segments": ["ключ", "значение"],
+        "quoted_segments": [false, false],
+        "is_segmented": true,
+        "raw": "ключ.значение"
+      }
+    },
+    {
+      "name": "non_ascii_quoted_segment",
+      "input": "msg.'é 日本語 😀'",
+      "expected_result": "success",
+      "expected_key": {
+        "segments": ["msg", "é 日本語 😀"],
+        "quoted_segments": [false, true],
+        "is_segmented": true,
+        "raw": "msg.'é 日本語 😀'"
+      }
+    },
+    {
+      "name": "non_ascii_escaped_character",
+      "input": "msg.a\\éb",
+      "expected_result": "success",
+      "expected_key": {
+        "segments": ["msg", "aéb"],
+        "quoted_segments": [false, false],
+        "is_segmented": true,
+        "raw": "msg.a\\éb"
+      }
+    },
+    {
       "name": "quoted_segment_only",
       "input": "'quoted.key'",
       "expected_result": "success",

@@ -170,6 +170,12 @@
       "input": "jsonb_column.key|upper as KEY",
       "expected_result": "success",
       "expected_sql": "UPPER((\"jsonb_column\"->'key')::text) AS \"KEY\""
+    },
+    {
+      "name": "split_delimiter_with_quote_uses_escape_string",
+      "input": "message|split(\"'\") as parts",
+      "expected_result": "success",
+      "expected_sql": "STRING_TO_ARRAY(\"message\", E'\\'') AS \"parts\""
     }
   ]
 }

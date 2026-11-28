@@ -8,6 +8,7 @@ import SqlExamplesTable from '../../../../components/SqlExamplesTable.astro'
 import { rows as basicExamples } from '../../../../snippets/sql/starrocks/basic-examples.js'
 import { rows as booleanOperators } from '../../../../snippets/sql/starrocks/boolean-operators.js'
 import { rows as listMembership } from '../../../../snippets/sql/starrocks/list-membership.js'
+import { rows as truthyChecks } from '../../../../snippets/sql/starrocks/truthy-checks.js'
 import { rows as containment } from '../../../../snippets/sql/starrocks/containment.js'
 import { rows as jsonNative } from '../../../../snippets/sql/starrocks/json-native.js'
 import { rows as jsonString } from '../../../../snippets/sql/starrocks/json-string.js'
@@ -15,28 +16,48 @@ import { rows as mapColumns } from '../../../../snippets/sql/starrocks/map-colum
 import { rows as arrayColumns } from '../../../../snippets/sql/starrocks/array-columns.js'
 import { rows as transformers } from '../../../../snippets/sql/starrocks/transformers.js'
 
-StarRocks SQL बैकटिक-कोटेड आइडेंटिफ़ायर, रेगेक्स के लिए `regexp()`, और JSON एक्सेस के लिए JSON-स्ट्रिंगिफ़ाइड कुंजियों के साथ `->` का उपयोग करता है।
+StarRocks SQL बैकटिक में उद्धृत आइडेंटिफ़ायर, रेगेक्स के लिए `regexp()`, और JSON एक्सेस के लिए JSON-स्ट्रिंगिफ़ाइड कुंजियों के साथ `->` का उपयोग करता है।
 
-## मूल उदाहरण
+## बुनियादी उदाहरण
 
-<SqlExamplesTable rows={basicExamples} />
+<SqlExamplesTable rows={basicExamples} sqlHeader="उत्पन्न SQL" />
 
 ## बूलियन ऑपरेटर
 
-<SqlExamplesTable rows={booleanOperators} />
+<SqlExamplesTable rows={booleanOperators} sqlHeader="उत्पन्न SQL" />
 
 ## सूची सदस्यता
 
-<SqlExamplesTable rows={listMembership} />
+<SqlExamplesTable rows={listMembership} sqlHeader="उत्पन्न SQL" />
 
-## कंटेनमेंट (`has` / `not has`)
+## Truthy जाँच
+
+अकेला कॉलम संदर्भ (`active`, `not active`) प्रकार के अनुसार SQL उत्पन्न करता है — कोई एक "is truthy" अभिव्यक्ति नहीं है, क्योंकि क्या falsy माना जाता है यह कॉलम प्रकार पर निर्भर करता है।
+
+<SqlExamplesTable
+    rows={truthyChecks}
+    sqlHeader="उत्पन्न SQL"
+    metaHeader="कॉलम प्रकार"
+    metaLabels={['String', 'Int / Float', 'Bool', 'Date', 'String (निषेधित)']}
+/>
+
+## समाहित जाँच (`has` / `not has`)
 
 <FlyqlToken type="operator">has</FlyqlToken> ऑपरेटर कॉलम प्रकार के आधार पर अलग-अलग SQL उत्पन्न करता है:
 
 <SqlExamplesTable
     rows={containment}
+    sqlHeader="उत्पन्न SQL"
     metaHeader="कॉलम प्रकार"
-    metaLabels={["स्ट्रिंग", "स्ट्रिंग (निषेधित)", "ऐरे", "ऐरे (निषेधित)", "मैप", "मैप (निषेधित)", "नेटिव JSON"]}
+    metaLabels={[
+        'String',
+        'String (निषेधित)',
+        'Array',
+        'Array (निषेधित)',
+        'Map',
+        'Map (निषेधित)',
+        'नेटिव JSON',
+    ]}
 />
 
 ## JSON कॉलम
@@ -47,41 +68,44 @@ StarRocks दो JSON कॉलम प्रकारों का समर्�
 
 नेटिव JSON कॉलम JSON-स्ट्रिंगिफ़ाइड कुंजियों के साथ `->` ऑपरेटर का उपयोग करते हैं:
 
-<SqlExamplesTable rows={jsonNative} />
+<SqlExamplesTable rows={jsonNative} sqlHeader="उत्पन्न SQL" />
 
 ### JSON स्ट्रिंग प्रकार
 
-JSON को स्ट्रिंग के रूप में संग्रहीत करने वाले कॉलम को ट्रैवर्सल से पहले `parse_json()` की आवश्यकता होती है:
+JSON को स्ट्रिंग के रूप में संग्रहीत करने वाले कॉलम (जिन्हें सिंथेटिक रॉ प्रकार `jsonstring` के साथ घोषित किया जाता है) को ट्रैवर्सल से पहले `parse_json()` की आवश्यकता होती है:
 
-<SqlExamplesTable rows={jsonString} />
+<SqlExamplesTable rows={jsonString} sqlHeader="उत्पन्न SQL" />
 
-## नेस्टेड कॉम्प्लेक्स टाइप्स
+## Struct कॉलम
 
-StarRocks जनरेटर सेगमेंटेड पाथ को एक ही कंटेनर टाइप का हिस्सा मानता है — यह अभी `Map(K, Struct)`, `Array(Map)`, या ऐसे `Struct` फ़ील्ड्स जो स्वयं `Map`/`Array` हैं, जैसे मिश्रित नेस्टिंग में नीचे नहीं जाता। ऐसी कॉलम के लिए पाथ को फ़्लैट करें या आंतरिक मान को अलग कॉलम के रूप में एक्सपोज़ करें।
+`STRUCT` कॉलम पर पथ हर फ़ील्ड के लिए एक बैकटिक में उद्धृत आइडेंटिफ़ायर के रूप में उत्सर्जित होता है: `object.a.b` से `` `object`.`a`.`b` `` बनता है। फ़ील्ड नाम क्वेरी टेक्स्ट से आते हैं, इसलिए हर नाम अलग से उद्धृत किया जाता है और नाम के भीतर का बैकटिक दोहराया जाता है। `` object."a`b" `` जैसे उद्धृत खंड से ``` `object`.`a``b` ``` बनता है: टेक्स्ट एक ही फ़ील्ड नाम रहता है और SQL नहीं बन सकता।
+
+## नेस्टेड जटिल प्रकार
+
+StarRocks जनरेटर खंडित पथ को एक ही कंटेनर प्रकार का हिस्सा मानता है — यह अभी `Map(K, Struct)`, `Array(Map)`, या ऐसे `Struct` फ़ील्ड जो स्वयं `Map`/`Array` हैं, जैसी मिश्रित नेस्टिंग में नीचे नहीं उतरता। ऐसे कॉलम के लिए पथ को फ़्लैट करें या आंतरिक मान को अलग कॉलम के रूप में एक्सपोज़ करें।
 
 ## मैप कॉलम
 
 मैप कॉलम सीधी तुलना के साथ ब्रैकेट नोटेशन का उपयोग करते हैं:
 
-<SqlExamplesTable rows={mapColumns} />
+<SqlExamplesTable rows={mapColumns} sqlHeader="उत्पन्न SQL" />
 
 ## ऐरे कॉलम
 
 FlyQL ऐरे इंडेक्स 0-आधारित हैं; StarRocks जनरेटर SQL उत्सर्जित करते समय 1 जोड़ता है क्योंकि StarRocks ऐरे SQL परत पर 1-आधारित होते हैं:
 
-<SqlExamplesTable rows={arrayColumns} />
+<SqlExamplesTable rows={arrayColumns} sqlHeader="उत्पन्न SQL" />
 
 ### कॉलम सेटअप
 
-{/* TODO: native-speaker review */}
-JSON सामग्री वाले text/varchar कॉलम को सिंथेटिक रॉ टाइप `jsonstring` के साथ घोषित किया जाता है (ClickHouse के समान):
+जिन text/varchar कॉलम की सामग्री मान्य JSON है, उन्हें सिंथेटिक रॉ प्रकार `jsonstring` के साथ घोषित किया जाता है (ClickHouse के समान):
 
 ```go
 // Go
 columns := map[string]*starrocks.Column{
     "message": starrocks.NewColumn(starrocks.ColumnDef{Name: "message", Type: "VARCHAR(255)"}),
-    "data":    starrocks.NewColumn(starrocks.ColumnDef{Name: "data", Type: "JSON"}),      // native JSON
-    "log":     starrocks.NewColumn(starrocks.ColumnDef{Name: "log", Type: "jsonstring"}),       // JSON string
+    "data":    starrocks.NewColumn(starrocks.ColumnDef{Name: "data", Type: "JSON"}),         // native JSON
+    "log":     starrocks.NewColumn(starrocks.ColumnDef{Name: "log", Type: "jsonstring"}),    // JSON-in-text
 }
 ```
 
@@ -89,13 +113,13 @@ columns := map[string]*starrocks.Column{
 // JavaScript
 const columns = {
     message: newColumn({ name: "message", type: "VARCHAR(255)" }),
-    data:    newColumn({ name: "data", type: "JSON" }),      // native JSON
-    log:     newColumn({ name: "log", type: "jsonstring" }),       // JSON string
+    data:    newColumn({ name: "data", type: "JSON" }),         // native JSON
+    log:     newColumn({ name: "log", type: "jsonstring" }),    // JSON-in-text
 }
 ```
 
 ## ट्रांसफ़ॉर्मर
 
-ट्रांसफ़ॉर्मर बैकटिक-कोटेड कॉलम नामों के साथ StarRocks-मानक फ़ंक्शन कॉल उत्पन्न करते हैं:
+ट्रांसफ़ॉर्मर बैकटिक में उद्धृत कॉलम नामों के साथ StarRocks-मानक फ़ंक्शन कॉल उत्पन्न करते हैं:
 
-<SqlExamplesTable rows={transformers} />
+<SqlExamplesTable rows={transformers} sqlHeader="उत्पन्न SQL" />

@@ -4,23 +4,32 @@ description: Registar definições de renderers e hooks de validação para a su
 ---
 
 :::note
-Os renderers nunca executam dentro do flyql — a sua aplicação é responsável por interpretar `parsed_column.renderers` e renderizar o valor.
+Os renderers nunca são executados dentro do flyql — a sua aplicação é
+responsável por interpretar `parsed_column.renderers` e renderizar o valor.
 :::
 
 :::note
-`metadata` é livre e definido pelo programador. O núcleo do flyql e o editor nunca leem nenhuma chave específica. Se quiser campos padronizados, defina-os na sua própria aplicação e documente-os junto com os seus renderers registados.
+`metadata` é de formato livre e definido pelo programador. O núcleo do flyql
+e o editor nunca leem nenhuma chave específica deste campo. Se pretender
+campos padronizados, defina-os na sua própria aplicação e documente-os junto
+dos seus renderers registados.
 :::
 
-Consulte a [página de sintaxe dos Renderers](/syntax/renderers/) para a gramática e semântica. Esta página cobre a API de registo para adicionar os seus próprios renderers ao validador e ao editor.
+Consulte a [página de sintaxe dos Renderers](/pt/syntax/renderers/) para a
+gramática e a semântica. Esta página cobre a API de registo para adicionar os
+seus próprios renderers ao validador e ao editor.
 
 ## A interface Renderer
 
 Um `Renderer` declara:
 
 - **`name`** — o identificador que os utilizadores escrevem após o pipe do alias
-- **`arg_schema`** — um tuple de entradas `ArgSpec(type, required)` que controlam a validação do número e tipo de argumentos
-- **`metadata`** — um dict/map/objeto opcional livre para uso aplicacional; o flyql nunca inspeciona o seu conteúdo
-- **`diagnose(args, parsed_column)`** — um hook opcional por renderer que retorna `Diagnostic[]` para validação personalizada
+- **`arg_schema`** — um tuplo de entradas `ArgSpec(type, required)` que
+  controlam a validação do número e do tipo dos argumentos
+- **`metadata`** — um dict/map/objeto opcional de formato livre para uso da
+  aplicação; o flyql nunca inspeciona o seu conteúdo
+- **`diagnose(args, parsed_column)`** — um hook opcional por renderer que
+  devolve `Diagnostic[]` para validação personalizada
 
 ## Exemplo Python
 
@@ -60,13 +69,14 @@ registry.register(HrefRenderer())
 cols = parse('url as link|href("/users/{{value}}")',
              capabilities={"transformers": True, "renderers": True})
 
-# ...depois execute o validador com ambos os registos:
+# ...then run the validator with both registries:
 diags = diagnose(cols, schema, renderer_registry=registry)
 ```
 
 ## Hook de cadeia ao nível do registo
 
-Para regras ao nível da cadeia (por ex. "proibir `href` depois de `truncate`") utilize `set_diagnose`:
+Para regras ao nível da cadeia (por exemplo, "proibir `href` depois de
+`truncate`"), utilize `set_diagnose`:
 
 ```python
 def chain_rule(parsed_column, chain):
@@ -84,7 +94,8 @@ def chain_rule(parsed_column, chain):
 registry.set_diagnose(chain_rule)
 ```
 
-O hook de cadeia executa após os hooks `diagnose` por renderer e após as verificações integradas de nome desconhecido / contagem de argumentos / tipo de argumentos.
+O hook de cadeia é executado após os hooks `diagnose` por renderer e após as
+verificações integradas de nome desconhecido / número de argumentos / tipo de argumentos.
 
 ## Exemplo Go
 
@@ -144,7 +155,9 @@ const diags = diagnose(cols, schema, null, registry)
 
 ## Integração no editor flyql-vue
 
-O componente Vue `FlyqlColumns` aceita uma prop `rendererRegistry`. Quando fornecida, o editor ativa a análise de renderers pós-alias, emite sugestões de renderers e apresenta diagnósticos de renderers:
+O componente Vue `FlyqlColumns` aceita uma prop `rendererRegistry`. Quando é
+fornecida, o editor ativa a análise de renderers pós-alias, emite sugestões de
+renderers e apresenta diagnósticos de renderers:
 
 ```vue
 <template>
@@ -157,9 +170,13 @@ O componente Vue `FlyqlColumns` aceita uma prop `rendererRegistry`. Quando forne
 </template>
 ```
 
-Quando `rendererRegistry` é omitido ou `null`, a análise de renderers é completamente desativada — os utilizadores que escrevem `|` pós-alias veem uma rejeição ao nível do parser em vez de diagnósticos `unknown_renderer` a cada tecla. Consulte [Componente Columns](/editor/columns-component/) para a referência completa das props.
+Quando `rendererRegistry` é omitida ou `null`, a análise de renderers fica
+completamente desativada — os utilizadores que escrevem `|` pós-alias veem uma
+rejeição ao nível do parser em vez de diagnósticos `unknown_renderer` a cada tecla. Consulte
+[Componente Columns](/pt/editor/columns-component/) para a referência completa das props.
 
 ## Ver também
 
-- [Sintaxe dos Renderers](/syntax/renderers/) — gramática e semântica
-- [Transformadores Personalizados](/advanced/custom-transformers/) — API de registo para o sistema de transformadores associado
+- [Sintaxe dos Renderers](/pt/syntax/renderers/) — gramática e semântica
+- [Transformadores Personalizados](/pt/advanced/custom-transformers/) — API de
+  registo para o sistema irmão de transformadores

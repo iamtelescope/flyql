@@ -5,27 +5,28 @@ description: flyql.Type enum — カラム型と値の型のための正規の�
 
 import { Tabs, TabItem } from '@astrojs/starlight/components'
 
-`flyql.Type` は flyql におけるカラム型と値の型の**唯一の正規語彙**です。すべての transformer、バリデーター、SQL ジェネレーターはこの enum に基づいてディスパッチします。各言語は同じ 12 個の値を同じ小文字の文字列 ID で公開するため、JSON テストフィクスチャとシリアライズされたカラムは言語に依存しません。
+`flyql.Type` は flyql におけるカラム型と値の型の**唯一の正規語彙**です。すべての transformer、validator、SQL generator はこの enum に基づいてディスパッチします。各言語は同じ 13 個の値を同じ小文字の文字列 ID で公開するため、JSON テストフィクスチャとシリアライズされたカラムは言語に依存しません。
 
 ## 包含基準
 
 以下のうち**少なくとも 1 つ**が当てはまる場合、その値は enum に含まれます。
 
-1. バリデーターの動作が異なる場合。
-2. ジェネレーターのディスパッチが方言間で異なる場合。
+1. validator の動作が異なる場合。
+2. generator のディスパッチが方言間で異なる場合。
 3. 明示的にユーザーが確認した必要性を持つ将来を見据えた型である場合（現在: `Duration`）。
 
 推測的な追加は明確に避けられています。新しい型の必要性が生じた場合は、提案する前にこの基準に照らして評価してください。
 
-## 12 個の値
+## 13 個の値
 
-| 値 | 目的 | バリデーターの動作 | ジェネレーターのディスパッチ | 吸収される生の DB 型 |
+| 値 | 目的 | validator の動作 | generator のディスパッチ | 吸収される生の DB 型 |
 |---|---|---|---|---|
 | **`String`** | テキスト値 | `like`、`ilike`、`regex`、`not regex` を許可。IN リストの文字列型付け | 文字列比較 SQL | varchar, char, text, FixedString, blob, UUID, IPv4/v6 |
 | **`Int`** | 整数 | 数値順序演算子。regex を拒否。IN リストの数値型付け | 数値比較 SQL | int8/16/32/64/128/256, uint*, bigint, smallint, tinyint |
 | **`Float`** | 浮動小数点数 | 数値順序演算子。regex を拒否 | 数値比較 SQL | float, double, decimal, numeric, real |
 | **`Bool`** | 真偽値 | 等値と truthy のみ。順序演算を拒否 | ブーリアン SQL | bool, boolean |
-| **`Date`** | 時点を表す時間的値 | 時間関数呼び出し（`ago()`、`now()`）を受容。日付に変換される文字列リテラルを受容 | オプションのタイムゾーン付き時間比較 SQL | date, date32, datetime, datetime64, timestamp, year |
+| **`Date`** | 時刻を持たない暦日（年、月、日） | テンポラル関数呼び出し（`ago()`、`today()`、`startOf()`）と ISO-8601 の日付文字列を受容。比較は日単位の粒度で行われる | 日単位の粒度の時間比較 SQL | date, date32 |
+| **`DateTime`** | ミリ秒精度の時点 | テンポラル関数呼び出し（`ago()`、`now()`）と、時刻およびオプションのタイムゾーンを含む ISO-8601 文字列を受容 | オプションのタイムゾーン付き時間比較 SQL | datetime, datetime64, timestamp, timestamptz, year |
 | **`Duration`** | 間隔/期間値 | 期間リテラル（`30m1s`、`1h`、`7d`）を受容。文字列専用演算を拒否 | *（まだ特別なディスパッチなし — 下記注記参照）* | ClickHouse `Interval*`, PostgreSQL `interval` |
 | **`Array`** | 値の順序付きコレクション | `has` 演算子を受容。セグメント化されたキーアクセスは **0 ベース**の数値インデックスを使用 | `col[idx]` 要素アクセス | array, ClickHouse `Array(...)`, PG arrays |
 | **`Map`** | 動的キーを持つキー→値コレクション | セグメント化されたキーアクセスは文字列キーを使用 | `col['key']` ルックアップ | ClickHouse `Map(...)`, PostgreSQL `hstore` |
@@ -35,7 +36,7 @@ import { Tabs, TabItem } from '@astrojs/starlight/components'
 | **`Unknown`** | flyql が推論できない型の文書化されたフォールバック | 演算子はデフォルトにフォールスルー。パスアクセスは "unsupported column type" でエラー。transformer は受容不可 | 特別なディスパッチなし。生のカラム参照のみ | ClickHouse `Nothing`/`Object`/`Variant`/`Dynamic`/geometry, StarRocks `bitmap`/`hll`, 認識されないもの全て |
 
 :::note[Duration は将来を見据えた型です]
-`Duration` は今日存在するため、方言ジェネレーターは生の `Interval*` および `interval` 型をすぐにバインドできます。ただし、現在 `Duration` 型のカラムと `Unknown` 型のカラムで異なる分岐をするジェネレーターはありません。duration カラムに対する時間的バリデーションはフォローアップ仕様で計画されています。
+`Duration` は今日存在するため、方言 generator は生の `Interval*` および `interval` 型をすぐにバインドできます。ただし、現在 `Duration` 型のカラムと `Unknown` 型のカラムで異なる分岐をする generator はありません。duration カラムに対する時間的バリデーションはフォローアップ仕様で計画されています。
 :::
 
 ## 言語ごとの形式
@@ -48,15 +49,16 @@ import (
     flyql "github.com/iamtelescope/flyql/golang"
 )
 
-// トップレベルの flyql パッケージからプレフィックス付き名前を使用:
+// Use the prefixed names from the top-level flyql package:
 col := flyql.NewColumn("host", flyql.TypeString)
 
-// 12 個の値すべて:
+// All thirteen values:
 flyql.TypeString
 flyql.TypeInt
 flyql.TypeFloat
 flyql.TypeBool
 flyql.TypeDate
+flyql.TypeDateTime
 flyql.TypeDuration
 flyql.TypeArray
 flyql.TypeMap
@@ -66,7 +68,7 @@ flyql.TypeJSONString
 flyql.TypeUnknown
 ```
 
-定数はリーフサブパッケージ `golang/flyqltype/` に存在し、`golang/transformers/` とのインポートサイクルを回避しています。トップレベルの `flyql` パッケージは人間工学のために `Type` プレフィックスで再エクスポートしています。
+定数はリーフサブパッケージ `golang/flyqltype/` に存在し、`golang/transformers/` とのインポートサイクルを回避しています。トップレベルの `flyql` パッケージは使いやすさのために `Type` プレフィックスで再エクスポートしています。
 
 </TabItem>
 <TabItem label="Python">
@@ -76,12 +78,13 @@ from flyql import Column, Type
 
 col = Column(name="host", column_type=Type.String)
 
-# 12 個の値すべて:
+# All thirteen values:
 Type.String
 Type.Int
 Type.Float
 Type.Bool
 Type.Date
+Type.DateTime
 Type.Duration
 Type.Array
 Type.Map
@@ -103,12 +106,13 @@ import { Column, Type } from 'flyql'
 
 const col = new Column('host', Type.String)
 
-// 12 個の値すべて:
+// All thirteen values:
 Type.String
 Type.Int
 Type.Float
 Type.Bool
 Type.Date
+Type.DateTime
 Type.Duration
 Type.Array
 Type.Map
@@ -123,13 +127,13 @@ Type.Unknown
 
 ## `Type.JSONString` — JSON ドキュメントを含むテキストカラム
 
-`Type.JSONString` は正規のカラム型であり、直交するケーパビリティフラグではありません。カラムを `type: "jsonstring"`（プレーンオブジェクトスキーマ）で宣言するか、正規の `Column` / `NewColumn` コンストラクタに `Type.JSONString` / `flyqltype.JSONString` を渡してください。カラムは基盤となる DB では text/varchar として保存されますが、内容は有効な JSON であり、ジェネレーターは方言固有のパース関数でアクセスをラップします。
+`Type.JSONString` は正規のカラム型であり、直交するケーパビリティフラグではありません。カラムを `type: "jsonstring"`（プレーンオブジェクトスキーマ）で宣言するか、正規の `Column` / `NewColumn` コンストラクタに `Type.JSONString` / `flyqltype.JSONString` を渡してください。カラムは基盤となる DB では text/varchar として保存されますが、内容は有効な JSON であり、generator は方言固有のパース関数でアクセスをラップします。
 
 - **ClickHouse**: セグメント化されたキーアクセスはテキストカラムに対して `JSONExtract*` を使用します。
 - **PostgreSQL**: セグメント化されたキーアクセスは JSON パス演算子を適用する前に `(col::jsonb)` キャストを使用します。
 - **StarRocks**: セグメント化されたキーアクセスは `parse_json(col)->'path'` を使用します。
 
-セグメント化されたパスアクセス、`has`、truthy/falsy、等値/不等値はすべて動作します。バリデーターは型ごとの演算子制限を適用しません。現在 `String` カラムに対して書けることは、このリファクタリング後 `JSONString` カラムに対しても書けます。違いは純粋にジェネレーターの出力 SQL にあります。
+セグメント化されたパスアクセス、`has`、truthy/falsy、等値/不等値はすべて動作します。validator は型ごとの演算子制限を適用しません。現在 `String` カラムに対して書けることは、このリファクタリング後 `JSONString` カラムに対しても書けます。違いは純粋に generator の出力 SQL にあります。
 
 ### 以前の `jsonstring` ブーリアンからの移行
 
@@ -149,24 +153,24 @@ Type.Unknown
 
 ## `Type.Any` — transformer 入力のワイルドカード
 
-`Type.Any`（文字列値 `"any"`）は、transformer の入力型としてのみ使用されるセンチネルです。これは transformer が任意の上流カラム/transformer 出力型を受け入れることを宣言します。これは意図的に、上記に列挙されたカラムに使用可能な値には含まれていません。
+`Type.Any`（文字列値 `"any"`）は、**transformer の入力型としてのみ使用されるセンチネル**です。これは、上流のカラムまたは transformer の出力型が何であっても、transformer がそれを受け入れることを宣言します。これは意図的に、上記の表にあるカラムに使用可能な値には含まれて**いません**。
 
-- `parseFlyQLType("any")` / `ParseType("any")` はエラーを発生させます。厳密パーサーは `"any"` をカラム型トークンとして拒否します。
+- `parseFlyQLType("any")` / `ParseType("any")` はエラーを発生させます。厳密 parser は `"any"` をカラム型トークンとして拒否します。
 - `TransformerRegistry.register` は、`Any` を `output_type` または任意の `ArgSpec.type` として宣言する transformer を拒否します。すべての transformer は依然として具体的な出力型を宣言する必要があります。出力型に `Any` を宣言すると、下流のチェーン型付けが破綻するためです。
 
-AST バリデーター、カラムバリデーター、または実行時のチェーンヘルパーが `input_type == Any` を持つ transformer に遭遇すると、入力型の等価性チェックがスキップされます。下流の厳密性は保たれます。たとえば `col|accepts_any_returning_array|upper` は `array` が `upper` の有効な入力ではないため、依然として `upper` でエラーになります。
+AST validator、カラム validator、または実行時のチェーンヘルパーが `input_type == Any` を持つ transformer に遭遇すると、入力型の等価性チェックがスキップされます。下流の厳密性は保たれます。次の transformer は、Any 入力 transformer の具体的な `output_type` に対して引き続きチェックされます。そのため `col|accepts_any_returning_array|upper` は、`array` が `upper` の有効な入力ではないため、依然として `upper` でエラーになります。
 
-宣言と使用方法については [カスタム transformer — Any 入力 transformer](/advanced/custom-transformers/#any-入力-transformer) を参照してください。
+宣言と使用方法については [カスタム Transformers — Any 入力 transformer](/ja/advanced/custom-transformers/#any-入力-transformer) を参照してください。
 
 ## 厳密モードパース
 
-`parseFlyQLType` ヘルパー（Go では `flyql.ParseType`、Python では `flyql.parse_flyql_type`、JS では `parseFlyQLType`）は**厳密**です。11 個の有効な小文字トークンのいずれでもない文字列に対してエラーを発生させます。
+`parseFlyQLType` ヘルパー（Go では `flyql.ParseType`、Python では `flyql.parse_flyql_type`、JS では `parseFlyQLType`）は**厳密**です。13 個の有効な小文字トークンのいずれでもない文字列に対してエラーを発生させます。
 
 厳密モードは必須です。寛容なパースは下流の消費者をサイレントに破損させるためです。レガシーの `normalized_type` JSON キーは検出され、このページを指す対象を絞った移行エラーが生成されます。
 
 ## 方言カラムから `flyql.ColumnSchema` へのブリッジ
 
-各方言パッケージは `ToFlyQLSchema`（Go）、`to_flyql_schema`（Python）、`toFlyQLSchema`（JS）ヘルパーを提供します。これは方言カラムをバリデーターに渡すための正規の方法です。
+各方言パッケージは `ToFlyQLSchema`（Go）、`to_flyql_schema`（Python）、`toFlyQLSchema`（JS）ヘルパーを提供します。これは方言カラムを validator に渡すための正規の方法です。
 
 <Tabs syncKey="lang">
 <TabItem label="Go">
@@ -241,4 +245,4 @@ const diags = diagnose(ast, schema)
 
 ## Matcher は意図的にスキーマレスです
 
-インメモリ matcher は `flyql.Type` を消費**せず**、スキーマパラメータも受け取りません。matcher での動的 JSON 検出（`isProbablyJSONString` ヒューリスティック）は意図的です。実行時に matcher は値を直接検査します。マッチング前にスキーマ対応の事前バリデーションが必要な場合は、`ColumnSchema` に対して先に `diagnose()` を実行してください。
+メモリ上の matcher は `flyql.Type` を消費**せず**、スキーマパラメータも受け取りません。matcher での動的 JSON 検出（`isProbablyJSONString` ヒューリスティック）は意図的です。実行時に matcher は値を直接検査します。マッチング前にスキーマ対応の事前バリデーションが必要な場合は、`ColumnSchema` に対して先に `diagnose()` を実行してください。

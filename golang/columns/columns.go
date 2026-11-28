@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	flyql "github.com/iamtelescope/flyql/golang"
 )
@@ -89,7 +90,7 @@ const (
 	stateError
 )
 
-var escapeSequences = map[byte]string{
+var escapeSequences = map[rune]string{
 	'b':  "\b",
 	'f':  "\f",
 	'n':  "\n",
@@ -127,22 +128,22 @@ type Capabilities struct {
 
 type parser struct {
 	capabilities            Capabilities
-	text                    string
+	text                    []rune
 	state                   state
 	errorText               string
 	errno                   int
 	charValue               string
 	charPos                 int
-	column                  string
-	alias                   string
+	column                  strings.Builder
+	alias                   strings.Builder
 	aliasOperator           string
-	transformer             string
-	transformerArgument     string
+	transformer             strings.Builder
+	transformerArgument     strings.Builder
 	transformerArgumentType string
 	transformers            []Transformer
 	transformerArguments    []any
-	renderer                string
-	rendererArgument        string
+	renderer                strings.Builder
+	rendererArgument        strings.Builder
 	rendererArgumentType    string
 	renderers               []Renderer
 	rendererArguments       []any
@@ -183,13 +184,13 @@ func newParser(capabilities Capabilities) *parser {
 func (p *parser) storeColumn() {
 	var nameRange flyql.Range
 	if p.columnStart >= 0 {
-		nameRange = flyql.Range{Start: p.columnStart, End: p.columnStart + len(p.column)}
+		nameRange = flyql.Range{Start: p.columnStart, End: p.columnStart + utf8.RuneCountInString(p.column.String())}
 	}
 	p.columns = append(p.columns, columnData{
-		name:              p.column,
+		name:              p.column.String(),
 		transformers:      p.transformers,
 		renderers:         p.renderers,
-		alias:             p.alias,
+		alias:             p.alias.String(),
 		nameRange:         nameRange,
 		transformerRanges: p.transformerRanges,
 		rendererRanges:    p.rendererRanges,
@@ -199,12 +200,12 @@ func (p *parser) storeColumn() {
 
 func (p *parser) storeRenderer() {
 	p.renderers = append(p.renderers, Renderer{
-		Name:      p.renderer,
+		Name:      p.renderer.String(),
 		Arguments: p.rendererArguments,
 	})
 	var nameRange flyql.Range
 	if p.rendererStart >= 0 {
-		nameRange = flyql.Range{Start: p.rendererStart, End: p.rendererStart + len(p.renderer)}
+		nameRange = flyql.Range{Start: p.rendererStart, End: p.rendererStart + utf8.RuneCountInString(p.renderer.String())}
 	}
 	argRanges := p.rendererArgRanges
 	if argRanges == nil {
@@ -218,11 +219,11 @@ func (p *parser) storeRenderer() {
 }
 
 func (p *parser) storeRendererArgument() {
-	var value any = p.rendererArgument
+	var value any = p.rendererArgument.String()
 	if p.rendererArgumentType == "auto" {
-		if iv, err := strconv.Atoi(p.rendererArgument); err == nil {
+		if iv, err := strconv.Atoi(p.rendererArgument.String()); err == nil {
 			value = iv
-		} else if fv, err := strconv.ParseFloat(p.rendererArgument, 64); err == nil {
+		} else if fv, err := strconv.ParseFloat(p.rendererArgument.String(), 64); err == nil {
 			value = fv
 		}
 	}
@@ -232,7 +233,7 @@ func (p *parser) storeRendererArgument() {
 		if p.rendererArgumentType == "str" {
 			end = p.charPos + 1
 		} else {
-			end = p.rendererArgStart + len(p.rendererArgument)
+			end = p.rendererArgStart + utf8.RuneCountInString(p.rendererArgument.String())
 		}
 		p.rendererArgRanges = append(p.rendererArgRanges, flyql.Range{Start: p.rendererArgStart, End: end})
 	}
@@ -240,28 +241,28 @@ func (p *parser) storeRendererArgument() {
 }
 
 func (p *parser) resetRendererData() {
-	p.renderer = ""
+	p.renderer.Reset()
 	p.rendererArguments = []any{}
-	p.rendererArgument = ""
+	p.rendererArgument.Reset()
 	p.rendererStart = -1
 	p.rendererArgStart = -1
 	p.rendererArgRanges = []flyql.Range{}
 }
 
 func (p *parser) resetRendererArgument() {
-	p.rendererArgument = ""
+	p.rendererArgument.Reset()
 	p.rendererArgumentType = "auto"
 	p.rendererArgStart = -1
 }
 
 func (p *parser) storeTransformer() {
 	p.transformers = append(p.transformers, Transformer{
-		Name:      p.transformer,
+		Name:      p.transformer.String(),
 		Arguments: p.transformerArguments,
 	})
 	var nameRange flyql.Range
 	if p.transformerStart >= 0 {
-		nameRange = flyql.Range{Start: p.transformerStart, End: p.transformerStart + len(p.transformer)}
+		nameRange = flyql.Range{Start: p.transformerStart, End: p.transformerStart + utf8.RuneCountInString(p.transformer.String())}
 	}
 	argRanges := p.transformerArgRanges
 	if argRanges == nil {
@@ -275,11 +276,11 @@ func (p *parser) storeTransformer() {
 }
 
 func (p *parser) storeArgument() {
-	var value any = p.transformerArgument
+	var value any = p.transformerArgument.String()
 	if p.transformerArgumentType == "auto" {
-		if iv, err := strconv.Atoi(p.transformerArgument); err == nil {
+		if iv, err := strconv.Atoi(p.transformerArgument.String()); err == nil {
 			value = iv
-		} else if fv, err := strconv.ParseFloat(p.transformerArgument, 64); err == nil {
+		} else if fv, err := strconv.ParseFloat(p.transformerArgument.String(), 64); err == nil {
 			value = fv
 		}
 	}
@@ -289,7 +290,7 @@ func (p *parser) storeArgument() {
 		if p.transformerArgumentType == "str" {
 			end = p.charPos + 1
 		} else {
-			end = p.transformerArgStart + len(p.transformerArgument)
+			end = p.transformerArgStart + utf8.RuneCountInString(p.transformerArgument.String())
 		}
 		p.transformerArgRanges = append(p.transformerArgRanges, flyql.Range{Start: p.transformerArgStart, End: end})
 	}
@@ -297,27 +298,27 @@ func (p *parser) storeArgument() {
 }
 
 func (p *parser) resetTransformerData() {
-	p.transformer = ""
+	p.transformer.Reset()
 	p.transformerArguments = []any{}
-	p.transformerArgument = ""
+	p.transformerArgument.Reset()
 	p.transformerStart = -1
 	p.transformerArgStart = -1
 	p.transformerArgRanges = []flyql.Range{}
 }
 
 func (p *parser) resetTransformerArgument() {
-	p.transformerArgument = ""
+	p.transformerArgument.Reset()
 	p.transformerArgumentType = "auto"
 	p.transformerArgStart = -1
 }
 
 func (p *parser) resetData() {
-	p.column = ""
-	p.alias = ""
-	p.transformer = ""
+	p.column.Reset()
+	p.alias.Reset()
+	p.transformer.Reset()
 	p.transformers = []Transformer{}
 	p.transformerArguments = []any{}
-	p.transformerArgument = ""
+	p.transformerArgument.Reset()
 	p.transformerArgumentType = "auto"
 	p.aliasOperator = ""
 	p.columnStart = -1
@@ -325,10 +326,10 @@ func (p *parser) resetData() {
 	p.transformerArgStart = -1
 	p.transformerArgRanges = []flyql.Range{}
 	p.transformerRanges = []transformerRangeData{}
-	p.renderer = ""
+	p.renderer.Reset()
 	p.renderers = []Renderer{}
 	p.rendererArguments = []any{}
-	p.rendererArgument = ""
+	p.rendererArgument.Reset()
 	p.rendererArgumentType = "auto"
 	p.rendererStart = -1
 	p.rendererArgStart = -1
@@ -341,6 +342,16 @@ func (p *parser) setErrorState(errorText string, errno int) {
 	p.errorText = errorText
 	p.errno = errno
 	p.errorText += fmt.Sprintf(" [char %s at pos %d], errno=%d", p.charValue, p.charPos, errno)
+}
+
+// trimAlias removes the spaces at the end of the alias.
+func (p *parser) trimAlias() {
+	trimmed := strings.TrimRight(p.alias.String(), " ")
+	if len(trimmed) == p.alias.Len() {
+		return
+	}
+	p.alias.Reset()
+	p.alias.WriteString(trimmed)
 }
 
 func isColumnValue(ch string) bool {
@@ -363,12 +374,14 @@ func isColumnValue(ch string) bool {
 	return false
 }
 
+// isTransformerValue reports if ch (one code point) can be part of a
+// transformer or renderer name: a letter or a digit of any script, or "_".
 func isTransformerValue(ch string) bool {
-	if len(ch) == 1 {
-		r := rune(ch[0])
-		return unicode.IsLetter(r) || unicode.IsDigit(r) || ch == "_"
+	if ch == "_" {
+		return true
 	}
-	return false
+	r, size := utf8.DecodeRuneInString(ch)
+	return size == len(ch) && size > 0 && (unicode.IsLetter(r) || unicode.IsDigit(r))
 }
 
 func isTransformerArgumentValue(ch string) bool {
@@ -379,8 +392,12 @@ func isAliasChar(ch string) bool {
 	return ch == "A" || ch == "a" || ch == "S" || ch == "s"
 }
 
-func (p *parser) parse(text string) error {
-	p.text = text
+func (p *parser) parse(input string) error {
+	// The parser reads the input one code point at a time. Reading one byte
+	// at a time garbles each multi-byte UTF-8 character. All positions and
+	// ranges are code point offsets, the same unit as the query parser.
+	p.text = []rune(input)
+	text := p.text
 
 	i := 0
 	line := 0
@@ -487,8 +504,8 @@ func (p *parser) inStateLastChar() {
 	case stateExpectColumn:
 		return
 	case stateExpectAlias:
-		if p.alias != "" {
-			p.alias = strings.TrimRight(p.alias, " ")
+		if p.alias.String() != "" {
+			p.trimAlias()
 			p.storeColumn()
 		} else {
 			p.setErrorState("unexpected end of alias. Expected alias value", columnsErrUnexpectedEndOfAliasOperator)
@@ -502,10 +519,10 @@ func (p *parser) inStateLastChar() {
 	case stateExpectAliasDelimiter:
 		p.setErrorState("unexpected end of alias. Expected alias value", columnsErrUnexpectedEndExpectedAliasValue)
 	case stateTransformer:
-		if p.transformer != "" {
+		if p.transformer.String() != "" {
 			p.storeTransformer()
 		}
-		if p.column != "" {
+		if p.column.String() != "" {
 			p.storeColumn()
 		}
 	case stateTransformerComplete:
@@ -522,10 +539,10 @@ func (p *parser) inStateLastChar() {
 	case stateExpectTransformer:
 		p.setErrorState("expected transformer after operator", columnsErrInvalidTransformerOrRenderer)
 	case stateRenderer:
-		if p.renderer != "" {
+		if p.renderer.String() != "" {
 			p.storeRenderer()
 		}
-		if p.column != "" {
+		if p.column.String() != "" {
 			p.storeColumn()
 		}
 	case stateRendererComplete:
@@ -551,7 +568,7 @@ func (p *parser) inStateExpectColumn() {
 		if p.columnStart < 0 {
 			p.columnStart = p.charPos
 		}
-		p.column += p.charValue
+		p.column.WriteString(p.charValue)
 		p.state = stateColumn
 	} else {
 		p.setErrorState("invalid character", columnsErrInvalidCharExpectColumn)
@@ -565,7 +582,7 @@ func (p *parser) inStateColumn() {
 		if p.columnStart < 0 {
 			p.columnStart = p.charPos
 		}
-		p.column += p.charValue
+		p.column.WriteString(p.charValue)
 	} else if p.charValue == "," {
 		p.state = stateExpectColumn
 		p.storeColumn()
@@ -585,7 +602,7 @@ func (p *parser) inStateExpectTransformer() {
 		if p.transformerStart < 0 {
 			p.transformerStart = p.charPos
 		}
-		p.transformer += p.charValue
+		p.transformer.WriteString(p.charValue)
 		p.state = stateTransformer
 	} else {
 		p.setErrorState("invalid character, expected transformer", columnsErrInvalidTransformerOrRenderer)
@@ -597,7 +614,7 @@ func (p *parser) inStateTransformer() {
 		if p.transformerStart < 0 {
 			p.transformerStart = p.charPos
 		}
-		p.transformer += p.charValue
+		p.transformer.WriteString(p.charValue)
 	} else if p.charValue == "," {
 		p.storeTransformer()
 		p.storeColumn()
@@ -636,10 +653,10 @@ func (p *parser) inStateExpectTransformerArgument() {
 		if p.transformerArgStart < 0 {
 			p.transformerArgStart = p.charPos
 		}
-		p.transformerArgument += p.charValue
+		p.transformerArgument.WriteString(p.charValue)
 		p.state = stateTransformerArgument
 	} else if p.charValue == ")" {
-		if p.transformerArgument != "" {
+		if p.transformerArgument.String() != "" {
 			p.storeArgument()
 		}
 		p.state = stateTransformerComplete
@@ -654,7 +671,7 @@ func (p *parser) inStateTransformerArgument() {
 		if p.transformerArgStart < 0 {
 			p.transformerArgStart = p.charPos
 		}
-		p.transformerArgument += p.charValue
+		p.transformerArgument.WriteString(p.charValue)
 	} else if p.charValue == ")" {
 		p.storeArgument()
 		p.state = stateTransformerComplete
@@ -677,17 +694,17 @@ func (p *parser) inStateTransformerArgumentDoubleQuoted() {
 		if nextPos < len(p.text) {
 			nextChar := p.text[nextPos]
 			if nextChar != '"' {
-				p.transformerArgument += p.charValue
+				p.transformerArgument.WriteString(p.charValue)
 			}
 		} else {
-			p.transformerArgument += p.charValue
+			p.transformerArgument.WriteString(p.charValue)
 		}
 	} else if p.charValue != "\"" {
-		p.transformerArgument += p.charValue
+		p.transformerArgument.WriteString(p.charValue)
 	} else if p.charValue == "\"" {
 		prevPos := p.charPos - 1
 		if prevPos >= 0 && p.text[prevPos] == '\\' {
-			p.transformerArgument += p.charValue
+			p.transformerArgument.WriteString(p.charValue)
 		} else {
 			p.storeArgument()
 			p.state = stateExpectTransformerArgumentDelimiter
@@ -703,17 +720,17 @@ func (p *parser) inStateTransformerArgumentSingleQuoted() {
 		if nextPos < len(p.text) {
 			nextChar := p.text[nextPos]
 			if nextChar != '\'' {
-				p.transformerArgument += p.charValue
+				p.transformerArgument.WriteString(p.charValue)
 			}
 		} else {
-			p.transformerArgument += p.charValue
+			p.transformerArgument.WriteString(p.charValue)
 		}
 	} else if p.charValue != "'" {
-		p.transformerArgument += p.charValue
+		p.transformerArgument.WriteString(p.charValue)
 	} else if p.charValue == "'" {
 		prevPos := p.charPos - 1
 		if prevPos >= 0 && p.text[prevPos] == '\\' {
-			p.transformerArgument += p.charValue
+			p.transformerArgument.WriteString(p.charValue)
 		} else {
 			p.storeArgument()
 			p.state = stateExpectTransformerArgumentDelimiter
@@ -769,14 +786,14 @@ func (p *parser) inStateExpectAliasOperator() {
 
 func (p *parser) inStateExpectAlias() {
 	if p.charValue == " " {
-		if p.alias == "" {
+		if p.alias.String() == "" {
 			return
 		}
-		p.alias += " " // alias doesn't need range tracking
+		p.alias.WriteString(" ") // alias doesn't need range tracking
 	} else if isColumnValue(p.charValue) {
-		p.alias += p.charValue // alias doesn't need range tracking
+		p.alias.WriteString(p.charValue) // alias doesn't need range tracking
 	} else if p.charValue == "," {
-		p.alias = strings.TrimRight(p.alias, " ")
+		p.trimAlias()
 		p.state = stateExpectColumn
 		p.storeColumn()
 	} else if p.charValue == "|" {
@@ -784,11 +801,11 @@ func (p *parser) inStateExpectAlias() {
 			p.setErrorState("renderers are not enabled", columnsErrRenderersNotEnabled)
 			return
 		}
-		if p.alias == "" {
+		if p.alias.String() == "" {
 			p.setErrorState("renderers require an alias", columnsErrRendererRequiresAlias)
 			return
 		}
-		p.alias = strings.TrimRight(p.alias, " ")
+		p.trimAlias()
 		p.state = stateExpectRenderer
 	}
 }
@@ -798,7 +815,7 @@ func (p *parser) inStateExpectRenderer() {
 		if p.rendererStart < 0 {
 			p.rendererStart = p.charPos
 		}
-		p.renderer += p.charValue
+		p.renderer.WriteString(p.charValue)
 		p.state = stateRenderer
 	} else {
 		p.setErrorState("invalid character, expected renderer", columnsErrInvalidTransformerOrRenderer)
@@ -810,7 +827,7 @@ func (p *parser) inStateRenderer() {
 		if p.rendererStart < 0 {
 			p.rendererStart = p.charPos
 		}
-		p.renderer += p.charValue
+		p.renderer.WriteString(p.charValue)
 	} else if p.charValue == "," {
 		p.storeRenderer()
 		p.storeColumn()
@@ -861,10 +878,10 @@ func (p *parser) inStateExpectRendererArgument() {
 		if p.rendererArgStart < 0 {
 			p.rendererArgStart = p.charPos
 		}
-		p.rendererArgument += p.charValue
+		p.rendererArgument.WriteString(p.charValue)
 		p.state = stateRendererArgument
 	} else if p.charValue == ")" {
-		if p.rendererArgument != "" {
+		if p.rendererArgument.String() != "" {
 			p.storeRendererArgument()
 		}
 		p.state = stateRendererComplete
@@ -879,7 +896,7 @@ func (p *parser) inStateRendererArgument() {
 		if p.rendererArgStart < 0 {
 			p.rendererArgStart = p.charPos
 		}
-		p.rendererArgument += p.charValue
+		p.rendererArgument.WriteString(p.charValue)
 	} else if p.charValue == ")" {
 		p.storeRendererArgument()
 		p.state = stateRendererComplete
@@ -902,17 +919,17 @@ func (p *parser) inStateRendererArgumentDoubleQuoted() {
 		if nextPos < len(p.text) {
 			nextChar := p.text[nextPos]
 			if nextChar != '"' {
-				p.rendererArgument += p.charValue
+				p.rendererArgument.WriteString(p.charValue)
 			}
 		} else {
-			p.rendererArgument += p.charValue
+			p.rendererArgument.WriteString(p.charValue)
 		}
 	} else if p.charValue != "\"" {
-		p.rendererArgument += p.charValue
+		p.rendererArgument.WriteString(p.charValue)
 	} else if p.charValue == "\"" {
 		prevPos := p.charPos - 1
 		if prevPos >= 0 && p.text[prevPos] == '\\' {
-			p.rendererArgument += p.charValue
+			p.rendererArgument.WriteString(p.charValue)
 		} else {
 			p.storeRendererArgument()
 			p.state = stateExpectRendererArgumentDelimiter
@@ -928,17 +945,17 @@ func (p *parser) inStateRendererArgumentSingleQuoted() {
 		if nextPos < len(p.text) {
 			nextChar := p.text[nextPos]
 			if nextChar != '\'' {
-				p.rendererArgument += p.charValue
+				p.rendererArgument.WriteString(p.charValue)
 			}
 		} else {
-			p.rendererArgument += p.charValue
+			p.rendererArgument.WriteString(p.charValue)
 		}
 	} else if p.charValue != "'" {
-		p.rendererArgument += p.charValue
+		p.rendererArgument.WriteString(p.charValue)
 	} else if p.charValue == "'" {
 		prevPos := p.charPos - 1
 		if prevPos >= 0 && p.text[prevPos] == '\\' {
-			p.rendererArgument += p.charValue
+			p.rendererArgument.WriteString(p.charValue)
 		} else {
 			p.storeRendererArgument()
 			p.state = stateExpectRendererArgumentDelimiter

@@ -99,8 +99,7 @@ func buildSelectExpr(column *Column, path []string) (string, error) {
 	}
 
 	if column.FlyQLType() == flyqltype.Struct {
-		structColumn := strings.Join(path, "`.`")
-		return fmt.Sprintf("%s.`%s`", getIdentifier(column), structColumn), nil
+		return fmt.Sprintf("%s.%s", getIdentifier(column), quoteStructPath(path)), nil
 	}
 
 	return "", fmt.Errorf("path access on non-composite column type: %s", column.Name)

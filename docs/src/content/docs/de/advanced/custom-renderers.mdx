@@ -1,22 +1,20 @@
 ---
 title: Benutzerdefinierte Renderers
-description: Renderer-Definitionen und Validierungs-Hooks für deine Anwendung registrieren
+description: Registriere Renderer-Definitionen und Validierungs-Hooks für deine Anwendung
 ---
 
 :::note
-Renderers werden niemals innerhalb von flyql ausgeführt — deine App ist
-dafür verantwortlich, `parsed_column.renderers` zu interpretieren und den
-Wert zu rendern.
+Renderers werden niemals innerhalb von flyql ausgeführt — deine App ist dafür
+verantwortlich, `parsed_column.renderers` zu interpretieren und den Wert zu rendern.
 :::
 
 :::note
-`metadata` ist frei definierbar und entwicklerdefiniert. flyql core und der
-Editor lesen niemals einen bestimmten Schlüssel daraus. Wenn du standardisierte
-Felder möchtest, definiere sie in deiner eigenen App und dokumentiere sie
-zusammen mit deinen registrierten Renderers.
+`metadata` ist formfrei und wird vom Entwickler definiert. Der flyql-Core und der Editor
+lesen niemals einen bestimmten Schlüssel daraus. Wenn du standardisierte Felder möchtest,
+definiere sie in deiner eigenen App und dokumentiere sie zusammen mit deinen registrierten Renderers.
 :::
 
-Siehe die [Renderers-Syntaxseite](/syntax/renderers/) für Grammatik und
+Siehe die [Syntaxseite zu Renderers](/de/syntax/renderers/) für Grammatik und
 Semantik. Diese Seite behandelt die Registrierungs-API zum Hinzufügen eigener
 Renderers zum Validator und Editor.
 
@@ -27,9 +25,9 @@ Ein `Renderer` deklariert:
 - **`name`** — der Bezeichner, den Benutzer nach der Alias-Pipe eingeben
 - **`arg_schema`** — ein Tupel von `ArgSpec(type, required)`-Einträgen, die
   die Validierung von Argumentanzahl und -typ steuern
-- **`metadata`** — ein optionales frei definierbares Dict/Map/Object für die
+- **`metadata`** — ein optionales, formfreies Dict/Map/Objekt für die
   Anwendung; flyql inspiziert dessen Inhalt nie
-- **`diagnose(args, parsed_column)`** — ein optionaler pro-Renderer-Hook,
+- **`diagnose(args, parsed_column)`** — ein optionaler Hook pro Renderer,
   der `Diagnostic[]` für benutzerdefinierte Validierung zurückgibt
 
 ## Python-Beispiel
@@ -74,10 +72,10 @@ cols = parse('url as link|href("/users/{{value}}")',
 diags = diagnose(cols, schema, renderer_registry=registry)
 ```
 
-## Registry-Level Chain-Hook
+## Ketten-Hook auf Registry-Ebene
 
-Für Regeln auf Kettenebene (z. B. "`href` nach `truncate` verbieten")
-verwende `set_diagnose`:
+Für Regeln auf Kettenebene (z. B. „`href` nach `truncate` verbieten“) verwende
+`set_diagnose`:
 
 ```python
 def chain_rule(parsed_column, chain):
@@ -95,9 +93,8 @@ def chain_rule(parsed_column, chain):
 registry.set_diagnose(chain_rule)
 ```
 
-Der Chain-Hook wird nach den pro-Renderer-`diagnose`-Hooks und nach den
-eingebauten Prüfungen für unbekannten Namen / Argumentanzahl / Argumenttyp
-ausgeführt.
+Der Ketten-Hook läuft nach den `diagnose`-Hooks der einzelnen Renderers und nach den
+eingebauten Prüfungen auf unbekannten Namen / Argumentanzahl / Argumenttyp.
 
 ## Go-Beispiel
 
@@ -157,9 +154,9 @@ const diags = diagnose(cols, schema, null, registry)
 
 ## Einbindung in den flyql-vue-Editor
 
-Die Vue-Komponente `FlyqlColumns` akzeptiert eine `rendererRegistry`-Prop.
-Wenn diese bereitgestellt wird, aktiviert der Editor das Post-Alias-Renderer-Parsing,
-gibt Renderer-Vorschläge aus und zeigt Renderer-Diagnosen an:
+Die Vue-Komponente `FlyqlColumns` akzeptiert eine Prop `rendererRegistry`. Wenn sie
+übergeben wird, aktiviert der Editor das Parsen von Renderers nach dem Alias, gibt
+Renderer-Vorschläge aus und zeigt Renderer-Diagnosen an:
 
 ```vue
 <template>
@@ -172,14 +169,13 @@ gibt Renderer-Vorschläge aus und zeigt Renderer-Diagnosen an:
 </template>
 ```
 
-Wenn `rendererRegistry` weggelassen wird oder `null` ist, wird das
-Renderer-Parsing vollständig deaktiviert — Benutzer, die Post-Alias-`|`
-eingeben, sehen eine Parser-Level-Ablehnung statt `unknown_renderer`-Diagnosen
-bei jedem Tastendruck. Siehe [Columns Component](/editor/columns-component/)
-für die vollständige Prop-Referenz.
+Wenn `rendererRegistry` weggelassen wird oder `null` ist, wird das Parsen von Renderers
+vollständig deaktiviert — Benutzer, die nach dem Alias `|` eingeben, sehen eine Ablehnung auf
+Parser-Ebene statt `unknown_renderer`-Diagnosen bei jedem Tastendruck. Siehe
+[Columns-Komponente](/de/editor/columns-component/) für die vollständige Prop-Referenz.
 
 ## Siehe auch
 
-- [Renderers-Syntax](/syntax/renderers/) — Grammatik und Semantik
-- [Benutzerdefinierte Transformers](/advanced/custom-transformers/) —
+- [Syntax der Renderers](/de/syntax/renderers/) — Grammatik und Semantik
+- [Benutzerdefinierte Transformers](/de/advanced/custom-transformers/) —
   Registrierungs-API für das verwandte Transformer-System

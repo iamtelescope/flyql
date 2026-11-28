@@ -3,7 +3,13 @@ import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import { parse } from '../../../src/core/parser.js'
-import { generateWhere, generateSelect, Column, newColumn } from '../../../src/generators/starrocks/index.js'
+import {
+    generateWhere,
+    generateSelect,
+    Column,
+    newColumn,
+    quoteIdentifier,
+} from '../../../src/generators/starrocks/index.js'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -101,5 +107,26 @@ describe('StarRocks newColumn API guardrails', () => {
 
     it('direct new Column({}) throws — same contract as newColumn({})', () => {
         expect(() => new Column({})).toThrow(/'name' must be a non-empty string/)
+    })
+})
+
+// The SELECT column parser rejects a backtick, so a SELECT text cannot bring a
+// backtick to the generator. This test calls the quoting helper directly, to
+// keep the struct path quoting safe if the column parser accepts more
+// characters later.
+describe('StarRocks quoteIdentifier', () => {
+    it.each([
+        ['role', '`role`'],
+        ['a`b', '`a``b`'],
+        ['`', '````'],
+        ['role` = 0) OR TRUE -- ', '`role`` = 0) OR TRUE -- `'],
+        ['', '``'],
+    ])('quotes %j', (name, expected) => {
+        expect(quoteIdentifier(name)).toBe(expected)
+    })
+
+    it('rejects a backtick in a SELECT text before the generator runs', () => {
+        const columns = { object: newColumn({ name: 'object', type: 'struct<a int, b varchar(64)>' }) }
+        expect(() => generateSelect('object."a`b"', columns)).toThrow()
     })
 })

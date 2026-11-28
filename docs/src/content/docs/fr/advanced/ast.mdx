@@ -1,85 +1,85 @@
 ---
-title: AST et generateurs personnalises
-description: Comprendre l'arbre syntaxique abstrait de FlyQL et construire des generateurs de code personnalises pour tout langage ou structure de donnees cible
+title: AST et générateurs personnalisés
+description: Comprendre l'arbre syntaxique abstrait de FlyQL et construire des générateurs de code personnalisés pour tout langage ou structure de données cible
 ---
 
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
 import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
-Le parseur de FlyQL produit un **arbre syntaxique abstrait (AST)** — une representation structuree de la requete que vous pouvez parcourir pour generer une sortie vers n'importe quelle cible. Les generateurs SQL integres (ClickHouse, PostgreSQL, StarRocks) sont tous implementes en parcourant ce meme AST. Vous pouvez construire votre propre generateur pour des requetes Elasticsearch, des filtres MongoDB, des selecteurs Prometheus, des commandes grep de logs, ou toute autre cible.
+Le parseur de FlyQL produit un **arbre syntaxique abstrait (AST)** — une représentation structurée de la requête que vous pouvez parcourir pour générer une sortie vers n'importe quelle cible. Les générateurs SQL intégrés (ClickHouse, PostgreSQL, StarRocks) sont tous implémentés en parcourant ce même AST. Vous pouvez construire votre propre générateur pour des requêtes Elasticsearch, des filtres MongoDB, des sélecteurs Prometheus, des commandes grep de logs, ou toute autre cible.
 
-## Types de noeuds de l'AST
+## Types de nœuds de l'AST
 
-L'AST se compose de trois types : **Node** (structure arborescente), **Expression** (conditions terminales) et **Key** (references de champs).
+L'AST se compose de trois types : **Node** (structure arborescente), **Expression** (conditions terminales) et **Key** (références de champs).
 
 ### Node
 
-Un `Node` est soit une **branche** (combinant deux sous-arbres avec un operateur booleen), soit une **feuille** (contenant une seule expression). C'est le bloc de construction fondamental de l'AST.
+Un `Node` est soit une **branche** (combinant deux sous-arbres avec un opérateur booléen), soit une **feuille** (contenant une seule expression). C'est le bloc de construction fondamental de l'AST.
 
 | Champ | Type | Description |
 |-------|------|-------------|
-| `boolOperator` | `string` | <FlyqlToken type="operator">and</FlyqlToken> ou <FlyqlToken type="operator">or</FlyqlToken> — comment `left` et `right` sont combines. Vide sur les noeuds feuilles. |
-| `expression` | `Expression` ou `null` | La condition, s'il s'agit d'un noeud feuille. `null` sur les noeuds branches. |
-| `left` | `Node` ou `null` | Sous-arbre enfant gauche. `null` sur les noeuds feuilles. |
-| `right` | `Node` ou `null` | Sous-arbre enfant droit. `null` sur les noeuds feuilles. |
-| `negated` | `boolean` | `true` si ce noeud est enveloppe dans <FlyqlToken type="operator">not</FlyqlToken>. |
+| `boolOperator` | `string` | <FlyqlToken type="operator">and</FlyqlToken> ou <FlyqlToken type="operator">or</FlyqlToken> — comment `left` et `right` sont combinés. Vide sur les nœuds feuilles. |
+| `expression` | `Expression` ou `null` | La condition, s'il s'agit d'un nœud feuille. `null` sur les nœuds branches. |
+| `left` | `Node` ou `null` | Sous-arbre enfant gauche. `null` sur les nœuds feuilles. |
+| `right` | `Node` ou `null` | Sous-arbre enfant droit. `null` sur les nœuds feuilles. |
+| `negated` | `boolean` | `true` si ce nœud est enveloppé dans <FlyqlToken type="operator">not</FlyqlToken>. |
 
-Un noeud est **soit** une feuille (`expression` est defini, `left`/`right` sont null) **soit** une branche (`left`/`right` sont definis, `expression` est null). Il n'est jamais les deux.
+Un nœud est **soit** une feuille (`expression` est défini, `left`/`right` sont null) **soit** une branche (`left`/`right` sont définis, `expression` est null). Il n'est jamais les deux.
 
 ### Expression
 
-Une `Expression` represente une condition unique — une cle, un operateur et une valeur.
+Une `Expression` représente une condition unique — une clé, un opérateur et une valeur.
 
 | Champ | Type | Description |
 |-------|------|-------------|
-| `key` | `Key` | Le champ teste (par ex. <FlyqlToken type="key">status</FlyqlToken>, <FlyqlToken type="key">user.metadata.role</FlyqlToken>). |
+| `key` | `Key` | Le champ testé (par ex. <FlyqlToken type="key">status</FlyqlToken>, <FlyqlToken type="key">user.metadata.role</FlyqlToken>). |
 | `operator` | `string` | L'un de : <FlyqlToken type="operator">=</FlyqlToken>, <FlyqlToken type="operator">!=</FlyqlToken>, <FlyqlToken type="operator">{'~'}</FlyqlToken>, <FlyqlToken type="operator">{'!~'}</FlyqlToken>, <FlyqlToken type="operator">{'>'}</FlyqlToken>, <FlyqlToken type="operator">{'<'}</FlyqlToken>, <FlyqlToken type="operator">{'>='}</FlyqlToken>, <FlyqlToken type="operator">{'<='}</FlyqlToken>, <FlyqlToken type="operator">truthy</FlyqlToken>, <FlyqlToken type="operator">in</FlyqlToken>, <FlyqlToken type="operator">not in</FlyqlToken>, <FlyqlToken type="operator">has</FlyqlToken>, <FlyqlToken type="operator">not has</FlyqlToken>. |
-| `value` | `any` | La valeur de comparaison. Une chaine, un nombre, un booleen, null, un `FunctionCall` ou un `Parameter` pour les operateurs scalaires. Vide pour <FlyqlToken type="operator">in</FlyqlToken> et <FlyqlToken type="operator">not in</FlyqlToken>. |
+| `value` | `any` | La valeur de comparaison. Une chaîne, un nombre, un booléen, null, un `FunctionCall` ou un `Parameter` pour les opérateurs scalaires. Vide pour <FlyqlToken type="operator">in</FlyqlToken> et <FlyqlToken type="operator">not in</FlyqlToken>. |
 | `valueType` | `string` ou `null` | Le type explicite de `value` : `"int"`, `"bigint"`, `"float"`, `"string"`, `"bool"`, `"null"`, `"function"` ou `"parameter"`. `null` pour <FlyqlToken type="operator">in</FlyqlToken>/<FlyqlToken type="operator">not in</FlyqlToken>. |
-| `values` | `array` ou `null` | Liste de valeurs pour les operateurs <FlyqlToken type="operator">in</FlyqlToken> et <FlyqlToken type="operator">not in</FlyqlToken>. Peut etre heterogene et peut contenir des entrees `Parameter`. `null` pour les autres operateurs. |
-| `valuesTypes` | `string[]` ou `null` | Tableau de types par element, parallele a `values`. Chaque element est l'une des constantes de type (y compris `"parameter"`). `null` lorsque `values` n'est pas utilise. |
+| `values` | `array` ou `null` | Liste de valeurs pour les opérateurs <FlyqlToken type="operator">in</FlyqlToken> et <FlyqlToken type="operator">not in</FlyqlToken>. Peut être hétérogène et peut contenir des entrées `Parameter`. `null` pour les autres opérateurs. |
+| `valuesTypes` | `string[]` ou `null` | Tableau de types par élément, parallèle à `values`. Chaque élément est l'une des constantes de type (y compris `"parameter"`). `null` lorsque `values` n'est pas utilisé. |
 
 ### Key
 
-Un `Key` represente le chemin du champ interroge.
+Une `Key` représente le chemin du champ interrogé.
 
 | Champ | Type | Description |
 |-------|------|-------------|
-| `segments` | `string[]` | Segments du chemin. `["status"]` pour une cle simple, `["user", "metadata", "role"]` pour une cle imbriquee. |
-| `raw` | `string` | La chaine de cle originale telle qu'ecrite dans la requete. |
-| `isSegmented` | `boolean` | `true` si la cle a plus d'un segment (c'est-a-dire utilise la notation par points). |
+| `segments` | `string[]` | Segments du chemin. `["status"]` pour une clé simple, `["user", "metadata", "role"]` pour une clé imbriquée. |
+| `raw` | `string` | La chaîne de clé originale telle qu'écrite dans la requête. |
+| `isSegmented` | `boolean` | `true` si la clé a plus d'un segment (c'est-à-dire utilise la notation par points). |
 
 ### Parameter
 
-Un `Parameter` represente un espace reserve non resolu (`$name` ou `$1`) qui sera substitue par `bindParams()` avant la generation SQL ou le matching.
+Un `Parameter` représente un espace réservé non résolu (`$name` ou `$1`) qui sera substitué par `bindParams()` avant la génération SQL ou le matching.
 
 | Champ | Type | Description |
 |-------|------|-------------|
-| `name` | `string` | L'identifiant de l'espace reserve sans le prefixe `$`. Nomme : `"code"`. Positionnel : `"1"`. |
-| `positional` | `boolean` | `true` si le parametre est positionnel (nom compose uniquement de chiffres). |
+| `name` | `string` | L'identifiant de l'espace réservé sans le préfixe `$`. Nommé : `"code"`. Positionnel : `"1"`. |
+| `positional` | `boolean` | `true` si le paramètre est positionnel (nom composé uniquement de chiffres). |
 
-Un `Parameter` peut apparaitre comme :
+Un `Parameter` peut apparaître comme :
 - `expression.value` avec `valueType === "parameter"` (position scalaire)
-- Une entree dans `expression.values` (position de liste IN)
-- Une entree dans `FunctionCall.parameterArgs` (position d'argument de fonction temporelle)
+- Une entrée dans `expression.values` (position de liste IN)
+- Une entrée dans `FunctionCall.parameterArgs` (position d'argument de fonction temporelle)
 
-Apres que `bindParams()` les ait resolus, plus aucune instance de `Parameter` ne subsiste dans l'AST.
+Après que `bindParams()` les a résolus, plus aucune instance de `Parameter` ne subsiste dans l'AST.
 
 ### FunctionCall
 
-Un `FunctionCall` represente une valeur de fonction temporelle (`ago(...)`, `now()`, `today(...)`, `startOf(...)`).
+Un `FunctionCall` représente une valeur de fonction temporelle (`ago(...)`, `now()`, `today(...)`, `startOf(...)`).
 
 | Champ | Type | Description |
 |-------|------|-------------|
 | `name` | `string` | L'un de `"ago"`, `"now"`, `"today"`, `"startOf"`. |
-| `durationArgs` | `Duration[]` | Arguments de duree analyses (par ex. `[{value: 5, unit: "m"}]`). |
-| `unit` | `string` | L'argument d'unite pour `startOf` (`"day"`, `"week"` ou `"month"`). |
+| `durationArgs` | `Duration[]` | Arguments de durée analysés (par ex. `[{value: 5, unit: "m"}]`). |
+| `unit` | `string` | L'argument d'unité pour `startOf` (`"day"`, `"week"` ou `"month"`). |
 | `timezone` | `string` | L'argument de fuseau horaire pour `today` et `startOf`. |
-| `parameterArgs` | `Parameter[]` | Espaces reserves de parametres qui rempliront `durationArgs`/`unit`/`timezone` au moment du binding. |
+| `parameterArgs` | `Parameter[]` | Espaces réservés de paramètres qui rempliront `durationArgs`/`unit`/`timezone` au moment de la liaison. |
 
-### Operateurs
+### Opérateurs
 
-Tous les operateurs sont disponibles sous forme de constantes que vous pouvez importer :
+Tous les opérateurs sont disponibles sous forme de constantes que vous pouvez importer :
 
 ```javascript
 // JavaScript
@@ -163,7 +163,7 @@ BoolOperator.OR       # "or"
 
 ### Condition simple
 
-Requete : <FlyqlCode code="status = 200" inline />
+Requête : <FlyqlCode code="status = 200" inline />
 
 ```
 Node (leaf)
@@ -173,9 +173,9 @@ Node (leaf)
     value: 200
 ```
 
-### Combinaison booleenne
+### Combinaison booléenne
 
-Requete : <FlyqlCode code='status = 200 and method = "GET"' inline />
+Requête : <FlyqlCode code='status = 200 and method = "GET"' inline />
 
 ```
 Node (branch, boolOperator: "and")
@@ -191,9 +191,9 @@ Node (branch, boolOperator: "and")
       value: "GET"
 ```
 
-### Negation
+### Négation
 
-Requete : <FlyqlCode code="not status = 500" inline />
+Requête : <FlyqlCode code="not status = 500" inline />
 
 ```
 Node (leaf, negated: true)
@@ -203,9 +203,9 @@ Node (leaf, negated: true)
     value: 500
 ```
 
-### Booleen imbrique avec parentheses
+### Booléen imbriqué avec parenthèses
 
-Requete : <FlyqlCode code="env='prod' and (status=500 or level = 'error')" inline />
+Requête : <FlyqlCode code="env='prod' and (status=500 or level = 'error')" inline />
 
 ```
 Node (branch, boolOperator: "and")
@@ -227,9 +227,9 @@ Node (branch, boolOperator: "and")
         value: "error"
 ```
 
-### Appartenance a une liste
+### Appartenance à une liste
 
-Requete : <FlyqlCode code="status in [200, 201, 204]" inline />
+Requête : <FlyqlCode code="status in [200, 201, 204]" inline />
 
 ```
 Node (leaf)
@@ -238,12 +238,12 @@ Node (leaf)
     operator: "in"
     value: ""
     values: [200, 201, 204]
-    valuesType: "number"
+    valuesTypes: ["int", "int", "int"]
 ```
 
-### Verification truthy
+### Vérification truthy
 
-Requete : <FlyqlCode code="active" inline />
+Requête : <FlyqlCode code="active" inline />
 
 ```
 Node (leaf)
@@ -253,9 +253,9 @@ Node (leaf)
     value: ""
 ```
 
-### Espace reserve de parametre
+### Espace réservé de paramètre
 
-Requete : <FlyqlCode code="status = $code" inline />
+Requête : <FlyqlCode code="status = $code" inline />
 
 ```
 Node (leaf)
@@ -266,7 +266,7 @@ Node (leaf)
     valueType: "parameter"
 ```
 
-Apres `bindParams(node, { code: 200 })` :
+Après `bindParams(node, { code: 200 })` :
 
 ```
 Node (leaf)
@@ -277,9 +277,9 @@ Node (leaf)
     valueType: "int"
 ```
 
-### Parametre dans une liste IN
+### Paramètre dans une liste IN
 
-Requete : <FlyqlCode code="status in [$x, 'ok']" inline />
+Requête : <FlyqlCode code="status in [$x, 'ok']" inline />
 
 ```
 Node (leaf)
@@ -290,9 +290,9 @@ Node (leaf)
     valuesTypes: ["parameter", "string"]
 ```
 
-### Parametre dans une fonction temporelle
+### Paramètre dans une fonction temporelle
 
-Requete : <FlyqlCode code="created > ago($d)" inline />
+Requête : <FlyqlCode code="created > ago($d)" inline />
 
 ```
 Node (leaf)
@@ -306,9 +306,9 @@ Node (leaf)
     valueType: "function"
 ```
 
-### Cle imbriquee
+### Clé imbriquée
 
-Requete : <FlyqlCode code='user.metadata.role = "admin"' inline />
+Requête : <FlyqlCode code='user.metadata.role = "admin"' inline />
 
 ```
 Node (leaf)
@@ -320,15 +320,15 @@ Node (leaf)
 
 ## Parcours de l'AST
 
-L'AST est un arbre binaire. Pour le traiter, utilisez un parcours recursif :
+L'AST est un arbre binaire. Pour le traiter, utilisez un parcours récursif :
 
-1. Si le noeud a une `expression` (noeud feuille) — traitez la condition.
-2. Si le noeud a `left`/`right` (noeud branche) — recurrez dans les enfants et combinez avec `boolOperator`.
-3. Si `negated` est vrai — enveloppez le resultat dans une negation.
+1. Si le nœud a une `expression` (nœud feuille) — traitez la condition.
+2. Si le nœud a `left`/`right` (nœud branche) — descendez récursivement dans les enfants et combinez avec `boolOperator`.
+3. Si `negated` est vrai — enveloppez le résultat dans une négation.
 
-## Construire un generateur personnalise
+## Construire un générateur personnalisé
 
-Voici un exemple complet de generateur personnalise qui convertit un AST FlyQL en objet **Elasticsearch Query DSL**.
+Voici un exemple complet de générateur personnalisé qui convertit un AST FlyQL en objet **Elasticsearch Query DSL**.
 
 ### JavaScript
 
@@ -567,18 +567,18 @@ es_query = generate_elasticsearch(result.root)
 print(es_query)
 ```
 
-## Fonctionnement des generateurs integres
+## Fonctionnement des générateurs intégrés
 
-Les generateurs SQL integres suivent le meme modele recursif presente ci-dessus. Chaque generateur :
+Les générateurs SQL intégrés suivent le même modèle récursif présenté ci-dessus. Chaque générateur :
 
-1. **Recoit le `Node` racine** et une carte de schema de colonnes.
-2. {/* TODO: native-speaker review */} **Parcourt l'arbre récursivement :** les noeuds branche combinent `left OP right`; des parenthèses ne sont ajoutées que si la précédence SQL l'exige (par exemple, un sous-arbre `OR` sous un parent `AND` reste encapsulé en `a AND (b OR c)`, tandis que les chaînes de même précédence comme `a AND b AND c` sont émises à plat). `NOT (...)` encapsule toujours son opérande selon la convention SQL. Les noeuds feuilles deviennent des conditions SQL.
-3. **Gere chaque operateur** en faisant un switch sur `expression.operator` et en emettant du SQL specifique au dialecte.
-4. **Enveloppe les noeuds nies** dans `NOT (...)`.
+1. **Reçoit le `Node` racine** et une table de schéma de colonnes.
+2. **Parcourt l'arbre récursivement :** les nœuds branches combinent `left OP right`, et des parenthèses ne sont ajoutées que si la précédence SQL l'exige (par exemple, un sous-arbre `OR` sous un parent `AND` reste enveloppé en `a AND (b OR c)`, tandis que les chaînes de même précédence comme `a AND b AND c` sont émises à plat). `NOT (...)` enveloppe toujours son opérande selon la convention SQL. Les nœuds feuilles deviennent des conditions SQL.
+3. **Gère chaque opérateur** en faisant un switch sur `expression.operator` et en émettant du SQL spécifique au dialecte.
+4. **Enveloppe les nœuds niés** dans `NOT (...)`.
 
-La difference cle avec un generateur personnalise est que les generateurs SQL valident egalement les expressions par rapport a un schema de colonnes (verification des types, des valeurs autorisees et de l'existence des colonnes). Un generateur personnalise peut ignorer cette etape ou implementer sa propre logique de validation.
+La différence clé avec un générateur personnalisé est que les générateurs SQL valident également les expressions par rapport à un schéma de colonnes (vérification des types, des valeurs autorisées et de l'existence des colonnes). Un générateur personnalisé peut ignorer cette étape ou implémenter sa propre logique de validation.
 
-## Reference des types exportes
+## Référence des types exportés
 
 ### JavaScript
 
@@ -616,12 +616,12 @@ import flyql "github.com/iamtelescope/flyql/golang"
 // flyql.Parameter    — parameter placeholder struct ($name / $1)
 // flyql.FunctionCall — temporal function value struct
 // flyql.Key          — field path struct
-// flyql.Range       — source position range [Start, End)
-// flyql.Column      — core column type for validator
+// flyql.Range        — source position range [Start, End)
+// flyql.Column       — core column type for validator
 // flyql.ColumnSchema — column schema container with nested resolution
 // flyql.FromColumns(cols) *ColumnSchema — build schema from flat column slice
 // flyql.Diagnose(ast, schema, registry) []Diagnostic — AST validator
-// flyql.Diagnostic  — positioned diagnostic record
+// flyql.Diagnostic   — positioned diagnostic record
 //
 // Operator constants: flyql.OpEquals, flyql.OpIn, flyql.OpTruthy, etc.
 // Bool operator constants: flyql.BoolOpAnd, flyql.BoolOpOr

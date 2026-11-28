@@ -28,9 +28,32 @@ The regex syntax depends on the target backend:
 - **In-memory matcher** — uses the host language's regex engine:
   - Go: stdlib `regexp` (RE2-based, always available)
   - Python: `google-re2` via the optional `[re2]` extra (required for `~` and LIKE operators; otherwise raises `ERR_RE2_MISSING`)
-  - JavaScript: native `RegExp` (PCRE-ish — supports backreferences and lookahead, but **not** RE2-safe against catastrophic backtracking)
+  - JavaScript: the engine that you select with the `regexEngine` option. There is no default engine; see [JavaScript Regex Engine](#javascript-regex-engine)
 
-  Portable patterns should avoid backreferences and lookahead. A pattern using either is accepted in JS but rejected in Python/Go.
+  Portable patterns should avoid backreferences and lookahead. An RE2 engine rejects both, in all three languages. Only the JavaScript `'native'` engine accepts them.
+
+### JavaScript Regex Engine
+
+The built-in JavaScript `RegExp` backtracks. One short pattern such as `(a+)+$` can block the event loop for a very long time, so `RegExp` is not safe for a pattern that comes from a user. For this reason the JavaScript matcher has no default regex engine: you select one with the `regexEngine` option of `match()` or `Evaluator`. Without it, <FlyqlToken type="operator">{'~'}</FlyqlToken> and <FlyqlToken type="operator">{'!~'}</FlyqlToken> throw a `FlyqlError` (code `regex_engine_missing`). There is no silent fallback to `RegExp`. All other operators, `like` and `ilike` included, work without an engine.
+
+The recommended engine is RE2, which matches in linear time. It is the same regex dialect that the Python and Go matchers use. FlyQL has no dependency on an RE2 package: install one and pass it in. [`re2js`](https://www.npmjs.com/package/re2js) is a pure JavaScript port that works in Node.js and in the browser:
+
+```javascript
+import { RE2JS } from 're2js'
+import { match, Evaluator } from 'flyql/matcher'
+
+match('message ~ "error.*timeout"', data, null, { regexEngine: RE2JS })
+
+const evaluator = new Evaluator({ regexEngine: RE2JS })
+```
+
+`regexEngine` accepts one of these values:
+
+| Value | Use |
+|-------|-----|
+| An RE2 implementation with a `compile(pattern)` function, such as `RE2JS` | Recommended. Linear time, safe for patterns from users. |
+| A function `(pattern, flags) => compiled` | For other engines. `flags` has zero or more of the letters `i`, `m`, `s`, `u`. `compiled` must have a `test(text)` function that searches in all of the text. Example for the [`re2`](https://www.npmjs.com/package/re2) native add-on: `(pattern, flags) => new RE2(pattern, flags)`. |
+| `'native'` | The opt-out: the built-in `RegExp`. Use it only if you trust the source of the patterns. |
 
 Quote the pattern when it contains spaces or special characters:
 
@@ -148,11 +171,29 @@ Use <FlyqlToken type="operator">like</FlyqlToken> for simple wildcard matching. 
 
 ### Backend Support
 
-All SQL backends (ClickHouse, PostgreSQL, StarRocks) emit native `LIKE` / `ILIKE` / `NOT LIKE` / `NOT ILIKE` SQL operators. The in-memory matcher converts the pattern to a regex internally.
+All SQL backends (ClickHouse, PostgreSQL, StarRocks) emit native `LIKE` / `ILIKE` / `NOT LIKE` / `NOT ILIKE` SQL operators. The in-memory matcher converts the pattern to a regex internally in Python and Go (both use an RE2 engine). The JavaScript matcher does not use `RegExp` for `LIKE`: it has its own matcher with no backtracking, so a pattern with many `%` wildcards cannot block the event loop, see [JavaScript LIKE Work Limit](#javascript-like-work-limit). `LIKE` does not need a regex engine. The `~` and `!~` operators in JavaScript use the engine that you select, see [JavaScript Regex Engine](#javascript-regex-engine).
 
 :::note
 StarRocks `ILIKE` requires version 2.5 or later.
 :::
+
+### JavaScript LIKE Work Limit
+
+The JavaScript matcher splits a pattern at each `%` and searches for the parts from left to right. For almost all patterns the work is linear in the length of the value plus the length of the pattern. This includes each pattern in which a part is only literal text or only `_`, such as `%error%`, `api-%-prod`, or `E__`, and each pattern without `%`.
+
+One kind of pattern can need more work: a part that mixes literal text and `_` and that is between two `%`, such as `%a_b%`, when its text occurs many times in the value. The matcher counts the character comparisons of that search. When one comparison of a value uses more than `maxLikeSteps` of them, the matcher throws a `FlyqlError` (code `like_work_limit_exceeded`), so a pattern from a user cannot block the event loop. The default is `DEFAULT_MAX_LIKE_STEPS`, which is 10,000,000, a few tens of milliseconds of work. Usual patterns and values do not come near it.
+
+Set the limit with the `maxLikeSteps` option of `match()` or `Evaluator`. Zero or less removes the limit; do this only if you trust the source of the patterns.
+
+```javascript
+import { match, DEFAULT_MAX_LIKE_STEPS } from 'flyql/matcher'
+
+match("message like '%a_b%'", data) // limit: DEFAULT_MAX_LIKE_STEPS
+match("message like '%a_b%'", data, null, { maxLikeSteps: 100_000 }) // lower limit
+match("message like '%a_b%'", data, null, { maxLikeSteps: 0 }) // no limit
+```
+
+The Python and Go matchers evaluate `LIKE` with an RE2 engine, which is linear, and have no such option.
 
 ## Examples
 

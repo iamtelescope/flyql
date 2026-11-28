@@ -25,7 +25,7 @@ The registry has four categories:
 | `core_parser` | int | `Parser.parse()` errors |
 | `columns_parser` | int | `columns.Parser.parse()` errors |
 | `validator` | string | `diagnose()` (core + columns validators) |
-| `matcher` | string | `Evaluator` runtime errors (Python only — JS uses native `RegExp`, Go uses stdlib `regexp`) |
+| `matcher` | string | `Evaluator` runtime errors: `re2_missing` (Python, no `[re2]` extra), `regex_engine_missing` (JavaScript, no `regexEngine` option), and `like_work_limit_exceeded` (JavaScript, a `like` comparison used more than `maxLikeSteps` steps). Go uses stdlib `regexp` and has none |
 
 The `matcher` category does **not** ship a `REGISTRY` map — matcher raises plain `FlyqlError`, not `Diagnostic` or `ParserError`. Other categories all expose `*_REGISTRY` (Py/JS) or `*Registry` (Go).
 
@@ -40,6 +40,8 @@ Validators return `Diagnostic` instances. The shape is identical across language
 | `severity` | `"error" \| "warning"` | severity level decided at the emit site |
 | `code` | `string` | short identifier (e.g. `"unknown_column"`) |
 | `error` / `Entry` | `ErrorEntry?` | registry entry for this `code`, or `null`/zero-value if the code isn't in the registry |
+
+`range` values are Unicode code-point offsets in every language, the same unit as the [tokenizer](/advanced/tokenize/): each character advances the offset by one. This includes the ranges of key segments and transformers inside a key with non-ASCII characters, and the ranges that the Go column-list parser reports.
 
 The nested `ErrorEntry` shape:
 
@@ -217,7 +219,7 @@ if d.Entry.Name != "" {
 | `core_parser` | `int` | parser errnos surfaced by `ParserError` / `*ParseError` | yes |
 | `columns_parser` | `int` | columns parser errnos | yes |
 | `validator` | `string` | validator diagnostic codes (12 entries) | yes |
-| `matcher` | `string` | matcher runtime errors (Python only) | no — matcher raises `FlyqlError` |
+| `matcher` | `string` | matcher runtime errors (Python `re2_missing`, JavaScript `regex_engine_missing` and `like_work_limit_exceeded`) | no — matcher raises `FlyqlError` |
 
 ## Full code list
 

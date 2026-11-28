@@ -38,8 +38,8 @@ Zahlen mit Dezimalpunkt:
 
 AST: `value_type: "float"`
 
-:::caution[Strings müssen in Anführungszeichen]
-Ein häufiger Fehler: <FlyqlCode code={`level = 'error'`} inline /> matcht den **String** `error`, aber <FlyqlCode code={`level = error`} inline /> matcht die **Spaltenreferenz** `error` (also "die Spalte mit dem Namen `error`"). FlyQL wandelt einen unquotierten Bezeichner niemals stillschweigend in einen String um.
+:::caution[Strings müssen in Anführungszeichen stehen]
+Ein häufiger Fehler: <FlyqlCode code={`level = 'error'`} inline /> matcht den **String** `error`, aber <FlyqlCode code={`level = error`} inline /> matcht die **Spaltenreferenz** `error` (also „die Spalte mit dem Namen `error`“). FlyQL wandelt einen unquotierten Bezeichner niemals stillschweigend in einen String um.
 
 | FlyQL | Bedeutung |
 |-------|-----------|
@@ -47,7 +47,7 @@ Ein häufiger Fehler: <FlyqlCode code={`level = 'error'`} inline /> matcht den *
 | <FlyqlCode code={`level = "error"`} inline /> | `level` ist gleich dem String `error` (einfache und doppelte Anführungszeichen sind äquivalent) |
 | <FlyqlCode code={`level = error`} inline /> | `level` ist gleich dem Wert der Spalte mit dem Namen `error` (Spalte-zu-Spalte-Vergleich) |
 
-Wenn eine Query stillschweigend null Ergebnisse liefert oder unerwartetes SQL wie `level = error_column_name` erzeugt, ist dies das Erste, was zu prüfen ist. Siehe [Spaltenreferenz](#spaltenreferenz) für die Spalte-zu-Spalte-Vergleichsform.
+Wenn eine Abfrage stillschweigend null Ergebnisse liefert oder unerwartetes SQL wie `level = error_column_name` erzeugt, solltest du das als Erstes prüfen. Siehe [Spaltenreferenz](#spaltenreferenz) für die Form des Spalte-zu-Spalte-Vergleichs.
 :::
 
 ### String
@@ -67,21 +67,21 @@ Anführungszeichen lassen sich mit Backslash escapen:
 <FlyqlCode code={`message = "said \\"hello\\""`} />
 
 :::tip
-Einfache und doppelte Anführungszeichen sind austauschbar — wählen Sie das Trennzeichen, das das Escapen erspart. Verwenden Sie doppelte Anführungszeichen, wenn der Wert Apostrophe enthält, und einfache Anführungszeichen, wenn er doppelte Anführungszeichen enthält:
+Einfache und doppelte Anführungszeichen sind austauschbar, du kannst also das Trennzeichen wählen, das dir das Escapen erspart. Verwende doppelte Anführungszeichen, wenn der Wert Apostrophe enthält, und einfache Anführungszeichen, wenn er doppelte Anführungszeichen enthält:
 
 <FlyqlCode code={`user = "John's"`} />
 <FlyqlCode code={`message = 'said "hello"'`} />
 :::
 
-:::note[Date vs. DateTime Spaltentypen]
-Spaltenschemata unterscheiden **`Type.Date`** (nur Kalendertag — `YYYYMMDD`) von **`Type.DateTime`** (Zeitpunkt mit Millisekundenauflösung). Der Matcher nutzt den deklarierten Typ, um ISO-8601-Stringliterale und native temporale Werte auf der rechten Seite zu konvertieren. DateTime-Spalten können optionale `tz`- (IANA) und `unit`- (`ms` / `s` / `ns`)-Metadaten für die Interpretation naiver Strings und numerischer Werte deklarieren.
+:::note[Spaltentypen Date vs. DateTime]
+Spaltenschemas unterscheiden **`Type.Date`** (nur Kalendertag — `YYYYMMDD`) von **`Type.DateTime`** (Zeitpunkt mit Millisekundenauflösung). Der Matcher nutzt den deklarierten Typ, um ISO-8601-String-Literale und native temporale Werte auf der rechten Seite zu konvertieren. DateTime-Spalten können die optionalen Metadaten `tz` (IANA) und `unit` (`ms` / `s` / `ns`) deklarieren, um naive Strings und numerische Werte eindeutig zu interpretieren.
 
-Siehe [Datumsangaben](/de/syntax/dates) für den vollständigen iso8601-Vertrag, TZ-Fallback-Regeln, DST-Behandlung und die Liste unterstützter Datensatzwert-Typen.
+Siehe [Datumsangaben](/de/syntax/dates) für den vollständigen iso8601-Vertrag, die Fallback-Regeln für Zeitzonen, die Behandlung der Sommerzeit und die Liste der unterstützten Typen von Datensatzwerten.
 :::
 
 ### Boolean
 
-Die Schlüsselwörter <FlyqlToken type="boolean">true</FlyqlToken> und <FlyqlToken type="boolean">false</FlyqlToken> (kleingeschrieben, case-sensitive):
+Die Schlüsselwörter <FlyqlToken type="boolean">true</FlyqlToken> und <FlyqlToken type="boolean">false</FlyqlToken> (kleingeschrieben, Groß-/Kleinschreibung wird beachtet):
 
 <FlyqlCode code={`active = true`} />
 <FlyqlCode code={`debug = false`} />
@@ -103,7 +103,7 @@ Großgeschriebene Varianten (`True`, `FALSE`) werden als Spaltenreferenzen behan
 
 ### Null
 
-Das Schlüsselwort <FlyqlToken type="null">null</FlyqlToken> (kleingeschrieben, case-sensitive):
+Das Schlüsselwort <FlyqlToken type="null">null</FlyqlToken> (kleingeschrieben, Groß-/Kleinschreibung wird beachtet):
 
 <FlyqlCode code={`field = null`} />
 <FlyqlCode code={`field != null`} />
@@ -118,7 +118,7 @@ Großgeschriebene Varianten (`Null`, `NULL`) werden als Spaltenreferenzen behand
 
 ### Spaltenreferenz
 
-Jeder Wert ohne Anführungszeichen, der keine Zahl, kein Boolean, kein null und keine temporale Funktion ist, wird als **Spaltenreferenz** interpretiert – ein Verweis auf eine andere Spalte für Spalte-zu-Spalte-Vergleiche:
+Jeder Wert ohne Anführungszeichen, der keine Zahl, kein Boolean, kein null und keine temporale Funktion ist, wird als **Spaltenreferenz** behandelt — ein Verweis auf eine andere Spalte für Spalte-zu-Spalte-Vergleiche:
 
 <FlyqlCode code={`price > min_price`} />
 <FlyqlCode code={`updated_at > created_at`} />
@@ -126,7 +126,7 @@ Jeder Wert ohne Anführungszeichen, der keine Zahl, kein Boolean, kein null und 
 
 AST: `value_type: "column"`
 
-Wenn du einen Stringwert vergleichen willst, **musst** du Anführungszeichen verwenden:
+Wenn du einen String-Wert matchen willst, **musst** du Anführungszeichen verwenden:
 
 <FlyqlCode code={`level = 'error'`} />
 
@@ -150,7 +150,7 @@ Eine Spaltendefinition kann eine `values`-Allowlist deklarieren — die geschlos
 Column(name="status", column_type=Type.String, values=["active", "inactive"])
 ```
 
-Wenn eine Allowlist vorhanden ist, lehnen die SQL-Generatoren, der In-Memory-Matcher und der Validator Werte außerhalb der Allowlist mit `unknown value: <value>` ab (der Validator gibt stattdessen eine positionierte `value_not_allowed`-Diagnose aus, anstatt eine Exception auszulösen).
+Wenn eine Allowlist vorhanden ist, lehnen die SQL-Generatoren, der In-Memory-Matcher und der Validator Werte außerhalb der Allowlist mit `unknown value: <value>` ab (der Validator gibt stattdessen eine positionierte `value_not_allowed`-Diagnose aus, statt einen Fehler auszulösen).
 
 Die Allowlist beschränkt **ausschließlich Gleichheitswerte**:
 
@@ -159,26 +159,26 @@ Die Allowlist beschränkt **ausschließlich Gleichheitswerte**:
 | <FlyqlCode code={`status = 'active'`} inline /> | ja | Gleichheitswert |
 | <FlyqlCode code={`status != 'bogus'`} inline /> | ja | Gleichheitswert |
 | <FlyqlCode code={`status in ['active', 'bogus']`} inline /> | ja, pro Element | Listenelemente sind Gleichheitswerte |
-| <FlyqlCode code={`status = null`} inline /> | nein | Präsenz-Prädikat, erzeugt `IS NULL` |
+| <FlyqlCode code={`status = null`} inline /> | nein | Präsenzprädikat, erzeugt `IS NULL` |
 | <FlyqlCode code={`status like 'act%'`} inline /> | nein | Muster, kein Domänenwert |
 | <FlyqlCode code={`status ~ 'act.*'`} inline /> | nein | Muster, kein Domänenwert |
 | <FlyqlCode code={`status = other_column`} inline /> | nein | Spaltenreferenz, kein Domänenwert |
 
 Null-Elemente und Spaltenreferenzen innerhalb von <FlyqlToken type="operator">in</FlyqlToken>- / <FlyqlToken type="operator">not in</FlyqlToken>-Listen werden ebenfalls übersprungen.
 
-Der leere String ist **nicht** ausgenommen: Wenn eine Spalte legitim `''` enthalten kann, füge `""` zu ihrer `values`-Liste hinzu. Die falsy Bare-Key-Form (<FlyqlCode code={`not status`} inline />) ist eine Präsenzprüfung und wird niemals gegen die Allowlist validiert.
+Der leere String ist **nicht** ausgenommen: Wenn eine Spalte legitim `''` enthalten kann, füge `""` zu ihrer `values`-Liste hinzu. Die falsy Form mit alleinstehendem Schlüssel (<FlyqlCode code={`not status`} inline />) ist eine Präsenzprüfung und wird niemals gegen die Allowlist validiert.
 
 ## Truthy/Falsy-Ausdrücke
 
-Ein einzelner Schlüssel ohne Operator prüft, ob das Feld einen truthy Wert hat:
+Ein alleinstehender Schlüssel ohne Operator prüft, ob das Feld einen truthy Wert hat:
 
 <FlyqlCode code={`active`} />
 <FlyqlCode code={`message and status`} />
 
 Ein Wert gilt als **falsy**, wenn er:
 - `null` / `None` / nicht vorhanden ist
-- eine leere Zeichenkette `""` ist
-- Null `0` ist
+- ein leerer String `""` ist
+- die Zahl Null `0` ist
 - der Boolean <FlyqlToken type="boolean">false</FlyqlToken> ist
 
 Alles andere ist **truthy**.
@@ -188,7 +188,7 @@ Verwende <FlyqlToken type="operator">not</FlyqlToken>, um auf falsy Werte zu pr�
 <FlyqlCode code={`not archived`} />
 <FlyqlCode code={`active and not debug`} />
 
-Truthy/Falsy-Prüfungen unterscheiden sich von Null-Vergleichen: <FlyqlCode code={`not field`} inline /> trifft zu, wenn das Feld null, leer oder Null ist. <FlyqlCode code={`field = null`} inline /> trifft nur dann zu, wenn das Feld explizit null ist.
+Truthy/Falsy-Prüfungen unterscheiden sich von Null-Vergleichen: <FlyqlCode code={`not field`} inline /> trifft zu, wenn das Feld null, leer oder die Zahl Null ist. <FlyqlCode code={`field = null`} inline /> trifft nur dann zu, wenn das Feld explizit null ist.
 
 ## Leerzeichen
 
@@ -199,9 +199,9 @@ FlyQL ist tolerant gegenüber Leerzeichen. Leerzeichen um Operatoren sind option
 
 Alle Varianten sind äquivalent.
 
-## LiteralKind-Konstanten
+## Konstanten für die Literalart
 
-Geparste Ausdruckswerte tragen ein `LiteralKind`-Tag. Die Konstanten werden in jeder Implementierung vom Wurzelpaket exportiert.
+Geparste Ausdruckswerte tragen ein `LiteralKind`-Tag. Die Konstanten werden in jeder Implementierung aus dem Root-Paket exportiert.
 
 **Python:**
 ```python
@@ -226,7 +226,7 @@ import { LiteralKind } from 'flyql'
 
 ## Temporale Funktionen
 
-FlyQL unterstützt temporale Funktionsaufrufe als Werte auf der rechten Seite von Vergleichsausdrücken. Diese ermöglichen zeitrelative Filter, ohne Zeitstempel fest codieren zu müssen.
+FlyQL unterstützt temporale Funktionsaufrufe als Werte auf der rechten Seite von Vergleichsausdrücken. Sie ermöglichen zeitrelative Filter, ohne Zeitstempel fest zu kodieren.
 
 AST: `value_type: "function"`, `value` ist ein `FunctionCall`-Objekt.
 
@@ -240,7 +240,7 @@ Gibt einen Zeitstempel relativ zur aktuellen Zeit zurück. Unterstützt zusammen
 
 **Einheiten (Kleinbuchstaben):** `s` (Sekunden), `m` (Minuten), `h` (Stunden), `d` (Tage), `w` (Wochen).
 
-**Grammatik.** Eine Dauer besteht aus einem oder mehreren `<ganzzahl><einheit>`-Paaren. Die Einheiten müssen in **streng absteigender Reihenfolge** und **jeweils höchstens einmal** erscheinen: `w > d > h > m > s`. Dies entspricht der Prometheus / Grafana / Loki-Konvention.
+**Grammatik.** Eine Dauer besteht aus einem oder mehreren `<ganzzahl><einheit>`-Paaren. Die Einheiten müssen in **streng absteigender Reihenfolge** und **jeweils höchstens einmal** erscheinen: `w > d > h > m > s`. Das entspricht der Konvention von Prometheus / Grafana / Loki.
 
 Gültig:
 
@@ -251,13 +251,13 @@ Gültig:
 
 Beim Parsen abgelehnt:
 
-- `ago(30m1h)` — Einheiten nicht in absteigender Reihenfolge
+- `ago(30m1h)` — Einheiten in falscher Reihenfolge
 - `ago(1h1h)` — Einheit wiederholt
 - `ago(3h1w)` — größere Einheit nach kleinerer
 - `ago(1H)` — Einheitsbuchstaben müssen kleingeschrieben sein
 
 :::note[Warum kein Monat/Jahr?]
-Monats- und Jahres-Einheiten werden absichtlich **nicht** unterstützt: ihre Länge ist variabel (28–31 Tage, 365/366 Tage), sodass dasselbe Literal je nach Kontext eine unterschiedliche Anzahl von Sekunden bedeuten würde. Kalenderbezogene Zeitfenster werden stattdessen über [`startOf('month')`](#startofunit) ausgedrückt.
+Monats- und Jahreseinheiten werden absichtlich **nicht** unterstützt: Ihre Länge variiert (28–31 Tage, 365/366 Tage), sodass dasselbe Literal je nach Kontext eine unterschiedliche Anzahl von Sekunden bedeuten würde. Kalenderbezogene Zeitfenster werden stattdessen über [`startOf('month')`](#startofunit) ausgedrückt.
 :::
 
 ### `now()`
@@ -291,7 +291,7 @@ Die Verwendung von `~` oder `!~` mit einer temporalen Funktion erzeugt einen Par
 
 ### Spaltenreferenz ohne Klammern
 
-Nackte Funktionsnamen ohne Klammern werden als Spaltenreferenzen behandelt, nicht als Funktionsaufrufe:
+Alleinstehende Funktionsnamen ohne Klammern werden als Spaltenreferenzen behandelt, nicht als Funktionsaufrufe:
 
 <FlyqlCode code={`field = ago`} />
 
@@ -299,7 +299,7 @@ Dies erzeugt `value_type: "column"`, keinen Funktionsaufruf.
 
 ## Parameter
 
-Parameter-Platzhalter (`$name` für benannt, `$1` für positional) stehen für Werte, die zur Laufzeit von `bindParams()` aufgelöst werden. Sie können überall dort auftreten, wo ein Literalwert gültig ist – auch in IN-Listen, Argumenten temporaler Funktionen und Transformer-Argumenten.
+Parameter-Platzhalter (`$name` für benannt, `$1` für positional) stehen für Werte, die zur Laufzeit von `bindParams()` aufgelöst werden. Sie können überall dort auftreten, wo ein Literalwert gültig ist — auch in IN-Listen, Argumenten temporaler Funktionen und Transformer-Argumenten.
 
 <FlyqlCode code={`status = $code`} />
 <FlyqlCode code={`level in [$primary, 'warn']`} />

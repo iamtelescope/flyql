@@ -188,10 +188,14 @@ var validatorRegistry = map[string]ErrorEntry{
 
 // matcher diagnostic codes (string). Python-only in practice; shipped in all languages for registry parity.
 const (
-	errRe2Missing = "re2_missing"
+	errLikeWorkLimitExceeded = "like_work_limit_exceeded"
+	errRe2Missing            = "re2_missing"
+	errRegexEngineMissing    = "regex_engine_missing"
 )
 
 // matcherMessages maps matcher codes to canonical messages.
 var matcherMessages = map[string]string{
-	errRe2Missing: "regex matching requires the [re2] extra",
+	errLikeWorkLimitExceeded: "LIKE matching exceeded the work limit",
+	errRe2Missing:            "regex matching requires the [re2] extra",
+	errRegexEngineMissing:    "regex matching requires a regex engine",
 }

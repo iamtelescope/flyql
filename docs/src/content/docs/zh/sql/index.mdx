@@ -9,22 +9,22 @@ import SqlExamplesTable from '../../../../components/SqlExamplesTable.astro'
 import { rows as mapAccess } from '../../../../snippets/sql/shared/map-access.js'
 import { rows as arrayAccess } from '../../../../snippets/sql/shared/array-access.js'
 
-FlyQL 生成器会输出一个纯 SQL 的 WHERE 条件片段，所有值都会在输出前被正确转义并直接嵌入。相同的 FlyQL 查询，在不同数据库方言下会生成不同的 SQL。
+FlyQL 生成器会输出一个 WHERE 子句片段，它是纯 SQL 字符串，所有值都已转义并直接嵌入其中。同一条 FlyQL 查询会因目标方言不同而生成不同的 SQL。
 
 ## 支持的方言
 
-- [ClickHouse](/zh/sql/clickhouse/)：列名通常不加引号，正则使用 `match()`
-- [PostgreSQL](/zh/sql/postgresql/)：使用双引号标识符，正则使用 `~`
-- [StarRocks](/zh/sql/starrocks/)：使用反引号标识符，正则使用 `regexp()`
+- [ClickHouse](/zh/sql/clickhouse/) — 列名不加引号，正则使用 `match()`，JSON 字符串使用 `JSONExtract` 系列函数
+- [PostgreSQL](/zh/sql/postgresql/) — 使用双引号标识符，正则使用 `~`，使用 JSONB 操作符
+- [StarRocks](/zh/sql/starrocks/) — 使用反引号标识符，正则使用 `regexp()`，JSON 字符串使用 `parse_json()`
 
 ## 主要差异
 
 | 特性 | ClickHouse | PostgreSQL | StarRocks |
 |------|-----------|-----------|-----------|
-| 列名引用 | 无 | `"name"` | `` `name` `` |
+| 列名引号 | 无 | `"name"` | `` `name` `` |
 | 正则 | `match(col, 'pat')` | `"col" ~ 'pat'` | `` regexp(`col`, 'pat') `` |
 | 取反正则 | `NOT match(col, 'pat')` | `"col" !~ 'pat'` | `` NOT regexp(`col`, 'pat') `` |
-| 通配前缀 | `col LIKE 'val%'` | `"col" LIKE 'val%'` | `` `col` LIKE 'val%' `` |
+| 通配符 | `col LIKE 'val%'` | `"col" LIKE 'val%'` | `` `col` LIKE 'val%' `` |
 | 布尔操作符 | `AND` / `OR` | `AND` / `OR` | `AND` / `OR` |
 | 空 `IN []` | `0` | `FALSE` | `0` |
 | 空 `NOT IN []` | `1` | `TRUE` | `1` |
@@ -33,66 +33,66 @@ FlyQL 生成器会输出一个纯 SQL 的 WHERE 条件片段，所有值都会�
 | Map <FlyqlToken type="operator">has</FlyqlToken> | `mapContains(col, 'k')` | `"col" ? 'k'` | `` array_contains(map_keys(`col`), 'k') `` |
 | JSON <FlyqlToken type="operator">has</FlyqlToken> | `JSONHas(toJSONString(col), 'k')` | `"col" ? 'k'` | `json_exists(...)` |
 
-## JSON 访问
+## JSON 访问——最大的差异
 
-不同方言在处理嵌套 JSON 时差异最大。
+各方言处理嵌套 JSON 列的方式差别很大：
 
 **FlyQL 输入：** <FlyqlCode code={`data.user.name = 'john'`} inline />
 
-**ClickHouse（原生 JSON）：**
-
+**ClickHouse**（原生 JSON 列）：
 ```sql
 data.`user`.`name` = 'john'
 ```
 
-**ClickHouse（字符串形式 JSON）：**
-
+**ClickHouse**（以字符串存储的 JSON）：
 ```sql
 multiIf(JSONType(data, 'user', 'name') = 'String',
   equals(JSONExtractString(data, 'user', 'name'), 'john'), 0)
 ```
 
-**PostgreSQL（JSONB）：**
-
+**PostgreSQL**（JSONB）：
 ```sql
 (jsonb_typeof("data"->'user'->'name') = 'string'
   AND "data"->'user'->>'name' = 'john')
 ```
 
-**StarRocks（原生 JSON）：**
-
+**StarRocks**（原生 JSON）：
 ```sql
 `data`->'\"user\"'->'\"name\"' = 'john'
 ```
 
-## Map 访问
+完整示例见各方言页面。
 
-**FlyQL 输入：** <FlyqlCode code={`metadata.key1 = 'value1'`} inline />
+## Map 访问
 
 <SqlExamplesTable
     rows={mapAccess}
-    metaHeader="Dialect"
+    sqlHeader="生成的 SQL"
+    metaHeader="方言"
     metaLabels={['ClickHouse', 'PostgreSQL', 'StarRocks']}
 />
+
+ClickHouse 使用 `equals()`/`notEquals()` 函数访问 Map。PostgreSQL 使用 hstore 的 `->` 操作符。StarRocks 直接使用方括号语法。
 
 ## 数组访问
 
-**FlyQL 输入：** <FlyqlCode code={`tags.0 = 'first'`} inline />
+FlyQL 的数组索引统一从 0 开始。三种方言在 SQL 层都使用从 1 开始的数组，因此生成器在输出前会将 flyql 索引加 1。
 
 <SqlExamplesTable
     rows={arrayAccess}
-    metaHeader="Dialect"
+    sqlHeader="生成的 SQL"
+    metaHeader="方言"
     metaLabels={['ClickHouse', 'PostgreSQL', 'StarRocks']}
 />
 
-FlyQL 的数组索引在所有方言中均统一为 0 起始。三种方言在 SQL 层都使用 1 起始的数组，因此生成器在输出前会将 flyql 索引加 1。同一个 FlyQL 表达式在不同方言下生成不同的 SQL 字符串（由于标识符引用和函数语法的差异），但对相同底层数据评估为相同的结果。
+同一个 FlyQL 表达式在不同方言下会生成不同的 SQL 字符串（因为标识符引号和函数语法不同），但针对相同的底层数据会得到相同的结果。
 
 ## 输出格式
 
-生成器返回的是 WHERE 条件片段，而不是完整 SQL：
+生成器返回的是 WHERE 子句片段——不含 `WHERE` 关键字，也没有参数化占位符。所有值都会被转义并直接嵌入：
 
 ```
-message = 'hello' and count > 10
+message = 'hello' AND count > 10
 ```
 
 而不是：

@@ -40,7 +40,7 @@ export {
     ErrorEntry,
 }
 
-const VALID_COLUMN_NAME_RE = /^[a-zA-Z0-9_.:/@|-]+$/
+const VALID_COLUMN_NAME_RE = /^[\p{L}\p{Nd}_.:/@|-]+$/u
 
 // Lenient iso8601 matcher — parity with matcher's _parseIsoStringToMs.
 const ISO8601_DATE_RE = /^\d{4}-\d{2}-\d{2}$/

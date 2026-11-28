@@ -5,17 +5,18 @@ description: ドメイン固有の transformer を登録して、FlyQL を独自
 
 import { Tabs, TabItem } from '@astrojs/starlight/components'
 
-FlyQL の transformer システムは拡張可能です。`upper`、`lower`、`len` のような組み込み transformer と同じように、parser、SQL generator、メモリ上の matcher、editor の autocomplete で動作するカスタム transformer を登録できます。
+FlyQL の transformer システムは拡張可能です。`upper`、`lower`、`len` のような組み込み transformer と同じように、parser、SQL generator、メモリ上の matcher、エディタのオートコンプリートで動作するカスタム transformer を登録できます。
 
 ## Transformer インターフェース
 
-すべての transformer は 6 つのメンバーを実装します。
+すべての transformer は 7 つのメンバーを実装します。
 
 | メンバー | 型 | 説明 |
 |----------|----|------|
 | `name` | string | 一意な小文字識別子（例: `"firstoctet"`） |
-| `inputType` | Type | 想定入力型（`string`, `int`, `float`, `bool`, `array`） または `any`（任意の上流型を受け入れるワイルドカード入力 -- [Any 入力 transformer](#any-入力-transformer) を参照） |
-| `outputType` | Type | 変換後の出力型 |
+| `description` | string | 1 行の説明。エディタの候補に表示される（デフォルト: 空。Go ではこのメソッドの実装が必須） |
+| `inputType` | [`Type`](/ja/advanced/column-types/) | 想定入力型（`string`, `int`, `float`, `bool`, `array`）、または `any`（任意の上流型を受け入れるワイルドカード入力 — [Any 入力 transformer](#any-入力-transformer) を参照） |
+| `outputType` | [`Type`](/ja/advanced/column-types/) | 変換後の出力型 |
 | `argSchema` | ArgSpec[] | 宣言された引数の型とアリティ（デフォルト: 空 = 引数なし） |
 | `sql(dialect, columnRef, args)` | string | カラム参照をラップする方言別 SQL を生成 |
 | `apply(value, args)` | any | メモリ上で実行時値を変換 |
@@ -28,7 +29,7 @@ FlyQL の transformer システムは拡張可能です。`upper`、`lower`、`l
 
 | フィールド | 型 | デフォルト | 説明 |
 |------------|-----|-----------|------|
-| `type` | Type | — | 期待される引数の型（`string`, `int`, `float`, `bool`） |
+| `type` | [`Type`](/ja/advanced/column-types/) | — | 期待される引数の型（`string`, `int`, `float`, `bool`） |
 | `required` | boolean | `true` | 引数が必須かどうか |
 
 アリティはスキーマの長さから導出されます。必須引数は必ず指定が必要で、末尾のオプション引数は省略可能です。引数を取らない transformer（`upper`、`lower`、`len` など）はデフォルトの空スキーマを継承します。
@@ -37,27 +38,28 @@ FlyQL の transformer システムは拡張可能です。`upper`、`lower`、`l
 
 | メソッド | 説明 |
 |----------|------|
-| `defaultRegistry()` | 組み込み transformer をロード済みの新しい registry を返す |
+| `defaultRegistry()` | 組み込み transformer をロード済みの新しいレジストリを返す |
 | `registry.register(transformer)` | カスタム transformer を追加する（同名登録済みならエラー） |
 | `registry.get(name)` | 名前で transformer を取得する（見つからなければ null/None/nil） |
 | `registry.names()` | 登録済み transformer 名を列挙する |
 
-基本パターンは、デフォルト registry を取得し、カスタム transformer を登録し、その registry を generator や matcher に渡す、という流れです。
+基本パターンは、デフォルトレジストリを取得し、カスタム transformer を登録し、そのレジストリを generator や matcher に渡す、という流れです。
 
 ## Python
 
 `Transformer` を継承してカスタム transformer を定義します。
 
 ```python
-from flyql.transformers import Transformer, Type, default_registry
+from flyql import Type
+from flyql.transformers import Transformer, default_registry
 
 class FirstOctetTransformer(Transformer):
     @property
     def name(self): return "firstoctet"
     @property
-    def input_type(self): return Type.STRING
+    def input_type(self): return Type.String
     @property
-    def output_type(self): return Type.INT
+    def output_type(self): return Type.Int
     def sql(self, dialect, column_ref, args=None):
         if dialect == "clickhouse":
             return f"toUInt8(splitByChar('.', {column_ref})[1])"
@@ -74,8 +76,8 @@ from flyql.transformers.base import ArgSpec
 
 class SubstringTransformer(Transformer):
     arg_schema: ClassVar[Tuple[ArgSpec, ...]] = (
-        ArgSpec(type=Type.INT),                    # start (required)
-        ArgSpec(type=Type.INT, required=False),    # length (optional)
+        ArgSpec(type=Type.Int),                    # start (required)
+        ArgSpec(type=Type.Int, required=False),    # length (optional)
     )
     # ... name, input_type, output_type, sql, apply ...
 ```
@@ -92,7 +94,7 @@ registry.register(FirstOctetTransformer())
 result = parse("src_ip|firstoctet > 192")
 columns = {"src_ip": Column("src_ip", "text")}
 sql = to_sql_where(result.root, columns, registry=registry)
-# CAST(SPLIT_PART(src_ip, '.', 1) AS INTEGER) > 192
+# CAST(SPLIT_PART("src_ip", '.', 1) AS INTEGER) > 192
 ```
 
 メモリ上で評価する例:
@@ -111,12 +113,13 @@ evaluator.evaluate(result.root, record)  # True (193 > 192)
 `Transformer` を拡張してカスタム transformer を定義します。
 
 ```javascript
-import { Transformer, Type, ArgSpec, defaultRegistry } from 'flyql/transformers'
+import { Type } from 'flyql'
+import { Transformer, ArgSpec, defaultRegistry } from 'flyql/transformers'
 
 class FirstOctetTransformer extends Transformer {
     get name() { return 'firstoctet' }
-    get inputType() { return Type.STRING }
-    get outputType() { return Type.INT }
+    get inputType() { return Type.String }
+    get outputType() { return Type.Int }
     sql(dialect, columnRef, args = []) {
         if (dialect === 'clickhouse') return `toUInt8(splitByChar('.', ${columnRef})[1])`
         return `CAST(SPLIT_PART(${columnRef}, '.', 1) AS INTEGER)`
@@ -131,8 +134,8 @@ class FirstOctetTransformer extends Transformer {
 class SubstringTransformer extends Transformer {
     get argSchema() {
         return [
-            new ArgSpec(Type.INT, true),     // start (required)
-            new ArgSpec(Type.INT, false),    // length (optional)
+            new ArgSpec(Type.Int, true),     // start (required)
+            new ArgSpec(Type.Int, false),    // length (optional)
         ]
     }
     // ... name, inputType, outputType, sql, apply ...
@@ -151,7 +154,7 @@ registry.register(new FirstOctetTransformer())
 const result = parse("src_ip|firstoctet > 192")
 const columns = { src_ip: newColumn({ name: 'src_ip', type: 'text' }) }
 const sql = generateWhere(result.root, columns, registry)
-// CAST(SPLIT_PART(src_ip, '.', 1) AS INTEGER) > 192
+// CAST(SPLIT_PART("src_ip", '.', 1) AS INTEGER) > 192
 ```
 
 メモリ上で評価する例:
@@ -162,7 +165,7 @@ import { match } from 'flyql/matcher'
 match("src_ip|firstoctet > 192", { src_ip: "193.0.0.1" }, registry) // true
 ```
 
-editor の autocomplete では、カスタム transformer も組み込みと同じように候補表示されます。
+エディタのオートコンプリートでは、カスタム transformer も組み込みと並んで候補に表示されます。
 
 ```javascript
 import { EditorEngine } from 'flyql-vue'
@@ -182,15 +185,17 @@ import (
     "fmt"
     "strconv"
     "strings"
+    "github.com/iamtelescope/flyql/golang/flyqltype"
     "github.com/iamtelescope/flyql/golang/transformers"
 )
 
 type FirstOctet struct{}
 
-func (f FirstOctet) Name() string               { return "firstoctet" }
-func (f FirstOctet) InputType() transformers.Type  { return transformers.TransformerTypeString }
-func (f FirstOctet) OutputType() transformers.Type { return transformers.TransformerTypeInt }
-func (f FirstOctet) ArgSchema() []transformers.ArgSpec        { return []transformers.ArgSpec{} }
+func (f FirstOctet) Name() string                      { return "firstoctet" }
+func (f FirstOctet) Description() string               { return "First octet of an IPv4 address" }
+func (f FirstOctet) InputType() flyqltype.Type         { return flyqltype.String }
+func (f FirstOctet) OutputType() flyqltype.Type        { return flyqltype.Int }
+func (f FirstOctet) ArgSchema() []transformers.ArgSpec { return []transformers.ArgSpec{} }
 func (f FirstOctet) SQL(dialect, colRef string, args []any) string {
     if dialect == "clickhouse" {
         return fmt.Sprintf("toUInt8(splitByChar('.', %s)[1])", colRef)
@@ -209,8 +214,8 @@ func (f FirstOctet) Apply(value interface{}, args []any) interface{} {
 ```go
 func (s Substring) ArgSchema() []transformers.ArgSpec {
     return []transformers.ArgSpec{
-        {Type: transformers.TransformerTypeInt, Required: true},   // start (required)
-        {Type: transformers.TransformerTypeInt, Required: false},  // length (optional)
+        {Type: flyqltype.Int, Required: true},   // start (required)
+        {Type: flyqltype.Int, Required: false},  // length (optional)
     }
 }
 ```
@@ -228,10 +233,10 @@ registry.Register(FirstOctet{})
 
 result, _ := flyql.Parse("src_ip|firstoctet > 192")
 columns := map[string]*postgresqlgen.Column{
-    "src_ip": postgresqlgen.NewColumn("src_ip", "text", nil),
+    "src_ip": postgresqlgen.NewColumn(postgresqlgen.ColumnDef{Name: "src_ip", Type: "text"}),
 }
 sql, _ := postgresqlgen.ToSQLWhere(result.Root, columns, registry)
-// CAST(SPLIT_PART(src_ip, '.', 1) AS INTEGER) > 192
+// CAST(SPLIT_PART("src_ip", '.', 1) AS INTEGER) > 192
 ```
 
 メモリ上で評価する例:
@@ -245,13 +250,13 @@ matched, _ := matcher.Match("src_ip|firstoctet > 192", map[string]any{"src_ip": 
 
 ## Any 入力 transformer
 
-transformer は `inputType = Type.Any`（文字列値 `"any"`）を宣言することで、任意の上流型を受け入れることができます。代表的なユースケースは、カラムの型名を返す `type` transformer です。
+transformer は `inputType = Type.Any`（文字列値 `"any"`）を宣言することで、上流の任意のカラム型や transformer の出力型を受け入れることができます。主な用途は、型に依存しない操作です。たとえば、カラムの型が何であってもその型名を返す `type` transformer が挙げられます。
 
 ルール:
 
-1. `Any` が有効なのは `inputType` のみです。`Any` を `outputType` や `ArgSpec.type` として宣言した場合、`register()` の時点で拒否されます。すべての transformer は具体的な出力型を宣言する必要があります。
-2. Any 入力 transformer がチェーン内で使用されると、入力型の等価性チェックがスキップされます。下流の厳密性は保たれます。たとえば `col|accepts_any_returning_array|upper` は `array` が `upper` の有効な入力ではないため、依然として `upper` でエラーになります。
-3. `parseFlyQLType("any")` はエラーを発生させます。`any` はカラム型としても値の型としても有効ではありません。
+- `Any` が有効なのは `inputType` **のみ**です。`Any` を `outputType` や `ArgSpec.type` として宣言した場合、`register()` の時点で、原因を示すエラーとともに拒否されます。すべての transformer は、具体的な出力型を宣言する必要があります。
+- Any 入力 transformer がチェーン内で使用されると、そのステップでは入力型の等価性チェックがスキップされます。下流の厳密性は保たれます。チェーン内の次の transformer は、Any 入力 transformer の具体的な `outputType` に対して引き続きチェックされます。たとえば `col|accepts_any_returning_array|upper` は、`array` が `upper` の有効な入力ではないため、依然として `upper` でエラーになります。
+- `parseFlyQLType("any")` はエラーを送出します。`any` はカラム型としても値の型としても有効ではありません。transformer の入力専用の番兵値です。
 
 <Tabs syncKey="lang">
 <TabItem label="Python">
@@ -264,9 +269,9 @@ class TypeTransformer(Transformer):
     @property
     def name(self): return "type"
     @property
-    def input_type(self): return Type.Any      # 任意の上流型を受け入れる
+    def input_type(self): return Type.Any      # accepts any upstream type
     @property
-    def output_type(self): return Type.String  # 具体的な型である必要がある
+    def output_type(self): return Type.String  # must be concrete
     def sql(self, dialect, column_ref, args=None):
         if dialect == "clickhouse":
             return f"toTypeName({column_ref})"
@@ -284,8 +289,8 @@ import { Transformer } from 'flyql/transformers'
 
 class TypeTransformer extends Transformer {
     get name() { return 'type' }
-    get inputType() { return Type.Any }         // 任意の上流型を受け入れる
-    get outputType() { return Type.String }     // 具体的な型である必要がある
+    get inputType() { return Type.Any }         // accepts any upstream type
+    get outputType() { return Type.String }     // must be concrete
     sql(dialect, columnRef) {
         if (dialect === 'clickhouse') return `toTypeName(${columnRef})`
         return `pg_typeof(${columnRef})::text`
@@ -311,8 +316,8 @@ type TypeTransformer struct{}
 
 func (TypeTransformer) Name() string                      { return "type" }
 func (TypeTransformer) Description() string               { return "" }
-func (TypeTransformer) InputType() flyqltype.Type         { return flyqltype.Any }     // ワイルドカード
-func (TypeTransformer) OutputType() flyqltype.Type        { return flyqltype.String }  // 具体的な型
+func (TypeTransformer) InputType() flyqltype.Type         { return flyqltype.Any }     // wildcard
+func (TypeTransformer) OutputType() flyqltype.Type        { return flyqltype.String }  // concrete
 func (TypeTransformer) ArgSchema() []transformers.ArgSpec { return nil }
 func (TypeTransformer) SQL(dialect, columnRef string, args []any) string {
     if dialect == "clickhouse" {
@@ -335,11 +340,11 @@ func (TypeTransformer) Apply(value any, args []any) any {
 
 カスタム transformer も、組み込み transformer と同じ型チェーン検証に参加します。たとえば `field|firstoctet|upper` とチェーンした場合、`firstoctet` が `int` を出力し、`upper` が `string` 入力を要求することが検出されます。
 
-利用可能な型については [`flyql.Type`](/advanced/column-types/) を参照してください。唯一の例外は `Any` で、これは transformer の入力ワイルドカードであり、カラム型や値の型としては有効ではありません。
+利用可能な型については [`flyql.Type`](/ja/advanced/column-types/) を参照してください。唯一の例外は `Any` で、これは transformer の入力ワイルドカードであり、カラム型や値の型としては有効ではありません。
 
-## `diagnose()` によるバリデーション
+## `diagnose()` による検証
 
-`diagnose()` 関数は、パース済み AST をカラムスキーマと transformer レジストリに対して走査し、例外をスローせずに位置情報付きの `Diagnostic` レコードを返します。以下をチェックします。
+`diagnose()` 関数は、パース済み AST をカラムスキーマと transformer レジストリに対して走査し、例外を送出せずに位置情報付きの `Diagnostic` レコードを返します。以下をチェックします。
 
 - **未知のカラム** — ベースキーがカラムリストにない
 - **未知の transformer** — transformer 名がレジストリにない
@@ -347,7 +352,7 @@ func (TypeTransformer) Apply(value any, args []any) any {
 - **不正な引数型** — 引数値の型が宣言された `ArgSpec` の型と一致しない（int から float への拡幅は許可）
 - **チェーン型の不一致** — ある transformer の出力型が次の transformer の入力型と一致しない、またはカラムの正規化された型が最初の transformer の入力型と一致しない
 
-各 diagnostic は `range`（ソース位置）、`message`、`severity`（`"error"`）、`code`（`"unknown_column"`、`"unknown_transformer"`、`"arg_count"`、`"arg_type"`、`"chain_type"`）を持ちます。
+各診断は `range`（ソース位置）、`message`、`severity`（`"error"`）、`code`（`"unknown_column"`、`"unknown_transformer"`、`"arg_count"`、`"arg_type"`、`"chain_type"`）を持ちます。
 
 ```python
 # Python
@@ -355,7 +360,7 @@ from flyql import parse, Column, ColumnSchema, Type, diagnose
 
 ast = parse("hstt|upper=X").root
 columns = ColumnSchema.from_columns([Column(name="host", column_type=Type.String)])
-diags = diagnose(ast, columns)  # columns は ColumnSchema です
+diags = diagnose(ast, columns)  # columns is a ColumnSchema
 # [Diagnostic(range=Range(0, 4), message="column 'hstt' is not defined", severity='error', code='unknown_column')]
 ```
 
@@ -364,8 +369,8 @@ diags = diagnose(ast, columns)  # columns は ColumnSchema です
 import { parse, Column, ColumnSchema, Type, diagnose } from 'flyql'
 
 const ast = parse('hstt|upper=X').root
-const columns = ColumnSchema.fromColumns([new Column('host', false, Type.String)])
-const diags = diagnose(ast, columns)  // columns は ColumnSchema です
+const columns = ColumnSchema.fromColumns([new Column('host', Type.String)])
+const diags = diagnose(ast, columns)  // columns is a ColumnSchema
 // [Diagnostic { range: Range(0, 4), message: "column 'hstt' is not defined", severity: 'error', code: 'unknown_column' }]
 ```
 
@@ -375,7 +380,7 @@ import flyql "github.com/iamtelescope/flyql/golang"
 
 result, _ := flyql.Parse("hstt|upper=X")
 schema := flyql.FromColumns([]flyql.Column{flyql.NewColumn("host", flyql.TypeString)})
-diags := flyql.Diagnose(result.Root, schema, nil) // nil = デフォルトレジストリ
+diags := flyql.Diagnose(result.Root, schema, nil) // nil = default registry
 // []Diagnostic{{Range: {0, 4}, Message: "column 'hstt' is not defined", Severity: "error", Code: "unknown_column"}}
 ```
 
@@ -383,8 +388,18 @@ diags := flyql.Diagnose(result.Root, schema, nil) // nil = デフォルトレジ
 
 ## セキュリティ
 
-カスタム transformer の `sql()` メソッドが受け取るのは、schema 由来のカラム参照だけであり、ユーザー入力値は渡されません。ユーザー値のエスケープやパラメータ化は generator が担当します。そのため、FlyQL のインジェクション耐性は維持されます。カスタム SQL がラップするのはカラム名であり、ユーザー入力ではありません。
+カスタム transformer の `sql()` メソッドは、2 種類の入力を受け取ります。
+
+- **`columnRef`** — generator がスキーマから組み立てた SQL フラグメントです。すでにクォート済みなので、そのまま SQL に埋め込んでください。
+- **`args`** — transformer の引数です。クエリ文字列に由来するため、**信頼できないユーザー入力**です。generator が検査するのは引数の個数だけです。引数のエスケープも、型の検査も行いません。
+
+各引数は、SQL 文字列に埋め込む前にエンコードしてください。
+
+- 文字列引数には、方言に対応したリテラルエンコーダーを使います: `sql_string_literal(dialect, value)`（Python、`flyql.transformers`）、`sqlStringLiteral(dialect, value)`（JavaScript、`flyql/transformers`）、または `transformers.SQLStringLiteral(dialect, value)`（Go）。クォートのエスケープを自前で書かないでください。PostgreSQL がバックスラッシュエスケープを解釈するのは `E'...'` リテラルの中だけなので、通常の `'...'` リテラルに `\'` があると、そこで文字列が閉じてしまいます。
+- 数値引数は、値が数値であることを確認してから（例: `int(value)`）整形してください。
+
+組み込みの `split` transformer も、区切り文字に同じエンコーダーを使っています。
 
 ## 関連項目
 
-- [Custom Renderers](/advanced/custom-renderers/) — エイリアス後の表示メタデータ記述子を登録します。transformer とは異なり、renderers は生成される SQL に一切影響しません。アプリケーションが値をどのようにレンダリングするかを記述するだけです。
+- [カスタム Renderers](/ja/advanced/custom-renderers/) — エイリアス後の表示メタデータ記述子を登録します。transformer とは異なり、renderer は生成される SQL に一切影響しません。アプリケーションが値をどのようにレンダリングするかを記述するだけです。

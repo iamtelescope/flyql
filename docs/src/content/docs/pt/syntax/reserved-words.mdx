@@ -1,18 +1,18 @@
 ---
 title: Palavras Reservadas
-description: Como o FlyQL lida com colunas nomeadas como palavras-chave e quando as aspas sao necessarias
+description: Como o FlyQL lida com colunas com nomes de palavras-chave e quando as aspas são necessárias
 ---
 
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
 import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
-O FlyQL utiliza varias palavras-chave como operadores: <FlyqlToken type="operator">and</FlyqlToken>, <FlyqlToken type="operator">or</FlyqlToken>, <FlyqlToken type="operator">not</FlyqlToken>, <FlyqlToken type="operator">in</FlyqlToken>, <FlyqlToken type="operator">has</FlyqlToken>, <FlyqlToken type="operator">like</FlyqlToken>, <FlyqlToken type="operator">ilike</FlyqlToken>. Os valores <FlyqlToken type="value">true</FlyqlToken>, <FlyqlToken type="value">false</FlyqlToken> e <FlyqlToken type="value">null</FlyqlToken> tambem sao reservados.
+O FlyQL utiliza várias palavras-chave como operadores: <FlyqlToken type="operator">and</FlyqlToken>, <FlyqlToken type="operator">or</FlyqlToken>, <FlyqlToken type="operator">not</FlyqlToken>, <FlyqlToken type="operator">in</FlyqlToken>, <FlyqlToken type="operator">has</FlyqlToken>, <FlyqlToken type="operator">like</FlyqlToken>, <FlyqlToken type="operator">ilike</FlyqlToken>. Os valores <FlyqlToken type="value">true</FlyqlToken>, <FlyqlToken type="value">false</FlyqlToken> e <FlyqlToken type="value">null</FlyqlToken> também são reservados.
 
-Se o seu esquema tem colunas com estes nomes, pode na mesma consulta-las. O parser desambigua pelo contexto — uma palavra-chave so e tratada como operador quando aparece na posicao de operador.
+Se o seu esquema tiver colunas com estes nomes, pode consultá-las na mesma. O parser desambigua pelo contexto — uma palavra-chave só é tratada como operador quando aparece na posição de operador.
 
-## Palavras-chave como nomes de colunas
+## Palavras-chave como Nomes de Colunas
 
-A maioria das palavras-chave funciona como nomes de colunas sem qualquer sintaxe especial:
+A maioria das palavras-chave funciona como nome de coluna sem qualquer sintaxe especial:
 
 <FlyqlCode code={`has = 1`} />
 <FlyqlCode code={`in = 'yes'`} />
@@ -23,36 +23,36 @@ A maioria das palavras-chave funciona como nomes de colunas sem qualquer sintaxe
 <FlyqlCode code={`and = 1`} />
 <FlyqlCode code={`or = 1`} />
 
-Tambem funcionam em expressoes compostas:
+Também funcionam em expressões compostas:
 
 <FlyqlCode code={`status = 200 and has = 1`} />
 <FlyqlCode code={`status = 200 and null = 0`} />
 
-## A excepcao do `not`
+## A Exceção do `not`
 
-<FlyqlToken type="operator">not</FlyqlToken> e a unica palavra-chave que entra em conflito com nomes de colunas quando seguida de um espaco:
+<FlyqlToken type="operator">not</FlyqlToken> é a única palavra-chave que entra em conflito com nomes de colunas quando é seguida de um espaço:
 
 <FlyqlCode code={`not = 1`} />
 
-Isto falha porque o parser le <FlyqlToken type="operator">not</FlyqlToken> como prefixo de negacao e depois espera uma chave ou `(` — nao `=`.
+Isto falha porque o parser lê <FlyqlToken type="operator">not</FlyqlToken> como o prefixo de negação e depois espera uma chave ou `(` — não `=`.
 
-Sem espaco, funciona correctamente:
+Sem espaço, funciona corretamente:
 
 <FlyqlCode code={`not=1`} />
 
-Mas depender de espacos para a correccao e fragil. Use identificadores entre aspas:
+Mas depender dos espaços em branco para a correção é frágil. Em vez disso, use identificadores entre aspas:
 
 <FlyqlCode code={`"not" = 1`} />
 <FlyqlCode code={`'not' = 1`} />
 
-Isto tambem funciona em expressoes compostas:
+Isto também funciona em expressões compostas:
 
 <FlyqlCode code={`status = 200 and "not" = 1`} />
 
-## Recomendacao
+## Recomendação
 
-Se as suas colunas tem nomes de palavras-chave do FlyQL, **coloque-as entre aspas** para clareza e seguranca — mesmo quando o parser consiga desambiguar sem aspas:
+Se as suas colunas tiverem nomes de palavras-chave do FlyQL, **coloque-as entre aspas** por clareza e segurança — mesmo quando o parser consegue desambiguar sem aspas:
 
 <FlyqlCode code={`"has" = 1 and "in" = 'yes' and "not" = 0`} />
 
-Isto torna a intencao obvia para quem le a consulta e evita surpresas caso os espacos mudem.
+Isto torna a intenção óbvia para quem lê a consulta e evita surpresas se os espaços em branco mudarem.

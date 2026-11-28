@@ -14,7 +14,7 @@ JSON、Map、構造化データ内のネストしたフィールドへアクセ�
 <FlyqlCode code={`response.headers.content_type = "application/json"`} />
 <FlyqlCode code={`metadata.labels.env = 'prod'`} />
 
-ドットで区切られた各セグメントが、ネスト構造を 1 段階ずつたどります。SQL generator は、これらのパスを各データベース方言に適した構文（JSON パスアクセス、Map lookup など）へ変換します。
+ドットで区切られた各セグメントが、ネスト構造を 1 段階ずつたどります。SQL generator は、これらのパスを各データベース方言に適した構文（JSON パスアクセス、Map の参照など）へ変換します。
 
 ## クォート付きキーセグメント
 
@@ -23,7 +23,6 @@ JSON、Map、構造化データ内のネストしたフィールドへアクセ�
 <FlyqlCode code={`"foo.bar".baz = value`} />
 
 この例では:
-
 - `"foo.bar"` は 1 つのキーセグメントであり、ドットはリテラルです
 - <FlyqlToken type="key">baz</FlyqlToken> は `"foo.bar"` の子要素です
 
@@ -41,6 +40,30 @@ JSON、Map、構造化データ内のネストしたフィールドへアクセ�
 <FlyqlCode code={`metadata."dotted.key".value = 123`} />
 
 クォート付き識別子を使えば、[予約語](/ja/syntax/reserved-words/)をカラム名として使うこともできます — 例: <FlyqlCode code={`"not" = 1`} inline />。
+
+## キー名に使える文字
+
+クォートなしのキーセグメントには、次の文字を使えます。
+
+- あらゆる文字体系の文字（ラテン文字、キリル文字、ギリシャ文字、CJK、アラビア文字など）
+- あらゆる文字体系の 10 進数字
+- `_`、`-`、`:`、`/`、`@` の各文字
+
+<FlyqlCode code={`имя = 'алиса' and данные.город = 'москва'`} />
+<FlyqlCode code={`名前 = 'x' or café = 'y'`} />
+
+それ以外の文字はすべてクォートが必要です。たとえば、スペース、`€` のような記号、絵文字、文字でも 10 進数字でもない文字（`½`、`²`）が該当します。
+
+<FlyqlCode code={`"unit price €" > 10`} />
+
+同じルールは、値側に書くクォートなしのカラム参照（<FlyqlCode code={`name = имя`} inline />）と、[カラムリスト](/ja/syntax/renderers/)内のカラム名およびエイリアスにも適用されます。
+
+このルールは Python、Go、JavaScript で共通ですが、2 つの制限があります。
+
+- **Python はクォートなしの名前で、より多くの文字を受け入れます。** 判定に `str.isalnum()` を使っており、これは `½` や `Ⅷ` のような数値文字も受け入れます。Go と JavaScript が受け入れるのは、文字（Unicode カテゴリ `L`）と 10 進数字（カテゴリ `Nd`）だけです。3 つの言語すべてで動作させたいクエリでは、そのような文字を含む名前をクォートで囲んでください。
+- **JavaScript のカラムリスト parser** は UTF-16 コードユニット単位で読み取ります。カラムリストでは、基本多言語面の外にある文字（たとえば `𝓐`）を含む名前をクォートで囲んでください。JavaScript のクエリ parser にはこの制限はありません。
+
+各 SQL generator は、方言の要件に合わせて名前をクォートします。たとえば ClickHouse が裸の識別子として受け入れるのは ASCII の名前だけなので、ClickHouse generator は `` `имя` `` のようにバッククォートで囲んで出力します。
 
 ## パスの深さ
 
@@ -67,7 +90,7 @@ SQL 生成時やメモリ上の評価時には、各セグメントを順にた�
 <FlyqlCode code={`tags.0 = 'important'`} />
 <FlyqlCode code={`tags.1 = 'second'`} />
 
-FlyQL の配列インデックスは、**すべての SQL 方言およびインメモリマッチャーで 0 始まり** です。ジェネレーターは flyql のインデックスを各ターゲットのネイティブな SQL 規約に変換します。ClickHouse、StarRocks、PostgreSQL の配列はいずれも SQL レイヤーで 1 始まりであるため、flyql の `tags.0` はどの方言でも `tags[1]`（方言ごとの識別子クォートおよび関数形式付き）として出力されます。つまり、同じ flyql 式が方言ごとに異なる SQL 文字列を生成しますが、同じ基底データに対して **同じ結果に評価されます**。
+FlyQL の配列インデックスは、**すべての SQL 方言およびメモリ上の matcher で 0 始まり** です。generator は flyql のインデックスを各ターゲットのネイティブな SQL 規約に変換します。ClickHouse、StarRocks、PostgreSQL の配列はいずれも SQL レイヤーで 1 始まりであるため、flyql の `tags.0` はどの方言でも `tags[1]`（方言ごとの識別子クォートおよび関数形式付き）として出力されます。つまり、同じ flyql 式が方言ごとに異なる SQL 文字列を生成しますが、同じ基底データに対して **同じ結果に評価されます**。
 
 ## 例
 

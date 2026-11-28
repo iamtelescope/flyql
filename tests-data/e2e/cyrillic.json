@@ -1,12 +1,12 @@
 {
   "version": "1.0",
-  "description": "Cross-language Cyrillic (non-ASCII) e2e cases. Verifies that Python, Go, and JS produce identical row IDs for the same FlyQL query over Cyrillic data — both via the in-memory matcher and via generated SQL run against a dedicated `flyql_cyrillic_test` table in ClickHouse, StarRocks, and PostgreSQL. Regression coverage for the byte-vs-codepoint offset bug in the Go parser. `databases: []` marks a matcher-only case: `cyrillic_regex` is matcher-only because regex flavor/anchoring differs across the three SQL engines. `cyrillic_escaped_quote` runs on all databases and exercises generator quote-escaping end-to-end (the PostgreSQL generator emits `E'...'` escape-string literals so a `'` in a value stays valid under standard_conforming_strings).",
+  "description": "Cross-language Cyrillic (non-ASCII) e2e cases. Verifies that Python, Go, and JS produce identical row IDs for the same FlyQL query over Cyrillic data — both via the in-memory matcher and via generated SQL run against a dedicated `flyql_cyrillic_test` table in ClickHouse, StarRocks, and PostgreSQL. Regression coverage for the byte-vs-codepoint offset bug in the Go parser. The table also has a column with a Cyrillic name (`город`): the `cyrillic_unquoted_key_*` cases use it as an unquoted key, which all three parsers accept, and each generator must quote it as its dialect requires. `databases: []` marks a matcher-only case: `cyrillic_regex` is matcher-only because regex flavor/anchoring differs across the three SQL engines. `cyrillic_escaped_quote` runs on all databases and exercises generator quote-escaping end-to-end (the PostgreSQL generator emits `E'...'` escape-string literals so a `'` in a value stays valid under standard_conforming_strings).",
   "rows": [
-    { "id": 1, "message": "привет",     "name": "алиса", "env": "прод", "count": 10 },
-    { "id": 2, "message": "мир",        "name": "борис", "env": "тест", "count": 20 },
-    { "id": 3, "message": "привет мир", "name": "алиса", "env": "прод", "count": 30 },
-    { "id": 4, "message": "hello",      "name": "alice", "env": "prod", "count": 40 },
-    { "id": 5, "message": "ка'та",      "name": "влад",  "env": "прод", "count": 50 }
+    { "id": 1, "message": "привет",     "name": "алиса", "env": "прод", "count": 10, "город": "москва" },
+    { "id": 2, "message": "мир",        "name": "борис", "env": "тест", "count": 20, "город": "питер" },
+    { "id": 3, "message": "привет мир", "name": "алиса", "env": "прод", "count": 30, "город": "москва" },
+    { "id": 4, "message": "hello",      "name": "alice", "env": "prod", "count": 40, "город": "london" },
+    { "id": 5, "message": "ка'та",      "name": "влад",  "env": "прод", "count": 50, "город": "казань" }
   ],
   "tests": [
     { "name": "cyrillic_equals",              "flyql": "message='привет'",                  "expected_ids": [1],          "databases": ["clickhouse", "postgresql", "starrocks"] },
@@ -17,6 +17,14 @@
     { "name": "cyrillic_value_and_number",    "flyql": "env='прод' and count>15",           "expected_ids": [3, 5],       "databases": ["clickhouse", "postgresql", "starrocks"] },
     { "name": "ascii_control_among_cyrillic", "flyql": "name='alice'",                      "expected_ids": [4],          "databases": ["clickhouse", "postgresql", "starrocks"] },
     { "name": "cyrillic_regex",               "flyql": "message~'привет'",                  "expected_ids": [1, 3],       "databases": [] },
-    { "name": "cyrillic_escaped_quote",       "flyql": "message='ка\\'та'",                 "expected_ids": [5],          "databases": ["clickhouse", "postgresql", "starrocks"] }
+    { "name": "cyrillic_escaped_quote",       "flyql": "message='ка\\'та'",                 "expected_ids": [5],          "databases": ["clickhouse", "postgresql", "starrocks"] },
+    { "name": "cyrillic_unquoted_key_equals",     "flyql": "город='москва'",                "expected_ids": [1, 3],       "databases": ["clickhouse", "postgresql", "starrocks"] },
+    { "name": "cyrillic_quoted_key_equals",       "flyql": "'город'='москва'",              "expected_ids": [1, 3],       "databases": ["clickhouse", "postgresql", "starrocks"] },
+    { "name": "cyrillic_unquoted_key_not_equals", "flyql": "город!='москва'",               "expected_ids": [2, 4, 5],    "databases": ["clickhouse", "postgresql", "starrocks"] },
+    { "name": "cyrillic_unquoted_key_and_number", "flyql": "город='москва' and count>15",   "expected_ids": [3],          "databases": ["clickhouse", "postgresql", "starrocks"] },
+    { "name": "cyrillic_unquoted_key_like",       "flyql": "город like 'мос%'",             "expected_ids": [1, 3],       "databases": ["clickhouse", "postgresql", "starrocks"] },
+    { "name": "cyrillic_unquoted_key_in",         "flyql": "город in ['питер', 'казань']",  "expected_ids": [2, 5],       "databases": ["clickhouse", "postgresql", "starrocks"] },
+    { "name": "cyrillic_unquoted_key_truthy",     "flyql": "город and name='алиса'",        "expected_ids": [1, 3],       "databases": ["clickhouse", "postgresql", "starrocks"] },
+    { "name": "cyrillic_unquoted_key_upper",      "flyql": "город|upper='LONDON'",          "expected_ids": [4],          "databases": ["clickhouse", "postgresql", "starrocks"] }
   ]
 }

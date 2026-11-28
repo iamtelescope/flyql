@@ -147,3 +147,44 @@ describe('KeyParser individual tests', () => {
         expect(() => parseKey(testCase.input)).toThrow(new RegExp(testCase.expected_error_message))
     })
 })
+
+// All ranges of a key are code point offsets, the same unit as the query
+// parser. A key with characters outside the Basic Multilingual Plane (two
+// UTF-16 code units each) must have the same ranges as a key of the same shape
+// where each of those characters is replaced by one ASCII character.
+describe('parseKey ranges are code point offsets', () => {
+    const pairs = [
+        ['segments', '😀.𝓐b.x', 'e.Ab.x'],
+        ['quoted segment', 'msg."😀 日".ключ', 'msg."e j".kluc'],
+        ['quoted segment first', "'😀'.поле", "'e'.pole"],
+        ['trailing dot', '😀.', 'e.'],
+        ['transformers', '😀|upper|split("é😀", 𝓐)|len', 'e|upper|split("eX", A)|len'],
+        ['transformer without close', '😀|split("😀"', 'e|split("e"'],
+        ['non-BMP transformer name', 'msg|𝓐𝓑(1)|len', 'msg|AB(1)|len'],
+    ]
+
+    const plain = (range) => ({ start: range.start, end: range.end })
+
+    it.each(pairs)('%s', (_name, astral, ascii) => {
+        const got = parseKey(astral, 7)
+        const want = parseKey(ascii, 7)
+        expect(plain(got.range)).toEqual(plain(want.range))
+        expect(got.segmentRanges.map(plain)).toEqual(want.segmentRanges.map(plain))
+        expect(got.transformers.length).toBe(want.transformers.length)
+        got.transformers.forEach((t, i) => {
+            expect(plain(t.range)).toEqual(plain(want.transformers[i].range))
+            expect(plain(t.nameRange)).toEqual(plain(want.transformers[i].nameRange))
+            expect(t.argumentRanges.map(plain)).toEqual(want.transformers[i].argumentRanges.map(plain))
+        })
+    })
+
+    it('keeps the ranges of a key without surrogates', () => {
+        const key = parseKey('ключ.значение|upper', 3)
+        expect(plain(key.range)).toEqual({ start: 3, end: 22 })
+        expect(key.segmentRanges.map(plain)).toEqual([
+            { start: 3, end: 7 },
+            { start: 8, end: 16 },
+        ])
+        expect(plain(key.transformers[0].nameRange)).toEqual({ start: 17, end: 22 })
+    })
+})

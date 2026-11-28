@@ -39,11 +39,11 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
 <FlyqlCode code={`status in []`} />
 
-空的 <FlyqlToken type="operator">in</FlyqlToken> 列表恒为 false -- 没有任何值能匹配空列表。
+空的 <FlyqlToken type="operator">in</FlyqlToken> 列表恒为 false——没有任何值能匹配空列表。
 
 <FlyqlCode code={`status not in []`} />
 
-空的 <FlyqlToken type="operator">not in</FlyqlToken> 列表恒为 true -- 所有值都"not in"空列表。
+空的 <FlyqlToken type="operator">not in</FlyqlToken> 列表恒为 true——所有值都“不在”空列表中。
 
 ## 混合类型
 
@@ -53,7 +53,7 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
 解析后的表达式中，每个元素都在 `valuesTypes` 数组里携带自己的类型（例如 `["int", "string", "bool", "null"]`）。空列表的 `valuesTypes` 为 `null`。
 
-SQL 生成器在处理列表时会校验列表值类型是否与目标列类型兼容。例如，把字符串值传给数值列会在 SQL 生成阶段抛出验证错误。
+SQL 生成器在处理列表时会校验列表值类型是否与目标列类型兼容。例如，把字符串值传给数值列会在 SQL 生成阶段抛出校验错误。
 
 ## IN 列表类型一致性
 
@@ -61,17 +61,17 @@ SQL 生成器在处理列表时会校验列表值类型是否与目标列类型�
 
 ### 第 1 层 — 调用点门禁
 
-调用验证器之前，生成器会检查三个条件：
+调用校验器之前，生成器会检查三个条件：
 
 1. 列**声明了类型**（`column.flyqlType()` 非空且不是 `Unknown`）。
 2. 键**不是分段的**（单段键如 `category`，而不是 `meta.category`）。
 3. 列表是**同质的**——所有元素具有相同的值类型（Python 中 `len(set(values_types)) == 1`；JavaScript 中 `new Set(valuesTypes).size === 1`；Go 中等价）。
 
-如果**任何一个**条件不满足，验证器会被完全跳过，SQL 按原样生成。异构列表会通过；针对无类型列的列表会通过；针对分段键（JSON 路径、数组索引）的列表也会通过。
+如果**任何一个**条件不满足，校验器会被完全跳过，SQL 按原样生成。异构列表会通过；针对无类型列的列表会通过；针对分段键（JSON 路径、数组索引）的列表也会通过。
 
 ### 第 2 层 — 元素检查
 
-当调用点门禁通过后，验证器会遍历每个元素，并在第一个不兼容的值上抛出错误，依据如下兼容性表：
+当调用点门禁通过后，校验器会遍历每个元素，并在第一个不兼容的值上抛出错误，依据如下兼容性表：
 
 | 列类型 | 允许的元素类型 |
 |--------|----------------|
@@ -85,11 +85,11 @@ SQL 生成器在处理列表时会校验列表值类型是否与目标列类型�
 
 ### 错误文本
 
-验证失败时，三种实现都会抛出**完全相同**的错误消息：
+校验失败时，三种实现都会抛出**完全相同**的错误消息：
 
 <FlyqlCode code={`type mismatch in IN list: {column_type} column cannot contain {value_type} values`} />
 
-具体地：
+具体来说：
 
 - Python：`FlyqlError("type mismatch in IN list: int column cannot contain string values")`
 - Go：`errors.New("type mismatch in IN list: int column cannot contain string values")`
@@ -97,15 +97,15 @@ SQL 生成器在处理列表时会校验列表值类型是否与目标列类型�
 
 子串 `type mismatch in IN list:` 在三种语言与三种 SQL 方言中都是稳定的，因此可以安全地用 grep 搜索。
 
-要查看完整的端到端示例（同质匹配、异构绕过、同质类型不匹配），请参见[配方 — IN 列表类型一致性](/zh/syntax/recipes/#in-列表类型一致性)。
+要查看涵盖全部三种情况（同质匹配、异构绕过、同质但类型错误）的可运行端到端演示，请参见[配方 — IN 列表类型一致性](/zh/syntax/recipes/#in-列表类型一致性)。
 
 ## 值允许列表
 
-如果列声明了 [`values` 允许列表](/zh/syntax/values/#值允许列表)，列表中的每个元素都会针对它进行验证，不在允许列表中的元素会抛出 `unknown value: <value>`：
+如果列声明了 [`values` 允许列表](/zh/syntax/values/#值允许列表)，列表中的每个元素都会按它进行校验，不在允许列表中的元素会抛出 `unknown value: <value>`：
 
 <FlyqlCode code={`status in ['active', 'bogus']`} />
 
-在 `values: ["active", "inactive"]` 下，这条查询会在 `'bogus'` 上失败。空值元素和列引用不是域值，会被跳过。
+在 `values: ["active", "inactive"]` 下，这条查询会在 `'bogus'` 上失败。null 元素和列引用不是域值，会被跳过。
 
 ## NOT IN 与 SQL NULL
 
@@ -113,19 +113,19 @@ SQL 遵循三值逻辑：对于 `col` 为 `NULL` 的行，`col NOT IN (...)` 不
 
 <FlyqlCode code={`resolution not in ['fixed', 'wont_fix']`} />
 
-生成的 `resolution NOT IN ('fixed', 'wont_fix')` **不会**返回 resolution 为 SQL `NULL` 的行。要包含这些行，请添加显式的空值检查：
+生成的 `resolution NOT IN ('fixed', 'wont_fix')` **不会**返回 resolution 为 SQL `NULL` 的行。要包含这些行，请添加显式的 null 检查：
 
 <FlyqlCode code={`resolution = null or resolution not in ['fixed', 'wont_fix']`} />
 
-或使用假值裸键形式，它还能同时覆盖空字符串：
+或使用假值的裸键形式，它还能同时覆盖空字符串：
 
 <FlyqlCode code={`not resolution or resolution not in ['fixed', 'wont_fix']`} />
 
-内存中的 matcher 没有这个陷阱——它直接针对记录值求值 `not in`，因此在那里空值/缺失值可以匹配 `not in` 列表。当同一条查询同时经过这两条路径时，请留意这一差异。
+内存匹配器没有这个陷阱——它直接针对记录值求值 `not in`，因此在那里 null/缺失值可以匹配 `not in` 列表。当同一条查询同时经过这两条路径时，请留意这一差异。
 
 ## 列表中的参数
 
-参数占位符可以出现在 IN 列表中，与字面值自由混合：
+参数占位符可以出现在 IN 列表中，与字面量自由混合：
 
 <FlyqlCode code={`status in [$x, $y, 200]`} />
 <FlyqlCode code={`env not in [$current, 'dev']`} />
@@ -134,7 +134,7 @@ SQL 遵循三值逻辑：对于 `col` 为 `NULL` 的行，`col NOT IN (...)` 不
 
 ## 与其他操作符组合
 
-列表操作符可以像普通条件一样与布尔逻辑组合：
+列表操作符可以像其他任何条件一样与布尔操作符组合：
 
 <FlyqlCode code={`status in [200, 201] and method in ['GET', 'POST']`} />
 <FlyqlCode code={`level = 'error' or status not in [200, 201, 204]`} />

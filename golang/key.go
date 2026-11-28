@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // Transformer represents a parsed transformer invocation from a key pipeline
@@ -30,14 +31,62 @@ func (k Key) IsSegmented() bool {
 	return len(k.Segments) > 1
 }
 
+// runeOffsets maps a byte offset in a string to a code point offset. The key
+// parser reads bytes, but all ranges are code point offsets, the same unit as
+// the query parser. The table is nil for an ASCII string, where the two units
+// are the same.
+type runeOffsets struct {
+	table []int
+}
+
+func newRuneOffsets(s string) runeOffsets {
+	ascii := true
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			ascii = false
+			break
+		}
+	}
+	if ascii {
+		return runeOffsets{}
+	}
+	table := make([]int, len(s)+1)
+	count := 0
+	for i := 0; i < len(s); {
+		_, size := utf8.DecodeRuneInString(s[i:])
+		for j := 0; j < size; j++ {
+			table[i+j] = count
+		}
+		i += size
+		count++
+	}
+	table[len(s)] = count
+	return runeOffsets{table: table}
+}
+
+// at returns the code point offset for the byte offset pos. A position after
+// the end of the string (used by some error ranges) keeps its distance from
+// the end.
+func (o runeOffsets) at(pos int) int {
+	if o.table == nil || pos < 0 {
+		return pos
+	}
+	last := len(o.table) - 1
+	if pos > last {
+		return o.table[last] + pos - last
+	}
+	return o.table[pos]
+}
+
 type keyParser struct {
 	input                    string
 	pos                      int
 	baseOffset               int
+	offsets                  runeOffsets
 	segments                 []string
 	quotedSegments           []bool
 	segmentRanges            []Range
-	currentSegment           string
+	currentSegment           strings.Builder
 	currentSegmentQuoted     bool
 	currentSegmentHasContent bool
 	currentSegmentStart      int
@@ -64,7 +113,7 @@ func (p *keyParser) parseEscapeSequence() (string, error) {
 	if !ok {
 		return "", &KeyParseError{
 			Message: "Incomplete escape sequence",
-			Range:   Range{Start: p.baseOffset + p.pos, End: p.baseOffset + p.pos + 1},
+			Range:   Range{Start: p.baseOffset + p.offsets.at(p.pos), End: p.baseOffset + p.offsets.at(p.pos) + 1},
 		}
 	}
 
@@ -83,7 +132,9 @@ func (p *keyParser) parseEscapeSequence() (string, error) {
 	case '.':
 		return ".", nil
 	default:
-		return string(ch), nil
+		// ch is one byte of the UTF-8 input. Keep the byte as it is: string(ch)
+		// makes the code point U+00xx, which garbles a non-ASCII character.
+		return string([]byte{ch}), nil
 	}
 }
 
@@ -98,7 +149,7 @@ func (p *keyParser) parseQuotedSegment(quoteChar byte) error {
 		if !ok {
 			return &KeyParseError{
 				Message: "Unterminated quoted segment",
-				Range:   Range{Start: p.baseOffset + p.pos, End: p.baseOffset + p.pos},
+				Range:   Range{Start: p.baseOffset + p.offsets.at(p.pos), End: p.baseOffset + p.offsets.at(p.pos)},
 			}
 		}
 
@@ -107,13 +158,13 @@ func (p *keyParser) parseQuotedSegment(quoteChar byte) error {
 			if err != nil {
 				return err
 			}
-			p.currentSegment += escaped
+			p.currentSegment.WriteString(escaped)
 		} else if ch == quoteChar {
 			p.advance()
 			return nil
 		} else {
 			p.advance()
-			p.currentSegment += string(ch)
+			p.currentSegment.WriteByte(ch)
 		}
 	}
 }
@@ -154,14 +205,14 @@ func (p *keyParser) parseNormalSegment() error {
 			if err != nil {
 				return err
 			}
-			p.currentSegment += escaped
+			p.currentSegment.WriteString(escaped)
 			p.currentSegmentHasContent = true
 		default:
 			if p.currentSegmentStart == -1 {
 				p.currentSegmentStart = p.pos
 			}
 			p.advance()
-			p.currentSegment += string(ch)
+			p.currentSegment.WriteByte(ch)
 			p.currentSegmentHasContent = true
 		}
 	}
@@ -171,15 +222,16 @@ func (p *keyParser) parse(keyString string, baseOffset int) (Key, error) {
 	p.input = keyString
 	p.pos = 0
 	p.baseOffset = baseOffset
+	p.offsets = newRuneOffsets(keyString)
 	p.segments = nil
 	p.quotedSegments = nil
 	p.segmentRanges = nil
-	p.currentSegment = ""
+	p.currentSegment.Reset()
 	p.currentSegmentQuoted = false
 	p.currentSegmentHasContent = false
 	p.currentSegmentStart = -1
 
-	keyRange := Range{Start: baseOffset, End: baseOffset + len(keyString)}
+	keyRange := Range{Start: baseOffset, End: baseOffset + utf8.RuneCountInString(keyString)}
 
 	if len(p.input) == 0 {
 		return Key{
@@ -200,15 +252,15 @@ func (p *keyParser) parse(keyString string, baseOffset int) (Key, error) {
 
 		var segStart int
 		if p.currentSegmentStart == -1 {
-			segStart = p.baseOffset + segStartBefore
+			segStart = p.baseOffset + p.offsets.at(segStartBefore)
 		} else {
-			segStart = p.baseOffset + p.currentSegmentStart
+			segStart = p.baseOffset + p.offsets.at(p.currentSegmentStart)
 		}
 
-		p.segments = append(p.segments, p.currentSegment)
+		p.segments = append(p.segments, p.currentSegment.String())
 		p.quotedSegments = append(p.quotedSegments, p.currentSegmentQuoted)
-		p.segmentRanges = append(p.segmentRanges, Range{Start: segStart, End: p.baseOffset + segEnd})
-		p.currentSegment = ""
+		p.segmentRanges = append(p.segmentRanges, Range{Start: segStart, End: p.baseOffset + p.offsets.at(segEnd)})
+		p.currentSegment.Reset()
 		p.currentSegmentQuoted = false
 		p.currentSegmentHasContent = false
 		p.currentSegmentStart = -1
@@ -219,7 +271,7 @@ func (p *keyParser) parse(keyString string, baseOffset int) (Key, error) {
 			if p.pos >= len(p.input) {
 				p.segments = append(p.segments, "")
 				p.quotedSegments = append(p.quotedSegments, false)
-				p.segmentRanges = append(p.segmentRanges, Range{Start: p.baseOffset + p.pos, End: p.baseOffset + p.pos})
+				p.segmentRanges = append(p.segmentRanges, Range{Start: p.baseOffset + p.offsets.at(p.pos), End: p.baseOffset + p.offsets.at(p.pos)})
 			}
 		}
 	}
@@ -236,6 +288,7 @@ func (p *keyParser) parse(keyString string, baseOffset int) (Key, error) {
 func parseTransformerArguments(argsStr string, baseOffset int) ([]any, []Range, error) {
 	args := []any{}
 	ranges := []Range{}
+	offsets := newRuneOffsets(argsStr)
 	i := 0
 	for i < len(argsStr) {
 		for i < len(argsStr) && argsStr[i] == ' ' {
@@ -248,20 +301,20 @@ func parseTransformerArguments(argsStr string, baseOffset int) ([]any, []Range, 
 		if argsStr[i] == '"' || argsStr[i] == '\'' {
 			quote := argsStr[i]
 			i++
-			val := ""
+			var val strings.Builder
 			for i < len(argsStr) && argsStr[i] != quote {
 				if argsStr[i] == '\\' && i+1 < len(argsStr) {
 					i++
 					switch argsStr[i] {
 					case 't':
-						val += "\t"
+						val.WriteByte('\t')
 					case 'n':
-						val += "\n"
+						val.WriteByte('\n')
 					default:
-						val += string(argsStr[i])
+						val.WriteByte(argsStr[i])
 					}
 				} else {
-					val += string(argsStr[i])
+					val.WriteByte(argsStr[i])
 				}
 				i++
 			}
@@ -271,14 +324,15 @@ func parseTransformerArguments(argsStr string, baseOffset int) ([]any, []Range, 
 				return nil, nil, fmt.Errorf("unclosed string in transformer arguments")
 			}
 			argEnd := i
-			args = append(args, val)
-			ranges = append(ranges, Range{Start: baseOffset + argStart, End: baseOffset + argEnd})
+			args = append(args, val.String())
+			ranges = append(ranges, Range{Start: baseOffset + offsets.at(argStart), End: baseOffset + offsets.at(argEnd)})
 		} else {
-			val := ""
+			var valBuf strings.Builder
 			for i < len(argsStr) && argsStr[i] != ',' && argsStr[i] != ' ' {
-				val += string(argsStr[i])
+				valBuf.WriteByte(argsStr[i])
 				i++
 			}
+			val := valBuf.String()
 			argEnd := i
 			if n, err := strconv.Atoi(val); err == nil {
 				args = append(args, n)
@@ -287,7 +341,7 @@ func parseTransformerArguments(argsStr string, baseOffset int) ([]any, []Range, 
 			} else {
 				args = append(args, val)
 			}
-			ranges = append(ranges, Range{Start: baseOffset + argStart, End: baseOffset + argEnd})
+			ranges = append(ranges, Range{Start: baseOffset + offsets.at(argStart), End: baseOffset + offsets.at(argEnd)})
 		}
 		for i < len(argsStr) && (argsStr[i] == ' ' || argsStr[i] == ',') {
 			i++
@@ -298,50 +352,52 @@ func parseTransformerArguments(argsStr string, baseOffset int) ([]any, []Range, 
 
 func parseTransformerSpec(spec string, baseOffset int) (Transformer, error) {
 	parenIdx := strings.Index(spec, "(")
+	specLen := utf8.RuneCountInString(spec)
 	if parenIdx == -1 {
 		return Transformer{
 			Name:           spec,
 			Arguments:      []any{},
-			Range:          Range{Start: baseOffset, End: baseOffset + len(spec)},
-			NameRange:      Range{Start: baseOffset, End: baseOffset + len(spec)},
+			Range:          Range{Start: baseOffset, End: baseOffset + specLen},
+			NameRange:      Range{Start: baseOffset, End: baseOffset + specLen},
 			ArgumentRanges: []Range{},
 		}, nil
 	}
 	name := spec[:parenIdx]
+	nameLen := utf8.RuneCountInString(name)
 	closeIdx := strings.LastIndex(spec, ")")
 	if closeIdx == -1 {
 		partialArgsStr := spec[parenIdx+1:]
 		if len(partialArgsStr) > 0 {
-			argValues, argRanges, err := parseTransformerArguments(partialArgsStr, baseOffset+parenIdx+1)
+			argValues, argRanges, err := parseTransformerArguments(partialArgsStr, baseOffset+nameLen+1)
 			if err != nil {
 				return Transformer{}, err
 			}
 			return Transformer{
 				Name:           name,
 				Arguments:      argValues,
-				Range:          Range{Start: baseOffset, End: baseOffset + len(spec)},
-				NameRange:      Range{Start: baseOffset, End: baseOffset + parenIdx},
+				Range:          Range{Start: baseOffset, End: baseOffset + specLen},
+				NameRange:      Range{Start: baseOffset, End: baseOffset + nameLen},
 				ArgumentRanges: argRanges,
 			}, nil
 		}
 		return Transformer{
 			Name:           name,
 			Arguments:      []any{},
-			Range:          Range{Start: baseOffset, End: baseOffset + len(spec)},
-			NameRange:      Range{Start: baseOffset, End: baseOffset + parenIdx},
+			Range:          Range{Start: baseOffset, End: baseOffset + specLen},
+			NameRange:      Range{Start: baseOffset, End: baseOffset + nameLen},
 			ArgumentRanges: []Range{},
 		}, nil
 	}
 	argsStr := spec[parenIdx+1 : closeIdx]
-	argValues, argRanges, err := parseTransformerArguments(argsStr, baseOffset+parenIdx+1)
+	argValues, argRanges, err := parseTransformerArguments(argsStr, baseOffset+nameLen+1)
 	if err != nil {
 		return Transformer{}, err
 	}
 	return Transformer{
 		Name:           name,
 		Arguments:      argValues,
-		Range:          Range{Start: baseOffset, End: baseOffset + len(spec)},
-		NameRange:      Range{Start: baseOffset, End: baseOffset + parenIdx},
+		Range:          Range{Start: baseOffset, End: baseOffset + specLen},
+		NameRange:      Range{Start: baseOffset, End: baseOffset + nameLen},
 		ArgumentRanges: argRanges,
 	}, nil
 }
@@ -359,7 +415,7 @@ func ParseKey(keyString string, baseOffset int) (Key, error) {
 
 	if len(transformerSpecs) > 0 {
 		key.Transformers = make([]Transformer, len(transformerSpecs))
-		runningOffset := baseOffset + len(baseKeyString) + 1
+		runningOffset := baseOffset + utf8.RuneCountInString(baseKeyString) + 1
 		for i, spec := range transformerSpecs {
 			parsed, err := parseTransformerSpec(spec, runningOffset)
 			if err != nil {
@@ -368,14 +424,14 @@ func ParseKey(keyString string, baseOffset int) (Key, error) {
 			if parsed.Name == "" {
 				return Key{}, &KeyParseError{
 					Message: "empty transformer name in key",
-					Range:   Range{Start: runningOffset, End: runningOffset + len(spec)},
+					Range:   Range{Start: runningOffset, End: runningOffset + utf8.RuneCountInString(spec)},
 				}
 			}
 			key.Transformers[i] = parsed
-			runningOffset += len(spec) + 1
+			runningOffset += utf8.RuneCountInString(spec) + 1
 		}
 		key.Raw = keyString
-		key.Range = Range{Start: baseOffset, End: baseOffset + len(keyString)}
+		key.Range = Range{Start: baseOffset, End: baseOffset + utf8.RuneCountInString(keyString)}
 	}
 
 	return key, nil

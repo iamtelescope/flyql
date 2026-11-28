@@ -82,6 +82,18 @@
       "expected_sql": "`new_json`->'\"field\"' = `message`"
     },
     {
+      "name": "segmented_struct_column_rhs",
+      "input": "object.b=message",
+      "expected_result": "success",
+      "expected_sql": "`object`.`b` = `message`"
+    },
+    {
+      "name": "segmented_struct_backtick_column_rhs_is_escaped",
+      "input": "object.\"a`b\"=message",
+      "expected_result": "success",
+      "expected_sql": "`object`.`a``b` = `message`"
+    },
+    {
       "name": "segmented_map_column_rhs",
       "input": "metadata.key=message",
       "expected_result": "success",

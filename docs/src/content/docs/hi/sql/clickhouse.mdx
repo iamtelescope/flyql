@@ -8,6 +8,7 @@ import SqlExamplesTable from '../../../../components/SqlExamplesTable.astro'
 import { rows as basicExamples } from '../../../../snippets/sql/clickhouse/basic-examples.js'
 import { rows as booleanOperators } from '../../../../snippets/sql/clickhouse/boolean-operators.js'
 import { rows as listMembership } from '../../../../snippets/sql/clickhouse/list-membership.js'
+import { rows as truthyChecks } from '../../../../snippets/sql/clickhouse/truthy-checks.js'
 import { rows as containment } from '../../../../snippets/sql/clickhouse/containment.js'
 import { rows as jsonNative } from '../../../../snippets/sql/clickhouse/json-native.js'
 import { rows as jsonString } from '../../../../snippets/sql/clickhouse/json-string.js'
@@ -15,28 +16,51 @@ import { rows as mapColumns } from '../../../../snippets/sql/clickhouse/map-colu
 import { rows as arrayColumns } from '../../../../snippets/sql/clickhouse/array-columns.js'
 import { rows as transformers } from '../../../../snippets/sql/clickhouse/transformers.js'
 
-ClickHouse SQL बिना कोट वाले कॉलम नाम, रेगेक्स के लिए `match()`, और वाइल्डकार्ड के लिए `LIKE` का उपयोग करता है।
+ClickHouse SQL अनउद्धृत कॉलम नाम, रेगेक्स के लिए `match()`, और वाइल्डकार्ड के लिए `LIKE` का उपयोग करता है।
 
-## मूल उदाहरण
+कॉलम नाम केवल तभी अनउद्धृत रहता है जब वह एक सादा ClickHouse आइडेंटिफ़ायर हो: ASCII अक्षर, ASCII अंक और `_`, और शुरुआत में कोई अंक नहीं। बाकी सभी नाम बैकटिक में रखे जाते हैं, और नाम के भीतर का बैकटिक दोहराया जाता है। इसमें गैर-ASCII अक्षरों वाला नाम भी शामिल है: कॉलम `имя` को `` `имя` `` के रूप में उत्सर्जित किया जाता है।
 
-<SqlExamplesTable rows={basicExamples} />
+## बुनियादी उदाहरण
+
+<SqlExamplesTable rows={basicExamples} sqlHeader="उत्पन्न SQL" />
 
 ## बूलियन ऑपरेटर
 
-<SqlExamplesTable rows={booleanOperators} />
+<SqlExamplesTable rows={booleanOperators} sqlHeader="उत्पन्न SQL" />
 
 ## सूची सदस्यता
 
-<SqlExamplesTable rows={listMembership} />
+<SqlExamplesTable rows={listMembership} sqlHeader="उत्पन्न SQL" />
 
-## कंटेनमेंट (`has` / `not has`)
+## Truthy जाँच
+
+अकेला कॉलम संदर्भ (`active`, `not active`) प्रकार के अनुसार SQL उत्पन्न करता है — कोई एक "is truthy" अभिव्यक्ति नहीं है, क्योंकि क्या falsy माना जाता है यह कॉलम प्रकार पर निर्भर करता है।
+
+<SqlExamplesTable
+    rows={truthyChecks}
+    sqlHeader="उत्पन्न SQL"
+    metaHeader="कॉलम प्रकार"
+    metaLabels={['String', 'Int / Float', 'Bool', 'Date', 'String (निषेधित)']}
+/>
+
+## समाहित जाँच (`has` / `not has`)
 
 <FlyqlToken type="operator">has</FlyqlToken> ऑपरेटर कॉलम प्रकार के आधार पर अलग-अलग SQL उत्पन्न करता है:
 
 <SqlExamplesTable
     rows={containment}
+    sqlHeader="उत्पन्न SQL"
     metaHeader="कॉलम प्रकार"
-    metaLabels={["स्ट्रिंग", "स्ट्रिंग (निषेधित)", "ऐरे", "ऐरे (निषेधित)", "मैप", "मैप (निषेधित)", "नेटिव JSON", "JSON स्ट्रिंग"]}
+    metaLabels={[
+        'String',
+        'String (निषेधित)',
+        'Array',
+        'Array (निषेधित)',
+        'Map',
+        'Map (निषेधित)',
+        'नेटिव JSON',
+        'JSON String',
+    ]}
 />
 
 ## JSON कॉलम
@@ -45,39 +69,38 @@ ClickHouse दो JSON कॉलम प्रकारों का समर्
 
 ### नेटिव JSON प्रकार
 
-`JSON` के रूप में घोषित कॉलम बैकटिक-कोटेड सेगमेंट के साथ डॉट नोटेशन का उपयोग करते हैं:
+`JSON` के रूप में घोषित कॉलम बैकटिक में उद्धृत खंडों के साथ डॉट नोटेशन का उपयोग करते हैं:
 
-<SqlExamplesTable rows={jsonNative} />
+<SqlExamplesTable rows={jsonNative} sqlHeader="उत्पन्न SQL" />
 
 ### JSON स्ट्रिंग प्रकार
 
-JSON को स्ट्रिंग के रूप में संग्रहीत करने वाले कॉलम (जैसे, JSON सामग्री वाला `String` प्रकार) टाइप चेकिंग के लिए `multiIf` में लिपटे `JSONExtract` फ़ंक्शन का उपयोग करते हैं:
+JSON को स्ट्रिंग के रूप में संग्रहीत करने वाले कॉलम (जिन्हें सिंथेटिक रॉ प्रकार `jsonstring` के साथ घोषित किया जाता है) प्रकार जाँच के लिए `multiIf` में लिपटे `JSONExtract` फ़ंक्शन का उपयोग करते हैं:
 
-<SqlExamplesTable rows={jsonString} />
+<SqlExamplesTable rows={jsonString} sqlHeader="उत्पन्न SQL" />
 
 ## मैप कॉलम
 
 मैप कॉलम `equals()`/`notEquals()` फ़ंक्शन के साथ ब्रैकेट नोटेशन का उपयोग करते हैं:
 
-<SqlExamplesTable rows={mapColumns} />
+<SqlExamplesTable rows={mapColumns} sqlHeader="उत्पन्न SQL" />
 
 ## ऐरे कॉलम
 
 FlyQL ऐरे इंडेक्स 0-आधारित हैं; ClickHouse जनरेटर SQL उत्सर्जित करते समय 1 जोड़ता है क्योंकि ClickHouse ऐरे SQL परत पर 1-आधारित होते हैं:
 
-<SqlExamplesTable rows={arrayColumns} />
+<SqlExamplesTable rows={arrayColumns} sqlHeader="उत्पन्न SQL" />
 
 ### कॉलम सेटअप
 
-{/* TODO: native-speaker review */}
-JSON सामग्री वाले text/varchar कॉलम को सिंथेटिक रॉ टाइप `jsonstring` के साथ घोषित किया जाता है:
+जिन text/varchar कॉलम की सामग्री मान्य JSON है, उन्हें सिंथेटिक रॉ प्रकार `jsonstring` के साथ घोषित किया जाता है:
 
 ```go
 // Go
 columns := map[string]*clickhouse.Column{
     "message": clickhouse.NewColumn(clickhouse.ColumnDef{Name: "message", Type: "String"}),
-    "data":    clickhouse.NewColumn(clickhouse.ColumnDef{Name: "data", Type: "JSON"}),      // native JSON
-    "log":     clickhouse.NewColumn(clickhouse.ColumnDef{Name: "log", Type: "jsonstring"}),       // JSON string
+    "data":    clickhouse.NewColumn(clickhouse.ColumnDef{Name: "data", Type: "JSON"}),       // native JSON
+    "log":     clickhouse.NewColumn(clickhouse.ColumnDef{Name: "log", Type: "jsonstring"}),  // JSON-in-text
 }
 ```
 
@@ -85,8 +108,8 @@ columns := map[string]*clickhouse.Column{
 // JavaScript
 const columns = {
     message: newColumn({ name: "message", type: "String" }),
-    data:    newColumn({ name: "data", type: "JSON" }),      // native JSON
-    log:     newColumn({ name: "log", type: "jsonstring" }),       // JSON string
+    data:    newColumn({ name: "data", type: "JSON" }),        // native JSON
+    log:     newColumn({ name: "log", type: "jsonstring" }),    // JSON-in-text
 }
 ```
 
@@ -94,4 +117,4 @@ const columns = {
 
 ट्रांसफ़ॉर्मर ClickHouse-विशिष्ट फ़ंक्शन कॉल उत्पन्न करते हैं:
 
-<SqlExamplesTable rows={transformers} />
+<SqlExamplesTable rows={transformers} sqlHeader="उत्पन्न SQL" />

@@ -7,6 +7,38 @@ from typing import Any, ClassVar, List, Optional, Tuple
 
 from flyql.flyql_type import Type
 
+_SQL_ESCAPE_CHARS_MAP = {
+    "\b": "\\b",
+    "\f": "\\f",
+    "\r": "\\r",
+    "\n": "\\n",
+    "\t": "\\t",
+    "\0": "\\0",
+    "\a": "\\a",
+    "\v": "\\v",
+    "\\": "\\\\",
+    "'": "\\'",
+}
+
+
+def sql_string_literal(dialect: str, value: Any) -> str:
+    """Encode ``value`` as a SQL string literal for ``dialect``.
+
+    Transformer arguments come from the query text, thus they are untrusted
+    input. Each ``Transformer.sql()`` implementation must use this function
+    (or an equivalent dialect-aware encoder) before it puts an argument into
+    the SQL text.
+
+    ClickHouse and StarRocks read backslash escapes in a plain ``'...'``
+    literal. PostgreSQL reads them only in an escape-string literal
+    (``E'...'``), so that prefix is added when the value needs an escape.
+    """
+    text = str(value)
+    escaped = "".join(_SQL_ESCAPE_CHARS_MAP.get(c, c) for c in text)
+    if dialect == "postgresql" and escaped != text:
+        return f"E'{escaped}'"
+    return f"'{escaped}'"
+
 
 @dataclass(frozen=True)
 class ArgSpec:

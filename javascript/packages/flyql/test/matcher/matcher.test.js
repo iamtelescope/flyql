@@ -7,23 +7,37 @@ import { Evaluator } from '../../src/matcher/evaluator.js'
 import { parse } from '../../src/core/parser.js'
 import { ColumnSchema } from '../../src/core/column.js'
 import { Record } from '../../src/matcher/record.js'
+import { RE2JS } from 're2js'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 const testDataDir = path.join(__dirname, '..', '..', '..', '..', '..', 'tests-data', 'matcher')
 
+const SHARED_FIXTURES = [
+    'truthy.json',
+    'in.json',
+    'not.json',
+    'has.json',
+    'transformers.json',
+    'types.json',
+    'regex.json',
+    'like.json',
+    'date_datetime.json',
+    'values_allowlist.json',
+]
+
 function loadFixture(filename) {
     return JSON.parse(fs.readFileSync(path.join(testDataDir, filename), 'utf-8'))
 }
 
-function runMatcherTestSuite(fixtureName) {
+function runMatcherTestSuite(fixtureName, regexEngine, engineName) {
     const fixture = loadFixture(fixtureName)
-    describe(fixture.test_suite, () => {
+    describe(`${fixture.test_suite} (${engineName} regex engine)`, () => {
         for (const tc of fixture.tests) {
             it(tc.name, () => {
                 if (tc.columns) {
                     const schema = ColumnSchema.fromPlainObject(tc.columns)
-                    const evaluator = new Evaluator({ columns: schema })
+                    const evaluator = new Evaluator({ columns: schema, regexEngine })
                     const ast = parse(tc.query).root
                     const record = new Record(tc.data)
                     if (tc.expected_error_contains) {
@@ -32,9 +46,9 @@ function runMatcherTestSuite(fixtureName) {
                         expect(evaluator.evaluate(ast, record)).toBe(tc.expected)
                     }
                 } else if (tc.expected_error_contains) {
-                    expect(() => match(tc.query, tc.data)).toThrow(tc.expected_error_contains)
+                    expect(() => match(tc.query, tc.data, null, { regexEngine })).toThrow(tc.expected_error_contains)
                 } else {
-                    expect(match(tc.query, tc.data)).toBe(tc.expected)
+                    expect(match(tc.query, tc.data, null, { regexEngine })).toBe(tc.expected)
                 }
             })
         }
@@ -42,16 +56,16 @@ function runMatcherTestSuite(fixtureName) {
 }
 
 describe('Matcher', () => {
-    runMatcherTestSuite('truthy.json')
-    runMatcherTestSuite('in.json')
-    runMatcherTestSuite('not.json')
-    runMatcherTestSuite('has.json')
-    runMatcherTestSuite('transformers.json')
-    runMatcherTestSuite('types.json')
-    runMatcherTestSuite('regex.json')
-    runMatcherTestSuite('like.json')
-    runMatcherTestSuite('date_datetime.json')
-    runMatcherTestSuite('values_allowlist.json')
+    // Each shared case runs with the RE2 engine and with the native opt-out.
+    // The shared data has only patterns that the two engines read the same way.
+    for (const [engineName, regexEngine] of [
+        ['RE2JS', RE2JS],
+        ['native', 'native'],
+    ]) {
+        for (const fixtureName of SHARED_FIXTURES) {
+            runMatcherTestSuite(fixtureName, regexEngine, engineName)
+        }
+    }
 
     describe('basic matching', () => {
         it('matches string equals', () => {
@@ -65,8 +79,8 @@ describe('Matcher', () => {
         })
 
         it('matches regex', () => {
-            expect(match("message~'hello.*'", { message: 'hello world' })).toBe(true)
-            expect(match("message~'hello.*'", { message: 'goodbye' })).toBe(false)
+            expect(match("message~'hello.*'", { message: 'hello world' }, null, { regexEngine: RE2JS })).toBe(true)
+            expect(match("message~'hello.*'", { message: 'goodbye' }, null, { regexEngine: RE2JS })).toBe(false)
         })
 
         it('matches nested JSON path', () => {

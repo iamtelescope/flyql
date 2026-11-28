@@ -3,6 +3,14 @@ title: Início Rápido Python
 description: Instalar e utilizar o FlyQL num projeto Python
 ---
 
+import { Code } from '@astrojs/starlight/components'
+import parseSnippet from '@snippets/python/getting_started/parse.py?raw'
+import generateSnippet from '@snippets/python/getting_started/generate_clickhouse.py?raw'
+import matchSnippet from '@snippets/python/getting_started/match.py?raw'
+import columnsSnippet from '@snippets/python/getting_started/columns.py?raw'
+import transformersSnippet from '@snippets/python/getting_started/transformers.py?raw'
+import parametersSnippet from '@snippets/python/getting_started/parameters.py?raw'
+
 ## Instalação
 
 O FlyQL para Python está disponível no PyPI:
@@ -17,101 +25,37 @@ Isto instala o pacote `flyql` juntamente com a sua dependência `google-re2`.
 
 ## Analisar uma Consulta
 
-```python
-from flyql import parse
-
-result = parse("status = 200 and active")
-print(result.root)
-```
+<Code code={parseSnippet.trim()} lang="python" />
 
 `parse()` devolve um objeto `ParseResult` com um nó `root` que representa a AST. Lança uma `ParserError` em caso de entrada inválida.
 
 ## Gerar SQL
 
-Utilize um gerador para transformar a AST numa cláusula WHERE parametrizada. Cada dialeto de base de dados tem o seu próprio gerador.
+Utilize um gerador para transformar a AST numa cláusula WHERE. Cada dialeto de base de dados tem o seu próprio gerador.
 
 ### ClickHouse
 
-```python
-from flyql import parse
-from flyql.generators.clickhouse.generator import to_sql_where
-from flyql.generators.clickhouse.column import Column
-
-result = parse("status >= 400 and host like 'prod%'")
-
-columns = {
-    "status": Column("status", False, "UInt32"),
-    "host": Column("host", False, "String"),
-}
-
-sql = to_sql_where(result.root, columns)
-print(sql)
-```
+<Code code={generateSnippet.trim()} lang="python" />
 
 Os geradores PostgreSQL e StarRocks seguem o mesmo padrão — importe de `flyql.generators.postgresql` ou `flyql.generators.starrocks` em vez disso.
 
 ## Correspondência em Memória
 
-Avalie uma consulta contra um registo de dados sem gerar SQL:
+Avalie uma consulta contra um registo de dados sem gerar SQL. O Python não inclui uma função auxiliar `match(query, data)` de nível superior (o Go e o JavaScript incluem) — utilize `Evaluator` diretamente:
 
-```python
-from flyql import parse
-from flyql.matcher import Evaluator, Record
-
-
-result = parse("status = 200 and active")
-
-data = {
-    "status": 200,
-    "active": True,
-    "host": "prod-api-01",
-}
-
-evaluator = Evaluator()
-matches = evaluator.evaluate(result.root, Record(data))
-print(f"Matches: {matches}")  # True
-```
+<Code code={matchSnippet.trim()} lang="python" />
 
 ## Analisar Expressões de Colunas
 
 Analise uma expressão de colunas em dados estruturados com segmentos, transformadores e aliases:
 
-```python
-from flyql.columns import parse, parse_to_json
-
-# Analisar colunas básicas (transformadores desativados por predefinição)
-parsed = parse("message, status")
-for col in parsed:
-    print(f"{col.name} (display: {col.display_name!r}, segments: {col.segments})")
-
-# Ativar transformadores via capabilities
-with_transforms = parse("message|chars(25) as msg, status", capabilities={"transformers": True})
-
-# Ou serializar diretamente para JSON para respostas de API
-json_str = parse_to_json("message, status|upper", capabilities={"transformers": True})
-print(json_str)
-```
+<Code code={columnsSnippet.trim()} lang="python" />
 
 ## Consultas Parametrizadas
 
 Utilize marcadores `$name` e `$1` e depois resolva-os em tempo de execução com `bind_params()`:
 
-```python
-from flyql import parse, bind_params
-from flyql.generators.clickhouse.generator import to_sql_where
-from flyql.generators.clickhouse.column import Column
-
-result = parse("status = $code and env = $env")
-bind_params(result.root, {"code": 200, "env": "prod"})
-
-columns = {
-    "status": Column("status", False, "UInt32"),
-    "env": Column("env", False, "String"),
-}
-
-sql = to_sql_where(result.root, columns)
-print(sql)
-```
+<Code code={parametersSnippet.trim()} lang="python" />
 
 Consulte [Parâmetros](/pt/syntax/parameters/) para a referência completa.
 
@@ -119,18 +63,7 @@ Consulte [Parâmetros](/pt/syntax/parameters/) para a referência completa.
 
 Analise uma consulta com transformadores e gere SQL:
 
-```python
-from flyql import parse
-from flyql.generators.clickhouse.generator import to_sql_where, Column
-
-# Analisar uma consulta com transformador
-result = parse("message|upper = 'ERROR'")
-
-# Gerar SQL para ClickHouse
-columns = {"message": Column("message", False, "String")}
-sql = to_sql_where(result.root, columns)
-print(sql)  # equals(upper(message), 'ERROR')
-```
+<Code code={transformersSnippet.trim()} lang="python" />
 
 Consulte [Transformadores](/pt/syntax/transformers/) para a referência completa da sintaxe.
 

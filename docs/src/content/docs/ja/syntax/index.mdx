@@ -32,8 +32,9 @@ FlyQL のクエリは、1 つ以上の条件を <FlyqlToken type="operator">and<
 
 - **単独のキー** — 演算子なしのキーは [truthy チェック](/ja/syntax/values/#truthyfalsy-式)として扱われます: <FlyqlCode code={`active`} inline />
 - **比較式** — 演算子付きのキーには、対応する値が必要です: <FlyqlCode code={`status = 200`} inline />
+- **キー名** — クォートなしのキーには、あらゆる文字体系の文字と数字に加えて、`_`、`-`、`:`、`/`、`@` とパス区切りの `.` を使えます: <FlyqlCode code={`имя = 'алиса'`} inline />。それ以外の文字を含む名前はクォートで囲んでください。[キー名に使える文字](/ja/syntax/nested-keys/#キー名に使える文字)を参照してください
 - **空白** — 演算子の前後のスペースは任意です: <FlyqlCode code={`status=200`} inline /> と <FlyqlCode code={`status = 200`} inline /> は同じ意味です
-- **標準の演算子優先順位** — <FlyqlToken type="operator">not</FlyqlToken> が最も強く結合し、次に <FlyqlToken type="operator">and</FlyqlToken>、最後に <FlyqlToken type="operator">or</FlyqlToken>（SQL、Python、JavaScript、Go と同じ）: <FlyqlCode code={`a = 1 or b = 2 and c = 3`} inline /> は <FlyqlCode code={`a = 1 or (b = 2 and c = 3)`} inline /> として parse されます
+- **標準の演算子優先順位** — <FlyqlToken type="operator">not</FlyqlToken> が最も強く結合し、次に <FlyqlToken type="operator">and</FlyqlToken>、最後に <FlyqlToken type="operator">or</FlyqlToken>（SQL、Python、JavaScript、Go と同じ）: <FlyqlCode code={`a = 1 or b = 2 and c = 3`} inline /> は <FlyqlCode code={`a = 1 or (b = 2 and c = 3)`} inline /> として解析されます
 - **括弧** — デフォルトの優先順位を上書きするには <FlyqlToken type="operator">( )</FlyqlToken> を使います: <FlyqlCode code={`(a = 1 or b = 2) and c = 3`} inline />
 
 ## 構文セクション
@@ -43,9 +44,9 @@ FlyQL のクエリは、1 つ以上の条件を <FlyqlToken type="operator">and<
 - [パターンマッチ](/ja/syntax/pattern-matching/) — regex（<FlyqlToken type="operator">{'~'}</FlyqlToken>、<FlyqlToken type="operator">{'!~'}</FlyqlToken>）と SQL ワイルドカード（<FlyqlToken type="operator">{'%'}</FlyqlToken>、<FlyqlToken type="operator">{'_'}</FlyqlToken>）を使う <FlyqlToken type="operator">like</FlyqlToken>/<FlyqlToken type="operator">ilike</FlyqlToken>
 - [リスト](/ja/syntax/lists/) — リスト値に対する <FlyqlToken type="operator">in</FlyqlToken> と <FlyqlToken type="operator">not in</FlyqlToken>
 - [包含チェック](/ja/syntax/operators/#包含チェック) — 部分文字列、キー存在、要素所属を判定する <FlyqlToken type="operator">has</FlyqlToken> と <FlyqlToken type="operator">not has</FlyqlToken>
-- [値と式](/ja/syntax/values/) — truthy/falsy、文字列、数値、真偽値、null、カラム、配列、時間関数
+- [値と型](/ja/syntax/values/) — truthy/falsy、文字列、数値、真偽値、null、カラム、配列、テンポラル関数
 - [ネストしたキー](/ja/syntax/nested-keys/) — ドット区切りパスとクォート付きキーセグメント
 - [パラメータ](/ja/syntax/parameters/) — `bindParams()` で実行時に解決される `$name` と `$1` のプレースホルダ
-- [予約語](/ja/syntax/reserved-words/) — キーワードと同名のカラムとクォートが必要なケース
-- [日付](/ja/syntax/dates/) — 文字列リテラルでの日付比較と、時間関数を使うべきケース
+- [予約語](/ja/syntax/reserved-words/) — キーワードと同名のカラム（<FlyqlToken type="operator">not</FlyqlToken>、<FlyqlToken type="operator">has</FlyqlToken>、<FlyqlToken type="operator">in</FlyqlToken> など）の使い方と、クォートが必要なケース
+- [日付](/ja/syntax/dates/) — 文字列リテラルでの日付比較と、テンポラル関数を使うべきケース
 - [クエリレシピ](/ja/syntax/recipes/) — Python・Go・JavaScript の完全な parse → generate → run 例を備えた、よくあるクエリパターン

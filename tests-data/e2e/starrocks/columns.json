@@ -17,6 +17,11 @@
       "type": "BIGINT",
       "values": null
     },
+    "город": {
+      "name": "город",
+      "type": "STRING",
+      "values": null
+    },
     "price": {
       "name": "price",
       "type": "FLOAT",

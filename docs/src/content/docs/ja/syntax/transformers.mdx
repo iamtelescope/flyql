@@ -34,7 +34,7 @@ transformer は左から右へ適用されます。まず <FlyqlToken type="tran
 | `int` | 整数 |
 | `float` | 浮動小数点数 |
 | `bool` | 真偽値 |
-| `array` | 値の配列。所属チェックには <FlyqlToken type="operator">has</FlyqlToken> を使います |
+| `array` | 値の配列（所属チェックには <FlyqlToken type="operator">has</FlyqlToken> 演算子を使います） |
 
 ## 組み込み Transformers
 
@@ -47,7 +47,7 @@ transformer は左から右へ適用されます。まず <FlyqlToken type="tran
 
 ## 方言ごとの SQL 出力
 
-transformer は方言ごとの SQL 関数呼び出しを生成します。チェーンされた transformer はネストした呼び出しになり、最も内側から評価されます。
+transformer は方言ごとの SQL 関数呼び出しを生成します。チェーンされた transformer は、ネストした呼び出しになります（最初の transformer が最も内側です）。
 
 **単一 transformer:** <FlyqlCode code={`status|upper = "ERROR"`} inline />
 
@@ -75,11 +75,11 @@ transformer は方言ごとの SQL 関数呼び出しを生成します。チェ
 
 ## 型エラー
 
-チェーン内に型互換のない transformer がある場合、editor はエラーを表示します。
+チェーン内に型互換のない transformer がある場合、エディタはエラーを表示します。
 
 <FlyqlCode code={`message|len|upper`} />
 
-これは <FlyqlToken type="transformer">len</FlyqlToken> が `int` を返す一方、<FlyqlToken type="transformer">upper</FlyqlToken> が `string` 入力を必要とするため失敗します。editor には "len outputs int, upper requires string input" と表示されます。
+これは <FlyqlToken type="transformer">len</FlyqlToken> が `int` を返す一方、<FlyqlToken type="transformer">upper</FlyqlToken> が `string` 入力を必要とするため失敗します。エディタには「len outputs int, upper requires string input」と表示されます。
 
 ## 例
 
@@ -91,13 +91,16 @@ transformer は方言ごとの SQL 関数呼び出しを生成します。チェ
 
 ## Transformers と Renderers の違い
 
-Transformers はエイリアスの**前**に実行され、flyql が SQL に出力する値やマッチング対象の値を変更します。[Renderers](/syntax/renderers/) はエイリアスの**後**に実行され、生成される SQL や matcher の結果に影響を与えることなく表示メタデータを付与します。「この値を大文字にして返したい」場合は transformer を使います。「このカラムをアプリでクリック可能なリンクとして表示したい」場合は renderer を使います。
+Transformers はエイリアスの**前**に実行され、flyql が SQL に出力する値やマッチング対象の値を変更します。
+[Renderers](/ja/syntax/renderers/) はエイリアスの**後**に実行され、生成される SQL や matcher の結果に影響を与えることなく表示メタデータを付与します。
+「この値を大文字にして返したい」場合は transformer を使います。
+「このカラムをアプリでクリック可能なリンクとして表示したい」場合は renderer を使います。
 
 | 観点                      | Transformer          | Renderer             |
 | ------------------------- | -------------------- | -------------------- |
 | 構文上の位置              | エイリアスの前       | エイリアスの**後**   |
-| 生成される SQL に影響     | はい                 | **いいえ**           |
-| matcher の出力に影響      | はい                 | **いいえ**           |
+| 生成される SQL に影響     | あり                 | **なし**             |
+| matcher の出力に影響      | あり                 | **なし**             |
 | デフォルトレジストリ      | 4 つの組み込み       | 空                   |
 
-エイリアス後のパイプ構文については [Renderers](/syntax/renderers/) を、登録 API については [Custom Renderers](/advanced/custom-renderers/) を参照してください。
+エイリアス後のパイプ構文については [Renderers](/ja/syntax/renderers/) を、登録 API については [カスタム Renderers](/ja/advanced/custom-renderers/) を参照してください。

@@ -8,6 +8,7 @@ import SqlExamplesTable from '../../../../components/SqlExamplesTable.astro'
 import { rows as basicExamples } from '../../../../snippets/sql/clickhouse/basic-examples.js'
 import { rows as booleanOperators } from '../../../../snippets/sql/clickhouse/boolean-operators.js'
 import { rows as listMembership } from '../../../../snippets/sql/clickhouse/list-membership.js'
+import { rows as truthyChecks } from '../../../../snippets/sql/clickhouse/truthy-checks.js'
 import { rows as containment } from '../../../../snippets/sql/clickhouse/containment.js'
 import { rows as jsonNative } from '../../../../snippets/sql/clickhouse/json-native.js'
 import { rows as jsonString } from '../../../../snippets/sql/clickhouse/json-string.js'
@@ -15,19 +16,32 @@ import { rows as mapColumns } from '../../../../snippets/sql/clickhouse/map-colu
 import { rows as arrayColumns } from '../../../../snippets/sql/clickhouse/array-columns.js'
 import { rows as transformers } from '../../../../snippets/sql/clickhouse/transformers.js'
 
-O SQL do ClickHouse usa nomes de colunas sem aspas, `match()` para regex e `LIKE` para wildcards.
+O SQL do ClickHouse usa nomes de colunas sem aspas, `match()` para regex e `LIKE` para curingas.
+
+Um nome de coluna só fica sem aspas se for um identificador simples do ClickHouse: letras ASCII, dígitos ASCII e `_`, sem dígito no início. Todos os outros nomes são colocados entre crases, com cada crase embutida duplicada. Isso inclui nomes com letras não ASCII: a coluna `имя` é emitida como `` `имя` ``.
 
 ## Exemplos Básicos
 
-<SqlExamplesTable rows={basicExamples} />
+<SqlExamplesTable rows={basicExamples} sqlHeader="SQL gerado" />
 
 ## Operadores Booleanos
 
-<SqlExamplesTable rows={booleanOperators} />
+<SqlExamplesTable rows={booleanOperators} sqlHeader="SQL gerado" />
 
 ## Pertencimento a Listas
 
-<SqlExamplesTable rows={listMembership} />
+<SqlExamplesTable rows={listMembership} sqlHeader="SQL gerado" />
+
+## Verificações Truthy
+
+Uma referência de coluna sem operador (`active`, `not active`) gera SQL sensível ao tipo — não existe uma única expressão "é truthy", porque o que conta como falsy difere conforme o tipo da coluna.
+
+<SqlExamplesTable
+    rows={truthyChecks}
+    sqlHeader="SQL gerado"
+    metaHeader="Tipo da Coluna"
+    metaLabels={['String', 'Int / Float', 'Bool', 'Date', 'String negada']}
+/>
 
 ## Contenção (`has` / `not has`)
 
@@ -35,8 +49,18 @@ O operador <FlyqlToken type="operator">has</FlyqlToken> gera SQL diferente depen
 
 <SqlExamplesTable
     rows={containment}
+    sqlHeader="SQL gerado"
     metaHeader="Tipo da Coluna"
-    metaLabels={["String", "String (negado)", "Array", "Array (negado)", "Map", "Map (negado)", "JSON Nativo", "JSON String"]}
+    metaLabels={[
+        'String',
+        'String (negado)',
+        'Array',
+        'Array (negado)',
+        'Map',
+        'Map (negado)',
+        'JSON Nativo',
+        'JSON String',
+    ]}
 />
 
 ## Colunas JSON
@@ -47,37 +71,36 @@ O ClickHouse suporta dois tipos de colunas JSON com saída SQL diferente.
 
 Colunas declaradas como `JSON` usam notação de ponto com segmentos entre crases:
 
-<SqlExamplesTable rows={jsonNative} />
+<SqlExamplesTable rows={jsonNative} sqlHeader="SQL gerado" />
 
 ### Tipo JSON String
 
-Colunas que armazenam JSON como string (ex.: tipo `String` com conteúdo JSON) usam funções `JSONExtract` envolvidas em `multiIf` para verificação de tipo:
+Colunas que armazenam JSON como string (declaradas com o tipo bruto sintético `jsonstring`) usam funções `JSONExtract` envolvidas em `multiIf` para verificação de tipo:
 
-<SqlExamplesTable rows={jsonString} />
+<SqlExamplesTable rows={jsonString} sqlHeader="SQL gerado" />
 
 ## Colunas Map
 
 Colunas Map usam notação de colchetes com funções `equals()`/`notEquals()`:
 
-<SqlExamplesTable rows={mapColumns} />
+<SqlExamplesTable rows={mapColumns} sqlHeader="SQL gerado" />
 
 ## Colunas Array
 
-Os índices de array do FlyQL são 0-baseados; o gerador ClickHouse adiciona 1 ao emitir SQL porque os arrays do ClickHouse são indexados a partir de 1 na camada SQL:
+Os índices de array do FlyQL são baseados em 0; o gerador ClickHouse adiciona 1 ao emitir SQL porque os arrays do ClickHouse são indexados a partir de 1 na camada SQL:
 
-<SqlExamplesTable rows={arrayColumns} />
+<SqlExamplesTable rows={arrayColumns} sqlHeader="SQL gerado" />
 
 ### Configuração de Colunas
 
-{/* TODO: native-speaker review */}
 Colunas text/varchar cujo conteúdo é JSON válido são declaradas com o tipo bruto sintético `jsonstring`:
 
 ```go
 // Go
 columns := map[string]*clickhouse.Column{
     "message": clickhouse.NewColumn(clickhouse.ColumnDef{Name: "message", Type: "String"}),
-    "data":    clickhouse.NewColumn(clickhouse.ColumnDef{Name: "data", Type: "JSON"}),      // JSON nativo
-    "log":     clickhouse.NewColumn(clickhouse.ColumnDef{Name: "log", Type: "jsonstring"}),       // JSON string
+    "data":    clickhouse.NewColumn(clickhouse.ColumnDef{Name: "data", Type: "JSON"}),       // native JSON
+    "log":     clickhouse.NewColumn(clickhouse.ColumnDef{Name: "log", Type: "jsonstring"}),  // JSON-in-text
 }
 ```
 
@@ -85,8 +108,8 @@ columns := map[string]*clickhouse.Column{
 // JavaScript
 const columns = {
     message: newColumn({ name: "message", type: "String" }),
-    data:    newColumn({ name: "data", type: "JSON" }),      // JSON nativo
-    log:     newColumn({ name: "log", type: "jsonstring" }),       // JSON string
+    data:    newColumn({ name: "data", type: "JSON" }),        // native JSON
+    log:     newColumn({ name: "log", type: "jsonstring" }),    // JSON-in-text
 }
 ```
 
@@ -94,4 +117,4 @@ const columns = {
 
 Transformadores geram chamadas de funções específicas do ClickHouse:
 
-<SqlExamplesTable rows={transformers} />
+<SqlExamplesTable rows={transformers} sqlHeader="SQL gerado" />

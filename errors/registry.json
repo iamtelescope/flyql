@@ -377,7 +377,17 @@
         "re2_missing": {
           "name": "ERR_RE2_MISSING",
           "message": "regex matching requires the [re2] extra",
-          "description": "Raised by flyql.matcher.Evaluator when evaluating a regex (~) or LIKE pattern without the optional google-re2 dependency. Install with `pip install flyql[re2]`. Python-only: JS uses native RegExp and Go uses stdlib regexp, both of which are always available in their runtime."
+          "description": "Raised by flyql.matcher.Evaluator when evaluating a regex (~) or LIKE pattern without the optional google-re2 dependency. Install with `pip install flyql[re2]`. Python-only: Go uses stdlib regexp, which is always available, and JavaScript has its own code (regex_engine_missing)."
+        },
+        "regex_engine_missing": {
+          "name": "ERR_REGEX_ENGINE_MISSING",
+          "message": "regex matching requires a regex engine",
+          "description": "Raised by the JavaScript matcher when it evaluates a regex (~ or !~) and no regex engine is configured. Pass a linear-time engine such as RE2JS in the `regexEngine` option of Evaluator or match(), or pass 'native' to use the built-in RegExp, which is not safe for untrusted patterns. There is no silent fallback to RegExp. JavaScript-only: Go uses stdlib regexp and Python has its own code (re2_missing). LIKE and ILIKE do not need an engine."
+        },
+        "like_work_limit_exceeded": {
+          "name": "ERR_LIKE_WORK_LIMIT_EXCEEDED",
+          "message": "LIKE matching exceeded the work limit",
+          "description": "Raised by the JavaScript matcher when one LIKE or ILIKE comparison uses more character comparisons than the `maxLikeSteps` option of Evaluator or match() permits (default 10000000). Only a pattern segment that mixes literal text and `_` between two `%` (for example `%a_b%`) can reach the limit; all other patterns match in linear time and are not limited. Pass `maxLikeSteps: 0` to remove the limit. JavaScript-only: the Python matcher evaluates LIKE with RE2 and the Go matcher with stdlib regexp, and both are linear."
         }
       }
     }

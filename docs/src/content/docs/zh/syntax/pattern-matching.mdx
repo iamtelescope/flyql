@@ -1,6 +1,6 @@
 ---
 title: 模式匹配
-description: FlyQL 中的正则与通配匹配
+description: FlyQL 中的正则与通配符匹配
 ---
 
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
@@ -8,26 +8,54 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
 ## 正则匹配
 
-使用 <FlyqlToken type="operator">{'~'}</FlyqlToken> 将值与正则表达式匹配，使用 <FlyqlToken type="operator">{'!~'}</FlyqlToken> 表示不匹配：
+使用 <FlyqlToken type="operator">{'~'}</FlyqlToken> 将值与正则匹配，使用 <FlyqlToken type="operator">{'!~'}</FlyqlToken> 对匹配取反：
 
 <FlyqlCode code={`message ~ "error.*timeout"`} />
 <FlyqlCode code={`path !~ "^/health"`} />
 
 | 操作符 | 含义 |
 |--------|------|
-| <FlyqlToken type="operator">{'~'}</FlyqlToken> | 值匹配正则 |
-| <FlyqlToken type="operator">{'!~'}</FlyqlToken> | 值不匹配正则 |
+| <FlyqlToken type="operator">{'~'}</FlyqlToken> | 值匹配正则模式 |
+| <FlyqlToken type="operator">{'!~'}</FlyqlToken> | 值不匹配正则模式 |
 
-### 正则语法
+### 正则模式语法
 
-正则语法依赖具体后端：
+正则语法取决于目标后端：
 
-- **ClickHouse**：使用 `match()`，采用 RE2 语法
-- **PostgreSQL**：使用 <FlyqlToken type="operator">{'~'}</FlyqlToken> 和 <FlyqlToken type="operator">{'!~'}</FlyqlToken>，采用 POSIX 正则
-- **StarRocks**：使用 `regexp` 函数
-- **内存匹配器**：使用宿主语言的正则引擎（Go `regexp`、Python `re2`、JS `RegExp`）
+- **ClickHouse** — 使用 `match()` 函数（RE2 语法）
+- **PostgreSQL** — 使用 <FlyqlToken type="operator">{'~'}</FlyqlToken> 和 <FlyqlToken type="operator">{'!~'}</FlyqlToken> 操作符（POSIX 正则）
+- **StarRocks** — 使用 `regexp` 函数
+- **内存匹配器** — 使用宿主语言的正则引擎：
+  - Go：标准库 `regexp`（基于 RE2，始终可用）
+  - Python：通过可选的 `[re2]` extra 安装的 `google-re2`（`~` 和 LIKE 操作符需要它；否则会抛出 `ERR_RE2_MISSING`）
+  - JavaScript：你通过 `regexEngine` 选项选择的引擎。没有默认引擎；参见 [JavaScript 正则引擎](#javascript-正则引擎)
 
-当正则中包含空格或特殊字符时，应使用引号：
+  可移植的模式应避免使用反向引用和前瞻。在全部三种语言中，RE2 引擎都会拒绝这两者。只有 JavaScript 的 `'native'` 引擎接受它们。
+
+### JavaScript 正则引擎
+
+JavaScript 内置的 `RegExp` 会回溯。像 `(a+)+$` 这样一个很短的模式就可能长时间阻塞事件循环，因此对于来自用户的模式，`RegExp` 并不安全。正因如此，JavaScript 匹配器没有默认的正则引擎：你需要通过 `match()` 或 `Evaluator` 的 `regexEngine` 选项来选择一个。没有该选项时，<FlyqlToken type="operator">{'~'}</FlyqlToken> 和 <FlyqlToken type="operator">{'!~'}</FlyqlToken> 会抛出 `FlyqlError`（错误码 `regex_engine_missing`）。不会静默回退到 `RegExp`。其他所有操作符（包括 `like` 和 `ilike`）无需引擎即可工作。
+
+推荐的引擎是 RE2，它的匹配时间是线性的。它与 Python 和 Go 匹配器使用的正则方言相同。FlyQL 不依赖任何 RE2 包：请自行安装一个并传入。[`re2js`](https://www.npmjs.com/package/re2js) 是一个纯 JavaScript 移植版，可在 Node.js 和浏览器中运行：
+
+```javascript
+import { RE2JS } from 're2js'
+import { match, Evaluator } from 'flyql/matcher'
+
+match('message ~ "error.*timeout"', data, null, { regexEngine: RE2JS })
+
+const evaluator = new Evaluator({ regexEngine: RE2JS })
+```
+
+`regexEngine` 接受以下值之一：
+
+| 值 | 用途 |
+|----|------|
+| 带有 `compile(pattern)` 函数的 RE2 实现，例如 `RE2JS` | 推荐。线性时间，对来自用户的模式是安全的。 |
+| 函数 `(pattern, flags) => compiled` | 用于其他引擎。`flags` 包含字母 `i`、`m`、`s`、`u` 中的零个或多个。`compiled` 必须带有一个在整个文本中搜索的 `test(text)` 函数。[`re2`](https://www.npmjs.com/package/re2) 原生插件的示例：`(pattern, flags) => new RE2(pattern, flags)`。 |
+| `'native'` | 选择退出：使用内置的 `RegExp`。仅当你信任模式的来源时才使用它。 |
+
+当模式中包含空格或特殊字符时，请为它加上引号：
 
 <FlyqlCode code={`message ~ "connection (refused|reset)"`} />
 <FlyqlCode code={`host ~ "^prod-[0-9]+"`} />
@@ -36,16 +64,16 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
 你可以在模式开头使用 `(?...)` 语法添加内联标志来改变正则行为。FlyQL 支持三个在所有后端都通用的标志：
 
-#### `(?i)` — 忽略大小写
+#### `(?i)` — 不区分大小写
 
-让模式匹配时不区分大小写：
+让模式在匹配时不区分字母大小写：
 
 <FlyqlCode code={`message ~ "(?i)error"`} />
 <FlyqlCode code={`level ~ "(?i)^(warn|error|fatal)$"`} />
 
 `(?i)error` 会匹配 "Error"、"ERROR"、"error" 等。
 
-#### `(?m)` — 多行模式
+#### `(?m)` — 多行
 
 使 `^` 和 `$` 匹配每一**行**的开头和结尾，而不是整个字符串的开头和结尾：
 
@@ -70,24 +98,24 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
 #### 后端支持情况
 
-所有三个标志在每个 FlyQL 后端中都受支持：
+全部三个标志在每个 FlyQL 后端中都可用：
 
 | 后端 | `(?i)` | `(?m)` | `(?s)` |
 |------|--------|--------|--------|
-| **ClickHouse** | Yes | Yes | Yes |
-| **PostgreSQL** | Yes | Yes | Yes |
-| **StarRocks** | Yes | Yes | Yes |
-| **Go matcher** | Yes | Yes | Yes |
-| **Python matcher** | Yes | Yes | Yes |
-| **JavaScript matcher** | Yes | Yes | Yes |
+| **ClickHouse** | 支持 | 支持 | 支持 |
+| **PostgreSQL** | 支持 | 支持 | 支持 |
+| **StarRocks** | 支持 | 支持 | 支持 |
+| **Go 匹配器** | 支持 | 支持 | 支持 |
+| **Python 匹配器** | 支持 | 支持 | 支持 |
+| **JavaScript 匹配器** | 支持 | 支持 | 支持 |
 
-可以将忽略大小写与否定结合使用，以不区分大小写地排除特定模式：
+可以将不区分大小写的匹配与取反结合使用，从而不论大小写地排除模式：
 
 <FlyqlCode code={`message ~ "(?i)error" and message !~ "(?i)warning"`} />
 
 ## LIKE 匹配
 
-使用 <FlyqlToken type="operator">like</FlyqlToken> 和 <FlyqlToken type="operator">ilike</FlyqlToken> 进行 SQL 风格的通配符模式匹配：
+使用 <FlyqlToken type="operator">like</FlyqlToken> 和 <FlyqlToken type="operator">ilike</FlyqlToken> 进行带通配符的 SQL 风格模式匹配：
 
 <FlyqlCode code={`host like 'prod%'`} />
 <FlyqlCode code={`service like 'api-%'`} />
@@ -107,7 +135,7 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 | 通配符 | 含义 | 示例 | 匹配 |
 |--------|------|------|------|
 | `%` | 任意字符序列（包括空序列） | <FlyqlCode code={`host like 'prod%'`} inline /> | `prod`、`prod-1`、`production` |
-| `_` | 精确匹配一个字符 | <FlyqlCode code={`code like 'E__'`} inline /> | `E01`、`Exx`，但不匹配 `E1` 或 `Error` |
+| `_` | 恰好一个字符 | <FlyqlCode code={`code like 'E__'`} inline /> | `E01`、`Exx`，但不匹配 `E1` 或 `Error` |
 
 通配符可以出现在模式的任何位置——开头、中间、末尾或组合使用：
 
@@ -117,7 +145,7 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
 ### 转义通配符
 
-要匹配字面的 `%` 或 `_`，用反斜杠转义：
+要匹配字面的 `%` 或 `_`，请用反斜杠转义：
 
 <FlyqlCode code={`value like '100\\%'`} />
 <FlyqlCode code={`col like 'foo\\_bar'`} />
@@ -131,7 +159,7 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 <FlyqlCode code={`message ilike '%error%'`} />
 <FlyqlCode code={`host not ilike 'TEST%'`} />
 
-### LIKE 与正则的区别
+### LIKE 与正则
 
 | 用途 | 语法 | 示例 |
 |------|------|------|
@@ -139,15 +167,33 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 | 包含 | <FlyqlCode code={`key like '%word%'`} inline /> | <FlyqlCode code={`msg like '%error%'`} inline /> |
 | 复杂模式 | <FlyqlCode code={`key ~ "pattern"`} inline /> | <FlyqlCode code={`host ~ "^prod-[0-9]+"`} inline /> |
 
-简单通配符匹配用 <FlyqlToken type="operator">like</FlyqlToken>。需要字符类、交替或其他高级模式时，使用正则 (<FlyqlToken type="operator">{'~'}</FlyqlToken>)。
+简单的通配符匹配请使用 <FlyqlToken type="operator">like</FlyqlToken>。需要字符类、多选分支或其他高级模式时，请使用正则（<FlyqlToken type="operator">{'~'}</FlyqlToken>）。
 
 ### 后端支持
 
-所有 SQL 后端（ClickHouse、PostgreSQL、StarRocks）均生成原生的 `LIKE` / `ILIKE` / `NOT LIKE` / `NOT ILIKE` SQL 操作符。内存匹配器会在内部将模式转换为正则表达式。
+所有 SQL 后端（ClickHouse、PostgreSQL、StarRocks）均生成原生的 `LIKE` / `ILIKE` / `NOT LIKE` / `NOT ILIKE` SQL 操作符。在 Python 和 Go 中，内存匹配器会在内部将模式转换为正则（两者都使用 RE2 引擎）。JavaScript 匹配器不使用 `RegExp` 处理 `LIKE`：它有自己的匹配器，不会回溯，因此含有大量 `%` 通配符的模式不会阻塞事件循环，参见 [JavaScript LIKE 工作量上限](#javascript-like-工作量上限)。`LIKE` 不需要正则引擎。JavaScript 中的 `~` 和 `!~` 操作符使用你选择的引擎，参见 [JavaScript 正则引擎](#javascript-正则引擎)。
 
 :::note
 StarRocks `ILIKE` 需要 2.5 或更高版本。
 :::
+
+### JavaScript LIKE 工作量上限
+
+JavaScript 匹配器在每个 `%` 处拆分模式，并从左到右依次搜索各个部分。对于几乎所有模式，工作量与值的长度加上模式的长度成线性关系。这包括其中每个部分只含字面文本或只含 `_` 的模式，例如 `%error%`、`api-%-prod` 或 `E__`，也包括所有不含 `%` 的模式。
+
+有一类模式可能需要更多的工作量：位于两个 `%` 之间、混合了字面文本和 `_` 的部分（例如 `%a_b%`），并且其文本在值中多次出现。匹配器会统计这种搜索中的字符比较次数。当对一个值的一次比较所用的次数超过 `maxLikeSteps` 时，匹配器会抛出 `FlyqlError`（错误码 `like_work_limit_exceeded`），因此来自用户的模式不会阻塞事件循环。默认值是 `DEFAULT_MAX_LIKE_STEPS`，即 10,000,000，相当于几十毫秒的工作量。常见的模式和值远远达不到这个上限。
+
+通过 `match()` 或 `Evaluator` 的 `maxLikeSteps` 选项设置该上限。零或更小的值会取消该上限；仅当你信任模式的来源时才这样做。
+
+```javascript
+import { match, DEFAULT_MAX_LIKE_STEPS } from 'flyql/matcher'
+
+match("message like '%a_b%'", data) // limit: DEFAULT_MAX_LIKE_STEPS
+match("message like '%a_b%'", data, null, { maxLikeSteps: 100_000 }) // lower limit
+match("message like '%a_b%'", data, null, { maxLikeSteps: 0 }) // no limit
+```
+
+Python 和 Go 匹配器使用 RE2 引擎对 `LIKE` 求值，该引擎是线性的，因此没有这样的选项。
 
 ## 示例
 

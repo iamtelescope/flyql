@@ -3,6 +3,7 @@ import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import { match } from 'flyql/matcher'
+import { RE2JS } from 're2js'
 import { parse } from 'flyql/core'
 import { generateWhere as chGenerateWhere, newColumn as chNewColumn } from 'flyql/generators/clickhouse'
 import { generateWhere as srGenerateWhere, newColumn as srNewColumn } from 'flyql/generators/starrocks'
@@ -163,7 +164,7 @@ describe('Cyrillic Matcher E2E', () => {
                 error: '',
             }
             try {
-                const matchedIds = rows.filter((row) => match(flyql, row)).map((row) => row.id)
+                const matchedIds = rows.filter((row) => match(flyql, row, null, { regexEngine: RE2JS })).map((row) => row.id)
                 result.returned_ids = matchedIds
                 const sortedMatched = [...matchedIds].sort()
                 const sortedExpected = [...expectedIds].sort()

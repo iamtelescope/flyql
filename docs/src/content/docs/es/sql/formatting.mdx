@@ -1,11 +1,11 @@
 ---
 title: Salida formateada
-description: Formato de espacios en blanco opcional para cláusulas WHERE y SELECT en ClickHouse, PostgreSQL y StarRocks
+description: Formato opcional con espacios en blanco para las cláusulas WHERE y SELECT en ClickHouse, PostgreSQL y StarRocks
 ---
 
 import { Tabs, TabItem, Code } from '@astrojs/starlight/components'
 
-Los generadores emiten SQL de una sola línea por defecto. Para vistas previas legibles y registros de depuración, `format: true` divide las cláusulas WHERE en los operadores booleanos y pone una columna por línea en SELECT. La salida difiere únicamente en espacios en blanco — mismos paréntesis, misma semántica, mismo resultado al ejecutarse.
+Los generadores emiten SQL de una sola línea por defecto. Para vistas previas legibles y logs de depuración, `format: true` divide las cláusulas WHERE en los operadores booleanos y pone una columna por línea en SELECT. La salida solo difiere de la salida sin formato en los espacios en blanco — mismos paréntesis, misma semántica, mismo resultado al ejecutarse.
 
 ## Opciones
 
@@ -13,13 +13,13 @@ Tres opciones, idénticas en Python, Go y JS (con la convención de nombres de c
 
 | Campo | Por defecto | Descripción |
 | --- | --- | --- |
-| `format` / `Format` | `false` | Activar el formateo. |
-| `indent_char` / `IndentChar` / `indentChar` | `" "` | Carácter usado para una unidad de sangrado. |
-| `indent_count` / `IndentCount` / `indentCount` | `2` | Cuántos `indent_char` componen una unidad. |
+| `format` / `Format` | `false` | Activa el formato. |
+| `indent_char` / `IndentChar` / `indentChar` | `" "` | El carácter que se usa para una unidad de sangrado. |
+| `indent_count` / `IndentCount` / `indentCount` | `2` | Cuántos `indent_char` forman una unidad. |
 
-Un `indent_count` negativo se limita a `0` en todos los ports; cero produce salida multilínea sin sangrado.
+Un `indent_count` negativo se limita a `0` en todas las implementaciones; cero produce una salida multilínea sin sangrado.
 
-## Llamando a los generadores formateados
+## Llamar a los generadores con formato
 
 <Tabs syncKey="lang">
 <TabItem label="Python">
@@ -94,7 +94,7 @@ console.log(generateSelect('a, b, count', columns, null, options).sql)
 
 ## Cómo se divide WHERE
 
-Las hojas nunca se dividen. Los pares atómicos (`a AND b`) permanecen en una sola línea. Las divisiones se producen en cualquier composición que contenga operadores anidados o hijos multilínea.
+Las hojas nunca se dividen. Los pares de hojas atómicas (`a AND b`) permanecen en una sola línea. Las divisiones se producen en cualquier composición que contenga operadores anidados o hijos multilínea.
 
 ### Par atómico — permanece en línea
 
@@ -104,7 +104,7 @@ Las hojas nunca se dividen. Los pares atómicos (`a AND b`) permanecen en una so
 a = 1 AND b = 2
 ```
 
-### Precedencia mixta — corte en el operador de menor precedencia
+### Precedencia mixta — división en el operador de menor precedencia
 
 **Entrada:** `a = 1 and b = 2 or count = 3`
 
@@ -113,7 +113,7 @@ a = 1 AND b = 2
 OR count = 3
 ```
 
-### Paréntesis forzado, cuerpo de una línea — paréntesis permanece en línea
+### Paréntesis forzado, cuerpo de una línea — el paréntesis permanece en línea
 
 **Entrada:** `a = 1 and (b = 2 or count = 3)`
 
@@ -122,7 +122,7 @@ a = 1
 AND (b = 2 OR count = 3)
 ```
 
-### Paréntesis forzado, cuerpo multilínea — paréntesis se expande a varias líneas
+### Paréntesis forzado, cuerpo multilínea — el paréntesis se expande en varias líneas
 
 **Entrada:** `a = 1 and (b = 2 or (count = 3 and status = 4))`
 
@@ -147,7 +147,7 @@ NOT (
 
 ## Cómo se divide SELECT
 
-SELECT coloca la primera columna a ras de izquierda (el llamador antepone `SELECT`) y sangra el resto una unidad. Estilo de coma final, sin coma tras la última columna.
+SELECT coloca la primera columna alineada a la izquierda (el llamador antepone `SELECT`) y sangra el resto una unidad. Usa el estilo de coma final, sin coma después de la última columna.
 
 **Entrada:** `message, count, price, active, created_at`
 
@@ -161,6 +161,6 @@ message,
 
 ## Garantía semántica
 
-La salida formateada difiere de la sin formatear solo en espacios en blanco — la estructura de paréntesis es idéntica, los operadores son idénticos, los valores son idénticos. El formateador nunca añade ni elimina paréntesis. Los fragmentos SQL internos (`multiIf(...)`, `ago(...)`, expresiones emitidas por transformadores, acceso por ruta JSON/map) se transmiten sin cambios.
+La salida formateada solo difiere de la salida sin formato en los espacios en blanco — la estructura de paréntesis es idéntica, los operadores son idénticos, los valores son idénticos. El formateador nunca añade ni elimina paréntesis. Los fragmentos SQL internos (`multiIf(...)`, `ago(...)`, expresiones emitidas por transformers, acceso por ruta JSON/map) pasan sin cambios.
 
-La forma del árbol dicta la disposición visual, no el formato original del código fuente. Las cadenas de igual precedencia como `a AND b AND c` se aplanan, porque el parser no preserva paréntesis del usuario alrededor de grupos equivalentes por asociatividad.
+La forma del árbol dicta la disposición visual, no el formato original del texto de origen. Las cadenas de igual precedencia como `a AND b AND c` se aplanan, porque el parser no conserva los paréntesis del usuario alrededor de grupos equivalentes por asociatividad.

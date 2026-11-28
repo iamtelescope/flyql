@@ -68,6 +68,22 @@ def _quote_alias(alias: str) -> str:
     return f"`{escaped}`"
 
 
+def _quote_identifier(name: str) -> str:
+    """Quote one StarRocks identifier. Embedded backticks are doubled, so the
+    name cannot close the quoted identifier."""
+    escaped = name.replace("`", "``")
+    return f"`{escaped}`"
+
+
+def _quote_struct_path(path: List[str]) -> str:
+    """Quote each STRUCT field of a key path and join them with dots.
+
+    The path segments come from the query text (a quoted segment can hold any
+    character), so each segment must be quoted separately.
+    """
+    return ".".join(_quote_identifier(part) for part in path)
+
+
 JSON_KEY_PATTERN = re.compile(r"^[a-zA-Z_][.a-zA-Z0-9_-]*$")
 
 ESCAPE_CHARS_MAP = {
@@ -218,8 +234,8 @@ def truthy_expression_to_sql_where(
             return f"(array_length({col_id}) >= {sql_index} AND " f"{leaf_expr} != '')"
         elif column.flyql_type == Type.Struct:
             struct_path = expression.key.segments[1:]
-            struct_column = "`.`".join(struct_path)
-            leaf_expr = f"{col_id}.`{struct_column}`"
+            struct_column = _quote_struct_path(struct_path)
+            leaf_expr = f"{col_id}.{struct_column}"
             if expression.key.transformers:
                 leaf_expr = apply_transformer_sql(
                     leaf_expr, expression.key.transformers, "starrocks"
@@ -331,8 +347,8 @@ def falsy_expression_to_sql_where(
             return f"(array_length({col_id}) < {sql_index} OR " f"{leaf_expr} = '')"
         elif column.flyql_type == Type.Struct:
             struct_path = expression.key.segments[1:]
-            struct_column = "`.`".join(struct_path)
-            leaf_expr = f"{col_id}.`{struct_column}`"
+            struct_column = _quote_struct_path(struct_path)
+            leaf_expr = f"{col_id}.{struct_column}"
             if expression.key.transformers:
                 leaf_expr = apply_transformer_sql(
                     leaf_expr, expression.key.transformers, "starrocks"
@@ -484,8 +500,8 @@ def in_expression_to_sql_where(
             return f"{leaf_expr} {sql_op} ({values_sql})"
         elif column.flyql_type == Type.Struct:
             struct_path = expression.key.segments[1:]
-            struct_column = "`.`".join(struct_path)
-            leaf_expr = f"{col_id}.`{struct_column}`"
+            struct_column = _quote_struct_path(struct_path)
+            leaf_expr = f"{col_id}.{struct_column}"
             if expression.key.transformers:
                 leaf_expr = apply_transformer_sql(
                     leaf_expr, expression.key.transformers, "starrocks"
@@ -574,8 +590,8 @@ def has_expression_to_sql_where(
             return f"INSTR({leaf_expr}, {value}) > 0"
         elif column.flyql_type == Type.Struct:
             struct_path = expression.key.segments[1:]
-            struct_column = "`.`".join(struct_path)
-            leaf_expr = f"{col_id}.`{struct_column}`"
+            struct_column = _quote_struct_path(struct_path)
+            leaf_expr = f"{col_id}.{struct_column}"
             if expression.key.transformers:
                 leaf_expr = apply_transformer_sql(
                     leaf_expr, expression.key.transformers, "starrocks"
@@ -713,8 +729,8 @@ def like_expression_to_sql_where(
             return _format_like_sql(leaf_expr, expression.operator, value)
         elif column.flyql_type == Type.Struct:
             struct_path = expression.key.segments[1:]
-            struct_column = "`.`".join(struct_path)
-            leaf_expr = f"{col_id}.`{struct_column}`"
+            struct_column = _quote_struct_path(struct_path)
+            leaf_expr = f"{col_id}.{struct_column}"
             if expression.key.transformers:
                 leaf_expr = apply_transformer_sql(
                     leaf_expr, expression.key.transformers, "starrocks"
@@ -950,12 +966,12 @@ def expression_to_sql_where(
             text = f"{column_exp} {reverse_operator}{operator} {value}"
         elif column.flyql_type == Type.Struct:
             struct_path = expression.key.segments[1:]
-            struct_column = "`.`".join(struct_path)
+            struct_column = _quote_struct_path(struct_path)
             rhs_ref = None
             if expression.value_type == LiteralKind.COLUMN:
                 rhs_ref = _resolve_rhs_column_ref(str(expression.value), columns)
             value = rhs_ref if rhs_ref is not None else escape_param(expression.value)
-            column_exp = f"{col_id}.`{struct_column}`"
+            column_exp = f"{col_id}.{struct_column}"
             if expression.key.transformers:
                 column_exp = apply_transformer_sql(
                     column_exp, expression.key.transformers, "starrocks"
@@ -1311,8 +1327,8 @@ def _build_select_expr(column: Column, path: List[str]) -> str:
         return f"{col_id}[{sql_index}]"
 
     if column.flyql_type == Type.Struct:
-        struct_column = "`.`".join(path)
-        return f"{col_id}.`{struct_column}`"
+        struct_column = _quote_struct_path(path)
+        return f"{col_id}.{struct_column}"
 
     raise FlyqlError(f"path access on non-composite column type: {column.name}")
 

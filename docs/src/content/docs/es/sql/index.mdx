@@ -9,13 +9,13 @@ import SqlExamplesTable from '../../../../components/SqlExamplesTable.astro'
 import { rows as mapAccess } from '../../../../snippets/sql/shared/map-access.js'
 import { rows as arrayAccess } from '../../../../snippets/sql/shared/array-access.js'
 
-Los generadores de FlyQL producen un fragmento de cláusula WHERE como una cadena SQL plana con todos los valores embebidos y escapados. La misma consulta FlyQL genera SQL distinto según el dialecto de destino.
+Los generadores de FlyQL producen un fragmento de cláusula WHERE como un string SQL simple con todos los valores insertados (escapados). La misma consulta FlyQL genera SQL distinto según el dialecto de destino.
 
 ## Dialectos compatibles
 
-- [ClickHouse](/es/sql/clickhouse/): sin comillas en nombres de columnas, `match()` para regex y funciones `JSONExtract` para strings JSON
-- [PostgreSQL](/es/sql/postgresql/): identificadores entre comillas dobles, `~` para regex y operadores JSONB
-- [StarRocks](/es/sql/starrocks/): identificadores entre backticks, `regexp()` para regex y `parse_json()` para strings JSON
+- [ClickHouse](/es/sql/clickhouse/) — sin comillas en los nombres de columna, `match()` para regex, funciones `JSONExtract` para strings JSON
+- [PostgreSQL](/es/sql/postgresql/) — identificadores entre comillas dobles, `~` para regex, operadores JSONB
+- [StarRocks](/es/sql/starrocks/) — identificadores entre backticks, `regexp()` para regex, `parse_json()` para strings JSON
 
 ## Diferencias principales
 
@@ -33,30 +33,30 @@ Los generadores de FlyQL producen un fragmento de cláusula WHERE como una caden
 | <FlyqlToken type="operator">has</FlyqlToken> sobre map | `mapContains(col, 'k')` | `"col" ? 'k'` | `` array_contains(map_keys(`col`), 'k') `` |
 | <FlyqlToken type="operator">has</FlyqlToken> sobre JSON | `JSONHas(toJSONString(col), 'k')` | `"col" ? 'k'` | `json_exists(...)` |
 
-## Acceso a JSON: la mayor diferencia
+## Acceso a JSON — la mayor diferencia
 
-Cada dialecto maneja las columnas JSON anidadas de forma muy distinta.
+Cada dialecto maneja las columnas JSON anidadas de forma muy distinta:
 
 **Entrada FlyQL:** <FlyqlCode code={`data.user.name = 'john'`} inline />
 
-**ClickHouse** con columna JSON nativa:
+**ClickHouse** (columna JSON nativa):
 ```sql
 data.`user`.`name` = 'john'
 ```
 
-**ClickHouse** con JSON almacenado como string:
+**ClickHouse** (JSON almacenado como string):
 ```sql
 multiIf(JSONType(data, 'user', 'name') = 'String',
   equals(JSONExtractString(data, 'user', 'name'), 'john'), 0)
 ```
 
-**PostgreSQL** con JSONB:
+**PostgreSQL** (JSONB):
 ```sql
 (jsonb_typeof("data"->'user'->'name') = 'string'
   AND "data"->'user'->>'name' = 'john')
 ```
 
-**StarRocks** con JSON nativo:
+**StarRocks** (JSON nativo):
 ```sql
 `data`->'\"user\"'->'\"name\"' = 'john'
 ```
@@ -65,37 +65,37 @@ Consulta la página de cada dialecto para ver ejemplos completos.
 
 ## Acceso a Map
 
-**Entrada FlyQL:** <FlyqlCode code={`metadata.key1 = 'value1'`} inline />
-
 <SqlExamplesTable
     rows={mapAccess}
-    metaHeader="Dialect"
+    sqlHeader="SQL generado"
+    metaHeader="Dialecto"
     metaLabels={['ClickHouse', 'PostgreSQL', 'StarRocks']}
 />
 
-ClickHouse usa las funciones `equals()` y `notEquals()` para acceso a Map. PostgreSQL usa el operador `->` de hstore. StarRocks usa la notación con corchetes directamente.
+ClickHouse usa las funciones `equals()`/`notEquals()` para el acceso a Map. PostgreSQL usa el operador `->` de hstore. StarRocks usa la notación con corchetes directamente.
 
 ## Acceso a Array
 
-**Entrada FlyQL:** <FlyqlCode code={`tags.0 = 'first'`} inline /> con índice base 0 en FlyQL
+Los índices de array de FlyQL empiezan siempre en 0. Los tres dialectos usan arrays que empiezan en 1 en la capa SQL, por lo que los generadores suman 1 al índice de flyql antes de emitir el SQL.
 
 <SqlExamplesTable
     rows={arrayAccess}
-    metaHeader="Dialect"
+    sqlHeader="SQL generado"
+    metaHeader="Dialecto"
     metaLabels={['ClickHouse', 'PostgreSQL', 'StarRocks']}
 />
 
-Los índices de matriz de FlyQL son uniformemente base 0. Los tres dialectos usan matrices base 1 a nivel de SQL, por lo que los generadores suman 1 al índice de flyql antes de emitir. La misma expresión FlyQL produce distintas cadenas SQL por dialecto (debido al entrecomillado de identificadores y a la sintaxis de las funciones), pero se evalúa al mismo resultado sobre los mismos datos subyacentes.
+La misma expresión FlyQL produce strings SQL distintos en cada dialecto (debido al entrecomillado de identificadores y a la sintaxis de las funciones), pero da el mismo resultado sobre los mismos datos subyacentes.
 
 ## Formato de salida
 
-Los generadores devuelven un fragmento de cláusula WHERE, sin la palabra clave `WHERE` y sin placeholders parametrizados. Todos los valores se escapan y se insertan directamente:
+Los generadores devuelven un fragmento de cláusula WHERE — sin la palabra clave `WHERE` y sin marcadores parametrizados. Todos los valores se escapan y se insertan directamente:
 
 ```
-message = 'hello' and count > 10
+message = 'hello' AND count > 10
 ```
 
-No así:
+Y no:
 
 ```
 WHERE message = ? AND count > ?

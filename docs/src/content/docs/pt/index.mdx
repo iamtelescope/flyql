@@ -10,7 +10,7 @@ import { flyqlVersion, landingIntroQuery, landingQuickExampleQuery } from '../..
 
 Bem-vindo à documentação do projeto **FlyQL**. Versão atual: **{flyqlVersion}** ([registo de alterações](/pt/changelog)).
 
-O FlyQL é uma linguagem de consulta leve e legível, concebida para filtrar dados. Transpila em SQL parametrizado e à prova de injeção para **ClickHouse**, **PostgreSQL** e **StarRocks** — com implementações completas em **Go**, **Python** e **JavaScript**. Escreva uma consulta uma vez, e o FlyQL gera SQL específico do dialeto para a sua base de dados — ou avalia-a em memória contra registos de dados.
+O FlyQL é uma linguagem de consulta leve e legível, concebida para filtrar dados. Transpila em SQL à prova de injeção para **ClickHouse**, **PostgreSQL** e **StarRocks** — com implementações completas em **Go**, **Python** e **JavaScript**. Escreva uma consulta uma vez, e o FlyQL gera SQL específico do dialeto para a sua base de dados — ou avalia-a em memória contra registos de dados.
 
 <FlyqlCode code={landingIntroQuery} />
 
@@ -18,11 +18,11 @@ Esta consulta funciona de forma idêntica, quer o seu backend seja ClickHouse, P
 
 ## Funcionalidades Principais
 
-- **À Prova de Injeção por Conceção** — A gramática não consegue expressar subconsultas, JOINs, UNIONs ou DDL. A segurança é estrutural, não defensiva. Todo o SQL gerado utiliza valores parametrizados.
+- **À Prova de Injeção por Conceção** — A gramática não consegue expressar subconsultas, JOINs, UNIONs ou DDL. A segurança é estrutural, não defensiva. Todos os valores são escapados no SQL gerado.
 - **SQL Multi-Dialeto** — Uma linguagem de consulta, saída específica por dialeto. Gera SQL correto para ClickHouse, PostgreSQL e StarRocks com tratamento adequado de tipos (caminhos JSON, acesso a Map, tratamento de Array).
 - **Multi-Linguagem** — Implementações completas em Go, Python e JavaScript. Analise no frontend, valide no backend, gere SQL em qualquer lugar — mesma consulta, mesmos resultados.
 - **Consultas Parametrizadas** — Marcadores `$name` e `$1` resolvidos em tempo de execução via `bindParams()`. Defina o modelo de uma consulta uma vez e ligue valores em segurança depois — sem concatenação de strings, sem escape manual.
-- **Dependências Mínimas** — Parser de máquina de estados escrito à mão sem dependências externas em Go e JavaScript. O Python requer `google-re2` para matching regex RE2-seguro. Integração trivial, nada para conflitar.
+- **Dependências Mínimas** — Parser de máquina de estados escrito à mão sem dependências externas em Go e JavaScript. O Python requer `google-re2` para correspondência de regex segura com RE2. Integração trivial, sem nada com que entrar em conflito.
 
 ## Exemplo Rápido
 
@@ -35,8 +35,8 @@ Esta consulta funciona de forma idêntica, quer o seu backend seja ClickHouse, P
     service: 'campo service não é "api"',
     status: 'status é 400 ou superior',
     level: 'campo level é igual a "error"',
-    message: 'message corresponde a padrão regex',
-    boolean: 'lógica booleana, avaliação da esquerda para a direita',
+    message: 'message corresponde ao padrão regex',
+    boolean: 'lógica booleana, precedência normal (not > and > or)',
     grouping: 'agrupamento explícito',
   }}
 />

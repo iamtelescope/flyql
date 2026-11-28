@@ -89,7 +89,7 @@ bind_params(ast.root, {"code": 200, "env": "prod"})
 
 ## bindParams()
 
-parse のあとに `bindParams()` を呼ぶと、パラメータプレースホルダを具体的な値で置き換えられます。この関数は AST をインプレースで走査し、見つけたすべての `Parameter` ノードを置換します。
+パースのあとに `bindParams()` を呼ぶと、パラメータプレースホルダを具体的な値で置き換えられます。この関数は AST をインプレースで走査し、見つけたすべての `Parameter` ノードを置換します。
 
 ### Python
 
@@ -146,7 +146,7 @@ err := flyql.BindParams(ast.Root, map[string]any{
 | `bool` | `"bool"` |
 | `null` / `None` / `nil` | `"null"` |
 
-型はバインドした値の **実行時の型** によって決まります。文字列として parse されるわけではありません。`"200"` をバインドすると string になり、integer にはなりません。
+型はバインドした値の **実行時の型** によって決まります。値を文字列としてパースして決めるわけではありません。`"200"` をバインドすると string になり、integer にはなりません。
 
 ```python
 bind_params(parse("a = $x").root, {"x": "200"})
@@ -186,7 +186,7 @@ bind_params(parse("a = $x").root, {"x": 1, "y": 2})
 # FlyqlError: unused parameter: y
 ```
 
-これは、パラメータ検証をクエリ実行時まで遅らせる一般的な SQL ドライバよりも厳しい挙動です。バインド時にエラーを捕捉することで、ミスを早期に可視化します。
+これは、パラメータ検証をクエリ実行時まで遅らせる一般的な SQL ドライバよりも厳しい動作です。バインド時にエラーを捕捉することで、ミスを早期に可視化します。
 
 ### 位置パラメータ
 
@@ -263,7 +263,7 @@ Node (leaf)
     value_type: "function"
 ```
 
-`bindParams()` でこれらを解決すると、`Parameter` プレースホルダは具体的な値に置き換えられ、AST は通常の parse 済みクエリと同じ形になります。
+`bindParams()` でこれらを解決すると、`Parameter` プレースホルダは具体的な値に置き換えられ、AST は通常のパース済みクエリと同じ形になります。
 
 ## エラー
 

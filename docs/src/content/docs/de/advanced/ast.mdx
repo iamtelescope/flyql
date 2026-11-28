@@ -6,7 +6,7 @@ description: Verstehe den FlyQL Abstract Syntax Tree und erstelle benutzerdefini
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
 import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
-Der Parser von FlyQL erzeugt einen **Abstract Syntax Tree (AST)** – eine strukturierte Darstellung der Abfrage, die du traversieren kannst, um Ausgaben für beliebige Ziele zu generieren. Die eingebauten SQL-Generatoren für ClickHouse, PostgreSQL und StarRocks sind alle implementiert, indem derselbe AST durchlaufen wird. Du kannst eigene Generatoren für Elasticsearch-Abfragen, MongoDB-Filter, Prometheus-Selektoren, Log-Grep-Befehle oder beliebige andere Ziele bauen.
+Der Parser von FlyQL erzeugt einen **Abstract Syntax Tree (AST)** — eine strukturierte Darstellung der Abfrage, die du traversieren kannst, um Ausgaben für beliebige Ziele zu generieren. Die eingebauten SQL-Generatoren (ClickHouse, PostgreSQL, StarRocks) sind alle so implementiert, dass sie denselben AST durchlaufen. Du kannst einen eigenen Generator für Elasticsearch-Abfragen, MongoDB-Filter, Prometheus-Selektoren, Log-Grep-Befehle oder beliebige andere Ziele bauen.
 
 ## AST-Knotentypen
 
@@ -18,17 +18,17 @@ Ein `Node` ist entweder ein **branch** (kombiniert zwei Teilbäume mit einem boo
 
 | Feld | Typ | Beschreibung |
 |------|-----|--------------|
-| `boolOperator` | `string` | <FlyqlToken type="operator">and</FlyqlToken> oder <FlyqlToken type="operator">or</FlyqlToken> – bestimmt, wie `left` und `right` kombiniert werden. Bei leaf-Knoten leer |
+| `boolOperator` | `string` | <FlyqlToken type="operator">and</FlyqlToken> oder <FlyqlToken type="operator">or</FlyqlToken> — bestimmt, wie `left` und `right` kombiniert werden. Bei leaf-Knoten leer |
 | `expression` | `Expression` oder `null` | Die Bedingung, wenn dies ein leaf-Knoten ist. `null` bei branch-Knoten |
 | `left` | `Node` oder `null` | Linker Kindbaum. `null` bei leaf-Knoten |
 | `right` | `Node` oder `null` | Rechter Kindbaum. `null` bei leaf-Knoten |
 | `negated` | `boolean` | `true`, wenn dieser Knoten in <FlyqlToken type="operator">not</FlyqlToken> eingeschlossen ist |
 
-Ein Knoten ist **entweder** ein leaf (`expression` ist gesetzt, `left`/`right` sind null) **oder** ein branch (`left`/`right` sind gesetzt, `expression` ist null). Niemals beides gleichzeitig.
+Ein Knoten ist **entweder** ein leaf (`expression` ist gesetzt, `left`/`right` sind null) **oder** ein branch (`left`/`right` sind gesetzt, `expression` ist null). Er ist niemals beides.
 
 ### Expression
 
-Eine `Expression` repräsentiert eine einzelne Bedingung – einen Schlüssel, einen Operator und einen Wert.
+Eine `Expression` repräsentiert eine einzelne Bedingung — einen Schlüssel, einen Operator und einen Wert.
 
 | Feld | Typ | Beschreibung |
 |------|-----|--------------|
@@ -238,7 +238,7 @@ Node (leaf)
     operator: "in"
     value: ""
     values: [200, 201, 204]
-    valuesType: "number"
+    valuesTypes: ["int", "int", "int"]
 ```
 
 ### Truthy-Prüfung
@@ -572,11 +572,11 @@ print(es_query)
 Die eingebauten SQL-Generatoren folgen demselben rekursiven Muster wie oben gezeigt. Jeder Generator:
 
 1. **Erhält den Root-`Node`** und eine Schema-Map der Spalten.
-2. {/* TODO: native-speaker review */} **Traversiert den Baum rekursiv:** Branch-Knoten kombinieren `left OP right`; Klammern werden nur gesetzt, wenn die SQL-Präzedenz es verlangt (z. B. bleibt ein `OR`-Teilbaum unter einem `AND`-Elternknoten als `a AND (b OR c)` geklammert, während gleichpräzedente Ketten wie `a AND b AND c` flach bleiben). `NOT (...)` umschließt seinen Operanden stets gemäß SQL-Konvention. Leaf-Knoten werden zu SQL-Bedingungen.
+2. **Traversiert den Baum rekursiv:** Branch-Knoten kombinieren `left OP right`; Klammern werden nur gesetzt, wenn die SQL-Präzedenz es verlangt (z. B. bleibt ein `OR`-Teilbaum unter einem `AND`-Elternknoten als `a AND (b OR c)` geklammert, während Ketten gleicher Präzedenz wie `a AND b AND c` flach bleiben). `NOT (...)` umschließt seinen Operanden stets gemäß SQL-Konvention. Leaf-Knoten werden zu SQL-Bedingungen.
 3. **Verarbeitet jeden Operator**, indem `expression.operator` ausgewertet und dialektspezifisches SQL ausgegeben wird.
 4. **Verpackt negierte Knoten** in `NOT (...)`.
 
-Der wichtigste Unterschied zu einem benutzerdefinierten Generator ist, dass SQL-Generatoren Ausdrücke zusätzlich gegen ein Spaltenschema validieren (Typen, erlaubte Werte und Existenz der Spalten). Ein benutzerdefinierter Generator kann diesen Schritt überspringen oder eigene Validierungslogik implementieren.
+Der wichtigste Unterschied zu einem benutzerdefinierten Generator ist, dass SQL-Generatoren Ausdrücke zusätzlich gegen ein Spaltenschema validieren (sie prüfen Typen, erlaubte Werte und die Existenz der Spalten). Ein benutzerdefinierter Generator kann diesen Schritt überspringen oder eigene Validierungslogik implementieren.
 
 ## Referenz der exportierten Typen
 
@@ -616,12 +616,12 @@ import flyql "github.com/iamtelescope/flyql/golang"
 // flyql.Parameter    — parameter placeholder struct ($name / $1)
 // flyql.FunctionCall — temporal function value struct
 // flyql.Key          — field path struct
-// flyql.Range       — source position range [Start, End)
-// flyql.Column      — core column type for validator
+// flyql.Range        — source position range [Start, End)
+// flyql.Column       — core column type for validator
 // flyql.ColumnSchema — column schema container with nested resolution
 // flyql.FromColumns(cols) *ColumnSchema — build schema from flat column slice
 // flyql.Diagnose(ast, schema, registry) []Diagnostic — AST validator
-// flyql.Diagnostic  — positioned diagnostic record
+// flyql.Diagnostic   — positioned diagnostic record
 //
 // Operator constants: flyql.OpEquals, flyql.OpIn, flyql.OpTruthy, etc.
 // Bool operator constants: flyql.BoolOpAnd, flyql.BoolOpOr

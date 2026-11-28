@@ -18,6 +18,8 @@ import { rows as transformers } from '../../../snippets/sql/clickhouse/transform
 
 ClickHouse SQL uses unquoted column names, `match()` for regex, and `LIKE` for wildcards.
 
+A column name is left unquoted only if it is a bare ClickHouse identifier: ASCII letters, ASCII digits and `_`, and no digit at the start. All other names are put in backticks, with an embedded backtick doubled. This includes a name with non-ASCII letters: the column `имя` is emitted as `` `имя` ``.
+
 ## Basic Examples
 
 <SqlExamplesTable rows={basicExamples} />

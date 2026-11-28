@@ -1,18 +1,18 @@
 ---
-title: Parametres
-description: Utilisez les espaces reserves $name et $1 dans les requetes FlyQL et resolvez-les a l'execution avec bindParams()
+title: Paramètres
+description: Utilisez les espaces réservés $name et $1 dans les requêtes FlyQL et résolvez-les à l'exécution avec bindParams()
 ---
 
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
 import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
-FlyQL prend en charge les **espaces reserves de parametres** — `$name` (nomme) et `$1` (positionnel) — qui peuvent remplacer des valeurs partout ou un litteral apparaitrait normalement. Les parametres sont resolus a l'execution en appelant `bindParams()` avant de generer le SQL ou d'evaluer la requete en memoire.
+FlyQL prend en charge les **espaces réservés de paramètres** — `$name` (nommé) et `$1` (positionnel) — qui peuvent remplacer des valeurs partout où un littéral apparaîtrait normalement. Les paramètres sont résolus à l'exécution en appelant `bindParams()` avant de générer le SQL ou d'évaluer la requête en mémoire.
 
-C'est la maniere sure de modeliser des requetes : vous gardez le texte de la requete statique et vous liez les valeurs concretes plus tard. Pas de concatenation de chaines, pas d'echappement, pas de risque d'injection.
+C'est la manière sûre de modéliser des requêtes : vous gardez le texte de la requête statique et vous liez les valeurs concrètes plus tard. Il n'y a pas de concaténation de chaînes, pas d'échappement, pas de risque d'injection.
 
-## Pourquoi les parametres
+## Pourquoi les paramètres
 
-Un cas d'usage typique est un outil ou un tableau de bord qui execute la meme forme de requete avec des entrees differentes :
+Un cas d'usage typique est un outil ou un tableau de bord qui exécute la même forme de requête avec des entrées différentes :
 
 <FlyqlCode code={`status = $code and env = $env`} />
 
@@ -23,31 +23,31 @@ ast = parse("status = $code and env = $env")
 bind_params(ast.root, {"code": 200, "env": "prod"})
 ```
 
-Les valeurs des parametres peuvent provenir de champs de formulaire, de requetes API ou de toute autre source d'execution — sans jamais reconstruire la chaine de requete.
+Les valeurs des paramètres peuvent provenir de champs de formulaire, de requêtes API ou de toute autre source à l'exécution — sans jamais reconstruire la chaîne de requête.
 
 ## Syntaxe
 
-### Parametres nommes
+### Paramètres nommés
 
-Un parametre nomme est `$` suivi d'une lettre ou d'un underscore, puis de toute combinaison de lettres, chiffres et underscores :
+Un paramètre nommé est `$` suivi d'une lettre ou d'un tiret bas, puis de toute combinaison de lettres, de chiffres et de tirets bas :
 
 <FlyqlCode code={`status = $code`} />
 <FlyqlCode code={`env = $my_env`} />
 <FlyqlCode code={`user = $_internal`} />
 
-Le nom du parametre **n'inclut pas** le prefixe `$` — `$code` reference un parametre nomme `code`.
+Le nom du paramètre **n'inclut pas** le préfixe `$` — `$code` référence un paramètre nommé `code`.
 
-### Parametres positionnels
+### Paramètres positionnels
 
-Un parametre positionnel est `$` suivi uniquement de chiffres. Les parametres positionnels sont **indexes a partir de 1** (comme `$1` en SQL) :
+Un paramètre positionnel est `$` suivi uniquement de chiffres. Les paramètres positionnels sont **indexés à partir de 1** (comme `$1` en SQL) :
 
 <FlyqlCode code={`a = $1 and b = $2`} />
 
-`$0` n'est pas autorise. `$1abc` (chiffres suivis de lettres) n'est pas autorise.
+`$0` n'est pas autorisé. `$1abc` (chiffres suivis de lettres) n'est pas autorisé.
 
-## Ou les parametres peuvent apparaitre
+## Où les paramètres peuvent apparaître
 
-Les parametres fonctionnent dans toutes les positions ou une valeur litterale est valide :
+Les paramètres fonctionnent dans toutes les positions où une valeur littérale est valide :
 
 ### Valeurs de comparaison
 
@@ -65,7 +65,7 @@ Les parametres fonctionnent dans toutes les positions ou une valeur litterale es
 
 ### Listes IN
 
-Les parametres peuvent etre melanges avec des valeurs litterales dans les listes `in` et `not in` :
+Les paramètres peuvent être mélangés avec des valeurs littérales dans les listes `in` et `not in` :
 
 <FlyqlCode code={`status in [$x, $y]`} />
 <FlyqlCode code={`env in [$current, 'staging', 'dev']`} />
@@ -73,23 +73,23 @@ Les parametres peuvent etre melanges avec des valeurs litterales dans les listes
 
 ### Arguments de fonctions temporelles
 
-Les parametres peuvent remplacer les valeurs de duree dans `ago()`, les arguments de fuseau horaire dans `today()` et `startOf()` :
+Les paramètres peuvent remplacer les valeurs de durée dans `ago()`, les arguments de fuseau horaire dans `today()` et `startOf()` :
 
 <FlyqlCode code={`created > ago($duration)`} />
 <FlyqlCode code={`date = today($tz)`} />
 <FlyqlCode code={`created > startOf('day', $tz)`} />
 
-La valeur liee pour un parametre de `ago()` doit etre une chaine de duree comme `"5m"`, `"1h"` ou `"7d"`.
+La valeur liée pour un paramètre de `ago()` doit être une chaîne de durée comme `"5m"`, `"1h"` ou `"7d"`.
 
 ### Arguments de transformateurs
 
-Les parametres peuvent apparaitre dans les positions d'arguments des transformateurs :
+Les paramètres peuvent apparaître dans les positions d'arguments des transformateurs :
 
 <FlyqlCode code={`tags|split($sep) has $needle`} />
 
 ## bindParams()
 
-Apres l'analyse, appelez `bindParams()` pour substituer les espaces reserves de parametres par des valeurs concretes. La fonction parcourt l'AST sur place et remplace chaque noeud `Parameter` qu'elle trouve.
+Après l'analyse, appelez `bindParams()` pour substituer les espaces réservés de paramètres par des valeurs concrètes. La fonction parcourt l'AST sur place et remplace chaque nœud `Parameter` qu'elle trouve.
 
 ### Python
 
@@ -129,24 +129,24 @@ err := flyql.BindParams(ast.Root, map[string]any{
 | JavaScript | `bindParams(node, params: object): Node` |
 | Go | `BindParams(node *Node, params map[string]any) error` |
 
-- **`node`** — le `Node` racine retourne par `parse()`.
-- **`params`** — un dict/objet/map associant les noms de parametres a des valeurs concretes. Les parametres nommes utilisent le nom comme cle (par ex. `"code"`). Les parametres positionnels utilisent des cles chaine composees de chiffres (par ex. `"1"`, `"2"`). Les dicts mixtes sont autorises.
-- **Valeur de retour** — Python et JS retournent le meme `Node` (modifie sur place) pour le chainage. Go retourne une `error`.
+- **`node`** — le `Node` racine retourné par `parse()`.
+- **`params`** — un dict/objet/map associant les noms de paramètres à des valeurs concrètes. Les paramètres nommés utilisent le nom comme clé (par ex. `"code"`). Les paramètres positionnels utilisent des clés de type chaîne composées de chiffres (par ex. `"1"`, `"2"`). Les dicts mixtes sont autorisés.
+- **Valeur de retour** — Python et JS retournent le même `Node` (modifié sur place) pour le chaînage. Go retourne une `error`.
 
 ### Correspondance des types
 
-Le type natif de la valeur liee determine le `value_type` resultant dans l'AST :
+Le type natif de la valeur liée détermine le `value_type` résultant dans l'AST :
 
-| Type natif | `value_type` resultant |
+| Type natif | `value_type` résultant |
 |------------|------------------------|
 | `string` | `"string"` |
 | `int` (dans la plage int64) | `"int"` |
-| `int` (hors plage int64) | `"bigint"` |
+| `int` (hors de la plage int64) | `"bigint"` |
 | `float` | `"float"` |
 | `bool` | `"bool"` |
 | `null` / `None` / `nil` | `"null"` |
 
-Le type est determine par le **type d'execution de la valeur liee**, pas par l'analyse de la valeur sous forme de chaine. Lier `"200"` produit une chaine, pas un entier :
+Le type est déterminé par le **type à l'exécution de la valeur liée**, pas par l'analyse de la valeur sous forme de chaîne. Lier `"200"` produit une chaîne, pas un entier :
 
 ```python
 bind_params(parse("a = $x").root, {"x": "200"})
@@ -158,7 +158,7 @@ bind_params(parse("a = $x").root, {"x": 200})
 # expression.value_type → "int"
 ```
 
-Les types non pris en charge (par ex. `Decimal`, `BigInt`, objets personnalises, `undefined`) levent une erreur :
+Les types non pris en charge (par ex. `Decimal`, `BigInt`, objets personnalisés, `undefined`) lèvent une erreur :
 
 ```
 unsupported parameter value type: Decimal
@@ -166,40 +166,40 @@ unsupported parameter value type: Decimal
 
 ## Validation stricte
 
-`bindParams()` est **strict** concernant les parametres manquants et en trop.
+`bindParams()` est **strict** concernant les paramètres manquants comme les paramètres en trop.
 
-### Parametres manquants
+### Paramètres manquants
 
-Si la requete reference un parametre qui n'est pas dans le dict fourni, une erreur est levee :
+Si la requête référence un paramètre qui n'est pas dans le dict fourni, une erreur est levée :
 
 ```python
 bind_params(parse("a = $x").root, {})
 # FlyqlError: unbound parameter: $x
 ```
 
-### Parametres en trop
+### Paramètres en trop
 
-Si le dict contient un parametre qui n'est pas reference dans la requete, une erreur est levee :
+Si le dict contient un paramètre qui n'est pas référencé dans la requête, une erreur est levée :
 
 ```python
 bind_params(parse("a = $x").root, {"x": 1, "y": 2})
 # FlyqlError: unused parameter: y
 ```
 
-C'est plus strict que les pilotes SQL typiques, qui reportent souvent la validation des parametres au moment de l'execution de la requete. Attraper ces erreurs au moment du binding garde les erreurs visibles.
+C'est plus strict que les pilotes SQL typiques, qui reportent souvent la validation des paramètres au moment de l'exécution de la requête. Détecter ces erreurs au moment de la liaison les garde visibles.
 
-### Parametres positionnels
+### Paramètres positionnels
 
-Pour les parametres positionnels, chaque index de `1` jusqu'a l'index maximum reference doit etre fourni. Les trous ne sont pas autorises :
+Pour les paramètres positionnels, chaque index de `1` jusqu'à l'index maximal référencé doit être fourni. Les trous ne sont pas autorisés :
 
 ```python
 bind_params(parse("a = $1 and b = $3").root, {"1": 1, "3": 3})
 # FlyqlError: unbound parameter: $2
 ```
 
-## Matching en memoire
+## Matching en mémoire
 
-Les parametres fonctionnent de la meme maniere avec le matcher. Liez d'abord, puis evaluez :
+Les paramètres fonctionnent de la même manière avec le matcher. Liez d'abord, puis évaluez :
 
 ```python
 from flyql import parse, bind_params
@@ -211,19 +211,19 @@ bind_params(ast.root, {"code": 200})
 result = Evaluator().evaluate(ast.root, {"status": 200})
 ```
 
-Si vous oubliez d'appeler `bind_params()` avant d'evaluer, le matcher leve une erreur claire :
+Si vous oubliez d'appeler `bind_params()` avant d'évaluer, le matcher lève une erreur claire :
 
 ```
 unbound parameter '$code' — call bind_params() before evaluating
 ```
 
-La meme garde existe dans chaque generateur SQL, vous ne pouvez donc pas produire accidentellement du SQL avec des parametres non resolus.
+La même garde existe dans chaque générateur SQL, vous ne pouvez donc pas produire accidentellement du SQL avec des paramètres non résolus.
 
-## Representation dans l'AST
+## Représentation dans l'AST
 
-Un parametre est represente dans l'AST comme une `Expression` avec `value_type: "parameter"` et un objet de valeur `Parameter` :
+Un paramètre est représenté dans l'AST comme une `Expression` avec `value_type: "parameter"` et un objet de valeur `Parameter` :
 
-Requete : <FlyqlCode code="status = $code" inline />
+Requête : <FlyqlCode code="status = $code" inline />
 
 ```
 Node (leaf)
@@ -234,9 +234,9 @@ Node (leaf)
     value_type: "parameter"
 ```
 
-Pour les parametres dans les listes IN, l'objet `Parameter` apparait dans `expression.values` :
+Pour les paramètres dans les listes IN, l'objet `Parameter` apparaît dans `expression.values` :
 
-Requete : <FlyqlCode code="status in [$x, 'ok']" inline />
+Requête : <FlyqlCode code="status in [$x, 'ok']" inline />
 
 ```
 Node (leaf)
@@ -247,9 +247,9 @@ Node (leaf)
     values_types: ["parameter", "string"]
 ```
 
-Pour les parametres dans les fonctions temporelles, ils apparaissent dans `FunctionCall.parameter_args` :
+Les paramètres dans les fonctions temporelles apparaissent dans `FunctionCall.parameter_args` :
 
-Requete : <FlyqlCode code="created > ago($d)" inline />
+Requête : <FlyqlCode code="created > ago($d)" inline />
 
 ```
 Node (leaf)
@@ -263,24 +263,24 @@ Node (leaf)
     value_type: "function"
 ```
 
-Apres que `bindParams()` les ait resolus, ces espaces reserves `Parameter` sont remplaces par des valeurs concretes et l'AST ressemble a une requete normalement analysee.
+Après que `bindParams()` les a résolus, ces espaces réservés `Parameter` sont remplacés par des valeurs concrètes et l'AST ressemble à celui d'une requête analysée normalement.
 
 ## Erreurs
 
 | Erreur | Errno | Quand |
 |--------|-------|-------|
-| `empty parameter name` | 74 | La requete contient `$` sans nom (par ex. `status = $`) |
-| `invalid parameter name` | 75 | Le nom commence par un chiffre mais contient des non-chiffres (par ex. `$1abc`) |
+| `empty parameter name` | 74 | La requête contient `$` sans nom (par ex. `status = $`) |
+| `invalid parameter name` | 75 | Le nom commence par un chiffre mais contient d'autres caractères que des chiffres (par ex. `$1abc`) |
 | `positional parameters are 1-indexed` | 76 | Positionnel `$0` (par ex. `status = $0`) |
 
-`bindParams()` leve `FlyqlError` (ou retourne une erreur en Go) pour :
+`bindParams()` lève `FlyqlError` (ou retourne une erreur en Go) pour :
 
-- `unbound parameter: $name` — reference dans la requete, manquant du dict
-- `unused parameter: name` — fourni dans le dict, non reference dans la requete
-- `unsupported parameter value type: <type>` — la valeur liee n'est pas l'un des types pris en charge
+- `unbound parameter: $name` — référencé dans la requête, absent du dict
+- `unused parameter: name` — fourni dans le dict, non référencé dans la requête
+- `unsupported parameter value type: <type>` — la valeur liée n'est pas l'un des types pris en charge
 
 ## Voir aussi
 
-- [Valeurs et types](/fr/syntax/values/) — les types de valeurs auxquels les parametres se resolvent
-- [Listes](/fr/syntax/lists/) — syntaxe des listes IN (les parametres peuvent apparaitre dans les valeurs de liste)
-- [AST et generateurs personnalises](/fr/advanced/ast/) — comment les parametres apparaissent dans l'AST
+- [Valeurs et types](/fr/syntax/values/) — les types de valeurs auxquels les paramètres se résolvent
+- [Listes](/fr/syntax/lists/) — syntaxe des listes IN (les paramètres peuvent apparaître dans les valeurs de liste)
+- [AST et générateurs personnalisés](/fr/advanced/ast/) — comment les paramètres apparaissent dans l'AST

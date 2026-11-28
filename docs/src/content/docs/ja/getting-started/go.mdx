@@ -3,6 +3,14 @@ title: Go クイックスタート
 description: Go プロジェクトに FlyQL をインストールして使う
 ---
 
+import { Code } from '@astrojs/starlight/components'
+import parseSnippet from '@snippets/go/getting_started/parse/main.go?raw'
+import generateSnippet from '@snippets/go/getting_started/generate_clickhouse/main.go?raw'
+import matchSnippet from '@snippets/go/getting_started/match/main.go?raw'
+import columnsSnippet from '@snippets/go/getting_started/columns/main.go?raw'
+import transformersSnippet from '@snippets/go/getting_started/transformers/main.go?raw'
+import parametersSnippet from '@snippets/go/getting_started/parameters/main.go?raw'
+
 ## インストール
 
 ```bash
@@ -11,168 +19,39 @@ go get github.com/iamtelescope/flyql/golang
 
 ## クエリを parse する
 
-```go
-package main
-
-import (
-	"fmt"
-	flyql "github.com/iamtelescope/flyql/golang"
-)
-
-func main() {
-	result, err := flyql.Parse("status = 200 and active")
-	if err != nil {
-		panic(err)
-	}
-	fmt.Printf("Parsed: %+v\n", result.Root)
-}
-```
+<Code code={parseSnippet.trim()} lang="go" />
 
 `Parse` は、AST を表す `Root` ノードを持つ `*ParseResult` を返します。
 
 ## SQL を生成する
 
-generator を使うと、AST をパラメータ化 WHERE 句へ変換できます。データベース方言ごとに専用 generator があり、それぞれ方言固有のカラム型を扱います。
+generator を使うと、AST を WHERE 句へ変換できます。データベース方言ごとに専用の generator があり、それぞれ方言固有のカラム型を扱います。
 
 ### ClickHouse
 
-```go
-package main
+<Code code={generateSnippet.trim()} lang="go" />
 
-import (
-	"fmt"
-	flyql "github.com/iamtelescope/flyql/golang"
-	"github.com/iamtelescope/flyql/golang/generators/clickhouse"
-)
-
-func main() {
-	result, err := flyql.Parse("status >= 400 and host like 'prod%'")
-	if err != nil {
-		panic(err)
-	}
-
-	columns := map[string]*clickhouse.Column{
-		"status": clickhouse.NewColumn(clickhouse.ColumnDef{Name: "status", Type: "UInt32"}),
-		"host":   clickhouse.NewColumn(clickhouse.ColumnDef{Name: "host", Type: "String"}),
-	}
-
-	sql, err := clickhouse.ToSQLWhere(result.Root, columns)
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(sql)
-}
-```
-
-PostgreSQL と StarRocks の generator も同じパターンです。`generators/postgresql` または `generators/starrocks` を import してください。
+PostgreSQL と StarRocks の generator も同じパターンです。代わりに `generators/postgresql` または `generators/starrocks` を import してください。
 
 ## メモリ上でマッチさせる
 
 SQL を生成せずに、データレコードに対してクエリを評価できます。
 
-```go
-package main
-
-import (
-	"fmt"
-	"github.com/iamtelescope/flyql/golang/matcher"
-)
-
-func main() {
-	data := map[string]any{
-		"status": 200,
-		"active": true,
-		"host":   "prod-api-01",
-	}
-
-	matches, err := matcher.Match("status = 200 and active", data)
-	if err != nil {
-		panic(err)
-	}
-	fmt.Printf("Matches: %v\n", matches) // true
-}
-```
+<Code code={matchSnippet.trim()} lang="go" />
 
 ## カラム式を parse する
 
-カラム式を、segments、transformers、aliases を持つ構造化データに parse できます。
-第 2 引数には、どの機能を有効にするかを制御する `Capabilities` struct を渡します。
+カラム式を、セグメント、transformer、エイリアスを持つ構造化データに parse できます。
+第 2 引数には、どの機能を有効にするかを制御する `Capabilities` 構造体を渡します。
 transformer はデフォルトでは無効です。
 
-```go
-package main
-
-import (
-	"fmt"
-	"github.com/iamtelescope/flyql/golang/columns"
-)
-
-func main() {
-	// 基本的なカラムを parse（transformers はデフォルトで無効）
-	parsed, err := columns.Parse("message, status", columns.Capabilities{})
-	if err != nil {
-		panic(err)
-	}
-	for _, col := range parsed {
-		fmt.Printf("%s (display: %q, segments: %v)\n", col.Name, col.DisplayName, col.Segments)
-	}
-
-	// capabilities で transformers を有効化
-	caps := columns.Capabilities{Transformers: true}
-	withTransforms, err := columns.Parse("message|chars(25) as msg, status", caps)
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(withTransforms[0].Transformers)
-
-	// または API レスポンス用に直接 JSON へシリアライズ
-	jsonBytes, _ := columns.ParseToJSON("message, status|upper", caps)
-	fmt.Println(string(jsonBytes))
-}
-```
+<Code code={columnsSnippet.trim()} lang="go" />
 
 ## パラメータ化クエリ
 
 `$name` や `$1` のプレースホルダを使い、実行時に `BindParams()` で解決できます。
 
-```go
-package main
-
-import (
-	"fmt"
-	flyql "github.com/iamtelescope/flyql/golang"
-	"github.com/iamtelescope/flyql/golang/generators/clickhouse"
-)
-
-func main() {
-	// パラメータプレースホルダを含むクエリを parse
-	result, err := flyql.Parse(`status = $code and env in [$env, 'staging']`)
-	if err != nil {
-		panic(err)
-	}
-
-	// 具体的な値をパラメータにバインド
-	if err := flyql.BindParams(result.Root, map[string]any{
-		"code": 200,
-		"env":  "prod",
-	}); err != nil {
-		panic(err)
-	}
-
-	// SQL を生成
-	columns := map[string]*clickhouse.Column{
-		"status": clickhouse.NewColumn(clickhouse.ColumnDef{Name: "status", Type: "Int32"}),
-		"env":    clickhouse.NewColumn(clickhouse.ColumnDef{Name: "env", Type: "String"}),
-	}
-
-	sql, err := clickhouse.ToSQLWhere(result.Root, columns)
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(sql)
-	// (status = 200 AND env IN ('prod', 'staging'))
-}
-```
+<Code code={parametersSnippet.trim()} lang="go" />
 
 完全なリファレンスは [パラメータ](/ja/syntax/parameters/) を参照してください。
 
@@ -180,27 +59,10 @@ func main() {
 
 transformer を含むクエリを parse し、SQL を生成できます。
 
-```go
-package main
+<Code code={transformersSnippet.trim()} lang="go" />
 
-import (
-	"fmt"
-	flyql "github.com/iamtelescope/flyql/golang"
-	clickhousegen "github.com/iamtelescope/flyql/golang/generators/clickhouse"
-)
-
-func main() {
-	result, _ := flyql.Parse("message|upper = 'ERROR'")
-	columns := map[string]*clickhousegen.Column{
-		"message": clickhousegen.NewColumn(clickhousegen.ColumnDef{Name: "message", Type: "String"}),
-	}
-	sql, _ := clickhousegen.ToSQLWhere(result.Root, columns)
-	fmt.Println(sql) // equals(upper(message), 'ERROR')
-}
-```
-
-構文の詳細は [Transformers](/ja/syntax/transformers/) を参照してください。
+構文の完全なリファレンスは [Transformers](/ja/syntax/transformers/) を参照してください。
 
 ## 次のステップ
 
-- [構文リファレンス](/ja/syntax/): すべての演算子、ブールロジック、パターンなど
+- [構文リファレンス](/ja/syntax/) — すべての演算子、ブールロジック、パターンなど

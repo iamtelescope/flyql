@@ -1,9 +1,9 @@
 ---
-title: Editor コンポーネント
+title: エディタコンポーネント
 description: Vue 3 アプリケーションに FlyQL クエリエディタを組み込む
 ---
 
-FlyQL editor は、スキーマ駆動のクエリ入力、オートコンプリート、シンタックスハイライト、キーボードナビゲーションを提供する Vue 3 コンポーネントです。
+FlyQL エディタは、npm パッケージ [`flyql-vue`](https://www.npmjs.com/package/flyql-vue) として公開されている Vue 3 コンポーネントです。オートコンプリート、シンタックスハイライト、キーボードナビゲーションを備えた、スキーマ駆動のクエリ入力を提供します。
 
 ## クイックセットアップ
 
@@ -48,55 +48,55 @@ function onParseError(error) {
 npm install flyql-vue
 ```
 
-editor は peer dependency として Vue 3 を必要とします。
+`flyql-vue` は、コアパッケージ `flyql` を通常の依存関係として自動的に取り込むため、別途インストールする必要はありません。エディタは peer dependency として Vue 3 を必要とします。
 
 ```bash
 npm install vue
 ```
 
-`flyql-vue` サブパスから import してください。
+`flyql-vue` から import してください。
 
 ```javascript
 import { FlyqlEditor, FlyqlColumns } from 'flyql-vue'
 ```
 
-両コンポーネントは内部で `flyql.css` を読み込みます。ここにはテーマ変数、サジェストパネルのスタイル、トークンハイライトが含まれます。Vite や webpack など標準的な bundler では自動的に機能します。
-
-環境によっては JS からの CSS import を処理しない場合があるため、その場合はスタイルシートを手動で import してください。
+コンポーネントはスタイルシートを自動では import しません。アプリケーションのエントリポイントで `flyql.css` を 1 回 import してください。
 
 ```javascript
 import 'flyql-vue/flyql.css'
 ```
+
+これにより、テーマ変数、候補パネルのスタイル、トークンハイライトが提供されます。
 
 ## Props
 
 | Prop | 型 | デフォルト | 説明 |
 |------|----|------------|------|
 | `modelValue` | `String` | `''` | クエリ文字列（v-model） |
-| `columns` | `Object` | `{}` | カラム [schema](/ja/editor/schema/) |
-| `onAutocomplete` | `Function` | `null` | 非同期値取得 callback |
-| `onKeyDiscovery` | `Function` | `null` | リモートキー探索 callback |
-| `placeholder` | `String` | `''` | プレースホルダー文字列 |
-| `autofocus` | `Boolean` | `false` | mount 時に自動フォーカス |
+| `columns` | `Object` | `{}` | カラム[スキーマ](/ja/editor/schema/) |
+| `onAutocomplete` | `Function` | `null` | 非同期の値取得コールバック |
+| `onKeyDiscovery` | `Function` | `null` | リモートキー探索のコールバック |
+| `placeholder` | `String` | `''` | プレースホルダ文字列 |
+| `autofocus` | `Boolean` | `false` | マウント時に自動フォーカス |
 | `debug` | `Boolean` | `false` | デバッグログ |
-| `debounceMs` | `Number` | `300` | 非同期 autocomplete 呼び出しの debounce 時間（ms）。`0` で無効化 |
+| `debounceMs` | `Number` | `150` | 非同期オートコンプリート呼び出しのデバウンス遅延（ms）。`0` で無効化 |
 | `dark` | `Boolean` | `false` | ダークテーマを有効化（[テーマ設定](/ja/editor/theming/) を参照） |
 | `label` | `String` | `''` | フィールド内、クエリの左側に表示されるテキスト |
 | `icon` | `String \| Object \| Function \| Boolean` | `null` | ラベルの前に表示されるアイコン。文字列はテキストとして、コンポーネントはそのまま描画され、`false` で非表示になります |
 | `multiline` | `Boolean` | `true` | 複数行入力を許可します。`false` の場合、改行は空白に置き換えられ、フィールドは 1 行のままです |
 | `hasClear` | `Boolean` | `false` | 末尾にクリアボタンを表示します。値があるときだけ現れます |
 | `clearButtonLabel` | `String` | `'Clear'` | クリアボタンのアクセシブル名 |
-| `panelContainer` | `String \| Object` | `'body'` | 候補パネルの描画先。セレクタまたは要素を指定します。既定は `body` |
+| `panelContainer` | `String \| Object` | `'body'` | 候補パネルの描画先。セレクタまたは要素を指定します。デフォルトは `body` |
 
-**Callback シグネチャ:**
+**コールバックのシグネチャ:**
 - `onAutocomplete(key, value)` — `Promise<{ items: string[], incomplete?: boolean }>` を返します
 - `onKeyDiscovery(columnName, segments)` — `Promise<Array<{ name, type?, hasChildren? }>>` を返します
 
-レスポンスで `incomplete` が `true` の場合、editor は返されたリストが部分結果であると判断し、次のキー入力時に再取得します。非同期呼び出しには debounce が適用され、新しいリクエストが始まると進行中のリクエストは自動的にキャンセルされます。
+レスポンスで `incomplete` が `true` の場合、エディタは返されたリストが部分的なものであると判断し、次のキー入力時に再取得します。非同期呼び出しにはデバウンス（デフォルトは 150ms）が適用され、新しいリクエストが始まると進行中のリクエストは自動的にキャンセルされます。
 
 ## ラベルとアイコン
 
-`label` と `icon` はフィールド左側の同じ領域をクエリテキストの前で共有します。どちらをクリックしても入力にフォーカスが移り、長すぎるラベルは入力欄を圧迫せずフィールド幅の半分で省略記号に切り詰められます。 テキストの `label` は入力欄のアクセシブル名にもなり、コンポーネント既定の `aria-label` を置き換えます。
+`label` と `icon` はフィールド左側の同じ領域をクエリテキストの前で共有します。どちらをクリックしても入力にフォーカスが移り、長すぎるラベルは入力欄を圧迫せずフィールド幅の半分で省略記号に切り詰められます。テキストの `label` は入力欄のアクセシブル名にもなり、コンポーネントのデフォルトの `aria-label` を置き換えます。
 
 ```vue
 <template>
@@ -107,7 +107,7 @@ import 'flyql-vue/flyql.css'
 </template>
 ```
 
-より自由な内容が必要な場合、`icon` と `label` スロットが props より優先されます:
+より自由な内容が必要な場合、`icon` と `label` スロットが props より優先されます。
 
 ```vue
 <template>
@@ -124,13 +124,13 @@ import 'flyql-vue/flyql.css'
 |-------|---------|------|
 | `update:modelValue` | `string` | クエリ文字列が変化した（v-model） |
 | `submit` | — | ユーザーが Ctrl/Cmd+Enter を押した |
-| `parse-error` | `string` | クエリが不正なときの parse error メッセージ |
-| `focus` | — | editor がフォーカスを得た |
-| `blur` | — | editor がフォーカスを失った |
+| `parse-error` | `string` | クエリが不正なときの parse エラーメッセージ |
+| `focus` | — | エディタがフォーカスを得た |
+| `blur` | — | エディタがフォーカスを失った |
 
 ## 公開メソッド
 
-template ref 経由でアクセスできます。
+テンプレート ref 経由でアクセスできます。
 
 ```vue
 <script setup>
@@ -153,13 +153,13 @@ function checkStatus() {
 
 | メソッド | 戻り値 | 説明 |
 |----------|--------|------|
-| `focus()` | — | editor 入力にフォーカスする |
-| `blur()` | — | editor 入力のフォーカスを外す |
+| `focus()` | — | エディタの入力欄にフォーカスする |
+| `blur()` | — | エディタの入力欄のフォーカスを外す |
 | `getQueryStatus()` | `{ valid: boolean, message: string }` | 現在のクエリを検証する |
 
 ## 非同期値オートコンプリート
 
-`onAutocomplete` callback を渡すと、API から値候補を取得できます。
+`onAutocomplete` コールバックを渡すと、API から値候補を取得できます。
 
 ```vue
 <script setup>
@@ -184,19 +184,19 @@ async function onAutocomplete(key, value) {
 </template>
 ```
 
-callback はカラム `key` と現在の `value` プレフィックスを受け取り、`{ items: string[], incomplete?: boolean }` を返します。200ms 後に自動でローディングインジケーターが表示されます。
+コールバックはカラムの `key` と現在の `value` プレフィックスを受け取ります。`{ items: string[], incomplete?: boolean }` を返してください。200ms 後に自動でローディングインジケーターが表示されます。
 
-### 状態付き autocomplete フロー
+### 状態付きオートコンプリートフロー
 
-editor はサーバー呼び出しを減らすため、状態付きの autocomplete フローを採用しています。
+エディタは、サーバー呼び出しを最小限にする状態付きのオートコンプリートフローを使います。
 
-- **初回ロード**: 値入力コンテキスト（例: `service=`）に入ると、debounce なしで即時に取得します。結果が返るまで全体のスピナーが表示されます。
-- **完全な一覧**（`incomplete: false`）: editor は返却された候補を保持し、クライアント側フィルタリングに切り替えます。ユーザーが別のカラムに移るまで、以後の入力ではサーバー呼び出しなしで即時フィルタします。
-- **不完全な一覧**（`incomplete: true`）: 現在の候補を表示し続けつつ、debounce 付きの再取得をバックグラウンドで実行します。ヘッダーにインラインスピナーが表示され、新しい結果が届くと候補を置き換えます。
+- **初回ロード** — 値のコンテキスト（例: `service=`）に入ると、エディタはデバウンスなしで即時に取得します。結果が届くまで全体のスピナーが表示されます。
+- **完全な一覧**（`incomplete: false`） — エディタは返された項目を保持し、クライアント側のフィルタリングに切り替えます。ユーザーが別のカラムに移るまで、以後のキー入力ではサーバーを呼び出さずに即時にフィルタします。
+- **不完全な一覧**（`incomplete: true`） — エディタは現在の候補を表示し続け、その間にデバウンス付きの再取得をバックグラウンドで実行します。ヘッダーにインラインスピナーが表示されます。新しい結果が届くと、現在の候補を置き換えます。
 
-サーバーが 0 件を返した場合、editor は "No matching values" と表示します。完全な一覧に対するクライアント側フィルタリングで結果が空になった場合は、単に候補が表示されなくなるだけで、バックスペースで候補を再表示できます。
+サーバーが 0 件を返した場合、エディタは "No matching values" と表示します。完全な一覧に対するクライアント側のフィルタリングで結果が空になった場合は、単に候補が表示されません（ユーザーはバックスペースで候補を増やせます）。
 
-`autocomplete: true` と静的な `values` を持つカラムは、その値を直接使い callback を呼びません。`autocomplete: true` だが `values` を持たないカラムでは callback が呼ばれます。
+`autocomplete: true` と静的な `values` を持つカラムは、コールバックを呼ばずにその値を直接使います。`autocomplete: true` で `values` を持たないカラムでは、コールバックが呼ばれます。
 
 ## キーボードショートカット
 
@@ -205,5 +205,5 @@ editor はサーバー呼び出しを減らすため、状態付きの autocompl
 | ↑ / ↓ | 候補を移動 |
 | Enter / Tab | 選択中の候補を確定 |
 | Escape | 候補を閉じる |
-| Ctrl/Cmd+Enter | クエリを送信し、`submit` event を発火 |
+| Ctrl/Cmd+Enter | クエリを送信（`submit` イベントを発火） |
 | Shift+Enter | 改行を挿入（`multiline` が `false` の場合を除く） |

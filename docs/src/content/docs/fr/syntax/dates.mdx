@@ -1,32 +1,32 @@
 ---
 title: Dates
-description: Comparaisons de dates et datetimes en FlyQL — littéraux chaîne, fonctions temporelles et coercion du matcher.
+description: Comparaisons de dates et datetimes en FlyQL — littéraux de chaîne, fonctions temporelles et coercition du matcher.
 ---
 
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
 import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
-FlyQL distingue les **jours calendaires** (`Type.Date`) des **instants dans le temps** (`Type.DateTime`) dans les schémas de colonnes, et utilise cette distinction pour piloter la coercion du matcher sur les littéraux chaîne ISO-8601. Les générateurs SQL, eux, transmettent les littéraux chaîne tels quels — la base de données les parse.
+FlyQL distingue les **jours calendaires** (`Type.Date`) des **instants dans le temps** (`Type.DateTime`) dans les schémas de colonnes, et utilise cette distinction pour piloter la coercition du matcher sur les littéraux de chaîne ISO-8601. Les générateurs SQL, eux, transmettent les littéraux de chaîne tels quels — la base de données les analyse.
 
 ## Jour calendaire vs. instant
 
-`Type.Date` — uniquement jour calendaire. Les comparaisons sont tronquées à `YYYYMMDD`. Absorbe les types DB bruts `date` / `date32`.
+`Type.Date` — uniquement jour calendaire. Les comparaisons sont tronquées à `YYYYMMDD`. Absorbe les types de BD bruts `date` / `date32`.
 
 `Type.DateTime` — point sur la ligne temporelle avec une résolution de la milliseconde. Les comparaisons s'effectuent en millisecondes UTC. Absorbe `datetime`, `datetime64`, `timestamp`, `timestamptz`, `year`.
 
-Déclarer le type sémantique est crucial pour le matcher : une colonne `Date` comparée à `'2026-04-06T15:30:00Z'` tronque la valeur de l'enregistrement à sa composante Y/M/D avant comparaison, alors qu'une colonne `DateTime` compare jusqu'à la milliseconde.
+Déclarer le type sémantique compte pour le matcher : une colonne `Date` comparée à `'2026-04-06T15:30:00Z'` tronque la valeur de l'enregistrement à sa composante Y/M/D avant comparaison, alors qu'une colonne `DateTime` compare jusqu'à la milliseconde.
 
 Si une colonne déclarée `Type.Date` reçoit une valeur de forme datetime (instance native `datetime` / `time.Time` / `Date`, ou chaîne ISO portant une composante horaire), FlyQL émet une fois par colonne un `UserWarning` (Python) / une ligne de log (Go) / un `console.warn` (JS) suggérant la migration vers `Type.DateTime`.
 
-## Date sous forme de littéral chaîne
+## Date sous forme de littéral de chaîne
 
-Comparez une colonne date/datetime à un littéral chaîne ISO-8601. Les générateurs transmettent le littéral tel quel ; la base de données le parse à l'exécution.
+Comparez une colonne date/datetime à un littéral de chaîne ISO-8601. Les générateurs transmettent le littéral tel quel ; la base de données l'analyse à l'exécution.
 
 <FlyqlCode code={`due_date < '2023-12-31'`} />
 <FlyqlCode code={`created_at >= '2023-12-31T00:00:00Z'`} />
 <FlyqlCode code={`event_time >= '2023-01-01' and event_time <= '2023-12-31'`} />
 
-Dans le matcher, les colonnes `Date` / `DateTime` déclarées via le schéma pilotent le parsing automatique des littéraux ISO-8601 ET des valeurs d'enregistrement. Aucune fonction de conversion explicite n'est requise pour le cas courant.
+Dans le matcher, les colonnes `Date` / `DateTime` déclarées dans le schéma pilotent l'analyse automatique des littéraux ISO-8601 ET des valeurs d'enregistrement. Aucune fonction de conversion explicite n'est requise pour le cas courant.
 
 ### Formes iso8601 acceptées
 
@@ -34,11 +34,11 @@ La famille `iso8601` du matcher est permissive :
 
 - `YYYY-MM-DD` — date calendaire pure (pour les colonnes Date, ou minuit dans la tz de la colonne pour les colonnes DateTime).
 - `YYYY-MM-DDTHH:MM:SS` — datetime naïve.
-- `YYYY-MM-DD HH:MM:SS` — datetime naïve avec séparateur espace (normalisée avant le parsing).
+- `YYYY-MM-DD HH:MM:SS` — datetime naïve avec séparateur espace (normalisée avant l'analyse).
 - `YYYY-MM-DDTHH:MM:SS.ffffff` — sous-seconde optionnelle (résolution ms uniquement — voir « Précision » ci-dessous).
 - Toute forme précédente avec un suffixe de décalage `Z` ou `±HH:MM`.
 
-### Métadonnées de colonne pour littéraux naïfs
+### Métadonnées de colonne pour les littéraux naïfs
 
 Une déclaration de colonne `DateTime` peut porter des métadonnées optionnelles :
 
@@ -53,7 +53,7 @@ Une déclaration de colonne `DateTime` peut porter des métadonnées optionnelle
 ```
 
 :::note[Les chaînes doivent être entre guillemets]
-Les littéraux de date sont des chaînes et **doivent** être entre guillemets. Sans guillemets, FlyQL interprète la valeur comme une référence de colonne. <FlyqlCode code={`due_date < 2023-12-31`} inline /> serait parsé comme une arithmétique sur une colonne nommée `2023`, et non comme un littéral de date. Voir [Valeurs et types — String](/fr/syntax/values/#string).
+Les littéraux de date sont des chaînes et **doivent être entre guillemets**. Sans guillemets, FlyQL interprète la valeur comme une référence de colonne. <FlyqlCode code={`due_date < 2023-12-31`} inline /> analyserait <FlyqlCode code={`2023-12-31`} inline /> comme une arithmétique sur une colonne nommée `2023`, et non comme un littéral de date. Voir [Valeurs et types — String](/fr/syntax/values/#string).
 :::
 
 ## Fonctions temporelles
@@ -66,16 +66,16 @@ Pour les requêtes temporelles relatives — « dans la dernière heure », « d
 <FlyqlCode code={`event_time > startOf('day')`} />
 <FlyqlCode code={`scheduled_for >= today('Europe/Berlin')`} />
 
-La grammaire complète (unités, règles d'ordre, arguments de fuseau horaire) est couverte dans [Valeurs et types — Fonctions temporelles](/fr/syntax/values/#temporal-functions).
+La grammaire complète (unités, règles d'ordre, arguments de fuseau horaire) est couverte dans [Valeurs et types — Fonctions temporelles](/fr/syntax/values/#fonctions-temporelles).
 
 ## Heure d'été (DST)
 
 Lorsqu'un littéral datetime naïf (sans décalage, sans `Z`) est interprété dans une tz observant l'heure d'été, FlyQL choisit la résolution non ambiguë définie par la spécification :
 
 - **Recul (horloge murale ambiguë)** — l'occurrence antérieure est choisie (`fold=0` en sémantique Python). Exemple : `'2026-11-01 01:30:00'` dans `America/New_York` se résout à 05:30 UTC (EDT), pas à 06:30 UTC (EST).
-- **Avance (horloge murale inexistante)** — la valeur est rejetée. Le matcher retourne `false` pour cet enregistrement (sauté). Exemple : `'2026-03-08 02:30:00'` dans `America/New_York` n'existe pas.
+- **Avance (horloge murale inexistante)** — la valeur est rejetée. Le matcher retourne `false` pour cet enregistrement (ignoré). Exemple : `'2026-03-08 02:30:00'` dans `America/New_York` n'existe pas.
 
-Les enregistrements qui tombent dans la lacune de l'avance sont traités comme non parsables plutôt que d'être silencieusement normalisés en avant.
+Les enregistrements qui tombent dans le trou de l'avance sont traités comme non analysables plutôt que d'être silencieusement normalisés vers l'avant.
 
 ## Types de valeur d'enregistrement supportés (Python)
 
@@ -83,40 +83,40 @@ Les enregistrements qui tombent dans la lacune de l'avance sont traités comme n
 - `datetime.date` — uniquement jour calendaire.
 - `pandas.Timestamp` — fonctionne car c'est une sous-classe de `datetime`.
 - Chaînes ISO-8601 — voir les formes acceptées ci-dessus.
-- `int` / `float` — millisecondes epoch par défaut ; mettre `unit="s"` sur la colonne pour des secondes epoch ou `"ns"` pour des nanosecondes.
+- `int` / `float` — millisecondes epoch par défaut ; définissez `unit="s"` sur la colonne pour des secondes epoch ou `"ns"` pour des nanosecondes.
 
 Non supportés aujourd'hui :
 
-- `numpy.datetime64` — convertir avant de passer au matcher : `pd.Timestamp(value).to_pydatetime()` ou `value.astype("datetime64[ms]").astype(int)`.
+- `numpy.datetime64` — convertissez avant de passer au matcher : `pd.Timestamp(value).to_pydatetime()` ou `value.astype("datetime64[ms]").astype(int)`.
 
 ## Précision
 
 Le matcher de FlyQL compare les valeurs temporelles avec une **granularité à la milliseconde**. La précision sous-milliseconde dans les données source est tronquée avant comparaison :
 
-- Python — `int(dt.timestamp() * 1000)` abandonne les microsecondes.
-- Go — `UnixMilli()` abandonne les nanosecondes.
+- Python — `int(dt.timestamp() * 1000)` supprime les microsecondes.
+- Go — `UnixMilli()` supprime les nanosecondes.
 - JavaScript — `Date` est nativement en ms.
 
 Les utilisateurs ayant besoin de la précision à la nanoseconde doivent prétraiter les enregistrements en nanosecondes bigint et déclarer `unit="ns"`. Le chemin JS utilise `Number`, qui perd en précision au-dessus de `2^53` — le chemin BigInt nanoseconde est réservé à une spécification ultérieure.
 
 ## Numériques sans schéma
 
-Les valeurs numériques d'enregistrement sans schéma de colonne sont traitées comme des **millisecondes epoch**. Aucune heuristique d'autodétection — un enregistrement `{"ts": 1712434800}` (secondes epoch par convention) est interprété comme `1970-01-20` et non `2024`. Les utilisateurs avec des données en secondes epoch DOIVENT déclarer `unit="s"` :
+Les valeurs numériques d'enregistrement sans schéma de colonne sont traitées comme des **millisecondes epoch**. Il n'y a aucune heuristique d'autodétection — un enregistrement `{"ts": 1712434800}` (secondes epoch par convention) est interprété comme `1970-01-20` et non `2024`. Les utilisateurs avec des données en secondes epoch DOIVENT déclarer `unit="s"` :
 
 ```json
 { "ts": { "type": "datetime", "unit": "s" } }
 ```
 
-C'est strict par conception : une heuristique d'autodétection (p. ex. `value < 10^10 → secondes`) échoue à la frontière et sur des valeurs de dates anciennes légitimes, donc nous préférons des déclarations explicites aux suppositions silencieuses.
+C'est strict par conception : une heuristique d'autodétection (par ex. `value < 10^10 → seconds`) échoue à la frontière et sur des valeurs de dates anciennes légitimes, nous préférons donc des déclarations explicites aux suppositions silencieuses.
 
 ## Quand utiliser quoi
 
-| Intention | Utilisez | Exemple |
+| Intention | Utiliser | Exemple |
 |-----------|----------|---------|
-| Comparer à une date calendaire fixe ou un timestamp | Littéral chaîne | <FlyqlCode code={`due_date < '2023-12-31'`} inline /> |
+| Comparer à une date calendaire fixe ou à un timestamp | Littéral de chaîne | <FlyqlCode code={`due_date < '2023-12-31'`} inline /> |
 | Comparer à une fenêtre temporelle glissante | <FlyqlCode code={`ago()`} inline /> | <FlyqlCode code={`created_at > ago(1h)`} inline /> |
 | Comparer au moment actuel | <FlyqlCode code={`now()`} inline /> | <FlyqlCode code={`expires_at < now()`} inline /> |
 | Comparer à aujourd'hui (avec fuseau horaire) | <FlyqlCode code={`today()`} inline /> | <FlyqlCode code={`scheduled_for = today('UTC')`} inline /> |
-| Comparer au début du jour/semaine/mois | <FlyqlCode code={`startOf()`} inline /> | <FlyqlCode code={`event_time > startOf('week')`} inline /> |
+| Comparer au début du jour / de la semaine / du mois | <FlyqlCode code={`startOf()`} inline /> | <FlyqlCode code={`event_time > startOf('week')`} inline /> |
 
-Les littéraux chaîne restent constants — la même chaîne de requête renvoie le même SQL jour après jour. Les fonctions temporelles sont évaluées à l'exécution, donc la même requête FlyQL produit une fenêtre temporelle différente à chaque exécution.
+Les littéraux de chaîne restent constants — la même chaîne de requête renvoie le même SQL jour après jour. Les fonctions temporelles sont évaluées à l'exécution, donc la même requête FlyQL produit une fenêtre temporelle différente à chaque exécution.

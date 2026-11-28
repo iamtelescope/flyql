@@ -24,7 +24,7 @@ Os geradores do FlyQL produzem um fragmento de cláusula WHERE como uma string S
 | Aspas em colunas | Nenhuma | `"name"` | `` `name` `` |
 | Regex | `match(col, 'pat')` | `"col" ~ 'pat'` | `` regexp(`col`, 'pat') `` |
 | Regex negado | `NOT match(col, 'pat')` | `"col" !~ 'pat'` | `` NOT regexp(`col`, 'pat') `` |
-| Wildcard | `col LIKE 'val%'` | `"col" LIKE 'val%'` | `` `col` LIKE 'val%' `` |
+| Curinga | `col LIKE 'val%'` | `"col" LIKE 'val%'` | `` `col` LIKE 'val%' `` |
 | Operadores booleanos | `AND` / `OR` | `AND` / `OR` | `AND` / `OR` |
 | `IN []` vazio | `0` | `FALSE` | `0` |
 | `NOT IN []` vazio | `1` | `TRUE` | `1` |
@@ -65,34 +65,34 @@ Consulte a página de cada dialeto para exemplos completos.
 
 ## Acesso a Map
 
-**Entrada FlyQL:** <FlyqlCode code={`metadata.key1 = 'value1'`} inline />
-
 <SqlExamplesTable
     rows={mapAccess}
-    metaHeader="Dialect"
+    sqlHeader="SQL gerado"
+    metaHeader="Dialeto"
     metaLabels={['ClickHouse', 'PostgreSQL', 'StarRocks']}
 />
 
-ClickHouse usa funções `equals()`/`notEquals()` para acesso a Map. PostgreSQL usa o operador hstore `->`. StarRocks usa notação de colchetes diretamente.
+O ClickHouse usa as funções `equals()`/`notEquals()` para acesso a Map. O PostgreSQL usa o operador `->` do hstore. O StarRocks usa notação de colchetes diretamente.
 
 ## Acesso a Array
 
-**Entrada FlyQL:** <FlyqlCode code={`tags.0 = 'first'`} inline /> (índice baseado em 0 no FlyQL)
+Os índices de array do FlyQL são uniformemente baseados em 0. Os três dialetos usam arrays baseados em 1 na camada SQL, então os geradores adicionam 1 ao índice flyql antes de emitir.
 
 <SqlExamplesTable
     rows={arrayAccess}
-    metaHeader="Dialect"
+    sqlHeader="SQL gerado"
+    metaHeader="Dialeto"
     metaLabels={['ClickHouse', 'PostgreSQL', 'StarRocks']}
 />
 
-Os índices de array do FlyQL são uniformemente baseados em 0. Os três dialetos usam arrays baseados em 1 na camada SQL, então os geradores adicionam 1 ao índice flyql antes de emitir. A mesma expressão FlyQL produz strings SQL diferentes por dialeto (devido às aspas de identificadores e à sintaxe de funções), mas avalia para o mesmo resultado sobre os mesmos dados subjacentes.
+A mesma expressão FlyQL produz strings SQL diferentes por dialeto (devido às aspas de identificadores e à sintaxe de funções), mas avalia para o mesmo resultado sobre os mesmos dados subjacentes.
 
 ## Formato de Saída
 
 Os geradores retornam um fragmento de cláusula WHERE — sem a palavra-chave `WHERE`, sem placeholders parametrizados. Todos os valores são escapados e incorporados diretamente:
 
 ```
-message = 'hello' and count > 10
+message = 'hello' AND count > 10
 ```
 
 Não:

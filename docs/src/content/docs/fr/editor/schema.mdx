@@ -1,11 +1,11 @@
 ---
-title: Configuration du schema
-description: Structure du schema de colonnes pour l'editeur FlyQL
+title: Configuration du schéma
+description: Structure du schéma de colonnes pour l'éditeur FlyQL
 ---
 
-La prop `columns` definit le schema de donnees qui pilote les suggestions de l'editeur. Les cles sont les noms de colonnes, les valeurs sont les definitions de colonnes.
+La prop `columns` accepte une instance de `ColumnSchema` qui pilote les suggestions de l'éditeur, la validation et la résolution des colonnes imbriquées. Construisez-en une avec `ColumnSchema.fromPlainObject()` :
 
-## Schema de base
+## Schéma de base
 
 ```javascript
 import { ColumnSchema } from 'flyql-vue'
@@ -18,22 +18,22 @@ const columns = ColumnSchema.fromPlainObject({
 })
 ```
 
-## Champs de definition de colonne
+## Champs de définition de colonne
 
-| Champ | Type | Defaut | Description |
+| Champ | Type | Défaut | Description |
 |-------|------|--------|-------------|
 | `type` | `string` | — | Type de colonne : `'string'`, `'number'`, `'enum'`, `'object'` |
 | `suggest` | `boolean` | `true` | Afficher cette colonne dans les suggestions |
-| `autocomplete` | `boolean` | `false` | Activer l'autocompletion des valeurs pour cette colonne |
-| `values` | `string[]` ou `number[]` | — | Valeurs statiques pour l'autocompletion (utilisees avant le callback `onAutocomplete`) |
-| `children` | `object` | — | Definitions de colonnes imbriquees pour les colonnes de type objet |
-| `display_name` | `string` | `''` | Nom d'affichage optionnel pour la colonne. Sur les colonnes analysees, l'alias remplace cette valeur |
+| `autocomplete` | `boolean` | `false` | Activer l'autocomplétion des valeurs pour cette colonne |
+| `values` | `string[]` ou `number[]` | — | Valeurs statiques pour l'autocomplétion (utilisées avant le callback `onAutocomplete`) |
+| `children` | `object` | — | Définitions de colonnes imbriquées pour les colonnes de type objet |
+| `display_name` | `string` | `''` | Nom d'affichage convivial optionnel pour la colonne. Sur les colonnes analysées, l'alias remplace cette valeur |
 
 ## Types de colonnes
 
 ### `string`
 
-Colonne de texte general. Tous les operateurs de comparaison sont disponibles, y compris les regex (`~`, `!~`).
+Colonne de texte générale. Tous les opérateurs de comparaison sont disponibles, y compris les regex (`~`, `!~`).
 
 ```javascript
 { type: 'string', suggest: true }
@@ -41,7 +41,7 @@ Colonne de texte general. Tous les operateurs de comparaison sont disponibles, y
 
 ### `number`
 
-Colonne numerique. Les operateurs regex (`~`, `!~`) sont exclus des suggestions d'operateurs.
+Colonne numérique. Les opérateurs regex (`~`, `!~`) sont exclus des suggestions d'opérateurs.
 
 ```javascript
 { type: 'number', suggest: true }
@@ -49,7 +49,7 @@ Colonne numerique. Les operateurs regex (`~`, `!~`) sont exclus des suggestions 
 
 ### `enum`
 
-Colonne enumeree avec un ensemble fixe de valeurs. Comme pour `number`, les operateurs regex sont exclus. Utilisez `values` pour fournir l'ensemble :
+Colonne énumérée avec un ensemble fixe de valeurs. Comme pour `number`, les opérateurs regex sont exclus. Utilisez `values` pour fournir l'ensemble :
 
 ```javascript
 { type: 'enum', suggest: true, autocomplete: true, values: ['debug', 'info', 'warning', 'error', 'critical'] }
@@ -57,7 +57,7 @@ Colonne enumeree avec un ensemble fixe de valeurs. Comme pour `number`, les oper
 
 ### `object`
 
-Colonne imbriquee avec des enfants. Quand l'utilisateur tape le nom de la colonne suivi de `.`, les colonnes enfants sont suggerees :
+Colonne imbriquée avec des enfants. Quand l'utilisateur tape le nom de la colonne suivi de `.`, les colonnes enfants sont suggérées :
 
 ```javascript
 {
@@ -77,7 +77,7 @@ Colonne imbriquee avec des enfants. Quand l'utilisateur tape le nom de la colonn
 }
 ```
 
-## Autocompletion des valeurs
+## Autocomplétion des valeurs
 
 ### Valeurs statiques
 
@@ -102,7 +102,7 @@ Fournissez un tableau `values` pour les colonnes avec des options connues :
 
 ### Valeurs asynchrones
 
-Definissez `autocomplete: true` sans `values` et fournissez un callback `onAutocomplete` sur le composant editeur. Le callback est appele quand l'utilisateur atteint la position de valeur pour cette colonne.
+Définissez `autocomplete: true` sans `values` et fournissez un callback `onAutocomplete` sur le composant éditeur. Le callback est appelé quand l'utilisateur atteint la position de valeur pour cette colonne.
 
 ```javascript
 // Column definition — no static values
@@ -116,9 +116,9 @@ async function onAutocomplete(key, value) {
 }
 ```
 
-## Colonnes imbriquees (JSONSchema)
+## Colonnes imbriquées (JSONSchema)
 
-Definissez des structures imbriquees en utilisant `children` sur les colonnes de type objet :
+Définissez des structures imbriquées en utilisant `children` sur les colonnes de type objet :
 
 ```javascript
 const columns = ColumnSchema.fromPlainObject({
@@ -140,31 +140,33 @@ const columns = ColumnSchema.fromPlainObject({
 })
 ```
 
-Taper `metadata.` suggere `labels` et `version`. Taper `metadata.labels.` suggere `tier` et `env`. Il n'y a pas de limite de profondeur.
+Taper `metadata.` suggère `labels` et `version`. Taper `metadata.labels.` suggère `tier` et `env`. Il n'y a pas de limite de profondeur.
 
-## Decouverte de cles distantes (sans schema)
+## Découverte de clés distantes (sans schéma)
 
-Pour les colonnes objet dont les cles imbriquees ne sont pas connues au moment de la definition du schema, omettez `children` et fournissez un callback `onKeyDiscovery` :
+Pour les colonnes objet dont les clés imbriquées ne sont pas connues au moment de la définition du schéma, omettez `children` et fournissez un callback `onKeyDiscovery` :
 
 ```javascript
 const columns = ColumnSchema.fromPlainObject({
     request: { type: 'object', suggest: true }, // no children — triggers discovery
-}
+})
 
 async function onKeyDiscovery(columnName, segments) {
     const resp = await fetch(`/api/keys?column=${columnName}&path=${segments.join(',')}`)
     const data = await resp.json()
     return data.keys // Array<{ name: string, type?: string, hasChildren?: boolean }>
-})
+}
 ```
 
-Quand l'utilisateur tape `request.`, le callback est appele avec `('request', ['request'])`. Les cles decouvertes sont mises en cache par session d'activation.
+Quand l'utilisateur tape `request.`, le callback est appelé avec `('request', ['request'])`. Les clés découvertes sont mises en cache par session d'activation.
 
-Si une colonne a a la fois `children` et `onKeyDiscovery`, les `children` statiques ont la priorite.
+Si une colonne a à la fois `children` et `onKeyDiscovery`, les `children` statiques ont la priorité.
 
 ## Exemple complet
 
 ```javascript
+import { ColumnSchema } from 'flyql-vue'
+
 const columns = ColumnSchema.fromPlainObject({
     // Enum with static values
     level: { type: 'enum', suggest: true, autocomplete: true, values: ['debug', 'info', 'error'] },

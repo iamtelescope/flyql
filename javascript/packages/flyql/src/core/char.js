@@ -21,6 +21,13 @@ import {
     VALID_BOOL_OPERATORS_CHARS,
 } from './constants.js'
 
+// One letter (Unicode category L) or one decimal digit (category Nd). This is
+// the same rule as Go (`unicode.IsLetter || unicode.IsDigit`). The query parser
+// reads the text one code point at a time, so each letter matches. The column
+// parser reads one UTF-16 code unit at a time, so there a letter outside the
+// Basic Multilingual Plane (a surrogate pair) does not match.
+export const UNICODE_LETTER_OR_DIGIT = /^[\p{L}\p{Nd}]$/u
+
 export class Char {
     constructor(value, pos, line, linePos) {
         this.value = value
@@ -35,7 +42,7 @@ export class Char {
 
     isKey() {
         return (
-            /^[a-zA-Z0-9]$/.test(this.value) ||
+            UNICODE_LETTER_OR_DIGIT.test(this.value) ||
             this.value === UNDERSCORE ||
             this.value === DOT ||
             this.value === COLON ||

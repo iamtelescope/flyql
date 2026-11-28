@@ -1,41 +1,42 @@
 ---
 title: Tipos de columna
-description: El enum flyql.Type — el vocabulario canónico e independiente de dialecto para tipos de columna y valor
+description: El enum flyql.Type — el vocabulario canónico e independiente del dialecto para los tipos de columna y de valor
 ---
 
 import { Tabs, TabItem } from '@astrojs/starlight/components'
 
-`flyql.Type` es el **vocabulario canónico único** para tipos de columna y valor en flyql. Cada transformer, validador y generador SQL despacha sobre este enum. Cada lenguaje expone los mismos 12 valores con las mismas identidades de string en minúsculas, de modo que los fixtures de prueba JSON y las columnas serializadas son independientes del lenguaje.
+`flyql.Type` es el **vocabulario canónico único** para los tipos de columna y de valor en flyql. Cada transformer, validador y generador SQL hace su despacho según este enum. Cada lenguaje expone los mismos 13 valores con las mismas identidades de string en minúsculas, de modo que los fixtures JSON de las pruebas y las columnas serializadas son independientes del lenguaje.
 
 ## Criterio de inclusión
 
 Un valor pertenece al enum si se cumple **al menos una** de las siguientes condiciones:
 
-1. El validador se comporta de manera diferente para él.
-2. El dispatch del generador difiere entre dialectos para él.
-3. Es un tipo con visión de futuro con necesidad explícita confirmada por el usuario (actualmente: `Duration`).
+1. El validador se comporta de forma diferente con él.
+2. El despacho del generador para él difiere entre dialectos.
+3. Es un tipo pensado para el futuro con una necesidad explícita confirmada por los usuarios (actualmente: `Duration`).
 
-Las adiciones especulativas se evitan explícitamente. Si encuentras una necesidad real de un nuevo tipo, evalúalo contra este criterio antes de proponerlo.
+Las adiciones especulativas se evitan de forma explícita. Si encuentras una necesidad real de un tipo nuevo, evalúalo con este criterio antes de proponerlo.
 
-## Los 12 valores
+## Los 13 valores
 
-| Valor | Propósito | Comportamiento del validador | Dispatch del generador | Tipos DB crudos absorbidos |
+| Valor | Propósito | Comportamiento del validador | Despacho del generador | Tipos crudos de la base de datos que absorbe |
 |---|---|---|---|---|
-| **`String`** | Valores de texto | Permite `like`, `ilike`, `regex`, `not regex`; tipado de string en lista IN | SQL de comparación de strings | varchar, char, text, FixedString, blob, UUID, IPv4/v6 |
-| **`Int`** | Números enteros | Operadores de orden numérico; rechaza regex; tipado numérico en lista IN | SQL de comparación numérica | int8/16/32/64/128/256, uint*, bigint, smallint, tinyint |
+| **`String`** | Valores de texto | Permite `like`, `ilike`, `regex`, `not regex`; tipado de string en listas IN | SQL de comparación de strings | varchar, char, text, FixedString, blob, UUID, IPv4/v6 |
+| **`Int`** | Números enteros | Operadores de orden numérico; rechaza regex; tipado numérico en listas IN | SQL de comparación numérica | int8/16/32/64/128/256, uint*, bigint, smallint, tinyint |
 | **`Float`** | Números de coma flotante | Operadores de orden numérico; rechaza regex | SQL de comparación numérica | float, double, decimal, numeric, real |
-| **`Bool`** | Valores booleanos | Solo igualdad y truthy; rechaza ordenamiento | SQL booleano | bool, boolean |
-| **`Date`** | Valores temporales de punto en el tiempo | Acepta llamadas a funciones temporales (`ago()`, `now()`); acepta literales de string convertidos a fechas | SQL de comparación temporal con zona horaria opcional | date, date32, datetime, datetime64, timestamp, year |
-| **`Duration`** | Valores de intervalo/duración | Acepta literales de duración (`30m1s`, `1h`, `7d`); rechaza operadores solo de string | *(aún sin dispatch especial — ver nota abajo)* | ClickHouse `Interval*`, PostgreSQL `interval` |
-| **`Array`** | Colección ordenada de valores | Acepta operador `has`; el acceso segmentado por clave usa índices numéricos **basados en 0** | Acceso a elementos `col[idx]` | array, ClickHouse `Array(...)`, PG arrays |
-| **`Map`** | Colección clave-valor con claves dinámicas | El acceso segmentado por clave usa claves de string | Búsqueda `col['key']` | ClickHouse `Map(...)`, PostgreSQL `hstore` |
-| **`Struct`** | Registro de forma fija con campos nombrados (o posicionales) | El acceso segmentado por clave usa nombres de campo | Acceso a campos específico del dialecto (`tupleElement(col,'name')` en ClickHouse, `` `col`.`field` `` en StarRocks) | ClickHouse `Tuple`, StarRocks `STRUCT` |
-| **`JSON`** | Documento JSON semi-estructurado | El acceso segmentado por clave usa rutas JSON | SQL de ruta JSON (`JSON_VALUE`, `JSONExtractString`) | ClickHouse `JSON`, PostgreSQL `json`/`jsonb`, StarRocks `JSON` |
-| **`JSONString`** | Columna de texto cuyo contenido es JSON válido | Igual que `JSON` (operadores, acceso segmentado por ruta) | SQL JSON con parseo en tiempo de consulta (`(col::jsonb)` en PG, `JSONExtract*` en CH, `parse_json(col)->…` en SR) | Declarado explícitamente mediante el token de tipo crudo sintético `"jsonstring"` |
-| **`Unknown`** | Fallback documentado para tipos sobre los que flyql no puede razonar | Los operadores caen a valores por defecto; el acceso por ruta da error "unsupported column type"; los transformers no pueden aceptarlo | Sin dispatch especial; solo referencia cruda de columna | ClickHouse `Nothing`/`Object`/`Variant`/`Dynamic`/geometry, StarRocks `bitmap`/`hll`, cualquier cosa no reconocida |
+| **`Bool`** | Valores booleanos | Solo igualdad y truthy; rechaza los operadores de orden | SQL booleano | bool, boolean |
+| **`Date`** | Día del calendario (año, mes, día) sin hora del día | Acepta llamadas a funciones temporales (`ago()`, `today()`, `startOf()`) y strings de fecha ISO-8601; las comparaciones usan granularidad de día | SQL de comparación temporal con granularidad de día | date, date32 |
+| **`DateTime`** | Instante en el tiempo, con resolución de milisegundos | Acepta llamadas a funciones temporales (`ago()`, `now()`) y strings ISO-8601 con hora y zona horaria opcional | SQL de comparación temporal con zona horaria opcional | datetime, datetime64, timestamp, timestamptz, year |
+| **`Duration`** | Valores de intervalo/duración | Acepta literales de duración (`30m1s`, `1h`, `7d`); rechaza los operadores exclusivos de string | *(aún sin despacho especial — consulta la nota de abajo)* | ClickHouse `Interval*`, PostgreSQL `interval` |
+| **`Array`** | Colección ordenada de valores | Acepta el operador `has`; el acceso por clave segmentada usa índices numéricos **que empiezan en 0** | Acceso a elementos `col[idx]` | array, ClickHouse `Array(...)`, PG arrays |
+| **`Map`** | Colección clave→valor con claves dinámicas | El acceso por clave segmentada usa claves de tipo string | Búsqueda `col['key']` | ClickHouse `Map(...)`, PostgreSQL `hstore` |
+| **`Struct`** | Registro de forma fija con campos nombrados (o posicionales) | El acceso por clave segmentada usa nombres de campo | Acceso a campos específico del dialecto (`tupleElement(col,'name')` en ClickHouse, `` `col`.`field` `` en StarRocks) | ClickHouse `Tuple`, StarRocks `STRUCT` |
+| **`JSON`** | Documento JSON semiestructurado | El acceso por clave segmentada usa rutas JSON | SQL de ruta JSON (`JSON_VALUE`, `JSONExtractString`) | ClickHouse `JSON`, PostgreSQL `json`/`jsonb`, StarRocks `JSON` |
+| **`JSONString`** | Columna de texto cuyo contenido es JSON válido | Igual que `JSON` (operadores, acceso por ruta segmentada) | SQL JSON con parseo en tiempo de consulta (`(col::jsonb)` en PG, `JSONExtract*` en CH, `parse_json(col)->…` en SR) | Se declara explícitamente mediante el token sintético de tipo crudo `"jsonstring"` |
+| **`Unknown`** | Alternativa documentada para los tipos sobre los que flyql no puede razonar | Los operadores recurren al comportamiento por defecto; el acceso por ruta da el error "unsupported column type"; los transformers no pueden aceptarlo | Sin despacho especial; solo la referencia cruda a la columna | ClickHouse `Nothing`/`Object`/`Variant`/`Dynamic`/geometry, StarRocks `bitmap`/`hll`, cualquier cosa no reconocida |
 
-:::note[Duration es un tipo con visión de futuro]
-`Duration` existe hoy para que los generadores de dialectos puedan vincular tipos crudos `Interval*` e `interval` inmediatamente, pero actualmente ningún generador bifurca de manera diferente para columnas con tipo `Duration` respecto a columnas con tipo `Unknown`. La validación temporal contra columnas de duración está planificada en un spec de seguimiento.
+:::note[Duration es un tipo pensado para el futuro]
+`Duration` existe hoy para que los generadores de dialectos puedan vincularle de inmediato los tipos crudos `Interval*` e `interval`, pero actualmente ningún generador trata las columnas de tipo `Duration` de forma diferente a las columnas de tipo `Unknown`. La validación temporal contra columnas de duración está prevista en una especificación posterior.
 :::
 
 ## Forma por lenguaje
@@ -51,12 +52,13 @@ import (
 // Use the prefixed names from the top-level flyql package:
 col := flyql.NewColumn("host", flyql.TypeString)
 
-// All twelve values:
+// All thirteen values:
 flyql.TypeString
 flyql.TypeInt
 flyql.TypeFloat
 flyql.TypeBool
 flyql.TypeDate
+flyql.TypeDateTime
 flyql.TypeDuration
 flyql.TypeArray
 flyql.TypeMap
@@ -66,7 +68,7 @@ flyql.TypeJSONString
 flyql.TypeUnknown
 ```
 
-Las constantes residen en el subpaquete hoja `golang/flyqltype/` para evitar un ciclo de importación con `golang/transformers/`. El paquete de nivel superior `flyql` las re-exporta con el prefijo `Type` por ergonomía.
+Las constantes residen en el subpaquete hoja `golang/flyqltype/` para evitar un ciclo de importación con `golang/transformers/`. El paquete de nivel superior `flyql` las reexporta con el prefijo `Type` por comodidad.
 
 </TabItem>
 <TabItem label="Python">
@@ -76,12 +78,13 @@ from flyql import Column, Type
 
 col = Column(name="host", column_type=Type.String)
 
-# All twelve values:
+# All thirteen values:
 Type.String
 Type.Int
 Type.Float
 Type.Bool
 Type.Date
+Type.DateTime
 Type.Duration
 Type.Array
 Type.Map
@@ -92,7 +95,7 @@ Type.Unknown
 ```
 
 :::note[El nombre del parámetro es `column_type`, no `type`]
-El `Column.__init__` de Python toma `column_type:` porque `type` es un builtin de Python y ocultarlo generaría advertencias de pylint y arriesgaría bugs silenciosos cuando la función builtin `type()` se llame en el mismo scope. Este es el único lenguaje con esta diferencia de nomenclatura.
+El `Column.__init__` de Python recibe `column_type:` porque `type` es un nombre integrado de Python y ocultarlo generaría advertencias de pylint y podría causar errores silenciosos cuando se llame a la función integrada `type()` en el mismo ámbito. Este es el único lenguaje con esta diferencia de nombres.
 :::
 
 </TabItem>
@@ -103,12 +106,13 @@ import { Column, Type } from 'flyql'
 
 const col = new Column('host', Type.String)
 
-// All twelve values:
+// All thirteen values:
 Type.String
 Type.Int
 Type.Float
 Type.Bool
 Type.Date
+Type.DateTime
 Type.Duration
 Type.Array
 Type.Map
@@ -123,50 +127,50 @@ Type.Unknown
 
 ## `Type.JSONString` — columnas de texto que contienen documentos JSON
 
-`Type.JSONString` es un tipo de columna canónico, no un flag de capacidad ortogonal. Declara una columna con `type: "jsonstring"` (schemas de plain-object) o pasa `Type.JSONString` / `flyqltype.JSONString` a los constructores canónicos `Column` / `NewColumn`. La columna se almacena como text/varchar en la base de datos subyacente pero su contenido es JSON válido, y los generadores envuelven el acceso con funciones de parseo específicas del dialecto:
+`Type.JSONString` es un tipo de columna canónico, no un indicador de capacidad ortogonal. Declara una columna con `type: "jsonstring"` (esquemas de objeto simple) o pasa `Type.JSONString` / `flyqltype.JSONString` a los constructores canónicos `Column` / `NewColumn`. La columna se almacena como text/varchar en la base de datos subyacente, pero su contenido es JSON válido, y los generadores envuelven el acceso con funciones de parseo específicas del dialecto:
 
-- **ClickHouse**: el acceso segmentado por clave usa `JSONExtract*` sobre la columna de texto.
-- **PostgreSQL**: el acceso segmentado por clave usa un cast `(col::jsonb)` antes de aplicar operadores de ruta JSON.
-- **StarRocks**: el acceso segmentado por clave usa `parse_json(col)->'path'`.
+- **ClickHouse**: el acceso por clave segmentada usa `JSONExtract*` sobre la columna de texto.
+- **PostgreSQL**: el acceso por clave segmentada usa un cast `(col::jsonb)` antes de aplicar los operadores de ruta JSON.
+- **StarRocks**: el acceso por clave segmentada usa `parse_json(col)->'path'`.
 
-El acceso segmentado por ruta, `has`, truthy/falsy, igualdad/desigualdad funcionan. El validador no aplica restricciones de operadores por tipo — lo que un usuario puede escribir hoy contra una columna `String`, puede escribirlo contra una columna `JSONString` después de este refactoring; la diferencia está puramente en el SQL de salida del generador.
+El acceso por ruta segmentada, `has`, truthy/falsy y la igualdad/desigualdad funcionan. El validador no aplica ninguna restricción de operadores por tipo — todo lo que un usuario puede escribir hoy contra una columna `String` puede escribirlo contra una columna `JSONString` después de esta refactorización; la diferencia está únicamente en el SQL de salida del generador.
 
-### Migración desde el boolean `jsonstring` anterior
+### Migración desde el booleano `jsonstring` anterior
 
-Anteriormente, una columna de texto con JSON se declaraba con dos campos: `type: "String"` **más** `jsonstring: true`. El campo booleano ha sido **eliminado** de `flyql.Column`, de cada `Column`/`ColumnDef` de dialecto y de cada cargador de plain-object. Los schemas legacy deben migrar:
+Anteriormente, una columna de texto con JSON se declaraba con dos campos: `type: "String"` **más** `jsonstring: true`. El campo booleano se ha **eliminado** de `flyql.Column`, de cada `Column`/`ColumnDef` de dialecto y de cada cargador de objetos simples. Los esquemas heredados deben migrarse:
 
 ```diff
 - { "body": { "jsonstring": true, "type": "String" } }
 + { "body": { "type": "jsonstring" } }
 ```
 
-La presencia de una clave `jsonstring` en un schema de plain-object — incluyendo restos de `"jsonstring": false` — ahora lanza un error de migración dirigido desde `FromPlainObject` / `from_plain_object` / `fromPlainObject`. Snippets de migración portables:
+La presencia de una clave `jsonstring` en un esquema de objeto simple — incluidos los restos de `"jsonstring": false` — ahora lanza un error de migración específico desde `FromPlainObject` / `from_plain_object` / `fromPlainObject`. Fragmentos de migración portables:
 
 - **jq (≥1.6):** `jq 'walk(if type == "object" then del(.jsonstring) else . end)' config.json > config.new.json`
 - **Python:** `python3 -c "import json,sys; d=json.load(open('config.json')); [c.pop('jsonstring',None) for c in (d.values() if isinstance(d,dict) else d)]; json.dump(d, open('config.new.json','w'), indent=2)"`
 
-Evita `sed` ingenuo — deja comas huérfanas cuando `jsonstring` es la última clave en un objeto y no es portable entre GNU sed y BSD sed.
+Evita un `sed` ingenuo — deja comas huérfanas cuando `jsonstring` es la última clave de un objeto y no es portable entre GNU sed y BSD sed.
 
 ## `Type.Any` — comodín de entrada de transformer
 
-`Type.Any` (valor de string `"any"`) es un sentinel que se usa únicamente como tipo de entrada de un transformer. Declara que el transformer acepta cualquier tipo upstream de columna o de salida de transformer. Intencionalmente **no** es uno de los valores elegibles como tipo de columna listados arriba.
+`Type.Any` (valor de string `"any"`) es un **valor centinela que se usa únicamente como tipo de entrada de un transformer**. Declara que el transformer acepta cualquier tipo de columna o de salida de transformer anterior en la cadena, sea cual sea ese tipo. De forma intencionada, **no** es uno de los valores válidos para una columna de la tabla anterior:
 
 - `parseFlyQLType("any")` / `ParseType("any")` lanza un error. El parser estricto rechaza `"any"` como token de tipo de columna.
-- `TransformerRegistry.register` rechaza cualquier transformer que declare `Any` como `output_type` o en cualquier `ArgSpec.type`. Todo transformer debe declarar igualmente un tipo de salida concreto; `Any` en la salida rompería el tipado de cadenas downstream.
+- `TransformerRegistry.register` rechaza cualquier transformer que declare `Any` como `output_type` o en cualquier `ArgSpec.type`. Todo transformer debe seguir declarando un tipo de salida concreto; `Any` en la salida rompería el tipado de los pasos siguientes de la cadena.
 
-Cuando un validador AST, un validador de columnas o un helper de cadenas en tiempo de ejecución encuentra un transformer con `input_type == Any`, se omite la comprobación de igualdad del tipo de entrada. La estrictez downstream se conserva — `col|accepts_any_returning_array|upper` sigue dando error en `upper` porque `array` no es una entrada válida para `upper`.
+Cuando un validador del AST, un validador de columnas o una función auxiliar de cadenas en tiempo de ejecución encuentra un transformer con `input_type == Any`, se omite la comprobación de igualdad del tipo de entrada para ese paso. La comprobación estricta de los pasos siguientes se conserva — el siguiente transformer se sigue comprobando contra el `output_type` concreto del transformer con entrada Any, de modo que `col|accepts_any_returning_array|upper` sigue dando error en `upper` porque `array` no es una entrada válida para `upper`.
 
-Consulta [Transformers personalizados — Transformers con entrada `Any`](/advanced/custom-transformers/#transformers-con-entrada-any) para la declaración y el uso.
+Consulta [Transformers personalizados — Transformers con entrada Any](/es/advanced/custom-transformers/#transformers-con-entrada-any) para ver la declaración y el uso.
 
 ## Parseo en modo estricto
 
-El helper `parseFlyQLType` (`flyql.ParseType` en Go, `flyql.parse_flyql_type` en Python, `parseFlyQLType` en JS) es **estricto**: lanza un error para cualquier string que no sea uno de los 11 tokens válidos en minúsculas.
+La función auxiliar `parseFlyQLType` (`flyql.ParseType` en Go, `flyql.parse_flyql_type` en Python, `parseFlyQLType` en JS) es **estricta**: lanza un error para cualquier string que no sea uno de los 13 tokens válidos en minúsculas.
 
-El modo estricto es obligatorio porque un parseo permisivo corrompería silenciosamente a los consumidores posteriores. La clave JSON legacy `normalized_type` se detecta y produce un error de migración dirigido que apunta a esta página.
+El modo estricto es obligatorio porque un parseo permisivo corrompería silenciosamente a los consumidores posteriores. La clave JSON heredada `normalized_type` se detecta y produce un error de migración específico que remite a esta página.
 
 ## Puente desde una columna de dialecto a `flyql.ColumnSchema`
 
-Cada paquete de dialecto proporciona un helper `ToFlyQLSchema` (Go), `to_flyql_schema` (Python) o `toFlyQLSchema` (JS). Esta es la forma canónica de alimentar columnas de dialecto al validador:
+Cada paquete de dialecto proporciona una función auxiliar `ToFlyQLSchema` (Go), `to_flyql_schema` (Python) o `toFlyQLSchema` (JS). Esta es la forma canónica de pasar columnas de dialecto al validador:
 
 <Tabs syncKey="lang">
 <TabItem label="Go">
@@ -226,10 +230,10 @@ const diags = diagnose(ast, schema)
 Antes de la unificación, flyql tenía tres vocabularios de "tipo" paralelos:
 
 1. `transformers.TransformerType` — `string | int | float | bool | array`
-2. Constantes `NormalizedType*` de dialecto — `string | int | float | bool | date | array | map | tuple | json | geometry | interval | special` (variaba por dialecto)
+2. Constantes `NormalizedType*` de dialecto — `string | int | float | bool | date | array | map | tuple | json | geometry | interval | special` (variaban según el dialecto)
 3. `flyql.Column.NormalizedType` — string de formato libre que debía coincidir con (2)
 
-Los tres están ahora colapsados en `flyql.Type`. Renombramientos durante la migración:
+Los tres se han unificado ahora en `flyql.Type`. Cambios de nombre durante la migración:
 
 - `tuple` (ClickHouse) → `struct`
 - `interval*` (CH/PG) → `duration`
@@ -237,8 +241,8 @@ Los tres están ahora colapsados en `flyql.Type`. Renombramientos durante la mig
 - `hstore` (PostgreSQL) → `map`
 - `jsonb` (PostgreSQL) → `json`
 
-Si anteriormente llamabas a `flyql.FromPlainObject({"col": {"normalized_type": "string"}})`, la nueva forma es `{"col": {"type": "string"}}`. La clave legacy produce un error de migración dirigido que apunta aquí.
+Si anteriormente llamabas a `flyql.FromPlainObject({"col": {"normalized_type": "string"}})`, la nueva forma es `{"col": {"type": "string"}}`. La clave heredada produce un error de migración específico que remite aquí.
 
-## El matcher es intencionalmente sin schema
+## El matcher no tiene esquema de forma intencionada
 
-El matcher en memoria **no** consume `flyql.Type` y no recibe un parámetro de schema. La detección dinámica de JSON en el matcher (heurística `isProbablyJSONString`) es intencional — en tiempo de ejecución, el matcher inspecciona valores directamente. Si necesitas validación previa con conocimiento de schema antes del matching, ejecuta primero `diagnose()` contra un `ColumnSchema`.
+El matcher en memoria **no** consume `flyql.Type` y no recibe un parámetro de esquema. La detección dinámica de JSON en el matcher (heurística `isProbablyJSONString`) es intencionada — en tiempo de ejecución, el matcher inspecciona los valores directamente. Si necesitas una validación previa que tenga en cuenta el esquema antes de la evaluación, ejecuta primero `diagnose()` contra un `ColumnSchema`.

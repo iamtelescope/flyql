@@ -9,13 +9,14 @@ FlyQL's transformer system is extensible. You can register custom transformers t
 
 ## Transformer Interface
 
-Every transformer implements 6 members:
+Every transformer implements 7 members:
 
 | Member | Type | Description |
 |--------|------|-------------|
 | `name` | string | Unique lowercase identifier (e.g., `"firstoctet"`) |
-| `inputType` | TransformerType | Expected input type (`string`, `int`, `float`, `bool`, `array`), or `any` for a wildcard input that accepts any upstream type — see [Any-input transformers](#any-input-transformers) |
-| `outputType` | TransformerType | Output type after transformation |
+| `description` | string | One-line description, shown in editor suggestions (default: empty; Go must implement the method) |
+| `inputType` | [`Type`](/advanced/column-types/) | Expected input type (`string`, `int`, `float`, `bool`, `array`), or `any` for a wildcard input that accepts any upstream type — see [Any-input transformers](#any-input-transformers) |
+| `outputType` | [`Type`](/advanced/column-types/) | Output type after transformation |
 | `argSchema` | ArgSpec[] | Declared argument types and arity (default: empty = no args) |
 | `sql(dialect, columnRef, args)` | string | Generate dialect-specific SQL wrapping the column reference |
 | `apply(value, args)` | any | Transform a runtime value in-memory |
@@ -28,7 +29,7 @@ Each entry in `argSchema` declares one expected argument:
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `type` | TransformerType | — | Expected argument type (`string`, `int`, `float`, `bool`) |
+| `type` | [`Type`](/advanced/column-types/) | — | Expected argument type (`string`, `int`, `float`, `bool`) |
 | `required` | boolean | `true` | Whether the argument must be provided |
 
 Arity is derived from the schema length: required args must be present, trailing optional args may be omitted. Transformers with no arguments (like `upper`, `lower`, `len`) inherit the default empty schema.
@@ -49,15 +50,16 @@ The pattern: get a default registry, register your custom transformers, pass the
 Define a custom transformer by subclassing `Transformer`:
 
 ```python
-from flyql.transformers import Transformer, TransformerType, default_registry
+from flyql import Type
+from flyql.transformers import Transformer, default_registry
 
 class FirstOctetTransformer(Transformer):
     @property
     def name(self): return "firstoctet"
     @property
-    def input_type(self): return TransformerType.STRING
+    def input_type(self): return Type.String
     @property
-    def output_type(self): return TransformerType.INT
+    def output_type(self): return Type.Int
     def sql(self, dialect, column_ref, args=None):
         if dialect == "clickhouse":
             return f"toUInt8(splitByChar('.', {column_ref})[1])"
@@ -74,8 +76,8 @@ from flyql.transformers.base import ArgSpec
 
 class SubstringTransformer(Transformer):
     arg_schema: ClassVar[Tuple[ArgSpec, ...]] = (
-        ArgSpec(type=TransformerType.INT),                    # start (required)
-        ArgSpec(type=TransformerType.INT, required=False),    # length (optional)
+        ArgSpec(type=Type.Int),                    # start (required)
+        ArgSpec(type=Type.Int, required=False),    # length (optional)
     )
     # ... name, input_type, output_type, sql, apply ...
 ```
@@ -92,7 +94,7 @@ registry.register(FirstOctetTransformer())
 result = parse("src_ip|firstoctet > 192")
 columns = {"src_ip": Column("src_ip", "text")}
 sql = to_sql_where(result.root, columns, registry=registry)
-# CAST(SPLIT_PART(src_ip, '.', 1) AS INTEGER) > 192
+# CAST(SPLIT_PART("src_ip", '.', 1) AS INTEGER) > 192
 ```
 
 For in-memory matching:
@@ -111,12 +113,13 @@ evaluator.evaluate(result.root, record)  # True (193 > 192)
 Define a custom transformer by extending `Transformer`:
 
 ```javascript
-import { Transformer, TransformerType, ArgSpec, defaultRegistry } from 'flyql/transformers'
+import { Type } from 'flyql'
+import { Transformer, ArgSpec, defaultRegistry } from 'flyql/transformers'
 
 class FirstOctetTransformer extends Transformer {
     get name() { return 'firstoctet' }
-    get inputType() { return TransformerType.STRING }
-    get outputType() { return TransformerType.INT }
+    get inputType() { return Type.String }
+    get outputType() { return Type.Int }
     sql(dialect, columnRef, args = []) {
         if (dialect === 'clickhouse') return `toUInt8(splitByChar('.', ${columnRef})[1])`
         return `CAST(SPLIT_PART(${columnRef}, '.', 1) AS INTEGER)`
@@ -131,8 +134,8 @@ The `argSchema` getter defaults to `[]` (no arguments). To declare arguments, ov
 class SubstringTransformer extends Transformer {
     get argSchema() {
         return [
-            new ArgSpec(TransformerType.INT, true),     // start (required)
-            new ArgSpec(TransformerType.INT, false),    // length (optional)
+            new ArgSpec(Type.Int, true),     // start (required)
+            new ArgSpec(Type.Int, false),    // length (optional)
         ]
     }
     // ... name, inputType, outputType, sql, apply ...
@@ -151,7 +154,7 @@ registry.register(new FirstOctetTransformer())
 const result = parse("src_ip|firstoctet > 192")
 const columns = { src_ip: newColumn({ name: 'src_ip', type: 'text' }) }
 const sql = generateWhere(result.root, columns, registry)
-// CAST(SPLIT_PART(src_ip, '.', 1) AS INTEGER) > 192
+// CAST(SPLIT_PART("src_ip", '.', 1) AS INTEGER) > 192
 ```
 
 For in-memory matching:
@@ -182,15 +185,17 @@ import (
     "fmt"
     "strconv"
     "strings"
+    "github.com/iamtelescope/flyql/golang/flyqltype"
     "github.com/iamtelescope/flyql/golang/transformers"
 )
 
 type FirstOctet struct{}
 
-func (f FirstOctet) Name() string               { return "firstoctet" }
-func (f FirstOctet) InputType() transformers.TransformerType  { return transformers.TransformerTypeString }
-func (f FirstOctet) OutputType() transformers.TransformerType { return transformers.TransformerTypeInt }
-func (f FirstOctet) ArgSchema() []transformers.ArgSpec        { return []transformers.ArgSpec{} }
+func (f FirstOctet) Name() string                      { return "firstoctet" }
+func (f FirstOctet) Description() string               { return "First octet of an IPv4 address" }
+func (f FirstOctet) InputType() flyqltype.Type         { return flyqltype.String }
+func (f FirstOctet) OutputType() flyqltype.Type        { return flyqltype.Int }
+func (f FirstOctet) ArgSchema() []transformers.ArgSpec { return []transformers.ArgSpec{} }
 func (f FirstOctet) SQL(dialect, colRef string, args []any) string {
     if dialect == "clickhouse" {
         return fmt.Sprintf("toUInt8(splitByChar('.', %s)[1])", colRef)
@@ -209,8 +214,8 @@ To declare arguments, return `ArgSpec` entries from `ArgSchema()`:
 ```go
 func (s Substring) ArgSchema() []transformers.ArgSpec {
     return []transformers.ArgSpec{
-        {Type: transformers.TransformerTypeInt, Required: true},   // start (required)
-        {Type: transformers.TransformerTypeInt, Required: false},  // length (optional)
+        {Type: flyqltype.Int, Required: true},   // start (required)
+        {Type: flyqltype.Int, Required: false},  // length (optional)
     }
 }
 ```
@@ -228,10 +233,10 @@ registry.Register(FirstOctet{})
 
 result, _ := flyql.Parse("src_ip|firstoctet > 192")
 columns := map[string]*postgresqlgen.Column{
-    "src_ip": postgresqlgen.NewColumn("src_ip", "text", nil),
+    "src_ip": postgresqlgen.NewColumn(postgresqlgen.ColumnDef{Name: "src_ip", Type: "text"}),
 }
 sql, _ := postgresqlgen.ToSQLWhere(result.Root, columns, registry)
-// CAST(SPLIT_PART(src_ip, '.', 1) AS INTEGER) > 192
+// CAST(SPLIT_PART("src_ip", '.', 1) AS INTEGER) > 192
 ```
 
 For in-memory matching:
@@ -364,7 +369,7 @@ diags = diagnose(ast, columns)  # columns is a ColumnSchema
 import { parse, Column, ColumnSchema, Type, diagnose } from 'flyql'
 
 const ast = parse('hstt|upper=X').root
-const columns = ColumnSchema.fromColumns([new Column('host', false, Type.String)])
+const columns = ColumnSchema.fromColumns([new Column('host', Type.String)])
 const diags = diagnose(ast, columns)  // columns is a ColumnSchema
 // [Diagnostic { range: Range(0, 4), message: "column 'hstt' is not defined", severity: 'error', code: 'unknown_column' }]
 ```
@@ -383,7 +388,17 @@ Pass a custom registry as the third argument if you have custom transformers reg
 
 ## Security
 
-Custom transformers' `sql()` methods only receive column references (from the schema), never user-provided values. User values are escaped by the generator. This preserves FlyQL's injection-proof guarantee — custom SQL wraps column names, not user input.
+A custom transformer's `sql()` method receives two kinds of input:
+
+- **`columnRef`** — a SQL fragment that the generator made from your schema. It is already quoted. Put it into your SQL as it is.
+- **`args`** — the transformer arguments. They come from the query text, so they are **untrusted user input**. The generator checks only the number of arguments. It does not escape them, and it does not check their types.
+
+Encode each argument before you put it into the SQL text:
+
+- For a string argument, use the dialect-aware literal encoder: `sql_string_literal(dialect, value)` (Python, `flyql.transformers`), `sqlStringLiteral(dialect, value)` (JavaScript, `flyql/transformers`), or `transformers.SQLStringLiteral(dialect, value)` (Go). Do not write your own quote escaping. PostgreSQL reads a backslash escape only in an `E'...'` literal, so a `\'` in a plain `'...'` literal closes the string.
+- For a numeric argument, make sure that the value is a number (for example `int(value)`), then format it.
+
+The built-in `split` transformer uses the same encoder for its delimiter.
 
 ## See also
 

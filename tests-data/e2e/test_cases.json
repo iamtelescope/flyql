@@ -1492,6 +1492,42 @@
       ]
     },
     {
+      "name": "transformer_split_delimiter_with_quote_is_data",
+      "flyql": "message|split(\"'))) OR TRUE --\") has 'hello'",
+      "expected_ids": [
+        1
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "transformer_split_delimiter_backslash",
+      "flyql": "message|split(\"\\\\\") has 'hello'",
+      "expected_ids": [
+        1
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "transformer_split_delimiter_single_quote",
+      "flyql": "message|split(\"'\") has 'hello world'",
+      "expected_ids": [
+        3
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
       "name": "boolean_equals_true",
       "flyql": "active=true",
       "expected_ids": [

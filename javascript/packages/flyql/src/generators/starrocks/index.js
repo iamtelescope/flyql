@@ -52,6 +52,23 @@ function quoteAlias(alias) {
     return '`' + escaped + '`'
 }
 
+/**
+ * Quote one StarRocks identifier. Embedded backticks are doubled, so the
+ * name cannot close the quoted identifier.
+ */
+export function quoteIdentifier(name) {
+    return '`' + String(name).replace(/`/g, '``') + '`'
+}
+
+/**
+ * Quote each STRUCT field of a key path and join them with dots. The path
+ * segments come from the query text (a quoted segment can hold any
+ * character), so each segment must be quoted separately.
+ */
+function quoteStructPath(path) {
+    return path.map(quoteIdentifier).join('.')
+}
+
 const jsonKeyPattern = /^[a-zA-Z_][.a-zA-Z0-9_-]*$/
 
 const escapeCharsMap = {
@@ -315,10 +332,10 @@ function expressionToSQLSegmented(expr, columns) {
         return `${columnExp} ${reverseOperator}${operator} ${value}`
     } else if (column.flyqlType() === Type.Struct) {
         const structPath = expr.key.segments.slice(1)
-        const structColumn = structPath.join('`.`')
+        const structColumn = quoteStructPath(structPath)
         const rhsRef = expr.valueType === LiteralKind.COLUMN ? resolveRhsColumnRef(String(expr.value), columns) : null
         const value = rhsRef !== null ? rhsRef : escapeParam(expr.value)
-        let columnExp = `${colId}.\`${structColumn}\``
+        let columnExp = `${colId}.${structColumn}`
         if (hasTransformers) {
             columnExp = applyTransformerSQL(columnExp, expr.key.transformers, 'starrocks')
         }
@@ -423,8 +440,8 @@ function inExpressionToSQL(expr, columns) {
             }
             return `${leafExpr} ${sqlOp} (${valuesSQL})`
         } else if (column.flyqlType() === Type.Struct) {
-            const structColumn = expr.key.segments.slice(1).join('`.`')
-            let leafExpr = `${colId}.\`${structColumn}\``
+            const structColumn = quoteStructPath(expr.key.segments.slice(1))
+            let leafExpr = `${colId}.${structColumn}`
             if (hasTransformers) {
                 leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'starrocks')
             }
@@ -488,8 +505,8 @@ function truthyExpressionToSQL(expr, columns) {
             }
             return `(array_length(${colId}) >= ${sqlIndex} AND ${leafExpr} != '')`
         } else if (column.flyqlType() === Type.Struct) {
-            const structColumn = expr.key.segments.slice(1).join('`.`')
-            let leafExpr = `${colId}.\`${structColumn}\``
+            const structColumn = quoteStructPath(expr.key.segments.slice(1))
+            let leafExpr = `${colId}.${structColumn}`
             if (hasTransformers) {
                 leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'starrocks')
             }
@@ -569,8 +586,8 @@ function falsyExpressionToSQL(expr, columns) {
             }
             return `(array_length(${colId}) < ${sqlIndex} OR ${leafExpr} = '')`
         } else if (column.flyqlType() === Type.Struct) {
-            const structColumn = expr.key.segments.slice(1).join('`.`')
-            let leafExpr = `${colId}.\`${structColumn}\``
+            const structColumn = quoteStructPath(expr.key.segments.slice(1))
+            let leafExpr = `${colId}.${structColumn}`
             if (hasTransformers) {
                 leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'starrocks')
             }
@@ -664,8 +681,8 @@ function hasExpressionToSQL(expr, columns) {
             return `INSTR(${leafExpr}, ${value}) > 0`
         } else if (column.flyqlType() === Type.Struct) {
             const structPath = expr.key.segments.slice(1)
-            const structColumn = structPath.join('`.`')
-            let leafExpr = `${colId}.\`${structColumn}\``
+            const structColumn = quoteStructPath(structPath)
+            let leafExpr = `${colId}.${structColumn}`
             if (hasTransformers) {
                 leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'starrocks')
             }
@@ -800,8 +817,8 @@ function likeExpressionToSQL(expr, columns, registry = null) {
         }
         if (column.flyqlType() === Type.Struct) {
             const structPath = expr.key.segments.slice(1)
-            const structColumn = structPath.join('`.`')
-            let leafExpr = `${colId}.\`${structColumn}\``
+            const structColumn = quoteStructPath(structPath)
+            let leafExpr = `${colId}.${structColumn}`
             if (hasTransformers) {
                 leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'starrocks')
             }
@@ -1006,7 +1023,7 @@ function buildSelectExpr(column, path) {
         return `${colId}[${sqlIndex}]`
     }
     if (column.flyqlType() === Type.Struct) {
-        return `${colId}.\`${path.join('`.`')}\``
+        return `${colId}.${quoteStructPath(path)}`
     }
     throw new Error(`path access on non-composite column type: ${column.name}`)
 }

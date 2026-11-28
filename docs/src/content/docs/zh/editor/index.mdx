@@ -1,11 +1,11 @@
 ---
-title: 编辑器
+title: 编辑器组件
 description: 在 Vue 3 应用中集成 FlyQL 查询编辑器
 ---
 
-FlyQL 编辑器是一个 Vue 3 组件，提供基于列定义的查询输入、自动补全、语法高亮和键盘导航能力。
+FlyQL 编辑器是一个 Vue 3 组件，以 npm 包 [`flyql-vue`](https://www.npmjs.com/package/flyql-vue) 的形式发布。它提供由 schema 驱动的查询输入框，带有自动补全、语法高亮和键盘导航。
 
-## 快速接入
+## 快速设置
 
 ```vue
 <script setup>
@@ -33,14 +33,14 @@ function onParseError(error) {
     <FlyqlEditor
         v-model="query"
         :columns="columns"
-        placeholder="输入 FlyQL 查询..."
+        placeholder="Type a FlyQL query..."
         @submit="onSubmit"
         @parse-error="onParseError"
     />
 </template>
 ```
 
-该组件会渲染一个文本输入框，并基于 `columns` 列定义提供字段提示、类型感知运算符以及布尔运算符提示。
+这会渲染一个文本输入框，并为列、类型感知的操作符和布尔操作符提供自动补全建议——全部由 `columns` schema 驱动。
 
 ## 安装
 
@@ -48,56 +48,55 @@ function onParseError(error) {
 npm install flyql-vue
 ```
 
-编辑器依赖 Vue 3：
+`flyql-vue` 会自动把 `flyql` 核心包作为常规依赖引入，因此你不需要单独安装它。编辑器需要 Vue 3 作为对等依赖（peer dependency）：
 
 ```bash
 npm install vue
 ```
 
-从 `flyql-vue` 子路径导入：
+从 `flyql-vue` 导入：
 
 ```javascript
 import { FlyqlEditor, FlyqlColumns } from 'flyql-vue'
 ```
 
-两个组件都会自动导入 `flyql.css`，其中包含主题变量、建议面板样式和 token 高亮。大多数标准打包器（如 Vite、webpack）都可以直接处理。
-
-如果你的构建环境不会处理 JS 中的 CSS 导入，请手动引入：
+这些组件不会自动导入样式表——请在应用入口处导入一次 `flyql.css`：
 
 ```javascript
 import 'flyql-vue/flyql.css'
 ```
 
+这会提供主题变量、建议面板样式和 token 高亮。
+
 ## Props
 
 | Prop | 类型 | 默认值 | 说明 |
 |------|------|--------|------|
-| `modelValue` | `String` | `''` | 查询文本（`v-model`） |
-| `columns` | `Object` | `{}` | [列定义](/zh/editor/schema/) |
-| `onAutocomplete` | `Function` | `null` | 异步值补全函数 |
-| `onKeyDiscovery` | `Function` | `null` | 远程发现字段的函数 |
+| `modelValue` | `String` | `''` | 查询文本（v-model） |
+| `columns` | `Object` | `{}` | 列 [schema](/zh/editor/schema/) |
+| `onAutocomplete` | `Function` | `null` | 异步值回调 |
+| `onKeyDiscovery` | `Function` | `null` | 远程键发现回调 |
 | `placeholder` | `String` | `''` | 占位文本 |
 | `autofocus` | `Boolean` | `false` | 挂载后自动聚焦 |
 | `debug` | `Boolean` | `false` | 调试日志 |
-| `debounceMs` | `Number` | `300` | 异步补全延迟时间（毫秒） |
-| `dark` | `Boolean` | `false` | 启用暗色主题（参见[主题](/zh/editor/theming/)） |
+| `debounceMs` | `Number` | `150` | 异步自动补全调用的防抖延迟（毫秒）。设为 `0` 可禁用 |
+| `dark` | `Boolean` | `false` | 启用深色主题（[参见主题](/zh/editor/theming/)） |
 | `label` | `String` | `''` | 显示在字段内、查询文本左侧的文字 |
 | `icon` | `String \| Object \| Function \| Boolean` | `null` | 显示在标签之前的图标：字符串按文本渲染，组件原样渲染，`false` 则不显示 |
-| `multiline` | `Boolean` | `true` | 允许多行输入。为 `false` 时换行会被替换为空格，字段保持单行 |
+| `multiline` | `Boolean` | `true` | 允许多行输入。为 `false` 时换行会被折叠为空格，字段保持单行 |
 | `hasClear` | `Boolean` | `false` | 在字段末端显示清除按钮；仅当字段有值时出现 |
 | `clearButtonLabel` | `String` | `'Clear'` | 清除按钮的可访问名称 |
 | `panelContainer` | `String \| Object` | `'body'` | 建议面板的挂载位置：选择器或元素。默认为 `body` |
 
-**函数签名：**
+**回调签名：**
+- `onAutocomplete(key, value)` — 返回 `Promise<{ items: string[], incomplete?: boolean }>`
+- `onKeyDiscovery(columnName, segments)` — 返回 `Promise<Array<{ name, type?, hasChildren? }>>`
 
-- `onAutocomplete(key, value)`：返回 `Promise<{ items: string[], incomplete?: boolean }>`
-- `onKeyDiscovery(columnName, segments)`：返回 `Promise<Array<{ name, type?, hasChildren? }>>`
-
-当返回结果中的 `incomplete` 为 `true` 时，表示当前列表是部分结果，编辑器会在下一次输入时继续请求更新。异步调用会自动防抖，并在发起新请求时取消旧请求。
+当响应中的 `incomplete` 为 `true` 时，编辑器就知道返回的列表只是部分结果，并会在下一次按键时重新请求。异步调用会被防抖（默认 150ms），并且在发起新请求时会自动取消进行中的请求。
 
 ## 标签与图标
 
-`label` 与 `icon` 共用字段左侧、查询文本之前的位置。点击两者中的任意一个都会聚焦输入框；过长的标签会在字段宽度一半处以省略号截断，而不会挤压输入框。 文本 `label` 同时会成为输入框的可访问名称，替代组件默认的 `aria-label`。
+`label` 与 `icon` 共用字段左侧、查询文本之前的位置。点击两者中的任意一个都会聚焦输入框；过长的标签会在字段宽度一半处以省略号截断，而不会挤压输入框。文本 `label` 同时会成为输入框的可访问名称，替代组件默认的 `aria-label`。
 
 ```vue
 <template>
@@ -123,15 +122,15 @@ import 'flyql-vue/flyql.css'
 
 | 事件 | 载荷 | 说明 |
 |------|------|------|
-| `update:modelValue` | `string` | 查询文本变化 |
-| `submit` | — | 用户按下 `Ctrl/Cmd+Enter` |
-| `parse-error` | `string` | 查询无效时返回错误消息 |
+| `update:modelValue` | `string` | 查询文本已变化（v-model） |
+| `submit` | — | 用户按下了 Ctrl/Cmd+Enter |
+| `parse-error` | `string` | 查询无效时的解析错误消息 |
 | `focus` | — | 编辑器获得焦点 |
 | `blur` | — | 编辑器失去焦点 |
 
-## 暴露方法
+## 暴露的方法
 
-可以通过模板引用访问组件方法：
+通过模板引用访问：
 
 ```vue
 <script setup>
@@ -148,19 +147,19 @@ function checkStatus() {
 
 <template>
     <FlyqlEditor ref="editorRef" v-model="query" :columns="columns" />
-    <button @click="checkStatus">检查</button>
+    <button @click="checkStatus">Check</button>
 </template>
 ```
 
 | 方法 | 返回值 | 说明 |
 |------|--------|------|
 | `focus()` | — | 聚焦编辑器输入框 |
-| `blur()` | — | 取消焦点 |
+| `blur()` | — | 使编辑器输入框失去焦点 |
 | `getQueryStatus()` | `{ valid: boolean, message: string }` | 校验当前查询 |
 
-## 异步值补全
+## 异步值自动补全
 
-通过 `onAutocomplete` 从 API 获取值建议：
+提供 `onAutocomplete` 回调，从你的 API 获取值建议：
 
 ```vue
 <script setup>
@@ -185,22 +184,26 @@ async function onAutocomplete(key, value) {
 </template>
 ```
 
-该回调接收列名 `key` 和当前输入前缀 `value`，返回结构为 `{ items: string[], incomplete?: boolean }`。若响应时间超过 200ms，编辑器会自动显示加载状态。
+该回调接收列的 `key` 和当前的 `value` 前缀。返回 `{ items: string[], incomplete?: boolean }`。200ms 后会自动出现加载指示器。
 
-### 有状态补全流程
+### 有状态的自动补全流程
 
-- **首次进入值输入上下文**：例如输入 `service=` 时立即请求，不进行防抖
-- **完整结果集**：若 `incomplete: false`，编辑器将结果缓存到本地，后续输入直接前端过滤
-- **部分结果集**：若 `incomplete: true`，编辑器会先显示当前结果，再在后台继续按输入防抖请求更新
+编辑器使用有状态的自动补全流程，以尽量减少对服务器的调用：
 
-如果服务端返回 0 个结果，编辑器会显示 “No matching values”。若是前端对完整结果进行本地过滤后为空，则只是不显示候选项，用户回删后可重新看到更多结果。
+- **初始加载** — 进入值上下文时（例如 `service=`），编辑器会立即请求，不做防抖。在结果到达之前显示完整的加载动画。
+- **完整列表**（`incomplete: false`） — 编辑器保存返回的条目，并切换为客户端过滤。此后的按键会即时过滤而不调用服务器，直到用户切换到另一列。
+- **不完整列表**（`incomplete: true`） — 编辑器继续显示当前建议，同时在后台执行防抖后的重新请求。标题栏中会出现行内加载动画。新结果到达后会替换当前建议。
+
+如果服务器返回 0 个条目，编辑器会显示“No matching values”。对完整列表进行客户端过滤时，空结果只是不显示任何建议（用户可以退格以看到更多）。
+
+带有 `autocomplete: true` 和静态 `values` 的列会直接使用这些值，不调用回调。带有 `autocomplete: true` 但没有 `values` 的列会触发回调。
 
 ## 键盘快捷键
 
 | 按键 | 动作 |
 |------|------|
-| 方向上 / 下 | 在建议中移动 |
-| Enter / Tab | 选择当前建议 |
-| Escape | 关闭建议列表 |
-| Ctrl/Cmd+Enter | 提交查询并触发 `submit` 事件 |
+| 方向键上/下 | 在建议中移动 |
+| Enter / Tab | 接受选中的建议 |
+| Escape | 关闭建议 |
+| Ctrl/Cmd+Enter | 提交查询（触发 `submit` 事件） |
 | Shift+Enter | 插入换行（除非 `multiline` 为 `false`） |

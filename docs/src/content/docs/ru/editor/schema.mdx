@@ -1,9 +1,9 @@
 ---
-title: Схема столбцов
-description: Структура схемы столбцов для редактора FlyQL
+title: Настройка схемы
+description: Структура схемы колонок для редактора FlyQL
 ---
 
-Свойство `columns` задаёт схему данных, на основе которой редактор строит подсказки. Ключи — имена столбцов, значения — определения столбцов.
+Проп `columns` принимает экземпляр `ColumnSchema`, который управляет подсказками редактора, валидацией и разрешением вложенных колонок. Создайте его с помощью `ColumnSchema.fromPlainObject()`:
 
 ## Базовая схема
 
@@ -18,22 +18,22 @@ const columns = ColumnSchema.fromPlainObject({
 })
 ```
 
-## Поля определения столбца
+## Поля определения колонки
 
 | Поле | Тип | По умолчанию | Описание |
 |------|-----|--------------|----------|
-| `type` | `string` | — | Тип столбца: `'string'`, `'number'`, `'enum'`, `'object'` |
-| `suggest` | `boolean` | `true` | Показывать этот столбец в подсказках |
-| `autocomplete` | `boolean` | `false` | Включить автодополнение значений для этого столбца |
-| `values` | `string[]` или `number[]` | — | Статические значения для автодополнения (используются до вызова колбэка `onAutocomplete`) |
-| `children` | `object` | — | Вложенные определения столбцов для столбцов типа object |
-| `display_name` | `string` | `''` | Необязательное отображаемое имя столбца. Для парсированных столбцов алиас переопределяет это значение |
+| `type` | `string` | — | Тип колонки: `'string'`, `'number'`, `'enum'`, `'object'` |
+| `suggest` | `boolean` | `true` | Показывать эту колонку в подсказках |
+| `autocomplete` | `boolean` | `false` | Включить автодополнение значений для этой колонки |
+| `values` | `string[]` или `number[]` | — | Статические значения для автодополнения (используются до обратного вызова `onAutocomplete`) |
+| `children` | `object` | — | Определения вложенных колонок для колонок типа object |
+| `display_name` | `string` | `''` | Необязательное понятное пользователю отображаемое имя колонки. У разобранных колонок алиас переопределяет это значение |
 
-## Типы столбцов
+## Типы колонок
 
 ### `string`
 
-Общий текстовый столбец. Доступны все операторы сравнения, включая регулярные выражения (`~`, `!~`).
+Текстовая колонка общего назначения. Доступны все операторы сравнения, включая операторы регулярных выражений (`~`, `!~`).
 
 ```javascript
 { type: 'string', suggest: true }
@@ -41,7 +41,7 @@ const columns = ColumnSchema.fromPlainObject({
 
 ### `number`
 
-Числовой столбец. Операторы регулярных выражений (`~`, `!~`) исключаются из подсказок операторов.
+Числовая колонка. Операторы регулярных выражений (`~`, `!~`) исключаются из подсказок операторов.
 
 ```javascript
 { type: 'number', suggest: true }
@@ -49,7 +49,7 @@ const columns = ColumnSchema.fromPlainObject({
 
 ### `enum`
 
-Перечислимый столбец с фиксированным набором значений. Как и для `number`, операторы регулярных выражений исключаются. Используйте `values` для задания набора значений:
+Колонка-перечисление с фиксированным набором значений. Как и для `number`, операторы регулярных выражений исключаются. Набор задаётся через `values`:
 
 ```javascript
 { type: 'enum', suggest: true, autocomplete: true, values: ['debug', 'info', 'warning', 'error', 'critical'] }
@@ -57,7 +57,7 @@ const columns = ColumnSchema.fromPlainObject({
 
 ### `object`
 
-Вложенный столбец с дочерними элементами. Когда пользователь вводит имя столбца с последующей `.`, предлагаются дочерние столбцы:
+Вложенная колонка с дочерними элементами. Когда пользователь вводит имя колонки и затем `.`, предлагаются дочерние колонки:
 
 ```javascript
 {
@@ -81,7 +81,7 @@ const columns = ColumnSchema.fromPlainObject({
 
 ### Статические значения
 
-Укажите массив `values` для столбцов с известными вариантами:
+Укажите массив `values` для колонок с известными вариантами:
 
 ```javascript
 {
@@ -102,7 +102,7 @@ const columns = ColumnSchema.fromPlainObject({
 
 ### Асинхронные значения
 
-Установите `autocomplete: true` без `values` и предоставьте колбэк `onAutocomplete` в компоненте редактора. Колбэк вызывается, когда пользователь достигает позиции значения для данного столбца.
+Установите `autocomplete: true` без `values` и передайте компоненту редактора обратный вызов `onAutocomplete`. Он вызывается, когда пользователь доходит до позиции значения для этой колонки.
 
 ```javascript
 // Column definition — no static values
@@ -116,9 +116,9 @@ async function onAutocomplete(key, value) {
 }
 ```
 
-## Вложенные столбцы (JSONSchema)
+## Вложенные колонки (JSONSchema)
 
-Определяйте вложенные структуры, используя `children` для столбцов типа object:
+Вложенные структуры определяются с помощью `children` у колонок типа object:
 
 ```javascript
 const columns = ColumnSchema.fromPlainObject({
@@ -140,31 +140,33 @@ const columns = ColumnSchema.fromPlainObject({
 })
 ```
 
-Ввод `metadata.` предложит `labels` и `version`. Ввод `metadata.labels.` предложит `tier` и `env`. Ограничения по глубине вложенности нет.
+При вводе `metadata.` предлагаются `labels` и `version`. При вводе `metadata.labels.` предлагаются `tier` и `env`. Ограничения по глубине нет.
 
 ## Удалённое обнаружение ключей (без схемы)
 
-Для столбцов типа object, где вложенные ключи неизвестны на момент определения схемы, опустите `children` и предоставьте колбэк `onKeyDiscovery`:
+Для колонок типа object, вложенные ключи которых неизвестны на момент определения схемы, не указывайте `children` и передайте обратный вызов `onKeyDiscovery`:
 
 ```javascript
 const columns = ColumnSchema.fromPlainObject({
     request: { type: 'object', suggest: true }, // no children — triggers discovery
-}
+})
 
 async function onKeyDiscovery(columnName, segments) {
     const resp = await fetch(`/api/keys?column=${columnName}&path=${segments.join(',')}`)
     const data = await resp.json()
     return data.keys // Array<{ name: string, type?: string, hasChildren?: boolean }>
-})
+}
 ```
 
-Когда пользователь вводит `request.`, колбэк вызывается с аргументами `('request', ['request'])`. Обнаруженные ключи кэшируются на время сессии активации.
+Когда пользователь вводит `request.`, обратный вызов получает аргументы `('request', ['request'])`. Обнаруженные ключи кэшируются в пределах сеанса активации.
 
-Если у столбца заданы и `children`, и `onKeyDiscovery`, статические `children` имеют приоритет.
+Если у колонки заданы и `children`, и `onKeyDiscovery`, статические `children` имеют приоритет.
 
 ## Полный пример
 
 ```javascript
+import { ColumnSchema } from 'flyql-vue'
+
 const columns = ColumnSchema.fromPlainObject({
     // Enum with static values
     level: { type: 'enum', suggest: true, autocomplete: true, values: ['debug', 'info', 'error'] },

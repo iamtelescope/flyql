@@ -1,7 +1,15 @@
 ---
-title: Demarrage rapide Python
+title: Démarrage rapide Python
 description: Installer et utiliser FlyQL dans un projet Python
 ---
+
+import { Code } from '@astrojs/starlight/components'
+import parseSnippet from '@snippets/python/getting_started/parse.py?raw'
+import generateSnippet from '@snippets/python/getting_started/generate_clickhouse.py?raw'
+import matchSnippet from '@snippets/python/getting_started/match.py?raw'
+import columnsSnippet from '@snippets/python/getting_started/columns.py?raw'
+import transformersSnippet from '@snippets/python/getting_started/transformers.py?raw'
+import parametersSnippet from '@snippets/python/getting_started/parameters.py?raw'
 
 ## Installation
 
@@ -11,129 +19,54 @@ FlyQL pour Python est disponible sur PyPI :
 pip install flyql
 ```
 
-Cela installe le package `flyql` ainsi que sa dependance `google-re2`.
+Cela installe le package `flyql` ainsi que sa dépendance `google-re2`.
 
-**Prerequis :** Python 3.10+
+**Prérequis :** Python 3.10+
 
-## Analyser une requete
+## Analyser une requête
 
-```python
-from flyql import parse
+<Code code={parseSnippet.trim()} lang="python" />
 
-result = parse("status = 200 and active")
-print(result.root)
-```
+`parse()` retourne un objet `ParseResult` avec un nœud `root` représentant l'AST. Elle lève une `ParserError` en cas d'entrée invalide.
 
-`parse()` retourne un objet `ParseResult` avec un noeud `root` representant l'AST. Elle leve une `ParserError` en cas d'entree invalide.
+## Générer du SQL
 
-## Generer du SQL
-
-Utilisez un generateur pour transformer l'AST en clause WHERE parametree. Chaque dialecte de base de donnees a son propre generateur.
+Utilisez un générateur pour transformer l'AST en clause WHERE. Chaque dialecte de base de données a son propre générateur.
 
 ### ClickHouse
 
-```python
-from flyql import parse
-from flyql.generators.clickhouse.generator import to_sql_where
-from flyql.generators.clickhouse.column import Column
+<Code code={generateSnippet.trim()} lang="python" />
 
-result = parse("status >= 400 and host like 'prod%'")
+Les générateurs PostgreSQL et StarRocks suivent le même modèle — importez depuis `flyql.generators.postgresql` ou `flyql.generators.starrocks` à la place.
 
-columns = {
-    "status": Column("status", False, "UInt32"),
-    "host": Column("host", False, "String"),
-}
+## Matching en mémoire
 
-sql = to_sql_where(result.root, columns)
-print(sql)
-```
+Évaluez une requête par rapport à un enregistrement de données sans générer de SQL. Python ne fournit pas d'aide de premier niveau `match(query, data)` (Go et JavaScript en fournissent une) — utilisez directement `Evaluator` :
 
-Les generateurs PostgreSQL et StarRocks suivent le meme modele — importez depuis `flyql.generators.postgresql` ou `flyql.generators.starrocks` a la place.
-
-## Matching en memoire
-
-Evaluez une requete par rapport a un enregistrement de donnees sans generer de SQL :
-
-```python
-from flyql import parse
-from flyql.matcher import Evaluator, Record
-
-
-result = parse("status = 200 and active")
-
-data = {
-    "status": 200,
-    "active": True,
-    "host": "prod-api-01",
-}
-
-evaluator = Evaluator()
-matches = evaluator.evaluate(result.root, Record(data))
-print(f"Matches: {matches}")  # True
-```
+<Code code={matchSnippet.trim()} lang="python" />
 
 ## Analyser les expressions de colonnes
 
-Analysez une expression de colonnes en donnees structurees avec segments, transformateurs et alias :
+Analysez une expression de colonnes en données structurées avec segments, transformateurs et alias :
 
-```python
-from flyql.columns import parse, parse_to_json
+<Code code={columnsSnippet.trim()} lang="python" />
 
-# Parse basic columns (transformers disabled by default)
-parsed = parse("message, status")
-for col in parsed:
-    print(f"{col.name} (display: {col.display_name!r}, segments: {col.segments})")
+## Requêtes paramétrées
 
-# Enable transformers via capabilities
-with_transforms = parse("message|chars(25) as msg, status", capabilities={"transformers": True})
+Utilisez les espaces réservés `$name` et `$1`, puis résolvez-les à l'exécution avec `bind_params()` :
 
-# Or serialize directly to JSON for API responses
-json_str = parse_to_json("message, status|upper", capabilities={"transformers": True})
-print(json_str)
-```
+<Code code={parametersSnippet.trim()} lang="python" />
 
-## Requetes parametrees
+Voir [Paramètres](/fr/syntax/parameters/) pour la référence complète.
 
-Utilisez les espaces reserves `$name` et `$1`, puis resolvez-les a l'execution avec `bind_params()` :
+## Transformateurs dans les requêtes
 
-```python
-from flyql import parse, bind_params
-from flyql.generators.clickhouse.generator import to_sql_where
-from flyql.generators.clickhouse.column import Column
+Analysez une requête avec des transformateurs et générez du SQL :
 
-result = parse("status = $code and env = $env")
-bind_params(result.root, {"code": 200, "env": "prod"})
+<Code code={transformersSnippet.trim()} lang="python" />
 
-columns = {
-    "status": Column("status", False, "UInt32"),
-    "env": Column("env", False, "String"),
-}
-
-sql = to_sql_where(result.root, columns)
-print(sql)
-```
-
-Voir [Parametres](/fr/syntax/parameters/) pour la reference complete.
-
-## Transformateurs dans les requetes
-
-Analysez une requete avec des transformateurs et generez du SQL :
-
-```python
-from flyql import parse
-from flyql.generators.clickhouse.generator import to_sql_where, Column
-
-# Parse a transformer query
-result = parse("message|upper = 'ERROR'")
-
-# Generate SQL for ClickHouse
-columns = {"message": Column("message", False, "String")}
-sql = to_sql_where(result.root, columns)
-print(sql)  # equals(upper(message), 'ERROR')
-```
-
-Voir [Transformateurs](/fr/syntax/transformers/) pour la reference complete de la syntaxe.
+Voir [Transformateurs](/fr/syntax/transformers/) pour la référence complète de la syntaxe.
 
 ## Et ensuite
 
-- [Reference de la syntaxe](/fr/syntax/) — tous les operateurs, la logique booleenne, les motifs et plus encore
+- [Référence de la syntaxe](/fr/syntax/) — tous les opérateurs, la logique booléenne, les motifs et plus encore

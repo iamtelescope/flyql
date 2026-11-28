@@ -1,11 +1,11 @@
 ---
-title: 列选择器
+title: 列组件
 description: 用于编辑列表达式的 FlyqlColumns 组件
 ---
 
-`FlyqlColumns` 组件提供了一个专门用于输入列表达式的编辑器，可用于选择列、筛选列，以及为列应用转换器。
+`FlyqlColumns` 组件提供了一个专门用于列表达式的输入框——用于选择列、过滤列，以及为列应用转换器。
 
-## 快速接入
+## 快速设置
 
 ```vue
 <script setup>
@@ -40,24 +40,48 @@ function onParsed(parsed) {
 
 | Prop | 类型 | 默认值 | 说明 |
 |------|------|--------|------|
-| `modelValue` | `String` | `''` | 表达式文本（`v-model`） |
-| `columns` | `Object` | `{}` | [列定义](/zh/editor/schema/) |
-| `capabilities` | `Object` | `null` | 可用能力，例如 `{ transformers: true }` |
-| `onKeyDiscovery` | `Function` | `null` | 远程发现字段的函数 |
+| `modelValue` | `String` | `''` | 表达式文本（v-model） |
+| `columns` | `Object` | `{}` | 列 [schema](/zh/editor/schema/) |
+| `capabilities` | `Object` | `null` | 解析器能力（例如 `{ transformers: true }`） |
+| `registry` | `TransformerRegistry` | `null` | 自定义转换器注册器（参见[自定义转换器](/zh/advanced/custom-transformers/)） |
+| `rendererRegistry` | `RendererRegistry` | `null` | 自定义渲染器注册器（参见[自定义渲染器](/zh/advanced/custom-renderers/)）。为 `null` 时编辑器会完全禁用渲染器解析；提供任意注册器（即使是空的）都会启用别名之后的 `\|` 语法。 |
+| `onKeyDiscovery` | `Function` | `null` | 远程键发现回调 |
 | `placeholder` | `String` | `''` | 占位文本 |
-| `autofocus` | `Boolean` | `false` | 自动获取焦点 |
+| `autofocus` | `Boolean` | `false` | 挂载后自动聚焦 |
 | `debug` | `Boolean` | `false` | 调试日志 |
-| `dark` | `Boolean` | `false` | 启用暗色主题 |
+| `dark` | `Boolean` | `false` | 启用深色主题（[参见主题](/zh/editor/theming/)） |
 | `label` | `String` | `''` | 显示在字段内、查询文本左侧的文字 |
 | `icon` | `String \| Object \| Function \| Boolean` | `null` | 显示在标签之前的图标：字符串按文本渲染，组件原样渲染，`false` 则不显示 |
-| `multiline` | `Boolean` | `true` | 允许多行输入。为 `false` 时换行会被替换为空格，字段保持单行 |
+| `multiline` | `Boolean` | `true` | 允许多行输入。为 `false` 时换行会被折叠为空格，字段保持单行 |
 | `hasClear` | `Boolean` | `false` | 在字段末端显示清除按钮；仅当字段有值时出现 |
 | `clearButtonLabel` | `String` | `'Clear'` | 清除按钮的可访问名称 |
 | `panelContainer` | `String \| Object` | `'body'` | 建议面板的挂载位置：选择器或元素。默认为 `body` |
 
+### 示例 — 使用渲染器注册器
+
+```vue
+<script setup>
+import { FlyqlColumns } from 'flyql-vue'
+import { Renderer, RendererRegistry, ArgSpec } from 'flyql/renderers'
+import { Type } from 'flyql'
+
+class HrefRenderer extends Renderer {
+    get name() { return 'href' }
+    get argSchema() { return [new ArgSpec(Type.String, true)] }
+}
+
+const rendererRegistry = new RendererRegistry()
+rendererRegistry.register(new HrefRenderer())
+</script>
+
+<template>
+  <FlyqlColumns v-model="query" :columns="schema" :renderer-registry="rendererRegistry" />
+</template>
+```
+
 ## 标签与图标
 
-`label` 与 `icon` 共用字段左侧、查询文本之前的位置。点击两者中的任意一个都会聚焦输入框；过长的标签会在字段宽度一半处以省略号截断，而不会挤压输入框。 文本 `label` 同时会成为输入框的可访问名称，替代组件默认的 `aria-label`。
+`label` 与 `icon` 共用字段左侧、查询文本之前的位置。点击两者中的任意一个都会聚焦输入框；过长的标签会在字段宽度一半处以省略号截断，而不会挤压输入框。文本 `label` 同时会成为输入框的可访问名称，替代组件默认的 `aria-label`。
 
 ```vue
 <template>
@@ -83,25 +107,25 @@ function onParsed(parsed) {
 
 | 事件 | 载荷 | 说明 |
 |------|------|------|
-| `update:modelValue` | `string` | 表达式文本变化 |
-| `update:parsed` | `ParsedColumn[]` | 解析结果更新 |
-| `submit` | — | 用户按下 `Ctrl/Cmd+Enter` |
-| `parse-error` | `string` | 解析错误信息 |
-| `focus` | — | 输入框获得焦点 |
-| `blur` | — | 输入框失去焦点 |
+| `update:modelValue` | `string` | 表达式文本已变化（v-model） |
+| `update:parsed` | `ParsedColumn[]` | 解析后的列数组已更新 |
+| `submit` | — | 用户按下了 Ctrl/Cmd+Enter |
+| `parse-error` | `string` | 解析错误消息 |
+| `focus` | — | 组件获得焦点 |
+| `blur` | — | 组件失去焦点 |
 
-## 暴露方法
+## 暴露的方法
 
 | 方法 | 返回值 | 说明 |
 |------|--------|------|
 | `focus()` | — | 聚焦输入框 |
-| `blur()` | — | 取消焦点 |
+| `blur()` | — | 使输入框失去焦点 |
 | `getQueryStatus()` | `{ valid: boolean, message: string }` | 校验表达式 |
 | `getParsedColumns()` | `ParsedColumn[]` | 获取解析后的列数组 |
 
 ## 列表达式语法
 
-列表达式采用逗号分隔格式，并支持可选的转换器与别名：
+列表达式采用逗号分隔的格式，并支持可选的转换器与别名：
 
 ```
 message, status|upper, host as h, metadata.labels.env
@@ -109,9 +133,9 @@ message, status|upper, host as h, metadata.labels.env
 
 | 组成部分 | 语法 | 示例 |
 |----------|------|------|
-| 列名 | `name` | `message` |
+| 列 | `name` | `message` |
 | 转换器 | `name\|transformer` | `status\|upper` |
-| 带参数转换器 | `name\|transformer(arg)` | `name\|truncate(50)` |
+| 带参数的转换器 | `name\|transformer(arg)` | `name\|truncate(50)` |
 | 别名 | `name as alias` | `host as h` |
-| 嵌套路径 | `parent.child` | `metadata.labels.env` |
+| 嵌套 | `parent.child` | `metadata.labels.env` |
 | 链式转换器 | `name\|t1\|t2` | `msg\|lower\|truncate(100)` |

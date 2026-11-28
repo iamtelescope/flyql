@@ -3,6 +3,17 @@ title: Início Rápido JavaScript
 description: Instalar e utilizar o FlyQL num projeto JavaScript
 ---
 
+import { Code } from '@astrojs/starlight/components'
+import Snippet from '../../../../components/Snippet.astro'
+import parseSnippet from '@snippets/javascript/getting-started/parse.mjs?raw'
+import otherGeneratorsSnippet from '@snippets/javascript/getting-started/other-generators.mjs?raw'
+import parseErrorSnippet from '@snippets/javascript/getting-started/parse-error.mjs?raw'
+import generateSnippet from '@snippets/javascript/getting-started/generate-clickhouse.mjs?raw'
+import matchSnippet from '@snippets/javascript/getting-started/match.mjs?raw'
+import columnsSnippet from '@snippets/javascript/getting-started/columns.mjs?raw'
+import transformersSnippet from '@snippets/javascript/getting-started/transformers.mjs?raw'
+import parametersSnippet from '@snippets/javascript/getting-started/parameters.mjs?raw'
+
 ## Instalação
 
 ```bash
@@ -13,117 +24,45 @@ npm install flyql
 
 ## Analisar uma Consulta
 
-```javascript
-import { parse } from 'flyql'
-
-const result = parse("status = 200 and active")
-console.log(result.root)
-```
+<Code code={parseSnippet.trim()} lang="javascript" />
 
 `parse()` devolve um objeto `ParseResult` com um nó `root` que representa a AST. Lança uma `ParserError` em caso de entrada inválida:
 
-```javascript
-import { parse, ParserError } from 'flyql'
-
-try {
-    const result = parse("status = 200 and active")
-    console.log(result.root)
-} catch (err) {
-    if (err instanceof ParserError) {
-        console.error(`Parse error: ${err.message}`)
-    }
-}
-```
+<Code code={parseErrorSnippet.trim()} lang="javascript" />
 
 ## Gerar SQL
 
-Utilize um gerador para transformar a AST numa cláusula WHERE parametrizada. Cada dialeto de base de dados é uma importação de subpath separada.
+Utilize um gerador para transformar a AST numa cláusula WHERE. Cada dialeto de base de dados é uma importação de subpath separada.
 
 ### ClickHouse
 
-```javascript
-import { parse } from 'flyql'
-import { generateWhere, newColumn } from 'flyql/generators/clickhouse'
-
-const result = parse("status >= 400 and host like 'prod%'")
-
-const columns = {
-    status: newColumn({ name: "status", type: "UInt32" }),
-    host: newColumn({ name: "host", type: "String" }),
-}
-
-const sql = generateWhere(result.root, columns)
-console.log(sql)
-```
+<Code code={generateSnippet.trim()} lang="javascript" />
 
 ### Outros Dialetos
 
 Os geradores PostgreSQL e StarRocks seguem o mesmo padrão:
 
-```javascript
-import { generateWhere, newColumn } from 'flyql/generators/postgresql'
-import { generateWhere, newColumn } from 'flyql/generators/starrocks'
-```
+<Snippet code={otherGeneratorsSnippet} lang="javascript" />
 
-Nota: As três fábricas `newColumn` partilham a mesma forma — `newColumn({ name, type, values? })`.
+As fábricas `newColumn` dos três dialetos partilham a mesma forma de objeto de opções: `newColumn({ name, type, values? })`. As colunas que guardam JSON num campo text/varchar são declaradas com `type: "jsonstring"`.
 
 ## Correspondência em Memória
 
 Avalie uma consulta contra um registo de dados sem gerar SQL:
 
-```javascript
-import { match } from 'flyql/matcher'
-
-const data = {
-    status: 200,
-    active: true,
-    host: "prod-api-01",
-}
-
-const matches = match("status = 200 and active", data)
-console.log(`Matches: ${matches}`) // true
-```
+<Code code={matchSnippet.trim()} lang="javascript" />
 
 ## Analisar Expressões de Colunas
 
 Analise uma expressão de colunas em dados estruturados com segmentos, transformadores e aliases:
 
-```javascript
-import { parse, parseToJson } from 'flyql/columns'
-
-// Analisar colunas básicas (transformadores desativados por predefinição)
-const parsed = parse("message, status")
-for (const col of parsed) {
-    console.log(`${col.name} (display: ${JSON.stringify(col.displayName)}, segments: ${col.segments})`)
-}
-
-// Ativar transformadores via capabilities
-const withTransforms = parse("message|chars(25) as msg, status", { transformers: true })
-
-// Ou serializar diretamente para JSON para respostas de API
-const json = parseToJson("message, status|upper", { transformers: true })
-console.log(json)
-```
+<Code code={columnsSnippet.trim()} lang="javascript" />
 
 ## Consultas Parametrizadas
 
 Utilize marcadores `$name` e `$1` e depois resolva-os em tempo de execução com `bindParams()`:
 
-```javascript
-import { parse, bindParams } from 'flyql'
-import { generateWhere, newColumn } from 'flyql/generators/clickhouse'
-
-const result = parse('status = $code and env = $env')
-bindParams(result.root, { code: 200, env: 'prod' })
-
-const columns = {
-    status: newColumn({ name: 'status', type: 'UInt32' }),
-    env: newColumn({ name: 'env', type: 'String' }),
-}
-
-const sql = generateWhere(result.root, columns)
-console.log(sql)
-```
+<Code code={parametersSnippet.trim()} lang="javascript" />
 
 Consulte [Parâmetros](/pt/syntax/parameters/) para a referência completa.
 
@@ -131,18 +70,7 @@ Consulte [Parâmetros](/pt/syntax/parameters/) para a referência completa.
 
 Analise uma consulta com transformadores e gere SQL:
 
-```javascript
-import { parse } from 'flyql'
-import { generateWhere, newColumn } from 'flyql/generators/clickhouse'
-
-// Analisar uma consulta com transformador
-const result = parse("message|upper = 'ERROR'")
-
-// Gerar SQL para ClickHouse
-const columns = { message: newColumn({ name: 'message', type: 'String' }) }
-const sql = generateWhere(result.root, columns)
-console.log(sql) // equals(upper(message), 'ERROR')
-```
+<Code code={transformersSnippet.trim()} lang="javascript" />
 
 Consulte [Transformadores](/pt/syntax/transformers/) para a referência completa da sintaxe.
 
@@ -157,6 +85,8 @@ Consulte [Transformadores](/pt/syntax/transformers/) para a referência completa
 | `flyql/generators/postgresql` | Gerador SQL PostgreSQL |
 | `flyql/generators/starrocks` | Gerador SQL StarRocks |
 | `flyql/matcher` | Matcher de registos em memória |
+| `flyql/transformers` | Registo de transformadores e transformadores integrados |
+| `flyql/highlight` | Realce de sintaxe em HTML (envolve `tokenize`) |
 | `flyql/tokenize` | Primitiva pura do [tokenizador](/pt/advanced/tokenize/) — tokens planos tipados para formatadores personalizados |
 
 ## Próximos Passos

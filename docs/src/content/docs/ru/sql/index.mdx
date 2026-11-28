@@ -13,7 +13,7 @@ import { rows as arrayAccess } from '../../../../snippets/sql/shared/array-acces
 
 ## Поддерживаемые диалекты
 
-- [ClickHouse](/ru/sql/clickhouse/) — без кавычек для столбцов, `match()` для регулярных выражений, функции `JSONExtract` для JSON-строк
+- [ClickHouse](/ru/sql/clickhouse/) — имена колонок без кавычек, `match()` для регулярных выражений, функции `JSONExtract` для JSON-строк
 - [PostgreSQL](/ru/sql/postgresql/) — идентификаторы в двойных кавычках, `~` для регулярных выражений, операторы JSONB
 - [StarRocks](/ru/sql/starrocks/) — идентификаторы в обратных кавычках, `regexp()` для регулярных выражений, `parse_json()` для JSON-строк
 
@@ -21,11 +21,11 @@ import { rows as arrayAccess } from '../../../../snippets/sql/shared/array-acces
 
 | Возможность | ClickHouse | PostgreSQL | StarRocks |
 |-------------|-----------|-----------|-----------|
-| Кавычки для столбцов | Нет | `"name"` | `` `name` `` |
+| Кавычки для колонок | Нет | `"name"` | `` `name` `` |
 | Регулярные выражения | `match(col, 'pat')` | `"col" ~ 'pat'` | `` regexp(`col`, 'pat') `` |
-| Отрицание регулярных выражений | `NOT match(col, 'pat')` | `"col" !~ 'pat'` | `` NOT regexp(`col`, 'pat') `` |
-| Поиск по шаблону | `col LIKE 'val%'` | `"col" LIKE 'val%'` | `` `col` LIKE 'val%' `` |
-| Логические операторы | `AND` / `OR` | `AND` / `OR` | `AND` / `OR` |
+| Отрицание регулярного выражения | `NOT match(col, 'pat')` | `"col" !~ 'pat'` | `` NOT regexp(`col`, 'pat') `` |
+| Подстановочные символы | `col LIKE 'val%'` | `"col" LIKE 'val%'` | `` `col` LIKE 'val%' `` |
+| Булевы операторы | `AND` / `OR` | `AND` / `OR` | `AND` / `OR` |
 | Пустой `IN []` | `0` | `FALSE` | `0` |
 | Пустой `NOT IN []` | `1` | `TRUE` | `1` |
 | <FlyqlToken type="operator">has</FlyqlToken> для строк | `position(col, 'v') > 0` | `position('v' in "col") > 0` | `` INSTR(`col`, 'v') > 0 `` |
@@ -35,11 +35,11 @@ import { rows as arrayAccess } from '../../../../snippets/sql/shared/array-acces
 
 ## Доступ к JSON — главное различие
 
-Каждый диалект обрабатывает вложенные JSON-столбцы по-разному:
+Каждый диалект обрабатывает вложенные JSON-колонки совершенно по-разному:
 
 **Запрос FlyQL:** <FlyqlCode code={`data.user.name = 'john'`} inline />
 
-**ClickHouse** (нативный JSON-столбец):
+**ClickHouse** (нативная JSON-колонка):
 ```sql
 data.`user`.`name` = 'john'
 ```
@@ -61,15 +61,14 @@ multiIf(JSONType(data, 'user', 'name') = 'String',
 `data`->'\"user\"'->'\"name\"' = 'john'
 ```
 
-Подробные примеры см. на страницах отдельных диалектов.
+Полные примеры см. на странице каждого диалекта.
 
 ## Доступ к Map
 
-**Запрос FlyQL:** <FlyqlCode code={`metadata.key1 = 'value1'`} inline />
-
 <SqlExamplesTable
     rows={mapAccess}
-    metaHeader="Dialect"
+    sqlHeader="Сгенерированный SQL"
+    metaHeader="Диалект"
     metaLabels={['ClickHouse', 'PostgreSQL', 'StarRocks']}
 />
 
@@ -77,22 +76,23 @@ ClickHouse использует функции `equals()`/`notEquals()` для �
 
 ## Доступ к Array
 
-**Запрос FlyQL:** <FlyqlCode code={`tags.0 = 'first'`} inline /> (индексация с 0 в FlyQL)
+Индексы массивов в FlyQL единообразно начинаются с 0. Все три диалекта на уровне SQL используют массивы с индексацией с 1, поэтому генераторы прибавляют 1 к индексу FlyQL перед выводом.
 
 <SqlExamplesTable
     rows={arrayAccess}
-    metaHeader="Dialect"
+    sqlHeader="Сгенерированный SQL"
+    metaHeader="Диалект"
     metaLabels={['ClickHouse', 'PostgreSQL', 'StarRocks']}
 />
 
-Индексы массивов в FlyQL единообразно начинаются с 0. Все три диалекта на уровне SQL используют массивы, индексируемые с 1, поэтому генераторы прибавляют 1 к flyql-индексу перед выводом. Одно и то же FlyQL-выражение порождает разные SQL-строки в разных диалектах (из-за экранирования идентификаторов и формы функций), но возвращает одинаковый результат для одних и тех же исходных данных.
+Одно и то же выражение FlyQL порождает разные SQL-строки в разных диалектах (из-за кавычек вокруг идентификаторов и синтаксиса функций), но даёт одинаковый результат на одних и тех же исходных данных.
 
 ## Формат вывода
 
-Генераторы возвращают фрагмент WHERE — без ключевого слова `WHERE`, без параметризованных подстановок. Все значения экранированы и встроены непосредственно:
+Генераторы возвращают фрагмент WHERE — без ключевого слова `WHERE`, без параметризованных плейсхолдеров. Все значения экранированы и встроены непосредственно:
 
 ```
-message = 'hello' and count > 10
+message = 'hello' AND count > 10
 ```
 
 А не:

@@ -8,6 +8,7 @@ import SqlExamplesTable from '../../../../components/SqlExamplesTable.astro'
 import { rows as basicExamples } from '../../../../snippets/sql/clickhouse/basic-examples.js'
 import { rows as booleanOperators } from '../../../../snippets/sql/clickhouse/boolean-operators.js'
 import { rows as listMembership } from '../../../../snippets/sql/clickhouse/list-membership.js'
+import { rows as truthyChecks } from '../../../../snippets/sql/clickhouse/truthy-checks.js'
 import { rows as containment } from '../../../../snippets/sql/clickhouse/containment.js'
 import { rows as jsonNative } from '../../../../snippets/sql/clickhouse/json-native.js'
 import { rows as jsonString } from '../../../../snippets/sql/clickhouse/json-string.js'
@@ -15,69 +16,91 @@ import { rows as mapColumns } from '../../../../snippets/sql/clickhouse/map-colu
 import { rows as arrayColumns } from '../../../../snippets/sql/clickhouse/array-columns.js'
 import { rows as transformers } from '../../../../snippets/sql/clickhouse/transformers.js'
 
-ClickHouse SQL은 column 이름을 quote하지 않으며, regex에는 `match()`, wildcard에는 `LIKE`를 사용합니다.
+ClickHouse SQL은 컬럼 이름을 따옴표 없이 쓰며, regex에는 `match()`, 와일드카드에는 `LIKE`를 사용합니다.
+
+컬럼 이름은 ClickHouse의 단순 식별자일 때만 따옴표 없이 그대로 출력됩니다. 즉, ASCII 문자, ASCII 숫자, `_`로만 이루어지고 숫자로 시작하지 않는 이름입니다. 그 밖의 이름은 모두 백틱으로 감싸며, 이름 안의 백틱은 두 번 씁니다. 비ASCII 문자가 들어 있는 이름도 여기에 해당합니다. 예를 들어 컬럼 `имя`는 `` `имя` ``로 출력됩니다.
 
 ## 기본 예제
 
-<SqlExamplesTable rows={basicExamples} />
+<SqlExamplesTable rows={basicExamples} sqlHeader="생성된 SQL" />
 
 ## 불리언 연산자
 
-<SqlExamplesTable rows={booleanOperators} />
+<SqlExamplesTable rows={booleanOperators} sqlHeader="생성된 SQL" />
 
 ## 리스트 멤버십
 
-<SqlExamplesTable rows={listMembership} />
+<SqlExamplesTable rows={listMembership} sqlHeader="생성된 SQL" />
+
+## Truthy 검사
+
+단독 컬럼 참조(`active`, `not active`)는 타입을 고려한 SQL을 생성합니다. 무엇을 falsy로 볼지는 컬럼 타입마다 다르므로, 하나로 통일된 "truthy 여부" 표현식은 없습니다.
+
+<SqlExamplesTable
+    rows={truthyChecks}
+    sqlHeader="생성된 SQL"
+    metaHeader="컬럼 타입"
+    metaLabels={['String', 'Int / Float', 'Bool', 'Date', '부정된 String']}
+/>
 
 ## 포함 검사 (`has` / `not has`)
 
-<FlyqlToken type="operator">has</FlyqlToken> operator는 column 타입에 따라 서로 다른 SQL을 생성합니다.
+<FlyqlToken type="operator">has</FlyqlToken> 연산자는 컬럼 타입에 따라 서로 다른 SQL을 생성합니다.
 
 <SqlExamplesTable
     rows={containment}
-    metaHeader="Column Type"
-    metaLabels={["String", "String (negated)", "Array", "Array (negated)", "Map", "Map (negated)", "Native JSON", "JSON String"]}
+    sqlHeader="생성된 SQL"
+    metaHeader="컬럼 타입"
+    metaLabels={[
+        'String',
+        'String (부정)',
+        'Array',
+        'Array (부정)',
+        'Map',
+        'Map (부정)',
+        '네이티브 JSON',
+        'JSON 문자열',
+    ]}
 />
 
-## JSON Columns
+## JSON 컬럼
 
-ClickHouse는 두 가지 JSON column 타입을 지원하며, 생성되는 SQL도 서로 다릅니다.
+ClickHouse는 두 가지 JSON 컬럼 타입을 지원하며, 생성되는 SQL도 서로 다릅니다.
 
-### Native JSON Type
+### 네이티브 JSON 타입
 
-`JSON`으로 선언된 column은 세그먼트를 backtick으로 감싼 dot 표기를 사용합니다.
+`JSON`으로 선언된 컬럼은 세그먼트를 백틱으로 감싼 점 표기법을 사용합니다.
 
-<SqlExamplesTable rows={jsonNative} />
+<SqlExamplesTable rows={jsonNative} sqlHeader="생성된 SQL" />
 
-### JSON String Type
+### JSON 문자열 타입
 
-문자열로 JSON을 저장하는 column(예: JSON 내용을 담는 `String` 타입)은 타입 검사를 위해 `multiIf`로 감싼 `JSONExtract` 함수를 사용합니다.
+JSON을 문자열로 저장하는 컬럼(합성 원시 타입 `jsonstring`으로 선언)은 타입 검사를 위해 `multiIf`로 감싼 `JSONExtract` 함수를 사용합니다.
 
-<SqlExamplesTable rows={jsonString} />
+<SqlExamplesTable rows={jsonString} sqlHeader="생성된 SQL" />
 
-## Map Columns
+## Map 컬럼
 
-Map column은 bracket 표기와 `equals()`/`notEquals()` 함수를 사용합니다.
+Map 컬럼은 대괄호 표기법과 `equals()`/`notEquals()` 함수를 사용합니다.
 
-<SqlExamplesTable rows={mapColumns} />
+<SqlExamplesTable rows={mapColumns} sqlHeader="생성된 SQL" />
 
-## Array Columns
+## Array 컬럼
 
-FlyQL의 배열 인덱스는 0 기반이며, ClickHouse 배열은 SQL 계층에서 1 기반이므로 ClickHouse 생성기는 SQL을 생성할 때 인덱스에 1을 더합니다.
+FlyQL의 배열 인덱스는 0부터 시작합니다. ClickHouse 배열은 SQL 계층에서 1부터 시작하므로, ClickHouse 생성기는 SQL을 출력할 때 인덱스에 1을 더합니다.
 
-<SqlExamplesTable rows={arrayColumns} />
+<SqlExamplesTable rows={arrayColumns} sqlHeader="생성된 SQL" />
 
-### Column Setup
+### 컬럼 설정
 
-{/* TODO: native-speaker review */}
-JSON 내용을 가진 text/varchar 컬럼은 합성 원시 타입 `jsonstring`으로 선언합니다.
+내용이 유효한 JSON인 text/varchar 컬럼은 합성 원시 타입 `jsonstring`으로 선언합니다.
 
 ```go
 // Go
 columns := map[string]*clickhouse.Column{
     "message": clickhouse.NewColumn(clickhouse.ColumnDef{Name: "message", Type: "String"}),
-    "data":    clickhouse.NewColumn(clickhouse.ColumnDef{Name: "data", Type: "JSON"}),      // native JSON
-    "log":     clickhouse.NewColumn(clickhouse.ColumnDef{Name: "log", Type: "jsonstring"}),       // JSON string
+    "data":    clickhouse.NewColumn(clickhouse.ColumnDef{Name: "data", Type: "JSON"}),       // native JSON
+    "log":     clickhouse.NewColumn(clickhouse.ColumnDef{Name: "log", Type: "jsonstring"}),  // JSON-in-text
 }
 ```
 
@@ -85,8 +108,8 @@ columns := map[string]*clickhouse.Column{
 // JavaScript
 const columns = {
     message: newColumn({ name: "message", type: "String" }),
-    data:    newColumn({ name: "data", type: "JSON" }),      // native JSON
-    log:     newColumn({ name: "log", type: "jsonstring" }),       // JSON string
+    data:    newColumn({ name: "data", type: "JSON" }),        // native JSON
+    log:     newColumn({ name: "log", type: "jsonstring" }),    // JSON-in-text
 }
 ```
 
@@ -94,4 +117,4 @@ const columns = {
 
 Transformer는 ClickHouse 전용 함수 호출을 생성합니다.
 
-<SqlExamplesTable rows={transformers} />
+<SqlExamplesTable rows={transformers} sqlHeader="생성된 SQL" />

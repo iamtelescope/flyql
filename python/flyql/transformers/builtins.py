@@ -2,7 +2,7 @@ from typing import Any, ClassVar, List, Optional, Tuple
 
 from flyql.flyql_type import Type
 
-from .base import ArgSpec, Transformer
+from .base import ArgSpec, Transformer, sql_string_literal
 
 
 class UpperTransformer(Transformer):
@@ -106,7 +106,7 @@ class SplitTransformer(Transformer):
     ) -> str:
         a = args or []
         delimiter = a[0] if a else ","
-        escaped = "'" + delimiter.replace("\\", "\\\\").replace("'", "\\'") + "'"
+        escaped = sql_string_literal(dialect, delimiter)
         if dialect == "clickhouse":
             if len(delimiter) == 1:
                 return f"splitByChar({escaped}, {column_ref})"

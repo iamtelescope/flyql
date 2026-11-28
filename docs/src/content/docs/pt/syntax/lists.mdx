@@ -1,77 +1,77 @@
 ---
 title: Listas
-description: Operadores de pertenca a listas no FlyQL (in, not in)
+description: Operadores de pertença a listas no FlyQL (in, not in)
 ---
 
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
 import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
-## Pertenca a Listas
+## Pertença a Listas
 
-Use <FlyqlToken type="operator">in</FlyqlToken> para verificar se um valor esta numa lista, e <FlyqlToken type="operator">not in</FlyqlToken> para verificar que nao esta:
+Use <FlyqlToken type="operator">in</FlyqlToken> para verificar se um valor está numa lista e <FlyqlToken type="operator">not in</FlyqlToken> para verificar que não está:
 
 <FlyqlCode code={`status in [200, 201, 204]`} />
 <FlyqlCode code={`env not in ['prod', 'staging']`} />
 
 ## Regras de Sintaxe
 
-- Os valores sao colocados entre parenteses rectos <FlyqlToken type="operator">[ ]</FlyqlToken> e separados por virgulas
+- Os valores são colocados entre parênteses retos <FlyqlToken type="operator">[ ]</FlyqlToken> e separados por vírgulas
 - Os valores podem ser de tipos mistos: <FlyqlCode code={`[200, 'ok', true, null]`} inline />
-- Os valores de texto devem estar entre aspas: <FlyqlCode code={`['a', 'b', 'c']`} inline />
-- Os valores numericos nao levam aspas: <FlyqlCode code={`[1, 2, 3]`} inline />
-- Espacos a volta das virgulas e dos parenteses rectos sao permitidos
+- Os valores de string têm de estar entre aspas: <FlyqlCode code={`['a', 'b', 'c']`} inline />
+- Os valores numéricos não levam aspas: <FlyqlCode code={`[1, 2, 3]`} inline />
+- São permitidos espaços à volta das vírgulas e dos parênteses retos
 
 ### Listas de Strings
 
 <FlyqlCode code={`method in ['GET', 'POST', 'PUT']`} />
 <FlyqlCode code={`env not in ['dev', 'test', 'local']`} />
 
-Tanto aspas simples como aspas duplas funcionam para valores de texto.
+Tanto as aspas simples como as aspas duplas funcionam para valores de string.
 
-### Listas Numericas
+### Listas Numéricas
 
 <FlyqlCode code={`status in [200, 201, 204]`} />
 <FlyqlCode code={`port not in [80, 443]`} />
 
 ### Listas Vazias
 
-Listas vazias sao permitidas:
+As listas vazias são permitidas:
 
 <FlyqlCode code={`status in []`} />
 
-Uma lista <FlyqlToken type="operator">in</FlyqlToken> vazia e sempre falsa — nada corresponde a uma lista vazia.
+Uma lista <FlyqlToken type="operator">in</FlyqlToken> vazia é sempre falsa — nada corresponde a uma lista vazia.
 
 <FlyqlCode code={`status not in []`} />
 
-Uma lista <FlyqlToken type="operator">not in</FlyqlToken> vazia e sempre verdadeira — tudo esta "fora" de uma lista vazia.
+Uma lista <FlyqlToken type="operator">not in</FlyqlToken> vazia é sempre verdadeira — tudo está "fora" de uma lista vazia.
 
 ## Tipos Mistos
 
-As listas suportam valores heterogeneos — pode misturar strings, numeros, booleanos e null:
+As listas suportam valores heterogéneos — pode misturar strings, números, booleanos e null:
 
 <FlyqlCode code={`field in [200, 'ok', true, null]`} />
 
-Cada elemento transporta o seu proprio tipo no array `valuesTypes` da expressao analisada (por exemplo, `["int", "string", "bool", "null"]`). Para listas vazias, `valuesTypes` e `null`.
+Cada elemento transporta o seu próprio tipo no array `valuesTypes` da expressão analisada (por exemplo, `["int", "string", "bool", "null"]`). Para listas vazias, `valuesTypes` é `null`.
 
-Quando um gerador SQL processa uma lista, valida que os tipos dos valores da lista sao compativeis com o tipo da coluna de destino. Por exemplo, passar valores de texto para uma coluna numerica produzira um erro de validacao durante a geracao de SQL.
+Quando um gerador SQL processa uma lista, valida que os tipos dos valores da lista são compatíveis com o tipo da coluna de destino. Por exemplo, passar valores de string a uma coluna numérica produz um erro de validação durante a geração de SQL.
 
 ## Consistência de Tipos em Listas IN
 
-O parser **sempre** aceita listas heterogéneas — a validação de tipos vive nos geradores SQL, não no parser. Cada gerador (ClickHouse, PostgreSQL, StarRocks) aplica a mesma lógica de salto em duas camadas antes de lançar um erro.
+O parser aceita **sempre** listas heterogéneas — a validação de tipos reside nos geradores SQL, não no parser. Cada gerador (ClickHouse, PostgreSQL, StarRocks) aplica a mesma lógica de dispensa em duas camadas antes de lançar um erro.
 
 ### Camada 1 — verificação no local da chamada
 
 Antes de invocar o validador, o gerador verifica três condições:
 
 1. A coluna tem um **tipo declarado** (`column.flyqlType()` não está vazio e não é `Unknown`).
-2. A chave **não é segmentada** (um único segmento como `category`, não `meta.category`).
+2. A chave **não é segmentada** (uma chave de um único segmento como `category`, não `meta.category`).
 3. A lista é **homogénea** — todos os elementos têm o mesmo tipo de valor (`len(set(values_types)) == 1` em Python; `new Set(valuesTypes).size === 1` em JavaScript; equivalente em Go).
 
-Se **alguma** destas condições for falsa, o validador é completamente ignorado e o SQL é gerado tal qual. Listas heterogéneas passam. Listas contra colunas sem tipo passam. Listas contra chaves segmentadas (caminhos JSON, índices de array) passam.
+Se **alguma** destas condições for falsa, o validador é completamente dispensado e o SQL é gerado tal como está. As listas heterogéneas passam. As listas aplicadas a colunas sem tipo passam. As listas aplicadas a chaves segmentadas (caminhos JSON, índices de array) passam.
 
 ### Camada 2 — verificação de elementos
 
-Quando a verificação no local da chamada é satisfeita, o validador itera sobre cada elemento e lança no primeiro valor incompatível, segundo este mapa de compatibilidade:
+Quando a verificação no local da chamada é satisfeita, o validador percorre cada elemento e lança um erro no primeiro valor incompatível, segundo este mapa de compatibilidade:
 
 | Tipo de coluna | Tipos de elemento permitidos |
 |----------------|------------------------------|
@@ -81,11 +81,11 @@ Quando a verificação no local da chamada é satisfeita, o validador itera sobr
 | `Bool`         | `bool`, `int`                |
 | `Date`         | `string`                     |
 
-Outros tipos de coluna (`Array`, `Map`, `JSON`, `JSONString`, `Struct`, `Duration`, `Unknown`) não estão no mapa e contornam silenciosamente a verificação de elementos.
+Os outros tipos de coluna (`Array`, `Map`, `JSON`, `JSONString`, `Struct`, `Duration`, `Unknown`) não estão no mapa e contornam silenciosamente a verificação de elementos.
 
 ### O texto do erro
 
-Quando a validação falha, as três implementações lançam a mensagem de erro **idêntica**:
+Quando a validação falha, as três implementações lançam uma mensagem de erro **idêntica**:
 
 <FlyqlCode code={`type mismatch in IN list: {column_type} column cannot contain {value_type} values`} />
 
@@ -95,21 +95,21 @@ Concretamente:
 - Go: `errors.New("type mismatch in IN list: int column cannot contain string values")`
 - JavaScript: `new Error("type mismatch in IN list: int column cannot contain string values")`
 
-A subcadeia `type mismatch in IN list:` é estável nas três linguagens e nos três dialetos SQL, sendo seguro fazer grep por ela.
+A substring `type mismatch in IN list:` é estável nas três linguagens e nos três dialetos SQL, pelo que é seguro procurá-la com grep.
 
-Para uma demonstração end-to-end executável dos três casos (correspondência homogénea, bypass heterogéneo, erro de tipo errado homogéneo), veja [Receitas — Consistência de Tipos em Listas IN](/pt/syntax/recipes/#consistência-de-tipos-em-listas-in).
+Para uma demonstração executável, de ponta a ponta, dos três casos (correspondência homogénea, contorno heterogéneo, erro homogéneo de tipo errado), consulte [Receitas — Consistência de Tipos em Listas IN](/pt/syntax/recipes/#consistência-de-tipos-em-listas-in).
 
 ## Allowlist de Valores
 
-Se a coluna declara uma [allowlist `values`](/pt/syntax/values/#allowlist-de-valores), cada elemento da lista é validado contra ela e um elemento fora da allowlist lança `unknown value: <value>`:
+Se a coluna declarar uma [allowlist `values`](/pt/syntax/values/#allowlist-de-valores), cada elemento da lista é validado contra ela e um elemento fora da allowlist lança `unknown value: <value>`:
 
 <FlyqlCode code={`status in ['active', 'bogus']`} />
 
-Com `values: ["active", "inactive"]` isto falha em `'bogus'`. Elementos null e referências de coluna não são valores de domínio e são ignorados.
+Com `values: ["active", "inactive"]`, isto falha em `'bogus'`. Os elementos null e as referências de coluna não são valores de domínio e são ignorados.
 
 ## NOT IN e o NULL do SQL
 
-O SQL segue a lógica de três valores: `col NOT IN (...)` não é verdadeiro para linhas em que `col` é `NULL` — essas linhas são silenciosamente excluídas do resultado.
+O SQL segue uma lógica de três valores: `col NOT IN (...)` não é verdadeiro para linhas em que `col` é `NULL` — essas linhas são silenciosamente excluídas do resultado.
 
 <FlyqlCode code={`resolution not in ['fixed', 'wont_fix']`} />
 
@@ -117,24 +117,24 @@ O `resolution NOT IN ('fixed', 'wont_fix')` gerado **não** devolve linhas com u
 
 <FlyqlCode code={`resolution = null or resolution not in ['fixed', 'wont_fix']`} />
 
-ou use a forma de chave isolada falsy, que também cobre strings vazias:
+ou use a forma falsy de chave isolada, que também abrange strings vazias:
 
 <FlyqlCode code={`not resolution or resolution not in ['fixed', 'wont_fix']`} />
 
-O matcher em memória não partilha esta armadilha — avalia `not in` directamente contra o valor do registo, pelo que valores null/ausentes correspondem a listas `not in` nesse caminho. Tenha em mente esta divergência quando a mesma consulta percorre ambos os caminhos.
+O matcher em memória não partilha esta armadilha — avalia `not in` diretamente contra o valor do registo, pelo que os valores null/ausentes correspondem a listas `not in` nesse caminho. Tenha em mente esta divergência quando a mesma consulta for executada por ambos os caminhos.
 
-## Parametros em Listas
+## Parâmetros em Listas
 
-Os marcadores de parametros podem aparecer dentro de listas IN, misturados livremente com valores literais:
+Os marcadores de parâmetros podem aparecer dentro de listas IN, misturados livremente com valores literais:
 
 <FlyqlCode code={`status in [$x, $y, 200]`} />
 <FlyqlCode code={`env not in [$current, 'dev']`} />
 
-Os objetos `Parameter` permanecem no array `values` ate que `bindParams()` os resolva. Consulte [Parametros](/pt/syntax/parameters/) para a referencia completa.
+Os objetos `Parameter` permanecem no array `values` até que `bindParams()` os resolva. Consulte [Parâmetros](/pt/syntax/parameters/) para ver a referência completa.
 
-## Combinacao com Outros Operadores
+## Combinação com Outros Operadores
 
-Os operadores de lista combinam-se com operadores booleanos como qualquer outra condicao:
+Os operadores de lista combinam-se com operadores booleanos como qualquer outra condição:
 
 <FlyqlCode code={`status in [200, 201] and method in ['GET', 'POST']`} />
 <FlyqlCode code={`level = 'error' or status not in [200, 201, 204]`} />

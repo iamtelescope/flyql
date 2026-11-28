@@ -51,7 +51,7 @@ FlyQL поддерживает следующие операторы сравн�
 <FlyqlCode code={`message ~ "timeout|connection refused"`} />
 <FlyqlCode code={`host !~ "^test-.*"`} />
 
-Синтаксис регулярных выражений определяется целевой базой данных или средой выполнения. Подробности — в разделе [Сопоставление с образцом](/ru/syntax/pattern-matching/).
+Синтаксис регулярных выражений определяется целевой базой данных или средой выполнения. О флагах регулярных выражений и других подробностях см. в разделе [Сопоставление по шаблону](/ru/syntax/pattern-matching/).
 
 :::note
 Операторы `~` и `!~` нельзя использовать с временными функциями (например, `ago(1h)`, `now()`). Это вызывает ошибку парсинга. Аналогично, операторы `in`, `has`, `like` и `ilike` несовместимы с функциональными значениями.
@@ -61,32 +61,32 @@ FlyQL поддерживает следующие операторы сравн�
 
 | Оператор | Название | Пример |
 |----------|----------|--------|
-| <FlyqlToken type="operator">in</FlyqlToken> | входит в список | <FlyqlCode code={`status in [200, 201]`} inline /> |
-| <FlyqlToken type="operator">not in</FlyqlToken> | не входит в список | <FlyqlCode code={`env not in ['dev', 'test']`} inline /> |
+| <FlyqlToken type="operator">in</FlyqlToken> | в списке | <FlyqlCode code={`status in [200, 201]`} inline /> |
+| <FlyqlToken type="operator">not in</FlyqlToken> | не в списке | <FlyqlCode code={`env not in ['dev', 'test']`} inline /> |
 
-Подробности — в разделе [Списки](/ru/syntax/lists/).
+Подробные правила синтаксиса списков — на странице [Списки](/ru/syntax/lists/).
 
 ## Сопоставление по шаблону (LIKE)
 
 | Оператор | Название | Пример |
 |----------|----------|--------|
-| <FlyqlToken type="operator">like</FlyqlToken> | Шаблон like | <FlyqlCode code={`message like 'error%'`} inline /> |
-| <FlyqlToken type="operator">not like</FlyqlToken> | Не соответствует like | <FlyqlCode code={`host not like 'test%'`} inline /> |
-| <FlyqlToken type="operator">ilike</FlyqlToken> | Like без учёта регистра | <FlyqlCode code={`message ilike 'Error%'`} inline /> |
-| <FlyqlToken type="operator">not ilike</FlyqlToken> | Not like без учёта регистра | <FlyqlCode code={`host not ilike 'TEST%'`} inline /> |
+| <FlyqlToken type="operator">like</FlyqlToken> | соответствует шаблону like | <FlyqlCode code={`message like 'error%'`} inline /> |
+| <FlyqlToken type="operator">not like</FlyqlToken> | не соответствует шаблону like | <FlyqlCode code={`host not like 'test%'`} inline /> |
+| <FlyqlToken type="operator">ilike</FlyqlToken> | like без учёта регистра | <FlyqlCode code={`message ilike 'Error%'`} inline /> |
+| <FlyqlToken type="operator">not ilike</FlyqlToken> | not like без учёта регистра | <FlyqlCode code={`host not ilike 'TEST%'`} inline /> |
 
 <FlyqlCode code={`message like '%timeout%'`} />
 <FlyqlCode code={`host not like '%-staging'`} />
 <FlyqlCode code={`path ilike '/API/%'`} />
 
-SQL-подобное сопоставление по шаблону с двумя подстановочными знаками:
+SQL-подобное сопоставление по шаблону с двумя подстановочными символами:
 
 - <FlyqlToken type="operator">%</FlyqlToken> — соответствует любой последовательности символов (включая пустую)
 - <FlyqlToken type="operator">_</FlyqlToken> — соответствует ровно одному символу
 
-Экранируйте подстановочные знаки обратной косой чертой для литерального совпадения: `\%` — литеральный `%`, `\_` — литеральный `_`.
+Экранируйте подстановочные символы обратным слешем для литерального совпадения: `\%` — литеральный `%`, `\_` — литеральный `_`.
 
-Подробности — в разделе [Сопоставление с образцом](/ru/syntax/pattern-matching/).
+Подробности и примеры — в разделе [Сопоставление по шаблону](/ru/syntax/pattern-matching/).
 
 ## Проверка на вхождение
 
@@ -101,7 +101,7 @@ SQL-подобное сопоставление по шаблону с двум�
 Оператор <FlyqlToken type="operator">has</FlyqlToken> выполняет проверку вхождения в зависимости от типа:
 
 - **String** — поиск подстроки: <FlyqlCode code={`message has 'error'`} inline /> истинно, если <FlyqlToken type="key">message</FlyqlToken> содержит <FlyqlToken type="string">"error"</FlyqlToken>
-- **Map** — наличие ключа: <FlyqlCode code={`metadata has 'region'`} inline /> истинно, если в карте есть ключ <FlyqlToken type="string">"region"</FlyqlToken>
+- **Map** — наличие ключа: <FlyqlCode code={`metadata has 'region'`} inline /> истинно, если в map есть ключ <FlyqlToken type="string">"region"</FlyqlToken>
 - **Array/List** — наличие элемента: <FlyqlCode code={`tags has 'web'`} inline /> истинно, если массив содержит <FlyqlToken type="string">"web"</FlyqlToken>
 - **JSON** — наличие ключа: <FlyqlCode code={`data has 'name'`} inline /> истинно, если JSON-объект имеет ключ <FlyqlToken type="string">"name"</FlyqlToken>
 - **Null/пусто** — всегда false и для <FlyqlToken type="operator">has</FlyqlToken>, и для <FlyqlToken type="operator">not has</FlyqlToken>
@@ -124,7 +124,7 @@ SQL-подобное сопоставление по шаблону с двум�
 | <FlyqlToken type="operator">not in</FlyqlToken> | не в списке | <FlyqlCode code={`s not in [3]`} inline /> |
 | <FlyqlToken type="operator">has</FlyqlToken> | содержит | <FlyqlCode code={`msg has 'err'`} inline /> |
 | <FlyqlToken type="operator">not has</FlyqlToken> | не содержит | <FlyqlCode code={`msg not has 'ok'`} inline /> |
-| <FlyqlToken type="operator">like</FlyqlToken> | шаблон like | <FlyqlCode code={`msg like 'err%'`} inline /> |
-| <FlyqlToken type="operator">not like</FlyqlToken> | not like | <FlyqlCode code={`msg not like 'ok%'`} inline /> |
+| <FlyqlToken type="operator">like</FlyqlToken> | соответствует шаблону like | <FlyqlCode code={`msg like 'err%'`} inline /> |
+| <FlyqlToken type="operator">not like</FlyqlToken> | не соответствует шаблону like | <FlyqlCode code={`msg not like 'ok%'`} inline /> |
 | <FlyqlToken type="operator">ilike</FlyqlToken> | like (без учёта регистра) | <FlyqlCode code={`msg ilike 'Err%'`} inline /> |
 | <FlyqlToken type="operator">not ilike</FlyqlToken> | not like (без учёта регистра) | <FlyqlCode code={`msg not ilike 'Ok%'`} inline /> |

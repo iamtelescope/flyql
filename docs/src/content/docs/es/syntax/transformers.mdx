@@ -1,14 +1,14 @@
 ---
 title: Transformers
-description: Transforma valores de columnas con funciones encadenadas por tuberías antes de compararlos
+description: Transforma los valores de las columnas con funciones encadenadas mediante barras verticales antes de la comparación
 ---
 
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
 import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
-Los transformers modifican los valores de las columnas antes de compararlos en las consultas o de emitirlos en SQL. Usan la sintaxis de tubería (`|`) y se aplican de izquierda a derecha.
+Los transformers modifican los valores de las columnas antes de compararlos en las consultas o de emitirlos en SQL. Usan la sintaxis de barra vertical (`|`) y se aplican de izquierda a derecha.
 
-## Sintaxis de tubería
+## Sintaxis de barra vertical
 
 Aplica un transformer a una columna con `|`:
 
@@ -18,7 +18,7 @@ Esto transforma el valor de <FlyqlToken type="key">message</FlyqlToken> con <Fly
 
 ## Encadenamiento
 
-Encadena varios transformers con tuberías adicionales:
+Encadena varios transformers con barras verticales adicionales:
 
 <FlyqlCode code={`message|lower|len > 100`} />
 
@@ -26,7 +26,7 @@ Los transformers se aplican de izquierda a derecha: primero se ejecuta <FlyqlTok
 
 ## Sistema de tipos
 
-Cada transformer declara un tipo de entrada y un tipo de salida. Los transformers encadenados deben ser compatibles entre sí: la salida de uno debe coincidir con la entrada del siguiente.
+Cada transformer declara un tipo de entrada y un tipo de salida. Los transformers encadenados deben tener tipos compatibles — el tipo de salida de uno debe coincidir con el tipo de entrada del siguiente.
 
 | Tipo | Descripción |
 |------|-------------|
@@ -34,7 +34,7 @@ Cada transformer declara un tipo de entrada y un tipo de salida. Los transformer
 | `int` | Números enteros |
 | `float` | Números de coma flotante |
 | `bool` | Valores booleanos |
-| `array` | Array de valores, normalmente usado con <FlyqlToken type="operator">has</FlyqlToken> |
+| `array` | Array de valores (usa el operador <FlyqlToken type="operator">has</FlyqlToken> para comprobar la pertenencia) |
 
 ## Transformers integrados
 
@@ -47,7 +47,7 @@ Cada transformer declara un tipo de entrada y un tipo de salida. Los transformer
 
 ## Salida SQL por dialecto
 
-Los transformers generan llamadas a funciones SQL específicas de cada dialecto. Los transformers encadenados producen llamadas anidadas, de dentro hacia fuera:
+Los transformers generan llamadas a funciones SQL específicas de cada dialecto. Los transformers encadenados producen llamadas anidadas (primero la más interna):
 
 **Transformer único:** <FlyqlCode code={`status|upper = "ERROR"`} inline />
 
@@ -75,7 +75,7 @@ Los transformers generan llamadas a funciones SQL específicas de cada dialecto.
 
 ## Errores de tipo
 
-Si una cadena de transformers tiene tipos incompatibles, el editor muestra un error:
+Si una cadena tiene tipos incompatibles, el editor muestra un error:
 
 <FlyqlCode code={`message|len|upper`} />
 
@@ -92,18 +92,18 @@ Esto falla porque <FlyqlToken type="transformer">len</FlyqlToken> devuelve `int`
 ## Transformers vs. Renderers
 
 Los transformers se ejecutan **antes** del alias y cambian el valor que flyql
-emite en SQL o contra el que evalúa. Los [renderers](/syntax/renderers/) se
+emite en SQL o con el que compara. Los [renderers](/es/syntax/renderers/) se
 ejecutan **después** del alias y adjuntan metadatos de visualización sin
-afectar nunca el SQL generado ni el resultado del matcher. Si quieres decir
+afectar nunca al SQL generado ni al resultado del matcher. Si quieres decir
 "devuelve este valor en mayúsculas", usa un transformer. Si quieres decir
-"renderiza esta columna como un enlace clicable en mi app", usa un renderer.
+"renderiza esta columna como un enlace clicable en mi aplicación", usa un renderer.
 
 | Aspecto                   | Transformer          | Renderer             |
 | ------------------------- | -------------------- | -------------------- |
 | Posición en la sintaxis   | antes del alias      | **después** del alias |
-| Afecta el SQL generado    | sí                   | **no**               |
-| Afecta la salida del matcher | sí                | **no**               |
+| Afecta al SQL generado    | sí                   | **no**               |
+| Afecta a la salida del matcher | sí                | **no**               |
 | Registro por defecto      | 4 integrados         | vacío                |
 
-Consulta [Renderers](/syntax/renderers/) para la sintaxis de pipe post-alias y
-[Renderers personalizados](/advanced/custom-renderers/) para la API de registro.
+Consulta [Renderers](/es/syntax/renderers/) para ver la sintaxis de barra vertical posterior al alias y
+[Renderers personalizados](/es/advanced/custom-renderers/) para ver la API de registro.

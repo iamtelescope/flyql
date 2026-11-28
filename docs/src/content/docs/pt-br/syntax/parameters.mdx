@@ -89,7 +89,7 @@ Parâmetros podem aparecer dentro de posições de argumentos de transformadores
 
 ## bindParams()
 
-Após o parsing, chame `bindParams()` para substituir os placeholders de parâmetros por valores concretos. A função percorre a AST in-place e substitui todos os nós `Parameter` que encontra.
+Após o parse, chame `bindParams()` para substituir os placeholders de parâmetros por valores concretos. A função percorre a AST in-place e substitui todos os nós `Parameter` que encontra.
 
 ### Python
 
@@ -146,7 +146,7 @@ O tipo nativo do valor ligado determina o `value_type` resultante na AST:
 | `bool` | `"bool"` |
 | `null` / `None` / `nil` | `"null"` |
 
-O tipo é determinado pelo **tipo em tempo de execução do valor ligado**, não por parsing do valor como string. Fazer bind de `"200"` produz uma string, não um inteiro:
+O tipo é determinado pelo **tipo em tempo de execução do valor ligado**, não pelo parse do valor como string. Fazer bind de `"200"` produz uma string, não um inteiro:
 
 ```python
 bind_params(parse("a = $x").root, {"x": "200"})

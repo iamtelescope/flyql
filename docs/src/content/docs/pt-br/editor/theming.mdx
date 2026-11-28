@@ -1,6 +1,6 @@
 ---
 title: Temas
-description: Personalize a aparência do editor FlyQL com propriedades CSS customizadas
+description: Customize a aparência do editor FlyQL com propriedades CSS customizadas
 ---
 
 O editor FlyQL usa propriedades CSS customizadas (variáveis) para todo o estilo visual. Sobrescreva qualquer variável `--flyql-*` para combinar com o design da sua aplicação.
@@ -54,7 +54,7 @@ O editor FlyQL usa propriedades CSS customizadas (variáveis) para todo o estilo
 
 ### Layout
 
-| Variable | Default | Description |
+| Variável | Padrão | Descrição |
 |----------|---------|-------------|
 | `--flyql-border-radius` | `8px` | Raio dos cantos do campo |
 | `--flyql-padding-block` | `6px` | Espaçamento vertical — move a entrada, a camada de destaque e o prefixo juntos |
@@ -89,7 +89,7 @@ document.documentElement.classList.toggle('flyql-dark', isDark)
 Sobrescreva variáveis específicas no seu CSS:
 
 ```css
-/* Tema de marca customizado */
+/* Custom brand theme */
 :root {
     --flyql-border-focus: #7c3aed;
     --flyql-key-color: #7c3aed;
@@ -97,7 +97,7 @@ Sobrescreva variáveis específicas no seu CSS:
     --flyql-dropdown-item-active: #ede9fe;
 }
 
-/* Sobrescritas customizadas para tema escuro */
+/* Custom dark overrides */
 .flyql-dark {
     --flyql-bg: #0f172a;
     --flyql-text: #e2e8f0;

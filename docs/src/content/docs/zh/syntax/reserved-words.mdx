@@ -8,7 +8,7 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
 FlyQL 将多个关键字用作操作符：<FlyqlToken type="operator">and</FlyqlToken>、<FlyqlToken type="operator">or</FlyqlToken>、<FlyqlToken type="operator">not</FlyqlToken>、<FlyqlToken type="operator">in</FlyqlToken>、<FlyqlToken type="operator">has</FlyqlToken>、<FlyqlToken type="operator">like</FlyqlToken>、<FlyqlToken type="operator">ilike</FlyqlToken>。值 <FlyqlToken type="value">true</FlyqlToken>、<FlyqlToken type="value">false</FlyqlToken> 和 <FlyqlToken type="value">null</FlyqlToken> 也是保留的。
 
-如果你的表结构中有以这些名称命名的列，你仍然可以查询它们。解析器通过上下文来消歧义 —— 关键字仅在出现于操作符位置时才被视为操作符。
+如果你的 schema 中有以这些名称命名的列，你仍然可以查询它们。解析器通过上下文来消除歧义——关键字仅在出现于操作符位置时才被视为操作符。
 
 ## 关键字作为列名
 
@@ -34,7 +34,7 @@ FlyQL 将多个关键字用作操作符：<FlyqlToken type="operator">and</Flyql
 
 <FlyqlCode code={`not = 1`} />
 
-这会失败，因为解析器将 <FlyqlToken type="operator">not</FlyqlToken> 读取为否定前缀，然后期望一个键名或 `(` —— 而不是 `=`。
+这会失败，因为解析器将 <FlyqlToken type="operator">not</FlyqlToken> 读取为取反前缀，然后期望一个键或 `(`——而不是 `=`。
 
 没有空格时可以正常工作：
 
@@ -51,7 +51,7 @@ FlyQL 将多个关键字用作操作符：<FlyqlToken type="operator">and</Flyql
 
 ## 建议
 
-如果你的列以 FlyQL 关键字命名，即使解析器无需引号也能消歧义，也建议**使用引号包裹**以提高可读性和安全性：
+如果你的列以 FlyQL 关键字命名，即使解析器无需引号也能消除歧义，也请**为它们加上引号**，以提高清晰度和安全性：
 
 <FlyqlCode code={`"has" = 1 and "in" = 'yes' and "not" = 0`} />
 

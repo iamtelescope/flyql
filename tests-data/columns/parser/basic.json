@@ -534,6 +534,112 @@
           "display_name": ""
         }
       ]
+    },
+    {
+      "name": "non_ascii_column_name",
+      "input": "имя",
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "имя",
+          "transformers": [],
+          "alias": null,
+          "segments": [
+            "имя"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        }
+      ]
+    },
+    {
+      "name": "non_ascii_nested_column_name",
+      "input": "данные.город",
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "данные.город",
+          "transformers": [],
+          "alias": null,
+          "segments": [
+            "данные",
+            "город"
+          ],
+          "is_segmented": true,
+          "display_name": ""
+        }
+      ]
+    },
+    {
+      "name": "non_ascii_column_names_list",
+      "input": "имя, 名前, café",
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "имя",
+          "transformers": [],
+          "alias": null,
+          "segments": [
+            "имя"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        },
+        {
+          "name": "名前",
+          "transformers": [],
+          "alias": null,
+          "segments": [
+            "名前"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        },
+        {
+          "name": "café",
+          "transformers": [],
+          "alias": null,
+          "segments": [
+            "café"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        }
+      ]
+    },
+    {
+      "name": "non_ascii_alias",
+      "input": "message as сообщение",
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "message",
+          "transformers": [],
+          "alias": "сообщение",
+          "segments": [
+            "message"
+          ],
+          "is_segmented": false,
+          "display_name": "сообщение"
+        }
+      ]
+    },
+    {
+      "name": "non_ascii_column_name_and_alias",
+      "input": "имя as název",
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "имя",
+          "transformers": [],
+          "alias": "název",
+          "segments": [
+            "имя"
+          ],
+          "is_segmented": false,
+          "display_name": "název"
+        }
+      ]
     }
   ]
 }

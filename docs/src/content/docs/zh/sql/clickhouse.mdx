@@ -8,6 +8,7 @@ import SqlExamplesTable from '../../../../components/SqlExamplesTable.astro'
 import { rows as basicExamples } from '../../../../snippets/sql/clickhouse/basic-examples.js'
 import { rows as booleanOperators } from '../../../../snippets/sql/clickhouse/boolean-operators.js'
 import { rows as listMembership } from '../../../../snippets/sql/clickhouse/list-membership.js'
+import { rows as truthyChecks } from '../../../../snippets/sql/clickhouse/truthy-checks.js'
 import { rows as containment } from '../../../../snippets/sql/clickhouse/containment.js'
 import { rows as jsonNative } from '../../../../snippets/sql/clickhouse/json-native.js'
 import { rows as jsonString } from '../../../../snippets/sql/clickhouse/json-string.js'
@@ -15,73 +16,105 @@ import { rows as mapColumns } from '../../../../snippets/sql/clickhouse/map-colu
 import { rows as arrayColumns } from '../../../../snippets/sql/clickhouse/array-columns.js'
 import { rows as transformers } from '../../../../snippets/sql/clickhouse/transformers.js'
 
-ClickHouse 生成的 SQL 通常不对列名加引号，正则使用 `match()`，通配匹配使用 `LIKE`。
+ClickHouse 的 SQL 不对列名加引号，正则使用 `match()`，通配符匹配使用 `LIKE`。
+
+只有当列名是 ClickHouse 的裸标识符时才不加引号：由 ASCII 字母、ASCII 数字和 `_` 组成，且不以数字开头。其他所有名称都会用反引号包裹，名称中的反引号会被写成两个。含有非 ASCII 字母的名称也是如此：列 `имя` 会输出为 `` `имя` ``。
 
 ## 基础示例
 
-<SqlExamplesTable rows={basicExamples} />
+<SqlExamplesTable rows={basicExamples} sqlHeader="生成的 SQL" />
 
 ## 布尔操作符
 
-<SqlExamplesTable rows={booleanOperators} />
+<SqlExamplesTable rows={booleanOperators} sqlHeader="生成的 SQL" />
 
-## 列表成员
+## 列表成员检查
 
-<SqlExamplesTable rows={listMembership} />
+<SqlExamplesTable rows={listMembership} sqlHeader="生成的 SQL" />
 
-## 包含检查
+## 真值检查
 
-<FlyqlToken type="operator">has</FlyqlToken> 操作符根据列类型生成不同 SQL：
+裸列引用（`active`、`not active`）会生成与类型相关的 SQL——不存在单一的“为真值”表达式，因为哪些值算作假值取决于列类型。
+
+<SqlExamplesTable
+    rows={truthyChecks}
+    sqlHeader="生成的 SQL"
+    metaHeader="列类型"
+    metaLabels={['String', 'Int / Float', 'Bool', 'Date', '取反的 String']}
+/>
+
+## 包含检查（`has` / `not has`）
+
+<FlyqlToken type="operator">has</FlyqlToken> 操作符会根据列类型生成不同的 SQL：
 
 <SqlExamplesTable
     rows={containment}
+    sqlHeader="生成的 SQL"
     metaHeader="列类型"
-    metaLabels={["String", "String（取反）", "Array", "Array（取反）", "Map", "Map（取反）", "Native JSON", "JSON String"]}
+    metaLabels={[
+        'String',
+        'String（取反）',
+        'Array',
+        'Array（取反）',
+        'Map',
+        'Map（取反）',
+        '原生 JSON',
+        'JSON 字符串',
+    ]}
 />
 
 ## JSON 列
 
-ClickHouse 支持两种 JSON 形式。
+ClickHouse 支持两种 JSON 列类型，它们的 SQL 输出不同。
 
 ### 原生 JSON 类型
 
-<SqlExamplesTable rows={jsonNative} />
+声明为 `JSON` 的列使用点号语法，各片段用反引号包裹：
 
-### 字符串形式 JSON
+<SqlExamplesTable rows={jsonNative} sqlHeader="生成的 SQL" />
 
-<SqlExamplesTable rows={jsonString} />
+### JSON 字符串类型
+
+以字符串存储 JSON 的列（用合成原始类型 `jsonstring` 声明）使用 `JSONExtract` 系列函数，并包裹在 `multiIf` 中进行类型检查：
+
+<SqlExamplesTable rows={jsonString} sqlHeader="生成的 SQL" />
 
 ## Map 列
 
-<SqlExamplesTable rows={mapColumns} />
+Map 列使用方括号语法，并搭配 `equals()`/`notEquals()` 函数：
+
+<SqlExamplesTable rows={mapColumns} sqlHeader="生成的 SQL" />
 
 ## 数组列
 
-FlyQL 数组索引为 0 起始；ClickHouse 生成器在生成 SQL 时会加 1，因为 ClickHouse 数组在 SQL 层为 1 起始：
+FlyQL 数组索引从 0 开始；ClickHouse 生成器在输出 SQL 时会加 1，因为 ClickHouse 数组在 SQL 层从 1 开始：
 
-<SqlExamplesTable rows={arrayColumns} />
+<SqlExamplesTable rows={arrayColumns} sqlHeader="生成的 SQL" />
 
-## 列定义示例
+### 列设置
 
-{/* TODO: native-speaker review */}
-内容为 JSON 的 text/varchar 列用合成原始类型 `jsonstring` 声明：
+内容为有效 JSON 的 text/varchar 列用合成原始类型 `jsonstring` 声明：
 
 ```go
+// Go
 columns := map[string]*clickhouse.Column{
     "message": clickhouse.NewColumn(clickhouse.ColumnDef{Name: "message", Type: "String"}),
-    "data":    clickhouse.NewColumn(clickhouse.ColumnDef{Name: "data", Type: "JSON"}),
-    "log":     clickhouse.NewColumn(clickhouse.ColumnDef{Name: "log", Type: "jsonstring"}),
+    "data":    clickhouse.NewColumn(clickhouse.ColumnDef{Name: "data", Type: "JSON"}),       // native JSON
+    "log":     clickhouse.NewColumn(clickhouse.ColumnDef{Name: "log", Type: "jsonstring"}),  // JSON-in-text
 }
 ```
 
 ```javascript
+// JavaScript
 const columns = {
     message: newColumn({ name: "message", type: "String" }),
-    data:    newColumn({ name: "data", type: "JSON" }),
-    log:     newColumn({ name: "log", type: "jsonstring" }),
+    data:    newColumn({ name: "data", type: "JSON" }),        // native JSON
+    log:     newColumn({ name: "log", type: "jsonstring" }),    // JSON-in-text
 }
 ```
 
 ## 转换器
 
-<SqlExamplesTable rows={transformers} />
+转换器会生成 ClickHouse 特有的函数调用：
+
+<SqlExamplesTable rows={transformers} sqlHeader="生成的 SQL" />

@@ -16,7 +16,7 @@ Use <FlyqlToken type="operator">in</FlyqlToken> para verificar se um valor está
 ## Regras de Sintaxe
 
 - Os valores são colocados entre colchetes <FlyqlToken type="operator">[ ]</FlyqlToken> e separados por vírgulas
-- Todos os valores em uma lista devem ser do mesmo tipo (todos strings ou todos números)
+- Os valores podem ser de tipos mistos: <FlyqlCode code={`[200, 'ok', true, null]`} inline />
 - Valores de string devem estar entre aspas: <FlyqlCode code={`['a', 'b', 'c']`} inline />
 - Valores numéricos não usam aspas: <FlyqlCode code={`[1, 2, 3]`} inline />
 - Espaços ao redor de vírgulas e colchetes são permitidos
@@ -51,7 +51,7 @@ As listas suportam valores heterogêneos — você pode misturar strings, númer
 
 <FlyqlCode code={`field in [200, 'ok', true, null]`} />
 
-Cada elemento carrega seu próprio tipo no array `valuesTypes` da expressão analisada (por exemplo, `["int", "string", "bool", "null"]`). Para listas vazias, `valuesTypes` é `null`.
+Cada elemento carrega seu próprio tipo no array `valuesTypes` da expressão parseada (por exemplo, `["int", "string", "bool", "null"]`). Para listas vazias, `valuesTypes` é `null`.
 
 Quando um gerador SQL processa uma lista, ele valida que os tipos dos valores da lista são compatíveis com o tipo da coluna de destino. Por exemplo, passar valores de string para uma coluna numérica gerará um erro de validação durante a geração do SQL.
 
@@ -95,7 +95,7 @@ Concretamente:
 - Go: `errors.New("type mismatch in IN list: int column cannot contain string values")`
 - JavaScript: `new Error("type mismatch in IN list: int column cannot contain string values")`
 
-A subcadeia `type mismatch in IN list:` é estável nas três linguagens e nos três dialetos SQL, sendo seguro fazer grep por ela.
+A substring `type mismatch in IN list:` é estável nas três linguagens e nos três dialetos SQL, sendo seguro fazer grep por ela.
 
 Para uma demonstração end-to-end executável dos três casos (correspondência homogênea, bypass heterogêneo, erro de tipo errado homogêneo), veja [Receitas — Consistência de Tipos em Listas IN](/pt-br/syntax/recipes/#consistência-de-tipos-em-listas-in).
 
@@ -113,7 +113,7 @@ O SQL segue a lógica de três valores: `col NOT IN (...)` não é verdadeiro pa
 
 <FlyqlCode code={`resolution not in ['fixed', 'wont_fix']`} />
 
-O `resolution NOT IN ('fixed', 'wont_fix')` gerado **não** retorna linhas com `resolution` SQL `NULL`. Para incluí-las, adicione uma verificação de null explícita:
+O `resolution NOT IN ('fixed', 'wont_fix')` gerado **não** retorna linhas cuja resolution é `NULL` em SQL. Para incluí-las, adicione uma verificação de null explícita:
 
 <FlyqlCode code={`resolution = null or resolution not in ['fixed', 'wont_fix']`} />
 

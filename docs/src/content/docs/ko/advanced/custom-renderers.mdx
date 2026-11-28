@@ -4,23 +4,31 @@ description: 애플리케이션을 위한 renderer 정의 및 검증 훅을 등�
 ---
 
 :::note
-Renderers는 flyql 내부에서 실행되지 않습니다. `parsed_column.renderers`를 해석하고 값을 렌더링하는 것은 애플리케이션의 책임입니다.
+Renderer는 flyql 내부에서 절대 실행되지 않습니다.
+`parsed_column.renderers`를 해석하고 값을 렌더링하는 것은 애플리케이션의 책임입니다.
 :::
 
 :::note
-`metadata`는 자유 형식이며 개발자가 정의합니다. flyql 코어와 editor는 그 안의 어떤 특정 키도 읽지 않습니다. 표준화된 필드가 필요하다면 애플리케이션에서 직접 정의하고 등록한 renderers 문서에 기재하세요.
+`metadata`는 자유 형식이며 개발자가 정의합니다. flyql 코어와 에디터는
+그 안의 어떤 특정 키도 읽지 않습니다. 표준화된 필드가 필요하다면
+애플리케이션에서 직접 정의하고, 등록한 renderer와 함께 문서화하세요.
 :::
 
-[Renderers 문법 페이지](/syntax/renderers/)에서 문법과 의미론을 확인하세요. 이 페이지에서는 validator와 editor에 사용자 정의 renderers를 추가하기 위한 등록 API를 다룹니다.
+구문과 의미는 [Renderers 구문 페이지](/ko/syntax/renderers/)를
+참고하세요. 이 페이지에서는 검증기와 에디터에 직접 만든 renderer를
+추가하기 위한 등록 API를 다룹니다.
 
 ## Renderer 인터페이스
 
 `Renderer`는 다음을 선언합니다.
 
 - **`name`** — 사용자가 별칭 파이프 뒤에 입력하는 식별자
-- **`arg_schema`** — 인수 개수와 인수 타입 검증을 구동하는 `ArgSpec(type, required)` 항목의 튜플
-- **`metadata`** — 애플리케이션용 선택적 자유 형식 dict/map/object. flyql은 그 내용을 검사하지 않습니다
-- **`diagnose(args, parsed_column)`** — 사용자 정의 검증을 위해 `Diagnostic[]`을 반환하는 선택적 renderer별 훅
+- **`arg_schema`** — 인수 개수와 인수 타입 검증을 구동하는
+  `ArgSpec(type, required)` 항목의 튜플
+- **`metadata`** — 애플리케이션에서 쓰는 선택적 자유 형식 dict/map/object.
+  flyql은 그 내용을 절대 들여다보지 않습니다
+- **`diagnose(args, parsed_column)`** — 사용자 정의 검증을 위해
+  `Diagnostic[]`을 반환하는 선택적 renderer별 훅
 
 ## Python 예제
 
@@ -60,13 +68,14 @@ registry.register(HrefRenderer())
 cols = parse('url as link|href("/users/{{value}}")',
              capabilities={"transformers": True, "renderers": True})
 
-# ...그런 다음 두 레지스트리로 validator를 실행합니다:
+# ...then run the validator with both registries:
 diags = diagnose(cols, schema, renderer_registry=registry)
 ```
 
 ## 레지스트리 수준 체인 훅
 
-체인 수준 규칙(예: "`truncate` 뒤에 `href` 금지")에는 `set_diagnose`를 사용합니다.
+체인 수준 규칙(예: "`truncate` 뒤에 `href` 금지")에는
+`set_diagnose`를 사용하세요.
 
 ```python
 def chain_rule(parsed_column, chain):
@@ -84,7 +93,8 @@ def chain_rule(parsed_column, chain):
 registry.set_diagnose(chain_rule)
 ```
 
-체인 훅은 renderer별 `diagnose` 훅 이후, 그리고 내장된 알 수 없는 이름/인수 개수/인수 타입 검사 이후에 실행됩니다.
+체인 훅은 renderer별 `diagnose` 훅 이후, 그리고 내장된
+알 수 없는 이름 / 인수 개수 / 인수 타입 검사 이후에 실행됩니다.
 
 ## Go 예제
 
@@ -142,9 +152,11 @@ const cols = parse('url as link|href("/users/{{value}}")',
 const diags = diagnose(cols, schema, null, registry)
 ```
 
-## flyql-vue editor에 연결하기
+## flyql-vue 에디터에 연결하기
 
-`FlyqlColumns` Vue 컴포넌트는 `rendererRegistry` prop을 받습니다. 이를 제공하면 editor는 별칭 뒤 renderer 파싱을 활성화하고, renderer 제안을 표시하며, renderer 진단을 출력합니다.
+`FlyqlColumns` Vue 컴포넌트는 `rendererRegistry` prop을 받습니다.
+이를 제공하면 에디터는 별칭 뒤 renderer 파싱을 활성화하고, renderer 제안을
+내보내며, renderer 진단을 표시합니다.
 
 ```vue
 <template>
@@ -157,9 +169,13 @@ const diags = diagnose(cols, schema, null, registry)
 </template>
 ```
 
-`rendererRegistry`를 생략하거나 `null`로 설정하면 renderer 파싱이 완전히 비활성화됩니다. 사용자가 별칭 뒤에 `|`를 입력하면 매 키 입력마다 `unknown_renderer` 진단이 아닌 parser 수준의 거부가 표시됩니다. 전체 prop 참조는 [Columns Component](/editor/columns-component/)를 확인하세요.
+`rendererRegistry`를 생략하거나 `null`로 두면 renderer 파싱이 완전히
+비활성화됩니다. 별칭 뒤에 `|`를 입력한 사용자는 키를 누를 때마다
+`unknown_renderer` 진단을 보는 대신 파서 수준의 거부를 보게 됩니다. 전체 prop 참조는
+[Columns 컴포넌트](/ko/editor/columns-component/)를 참고하세요.
 
 ## 관련 항목
 
-- [Renderers 문법](/syntax/renderers/) — 문법과 의미론
-- [사용자 정의 Transformers](/advanced/custom-transformers/) — 형제 시스템인 transformer의 등록 API
+- [Renderers 구문](/ko/syntax/renderers/) — 구문과 의미
+- [사용자 정의 Transformers](/ko/advanced/custom-transformers/) — 자매 시스템인
+  transformer의 등록 API

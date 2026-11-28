@@ -1,4 +1,4 @@
-from .base import ArgSpec, Transformer
+from .base import ArgSpec, Transformer, sql_string_literal
 from .builtins import (
     LenTransformer,
     LowerTransformer,
@@ -16,4 +16,5 @@ __all__ = [
     "TransformerRegistry",
     "UpperTransformer",
     "default_registry",
+    "sql_string_literal",
 ]

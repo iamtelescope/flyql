@@ -3,153 +3,92 @@ title: Быстрый старт с JavaScript
 description: Установка и использование FlyQL в проекте на JavaScript
 ---
 
+import { Code } from '@astrojs/starlight/components'
+import Snippet from '../../../../components/Snippet.astro'
+import parseSnippet from '@snippets/javascript/getting-started/parse.mjs?raw'
+import otherGeneratorsSnippet from '@snippets/javascript/getting-started/other-generators.mjs?raw'
+import parseErrorSnippet from '@snippets/javascript/getting-started/parse-error.mjs?raw'
+import generateSnippet from '@snippets/javascript/getting-started/generate-clickhouse.mjs?raw'
+import matchSnippet from '@snippets/javascript/getting-started/match.mjs?raw'
+import columnsSnippet from '@snippets/javascript/getting-started/columns.mjs?raw'
+import transformersSnippet from '@snippets/javascript/getting-started/transformers.mjs?raw'
+import parametersSnippet from '@snippets/javascript/getting-started/parameters.mjs?raw'
+
 ## Установка
 
 ```bash
 npm install flyql
 ```
 
-**Требования:** Node.js 16+. Все импорты используют ES Modules.
+**Требования:** Node.js 16+. Все импорты используют ES-модули.
 
 ## Разбор запроса
 
-```javascript
-import { parse } from 'flyql'
+<Code code={parseSnippet.trim()} lang="javascript" />
 
-const result = parse("status = 200 and active")
-console.log(result.root)
-```
+`parse()` возвращает объект `ParseResult` с узлом `root`, который представляет AST. При неверном вводе выбрасывается `ParserError`:
 
-`parse()` возвращает объект результата с корневым узлом. При ошибке разбора выбрасывается `ParserError`:
-
-```javascript
-import { parse, ParserError } from 'flyql'
-
-try {
-    const result = parse("status = 200 and active")
-    console.log(result.root)
-} catch (err) {
-    if (err instanceof ParserError) {
-        console.error(`Parse error: ${err.message}`)
-    }
-}
-```
+<Code code={parseErrorSnippet.trim()} lang="javascript" />
 
 ## Генерация SQL
 
-AST можно превратить во фрагмент `WHERE` с помощью генератора. Для каждого диалекта используется отдельный путь импорта.
+С помощью генератора можно превратить AST во фрагмент WHERE. Каждый диалект базы данных импортируется по отдельному подпути.
 
 ### ClickHouse
 
-```javascript
-import { parse } from 'flyql'
-import { generateWhere, newColumn } from 'flyql/generators/clickhouse'
-
-const result = parse("status >= 400 and host like 'prod%'")
-
-const columns = {
-    status: newColumn({ name: "status", type: "UInt32" }),
-    host: newColumn({ name: "host", type: "String" }),
-}
-
-const sql = generateWhere(result.root, columns)
-console.log(sql)
-```
+<Code code={generateSnippet.trim()} lang="javascript" />
 
 ### Другие диалекты
 
-```javascript
-import { generateWhere, newColumn } from 'flyql/generators/postgresql'
-import { generateWhere, newColumn } from 'flyql/generators/starrocks'
-```
+Генераторы для PostgreSQL и StarRocks используются по тому же шаблону:
 
-Обратите внимание: все три фабрики `newColumn` принимают одну и ту же форму — `newColumn({ name, type, values? })`.
+<Snippet code={otherGeneratorsSnippet} lang="javascript" />
+
+Фабрики `newColumn` всех трёх диалектов принимают объект параметров одной и той же формы: `newColumn({ name, type, values? })`. Колонки, которые хранят JSON в поле text/varchar, объявляются с `type: "jsonstring"`.
 
 ## Сопоставление в памяти
 
-```javascript
-import { match } from 'flyql/matcher'
+Запрос можно вычислить для записи данных без генерации SQL:
 
-const data = {
-    status: 200,
-    active: true,
-    host: "prod-api-01",
-}
+<Code code={matchSnippet.trim()} lang="javascript" />
 
-const matches = match("status = 200 and active", data)
-console.log(`Matches: ${matches}`) // true
-```
+## Разбор выражений колонок
 
-## Разбор выражений списка колонок
+Выражение колонок можно разобрать в структурированные данные с сегментами, трансформерами и алиасами:
 
-```javascript
-import { parse, parseToJson } from 'flyql/columns'
-
-const parsed = parse("message, status")
-for (const col of parsed) {
-    console.log(`${col.name} (display: ${JSON.stringify(col.displayName)}, segments: ${col.segments})`)
-}
-
-const withTransforms = parse("message|chars(25) as msg, status", { transformers: true })
-
-const json = parseToJson("message, status|upper", { transformers: true })
-console.log(json)
-```
+<Code code={columnsSnippet.trim()} lang="javascript" />
 
 ## Параметризованные запросы
 
 Используйте плейсхолдеры `$name` и `$1`, а затем разрешайте их во время выполнения с помощью `bindParams()`:
 
-```javascript
-import { parse, bindParams } from 'flyql'
-import { generateWhere, newColumn } from 'flyql/generators/clickhouse'
-
-// Парсим запрос с плейсхолдерами параметров
-const result = parse("status = $code and env in [$env, 'staging']")
-
-// Связываем конкретные значения с параметрами
-bindParams(result.root, { code: 200, env: 'prod' })
-
-// Генерируем SQL
-const columns = {
-    status: newColumn({ name: "status", type: "Int32" }),
-    env: newColumn({ name: "env", type: "String" }),
-}
-const sql = generateWhere(result.root, columns)
-console.log(sql)
-```
+<Code code={parametersSnippet.trim()} lang="javascript" />
 
 Полный справочник см. в разделе [Параметры](/ru/syntax/parameters/).
 
-## Запросы с трансформерами
+## Трансформеры в запросах
 
-```javascript
-import { parse } from 'flyql'
-import { generateWhere, newColumn } from 'flyql/generators/clickhouse'
+Разбор запроса с трансформерами и генерация SQL:
 
-const result = parse("message|upper = 'ERROR'")
+<Code code={transformersSnippet.trim()} lang="javascript" />
 
-const columns = { message: newColumn({ name: 'message', type: 'String' }) }
-const sql = generateWhere(result.root, columns)
-console.log(sql)
-```
-
-Полный синтаксис см. в разделе [Трансформеры](/ru/syntax/transformers/).
+Полный справочник по синтаксису см. в разделе [Трансформеры](/ru/syntax/transformers/).
 
 ## Доступные подпути импорта
 
 | Путь импорта | Содержимое |
 |--------------|------------|
 | `flyql` | Основной парсер (`parse`, `ParserError`, операторы, константы) |
-| `flyql/core` | Модуль парсера напрямую |
-| `flyql/columns` | Парсер выражений столбцов |
+| `flyql/core` | Модуль основного парсера напрямую |
+| `flyql/columns` | Парсер выражений колонок |
 | `flyql/generators/clickhouse` | Генератор SQL для ClickHouse |
 | `flyql/generators/postgresql` | Генератор SQL для PostgreSQL |
 | `flyql/generators/starrocks` | Генератор SQL для StarRocks |
-| `flyql/matcher` | Сопоставление записей в памяти |
-| `flyql/tokenize` | Чистый примитив [токенизатора](/ru/advanced/tokenize/) — плоские типизированные токены для своих форматтеров |
+| `flyql/matcher` | Матчер записей в памяти |
+| `flyql/transformers` | Реестр трансформеров и встроенные трансформеры |
+| `flyql/highlight` | Подсветка синтаксиса в HTML (обёртка над `tokenize`) |
+| `flyql/tokenize` | Чистый примитив [токенизатора](/ru/advanced/tokenize/) — плоские типизированные токены для собственных форматтеров |
 
 ## Что дальше
 
-- [Справочник по синтаксису](/ru/syntax/)
-- [Диалекты SQL](/ru/sql/)
+- [Справочник по синтаксису](/ru/syntax/) — все операторы, булева логика, шаблоны и многое другое

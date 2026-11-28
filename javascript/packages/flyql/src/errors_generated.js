@@ -609,8 +609,12 @@ export const VALIDATOR_REGISTRY = Object.freeze({
 })
 
 // matcher diagnostic codes (string)
+export const ERR_LIKE_WORK_LIMIT_EXCEEDED = 'like_work_limit_exceeded'
 export const ERR_RE2_MISSING = 're2_missing'
+export const ERR_REGEX_ENGINE_MISSING = 'regex_engine_missing'
 
 export const MATCHER_MESSAGES = Object.freeze({
+    [ERR_LIKE_WORK_LIMIT_EXCEEDED]: 'LIKE matching exceeded the work limit',
     [ERR_RE2_MISSING]: 'regex matching requires the [re2] extra',
+    [ERR_REGEX_ENGINE_MISSING]: 'regex matching requires a regex engine',
 })

@@ -1,7 +1,18 @@
 ---
-title: Demarrage rapide JavaScript
+title: Démarrage rapide JavaScript
 description: Installer et utiliser FlyQL dans un projet JavaScript
 ---
+
+import { Code } from '@astrojs/starlight/components'
+import Snippet from '../../../../components/Snippet.astro'
+import parseSnippet from '@snippets/javascript/getting-started/parse.mjs?raw'
+import otherGeneratorsSnippet from '@snippets/javascript/getting-started/other-generators.mjs?raw'
+import parseErrorSnippet from '@snippets/javascript/getting-started/parse-error.mjs?raw'
+import generateSnippet from '@snippets/javascript/getting-started/generate-clickhouse.mjs?raw'
+import matchSnippet from '@snippets/javascript/getting-started/match.mjs?raw'
+import columnsSnippet from '@snippets/javascript/getting-started/columns.mjs?raw'
+import transformersSnippet from '@snippets/javascript/getting-started/transformers.mjs?raw'
+import parametersSnippet from '@snippets/javascript/getting-started/parameters.mjs?raw'
 
 ## Installation
 
@@ -9,156 +20,75 @@ description: Installer et utiliser FlyQL dans un projet JavaScript
 npm install flyql
 ```
 
-**Prerequis :** Node.js 16+. Tous les imports utilisent les modules ES.
+**Prérequis :** Node.js 16+. Tous les imports utilisent les modules ES.
 
-## Analyser une requete
+## Analyser une requête
 
-```javascript
-import { parse } from 'flyql'
+<Code code={parseSnippet.trim()} lang="javascript" />
 
-const result = parse("status = 200 and active")
-console.log(result.root)
-```
+`parse()` retourne un objet `ParseResult` avec un nœud `root` représentant l'AST. Elle lève une `ParserError` en cas d'entrée invalide :
 
-`parse()` retourne un objet `ParseResult` avec un noeud `root` representant l'AST. Elle leve une `ParserError` en cas d'entree invalide :
+<Code code={parseErrorSnippet.trim()} lang="javascript" />
 
-```javascript
-import { parse, ParserError } from 'flyql'
+## Générer du SQL
 
-try {
-    const result = parse("status = 200 and active")
-    console.log(result.root)
-} catch (err) {
-    if (err instanceof ParserError) {
-        console.error(`Parse error: ${err.message}`)
-    }
-}
-```
-
-## Generer du SQL
-
-Utilisez un generateur pour transformer l'AST en clause WHERE parametree. Chaque dialecte de base de donnees est un import de sous-chemin separe.
+Utilisez un générateur pour transformer l'AST en clause WHERE. Chaque dialecte de base de données est un import de sous-chemin séparé.
 
 ### ClickHouse
 
-```javascript
-import { parse } from 'flyql'
-import { generateWhere, newColumn } from 'flyql/generators/clickhouse'
-
-const result = parse("status >= 400 and host like 'prod%'")
-
-const columns = {
-    status: newColumn({ name: "status", type: "UInt32" }),
-    host: newColumn({ name: "host", type: "String" }),
-}
-
-const sql = generateWhere(result.root, columns)
-console.log(sql)
-```
+<Code code={generateSnippet.trim()} lang="javascript" />
 
 ### Autres dialectes
 
-Les generateurs PostgreSQL et StarRocks suivent le meme modele :
+Les générateurs PostgreSQL et StarRocks suivent le même modèle :
 
-```javascript
-import { generateWhere, newColumn } from 'flyql/generators/postgresql'
-import { generateWhere, newColumn } from 'flyql/generators/starrocks'
-```
+<Snippet code={otherGeneratorsSnippet} lang="javascript" />
 
-Note : les trois factories `newColumn` partagent la meme forme — `newColumn({ name, type, values? })`.
+Les factories `newColumn` des trois dialectes partagent la même forme d'objet d'options : `newColumn({ name, type, values? })`. Les colonnes qui stockent du JSON dans un champ text/varchar se déclarent avec `type: "jsonstring"`.
 
-## Matching en memoire
+## Matching en mémoire
 
-Evaluez une requete par rapport a un enregistrement de donnees sans generer de SQL :
+Évaluez une requête par rapport à un enregistrement de données sans générer de SQL :
 
-```javascript
-import { match } from 'flyql/matcher'
-
-const data = {
-    status: 200,
-    active: true,
-    host: "prod-api-01",
-}
-
-const matches = match("status = 200 and active", data)
-console.log(`Matches: ${matches}`) // true
-```
+<Code code={matchSnippet.trim()} lang="javascript" />
 
 ## Analyser les expressions de colonnes
 
-Analysez une expression de colonnes en donnees structurees avec segments, transformateurs et alias :
+Analysez une expression de colonnes en données structurées avec segments, transformateurs et alias :
 
-```javascript
-import { parse, parseToJson } from 'flyql/columns'
+<Code code={columnsSnippet.trim()} lang="javascript" />
 
-// Parse basic columns (transformers disabled by default)
-const parsed = parse("message, status")
-for (const col of parsed) {
-    console.log(`${col.name} (display: ${JSON.stringify(col.displayName)}, segments: ${col.segments})`)
-}
+## Requêtes paramétrées
 
-// Enable transformers via capabilities
-const withTransforms = parse("message|chars(25) as msg, status", { transformers: true })
+Utilisez les espaces réservés `$name` et `$1`, puis résolvez-les à l'exécution avec `bindParams()` :
 
-// Or serialize directly to JSON for API responses
-const json = parseToJson("message, status|upper", { transformers: true })
-console.log(json)
-```
+<Code code={parametersSnippet.trim()} lang="javascript" />
 
-## Requetes parametrees
+Voir [Paramètres](/fr/syntax/parameters/) pour la référence complète.
 
-Utilisez les espaces reserves `$name` et `$1`, puis resolvez-les a l'execution avec `bindParams()` :
+## Transformateurs dans les requêtes
 
-```javascript
-import { parse, bindParams } from 'flyql'
-import { generateWhere, newColumn } from 'flyql/generators/clickhouse'
+Analysez une requête avec des transformateurs et générez du SQL :
 
-const result = parse('status = $code and env = $env')
-bindParams(result.root, { code: 200, env: 'prod' })
+<Code code={transformersSnippet.trim()} lang="javascript" />
 
-const columns = {
-    status: newColumn({ name: 'status', type: 'UInt32' }),
-    env: newColumn({ name: 'env', type: 'String' }),
-}
-
-const sql = generateWhere(result.root, columns)
-console.log(sql)
-```
-
-Voir [Parametres](/fr/syntax/parameters/) pour la reference complete.
-
-## Transformateurs dans les requetes
-
-Analysez une requete avec des transformateurs et generez du SQL :
-
-```javascript
-import { parse } from 'flyql'
-import { generateWhere, newColumn } from 'flyql/generators/clickhouse'
-
-// Parse a transformer query
-const result = parse("message|upper = 'ERROR'")
-
-// Generate SQL for ClickHouse
-const columns = { message: newColumn({ name: 'message', type: 'String' }) }
-const sql = generateWhere(result.root, columns)
-console.log(sql) // equals(upper(message), 'ERROR')
-```
-
-Voir [Transformateurs](/fr/syntax/transformers/) pour la reference complete de la syntaxe.
+Voir [Transformateurs](/fr/syntax/transformers/) pour la référence complète de la syntaxe.
 
 ## Imports de sous-chemins disponibles
 
 | Chemin d'import | Contenu |
 |-----------------|---------|
-| `flyql` | Parseur principal (`parse`, `ParserError`, operateurs, constantes) |
+| `flyql` | Parseur principal (`parse`, `ParserError`, opérateurs, constantes) |
 | `flyql/core` | Module parseur principal directement |
 | `flyql/columns` | Parseur d'expressions de colonnes |
-| `flyql/generators/clickhouse` | Generateur SQL ClickHouse |
-| `flyql/generators/postgresql` | Generateur SQL PostgreSQL |
-| `flyql/generators/starrocks` | Generateur SQL StarRocks |
-| `flyql/matcher` | Matcher d'enregistrements en memoire |
+| `flyql/generators/clickhouse` | Générateur SQL ClickHouse |
+| `flyql/generators/postgresql` | Générateur SQL PostgreSQL |
+| `flyql/generators/starrocks` | Générateur SQL StarRocks |
+| `flyql/matcher` | Matcher d'enregistrements en mémoire |
+| `flyql/transformers` | Registre de transformateurs et transformateurs intégrés |
+| `flyql/highlight` | Coloration syntaxique HTML (enveloppe `tokenize`) |
 | `flyql/tokenize` | Primitive pure du [tokeniseur](/fr/advanced/tokenize/) — tokens typés plats pour des formateurs personnalisés |
 
 ## Et ensuite
 
-- [Reference de la syntaxe](/fr/syntax/) — tous les operateurs, la logique booleenne, les motifs et plus encore
+- [Référence de la syntaxe](/fr/syntax/) — tous les opérateurs, la logique booléenne, les motifs et plus encore

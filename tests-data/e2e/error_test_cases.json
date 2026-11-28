@@ -1,0 +1,24 @@
+{
+  "version": "1.0",
+  "description": "E2E cases where the database must reject the generated SQL. SQL generation must succeed, then the query must fail with a database error that contains `expected_error_contains` (case-insensitive). A query that succeeds is a failure, also when it returns no rows. Use this for input that must stay inside one identifier or one literal: if the escaping breaks, the input becomes SQL and the query succeeds. The WHERE fragment is not put in parentheses by the test query, so a payload must not need a closing parenthesis.",
+  "tests": [
+    {
+      "name": "struct_backtick_segment_stays_one_identifier",
+      "flyql": "object.\"b` = 'zzz' OR TRUE -- \" = 'x'",
+      "databases": ["starrocks"],
+      "expected_error_contains": "cannot be resolved"
+    },
+    {
+      "name": "struct_backtick_segment_truthy_stays_one_identifier",
+      "flyql": "object.\"b` IS NOT NULL OR TRUE -- \"",
+      "databases": ["starrocks"],
+      "expected_error_contains": "cannot be resolved"
+    },
+    {
+      "name": "struct_backtick_segment_in_stays_one_identifier",
+      "flyql": "object.\"b` = 'zzz' OR TRUE -- \" in ['x']",
+      "databases": ["starrocks"],
+      "expected_error_contains": "cannot be resolved"
+    }
+  ]
+}

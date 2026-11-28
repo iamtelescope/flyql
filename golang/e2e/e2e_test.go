@@ -62,8 +62,38 @@ type testResult struct {
 	ReturnedIDs  []int      `json:"returned_ids,omitempty"`
 	ExpectedRows [][]string `json:"expected_rows,omitempty"`
 	ReturnedRows [][]string `json:"returned_rows,omitempty"`
-	Passed       bool       `json:"passed"`
-	Error        string     `json:"error"`
+	// ExpectedError and DatabaseError are set for kind "where_error": the
+	// database must reject the generated SQL with an error that contains
+	// ExpectedError.
+	ExpectedError string `json:"expected_error,omitempty"`
+	DatabaseError string `json:"database_error,omitempty"`
+	Passed        bool   `json:"passed"`
+	Error         string `json:"error"`
+}
+
+// errorTestCase is a case where the database must reject the generated SQL.
+type errorTestCase struct {
+	Name                  string   `json:"name"`
+	FlyQL                 string   `json:"flyql"`
+	Databases             []string `json:"databases"`
+	ExpectedErrorContains string   `json:"expected_error_contains"`
+}
+
+type errorTestCasesFile struct {
+	Tests []errorTestCase `json:"tests"`
+}
+
+func loadErrorTestCases(t *testing.T) []errorTestCase {
+	t.Helper()
+	data, err := os.ReadFile(testDataPath("error_test_cases.json"))
+	if err != nil {
+		t.Fatalf("read error_test_cases.json: %v", err)
+	}
+	var f errorTestCasesFile
+	if err := json.Unmarshal(data, &f); err != nil {
+		t.Fatalf("parse error_test_cases.json: %v", err)
+	}
+	return f.Tests
 }
 
 type jsonReport struct {

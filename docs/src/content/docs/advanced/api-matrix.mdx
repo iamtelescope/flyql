@@ -43,6 +43,7 @@ FlyQL provides identical functionality across Go, Python, and JavaScript. This m
 | Expression → SQL | `ExpressionToSQLWhere(expr, columns)` | `expression_to_sql_where(expr, columns)` | _(internal)_ |
 | Escape parameter | `EscapeParam(item)` | `escape_param(item)` | `escapeParam(item)` |
 | Escape identifier | `EscapeIdentifier(name)` _(PG only)_ | `escape_identifier(name)` _(PG only)_ | `escapeIdentifier(name)` _(PG only)_ |
+| Quote identifier | _(internal)_ | _(internal)_ | `quoteIdentifier(name)` _(StarRocks only)_ |
 
 All three dialects (ClickHouse, PostgreSQL, StarRocks) expose the same function names. Import from the dialect-specific subpath:
 
@@ -65,6 +66,8 @@ All three dialects (ClickHouse, PostgreSQL, StarRocks) expose the same function 
 |-----------|------|--------|------------|
 | Evaluate AST | `evaluator.Evaluate(root, record)` | `evaluator.evaluate(root, record)` | `evaluator.evaluate(root, record)` |
 | Convenience match | `Match(query, data)` | _(use Evaluator)_ | `match(query, data)` |
+| Regex engine for `~` / `!~` | stdlib `regexp` _(built in)_ | `google-re2` _(the `[re2]` extra)_ | `regexEngine` option _(required, no default)_ |
+| Work limit for `like` / `ilike` | — _(linear engine)_ | — _(linear engine)_ | `maxLikeSteps` option _(default `DEFAULT_MAX_LIKE_STEPS`)_ |
 | **Types** | | | |
 | Evaluator | `NewEvaluator()` | `Evaluator()` | `Evaluator()` |
 | Record | `NewRecord(data)` | `Record(data=data)` | `Record(data)` |
@@ -98,11 +101,14 @@ Columns mode is JavaScript-only. Python raises `ValueError` and Go returns a non
 | Operation | Go | Python | JavaScript |
 |-----------|------|--------|------------|
 | Registry | `DefaultRegistry()` | `default_registry()` | `defaultRegistry()` |
+| Encode a string argument as a SQL literal | `SQLStringLiteral(dialect, value)` | `sql_string_literal(dialect, value)` | `sqlStringLiteral(dialect, value)` |
 | **Types** | | | |
 | Transformer interface | `Transformer` (interface) | `Transformer` (ABC) | `Transformer` (class) |
 | Transformer input/output type | `flyql.Type` | `Type` | `Type` |
 | Arg spec | `ArgSpec` | `ArgSpec` | `ArgSpec` |
 | Registry type | `TransformerRegistry` | `TransformerRegistry` | `TransformerRegistry` |
+
+A transformer's SQL method gets its arguments from the query text. Use the literal encoder for each string argument; see [Custom Transformers → Security](/advanced/custom-transformers/#security).
 
 ## Validator / Diagnostics
 

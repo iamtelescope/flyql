@@ -36,7 +36,7 @@ FlyQL は次の比較演算子をサポートしています。
 
 ## 文字列比較
 
-同じ演算子（<FlyqlToken type="operator">{'>'}</FlyqlToken>、<FlyqlToken type="operator">{'>='}</FlyqlToken>、<FlyqlToken type="operator">{'<'}</FlyqlToken>、<FlyqlToken type="operator">{'<='}</FlyqlToken>）は文字列値にも使用でき、その場合は辞書順（アルファベット順）比較を実行します:
+同じ演算子（<FlyqlToken type="operator">{'>'}</FlyqlToken>、<FlyqlToken type="operator">{'>='}</FlyqlToken>、<FlyqlToken type="operator">{'<'}</FlyqlToken>、<FlyqlToken type="operator">{'<='}</FlyqlToken>）は文字列値にも使用でき、その場合は辞書順（アルファベット順）の比較を行います。
 
 <FlyqlCode code={`name > 'm'`} />
 <FlyqlCode code={`path <= '/api/z'`} />
@@ -51,7 +51,7 @@ FlyQL は次の比較演算子をサポートしています。
 <FlyqlCode code={`message ~ "timeout|connection refused"`} />
 <FlyqlCode code={`host !~ "^test-.*"`} />
 
-regex パターンは、対象のデータベースまたは runtime の構文に従います。regex フラグと詳細は[パターンマッチ](/ja/syntax/pattern-matching/)を参照してください。
+regex パターンは、対象のデータベースまたはランタイムの構文に従います。regex フラグと詳細は[パターンマッチ](/ja/syntax/pattern-matching/)を参照してください。
 
 :::note
 `~` と `!~` 演算子はテンポラル関数値（例: `ago(1h)`、`now()`）と併用できません。使用すると parse error になります。同様に、`in`、`has`、`like`、`ilike` 演算子も関数値とは互換性がありません。
@@ -81,7 +81,7 @@ regex パターンは、対象のデータベースまたは runtime の構文�
 
 SQL スタイルのパターンマッチで、2 種類のワイルドカードが使えます。
 
-- <FlyqlToken type="operator">%</FlyqlToken> — 任意の文字列に一致（空文字を含む）
+- <FlyqlToken type="operator">%</FlyqlToken> — 任意の文字列に一致（空文字列を含む）
 - <FlyqlToken type="operator">_</FlyqlToken> — ちょうど 1 文字に一致
 
 ワイルドカードをリテラルとして一致させるにはバックスラッシュでエスケープしてください。`\%` はリテラルの `%` に、`\_` はリテラルの `_` に一致します。
@@ -106,7 +106,7 @@ SQL スタイルのパターンマッチで、2 種類のワイルドカード�
 - **JSON** — キー存在チェック: <FlyqlCode code={`data has 'name'`} inline /> は、JSON オブジェクトに <FlyqlToken type="string">"name"</FlyqlToken> キーがあれば true
 - **Null/空** — <FlyqlToken type="operator">has</FlyqlToken> と <FlyqlToken type="operator">not has</FlyqlToken> のどちらも常に false
 
-<FlyqlToken type="operator">has</FlyqlToken> は単一値を受け取ります。値集合への所属判定には <FlyqlToken type="operator">in</FlyqlToken> を使ってください。
+<FlyqlToken type="operator">has</FlyqlToken> は単一の値を受け取ります（リストではありません）。値の集合に含まれるかどうかの判定には <FlyqlToken type="operator">in</FlyqlToken> を使ってください。
 
 ## 演算子一覧
 

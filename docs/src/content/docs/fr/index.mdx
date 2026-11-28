@@ -1,6 +1,6 @@
 ---
 title: Documentation
-description: Un langage de requete leger et anti-injection pour la generation SQL multi-dialectes
+description: Un langage de requête léger et anti-injection pour la génération SQL multi-dialectes
 ---
 
 import FlyqlCode from '../../../components/FlyqlCode.astro'
@@ -10,19 +10,19 @@ import { flyqlVersion, landingIntroQuery, landingQuickExampleQuery } from '../..
 
 Bienvenue dans la documentation du projet **FlyQL**. Version actuelle : **{flyqlVersion}** ([journal des modifications](/fr/changelog)).
 
-FlyQL est un langage de requete leger et lisible concu pour filtrer des donnees. Il transpile en SQL parametre et anti-injection pour **ClickHouse**, **PostgreSQL** et **StarRocks** — avec des implementations completes en **Go**, **Python** et **JavaScript**. Ecrivez une requete une seule fois, et FlyQL genere du SQL specifique au dialecte pour votre base de donnees — ou l'evalue en memoire par rapport a des enregistrements de donnees.
+FlyQL est un langage de requête léger et lisible conçu pour filtrer des données. Il transpile en SQL anti-injection pour **ClickHouse**, **PostgreSQL** et **StarRocks** — avec des implémentations complètes en **Go**, **Python** et **JavaScript**. Écrivez une requête une seule fois, et FlyQL génère du SQL spécifique au dialecte pour votre base de données — ou l'évalue en mémoire par rapport à des enregistrements de données.
 
 <FlyqlCode code={landingIntroQuery} />
 
-Cette requete fonctionne de maniere identique que votre backend soit ClickHouse, PostgreSQL, StarRocks ou un jeu de donnees en memoire.
+Cette requête fonctionne de manière identique que votre backend soit ClickHouse, PostgreSQL, StarRocks ou un jeu de données en mémoire.
 
-## Fonctionnalites cles
+## Fonctionnalités clés
 
-- **Anti-injection par conception** — La grammaire ne peut pas exprimer de sous-requetes, JOINs, UNIONs ou DDL. La securite est structurelle, pas defensive. Tout le SQL genere utilise des valeurs parametrees.
-- **SQL multi-dialectes** — Un seul langage de requete, une sortie specifique au dialecte. Genere du SQL correct pour ClickHouse, PostgreSQL et StarRocks avec une gestion correcte des types (chemins JSON, acces Map, gestion des tableaux).
-- **Multi-langage** — Implementations completes en Go, Python et JavaScript. Analysez cote frontend, validez cote backend, generez du SQL n'importe ou — meme requete, memes resultats.
-- **Requetes parametrees** — Espaces reserves `$name` et `$1` resolus a l'execution via `bindParams()`. Modelisez une requete une seule fois, liez les valeurs en toute securite plus tard — pas de concatenation de chaines, pas d'echappement manuel.
-- **Dependances minimales** — Parseur a machine d'etats ecrit a la main, sans dependance externe en Go et JavaScript. Python tire `google-re2` pour le matching regex RE2. Trivial a integrer, rien de conflictuel.
+- **Anti-injection par conception** — La grammaire ne peut pas exprimer de sous-requêtes, JOINs, UNIONs ou DDL. La sécurité est structurelle, pas défensive. Toutes les valeurs sont échappées dans le SQL généré.
+- **SQL multi-dialectes** — Un seul langage de requête, une sortie spécifique au dialecte. Génère du SQL correct pour ClickHouse, PostgreSQL et StarRocks avec une gestion correcte des types (chemins JSON, accès Map, gestion des tableaux).
+- **Multi-langage** — Implémentations complètes en Go, Python et JavaScript. Analysez côté frontend, validez côté backend, générez du SQL n'importe où — même requête, mêmes résultats.
+- **Requêtes paramétrées** — Espaces réservés `$name` et `$1` résolus à l'exécution via `bindParams()`. Modélisez une requête une seule fois, liez les valeurs en toute sécurité plus tard — pas de concaténation de chaînes, pas d'échappement manuel.
+- **Dépendances minimales** — Parseur à machine d'états écrit à la main, sans dépendance externe en Go et JavaScript. Python tire `google-re2` pour un matching regex sûr basé sur RE2. Trivial à intégrer, rien de conflictuel.
 
 ## Exemple rapide
 
@@ -34,24 +34,24 @@ Cette requete fonctionne de maniere identique que votre backend soit ClickHouse,
   meanings={{
     service: 'le champ service n\'est pas "api"',
     status: 'le statut est 400 ou plus',
-    level: 'le champ level est egal a "error"',
+    level: 'le champ level est égal à "error"',
     message: 'message correspond au motif regex',
-    boolean: 'logique booleenne, evaluation de gauche a droite',
+    boolean: 'logique booléenne, précédence standard (not > and > or)',
     grouping: 'regroupement explicite',
   }}
 />
 
-## Langages supportes
+## Langages supportés
 
-| Langage | Parseur | Matcher en memoire |
-|---------|---------|-------------------|
+| Langage | Parseur | Matcher en mémoire |
+|---------|---------|--------------------|
 | <TechLabel icon="/icons/go.svg" label="Go" variant="go" /> | Oui | Oui |
 | <TechLabel icon="/icons/python.svg" label="Python" /> | Oui | Oui |
 | <TechLabel icon="/icons/javascript.svg" label="JavaScript" /> | Oui | Oui |
 
-## Generateurs SQL
+## Générateurs SQL
 
-| Base de donnees | Go | Python | JavaScript |
+| Base de données | Go | Python | JavaScript |
 |-----------------|----|--------|------------|
 | <TechLabel icon="/icons/clickhouse_light.svg" iconDark="/icons/clickhouse_dark.svg" label="ClickHouse" variant="db" /> | Oui | Oui | Oui |
 | <TechLabel icon="/icons/postgresql.svg" label="PostgreSQL" variant="db" /> | Oui | Oui | Oui |

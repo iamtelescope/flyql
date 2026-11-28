@@ -8,6 +8,7 @@ import SqlExamplesTable from '../../../../components/SqlExamplesTable.astro'
 import { rows as basicExamples } from '../../../../snippets/sql/postgresql/basic-examples.js'
 import { rows as booleanOperators } from '../../../../snippets/sql/postgresql/boolean-operators.js'
 import { rows as listMembership } from '../../../../snippets/sql/postgresql/list-membership.js'
+import { rows as truthyChecks } from '../../../../snippets/sql/postgresql/truthy-checks.js'
 import { rows as containment } from '../../../../snippets/sql/postgresql/containment.js'
 import { rows as jsonbString } from '../../../../snippets/sql/postgresql/jsonb-string.js'
 import { rows as jsonbNumeric } from '../../../../snippets/sql/postgresql/jsonb-numeric.js'
@@ -19,17 +20,28 @@ PostgreSQL の SQL では、識別子をダブルクォートし、regex には 
 
 ## 基本例
 
-<SqlExamplesTable rows={basicExamples} />
+<SqlExamplesTable rows={basicExamples} sqlHeader="生成される SQL" />
 
 ## ブール演算子
 
-PostgreSQL では、ClickHouse や StarRocks と異なり <FlyqlToken type="operator">and</FlyqlToken>/<FlyqlToken type="operator">or</FlyqlToken> を大文字で出力します。
+PostgreSQL は大文字の `AND`/`OR` を出力します。
 
-<SqlExamplesTable rows={booleanOperators} />
+<SqlExamplesTable rows={booleanOperators} sqlHeader="生成される SQL" />
 
 ## リスト所属
 
-<SqlExamplesTable rows={listMembership} />
+<SqlExamplesTable rows={listMembership} sqlHeader="生成される SQL" />
+
+## Truthy チェック
+
+単独のカラム参照（`active`、`not active`）は、型に応じた SQL を生成します。何を falsy とみなすかはカラム型によって異なるため、「truthy である」ことを表す単一の式はありません。
+
+<SqlExamplesTable
+    rows={truthyChecks}
+    sqlHeader="生成される SQL"
+    metaHeader="カラム型"
+    metaLabels={['String', 'Int / Float', 'Bool', 'Date', 'String（否定）']}
+/>
 
 ## 包含（`has` / `not has`）
 
@@ -37,51 +49,61 @@ PostgreSQL では、ClickHouse や StarRocks と異なり <FlyqlToken type="oper
 
 <SqlExamplesTable
     rows={containment}
+    sqlHeader="生成される SQL"
     metaHeader="カラム型"
-    metaLabels={["String", "String（否定）", "Array", "Array（否定）", "JSONB", "JSONB（否定）", "Hstore"]}
+    metaLabels={[
+        'String',
+        'String（否定）',
+        'Array',
+        'Array（否定）',
+        'JSONB',
+        'JSONB（否定）',
+        'Hstore',
+    ]}
 />
 
 ## JSONB カラム
 
-PostgreSQL は `jsonb_typeof()` による型チェック付きで JSONB 演算子を使います。
+PostgreSQL は `jsonb_typeof()` による型チェック付きで JSONB 演算子を使います。この 2 分岐のラップは、葉ノード用ヘルパーが出力する複合式です。そのため、最上位の WHERE ツリーの簡略化を経てもそのまま残ります。
 
 ### 文字列比較
 
-<SqlExamplesTable rows={jsonbString} />
+<SqlExamplesTable rows={jsonbString} sqlHeader="生成される SQL" />
 
 ### 数値比較
 
 数値比較では、抽出した値をキャストします。
 
-<SqlExamplesTable rows={jsonbNumeric} />
+<SqlExamplesTable rows={jsonbNumeric} sqlHeader="生成される SQL" />
 
 ### JSONB 演算子
 
-- `->` は JSONB を返し、パスの中間走査に使います
-- `->>` はテキストを返し、最終値の抽出に使います
+- `->` は JSONB を返します（パスの中間走査に使います）
+- `->>` はテキストを返します（最終値の抽出に使います）
 - `jsonb_typeof()` は比較前に JSON 型を確認します
 
 ## Hstore（Map）カラム
 
 PostgreSQL では、hstore 型に対して `->` 演算子でキーアクセスを行います。
 
-<SqlExamplesTable rows={hstoreColumns} />
+<SqlExamplesTable rows={hstoreColumns} sqlHeader="生成される SQL" />
 
 ## Array カラム
 
-PostgreSQL の array は 1 始まりです。FlyQL は 0 始まりのインデックスを自動変換します。
+PostgreSQL の配列は 1 始まりです。FlyQL は 0 始まりのインデックスを自動的に変換します。
 
-<SqlExamplesTable rows={arrayColumns} />
+<SqlExamplesTable rows={arrayColumns} sqlHeader="生成される SQL" />
 
 ### カラム設定
 
-PostgreSQL のカラムには `jsonString` パラメータがありません。JSONB 型かどうかはカラム型から判定されます。
+ネイティブの `jsonb`/`json` カラムは、DB の生の型から検出されます。内容が有効な JSON である text/varchar カラムは、合成的な生の型 `jsonstring` で宣言します。
 
 ```go
 // Go
 columns := map[string]*postgresql.Column{
     "message": postgresql.NewColumn(postgresql.ColumnDef{Name: "message", Type: "varchar"}),
     "data":    postgresql.NewColumn(postgresql.ColumnDef{Name: "data", Type: "jsonb"}),
+    "log":     postgresql.NewColumn(postgresql.ColumnDef{Name: "log", Type: "jsonstring"}),
 }
 ```
 
@@ -90,11 +112,12 @@ columns := map[string]*postgresql.Column{
 const columns = {
     message: newColumn({ name: "message", type: "varchar" }),
     data:    newColumn({ name: "data", type: "jsonb" }),
+    log:     newColumn({ name: "log", type: "jsonstring" }),
 }
 ```
 
 ## Transformers
 
-transformer は PostgreSQL 標準の関数呼び出しを生成します。
+transformer は、PostgreSQL 標準の関数呼び出しを生成します。transformer の内側の識別子はダブルクォートされます。
 
-<SqlExamplesTable rows={transformers} />
+<SqlExamplesTable rows={transformers} sqlHeader="生成される SQL" />

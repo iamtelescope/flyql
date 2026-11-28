@@ -10,33 +10,33 @@ FlyQL का पार्सर एक **एब्स्ट्रैक्ट �
 
 ## AST नोड प्रकार
 
-AST तीन प्रकारों से बनता है: **Node** (ट्री संरचना), **Expression** (लीफ़ कंडीशन), और **Key** (फ़ील्ड संदर्भ)।
+AST तीन प्रकारों से बनता है: **Node** (ट्री संरचना), **Expression** (लीफ़ शर्तें), और **Key** (फ़ील्ड संदर्भ)।
 
 ### Node
 
-एक `Node` या तो एक **ब्रांच** (दो सबट्री को बूलियन ऑपरेटर से जोड़ने वाला) या एक **लीफ़** (एकल एक्सप्रेशन धारण करने वाला) होता है। यह AST का मूलभूत निर्माण खंड है।
+एक `Node` या तो एक **ब्रांच** (दो सबट्री को बूलियन ऑपरेटर से जोड़ने वाला) या एक **लीफ़** (एकल अभिव्यक्ति धारण करने वाला) होता है। यह AST का मूलभूत निर्माण खंड है।
 
 | फ़ील्ड | प्रकार | विवरण |
 |-------|------|-------------|
-| `boolOperator` | `string` | <FlyqlToken type="operator">and</FlyqlToken> या <FlyqlToken type="operator">or</FlyqlToken> — `left` और `right` कैसे संयोजित होते हैं। लीफ़ नोड्स पर खाली। |
-| `expression` | `Expression` या `null` | कंडीशन, यदि यह लीफ़ नोड है। ब्रांच नोड्स पर `null`। |
-| `left` | `Node` या `null` | बायाँ चाइल्ड सबट्री। लीफ़ नोड्स पर `null`। |
-| `right` | `Node` या `null` | दायाँ चाइल्ड सबट्री। लीफ़ नोड्स पर `null`। |
+| `boolOperator` | `string` | <FlyqlToken type="operator">and</FlyqlToken> या <FlyqlToken type="operator">or</FlyqlToken> — `left` और `right` कैसे संयोजित होते हैं। लीफ़ नोड पर खाली। |
+| `expression` | `Expression` या `null` | शर्त, यदि यह लीफ़ नोड है। ब्रांच नोड पर `null`। |
+| `left` | `Node` या `null` | बायाँ चाइल्ड सबट्री। लीफ़ नोड पर `null`। |
+| `right` | `Node` या `null` | दायाँ चाइल्ड सबट्री। लीफ़ नोड पर `null`। |
 | `negated` | `boolean` | `true` यदि यह नोड <FlyqlToken type="operator">not</FlyqlToken> में लिपटा है। |
 
 एक नोड **या तो** लीफ़ (`expression` सेट है, `left`/`right` null हैं) **या** ब्रांच (`left`/`right` सेट हैं, `expression` null है) होता है। यह कभी दोनों नहीं होता।
 
 ### Expression
 
-एक `Expression` एकल कंडीशन का प्रतिनिधित्व करता है — एक कुंजी, एक ऑपरेटर, और एक मान।
+एक `Expression` एकल शर्त का प्रतिनिधित्व करता है — एक कुंजी, एक ऑपरेटर, और एक मान।
 
 | फ़ील्ड | प्रकार | विवरण |
 |-------|------|-------------|
 | `key` | `Key` | परीक्षित फ़ील्ड (जैसे <FlyqlToken type="key">status</FlyqlToken>, <FlyqlToken type="key">user.metadata.role</FlyqlToken>)। |
 | `operator` | `string` | इनमें से एक: <FlyqlToken type="operator">=</FlyqlToken>, <FlyqlToken type="operator">!=</FlyqlToken>, <FlyqlToken type="operator">{'~'}</FlyqlToken>, <FlyqlToken type="operator">{'!~'}</FlyqlToken>, <FlyqlToken type="operator">{'>'}</FlyqlToken>, <FlyqlToken type="operator">{'<'}</FlyqlToken>, <FlyqlToken type="operator">{'>='}</FlyqlToken>, <FlyqlToken type="operator">{'<='}</FlyqlToken>, <FlyqlToken type="operator">truthy</FlyqlToken>, <FlyqlToken type="operator">in</FlyqlToken>, <FlyqlToken type="operator">not in</FlyqlToken>, <FlyqlToken type="operator">has</FlyqlToken>, <FlyqlToken type="operator">not has</FlyqlToken>। |
-| `value` | `any` | तुलना मान। स्केलर ऑपरेटरों के लिए स्ट्रिंग, संख्या, बूलियन, null, `FunctionCall`, या `Parameter`। <FlyqlToken type="operator">in</FlyqlToken> और <FlyqlToken type="operator">not in</FlyqlToken> के लिए खाली। |
+| `value` | `any` | तुलना मान। स्केलर ऑपरेटर के लिए स्ट्रिंग, संख्या, बूलियन, null, `FunctionCall`, या `Parameter`। <FlyqlToken type="operator">in</FlyqlToken> और <FlyqlToken type="operator">not in</FlyqlToken> के लिए खाली। |
 | `valueType` | `string` या `null` | `value` का स्पष्ट प्रकार: `"int"`, `"bigint"`, `"float"`, `"string"`, `"bool"`, `"null"`, `"function"`, या `"parameter"`। <FlyqlToken type="operator">in</FlyqlToken>/<FlyqlToken type="operator">not in</FlyqlToken> के लिए `null`। |
-| `values` | `array` या `null` | <FlyqlToken type="operator">in</FlyqlToken> और <FlyqlToken type="operator">not in</FlyqlToken> ऑपरेटरों के लिए मानों की सूची। विषम हो सकती है और इसमें `Parameter` प्रविष्टियाँ हो सकती हैं। अन्य ऑपरेटरों के लिए `null`। |
+| `values` | `array` या `null` | <FlyqlToken type="operator">in</FlyqlToken> और <FlyqlToken type="operator">not in</FlyqlToken> ऑपरेटर के लिए मानों की सूची। विषम हो सकती है और इसमें `Parameter` प्रविष्टियाँ हो सकती हैं। अन्य ऑपरेटर के लिए `null`। |
 | `valuesTypes` | `string[]` या `null` | `values` के समानांतर प्रति-तत्व प्रकार ऐरे। प्रत्येक तत्व प्रकार स्थिरांकों में से एक है (`"parameter"` सहित)। जब `values` का उपयोग नहीं होता तो `null`। |
 
 ### Key
@@ -55,13 +55,13 @@ AST तीन प्रकारों से बनता है: **Node** (ट
 
 | फ़ील्ड | प्रकार | विवरण |
 |-------|------|-------------|
-| `name` | `string` | `$` उपसर्ग के बिना प्लेसहोल्डर पहचानकर्ता। नामित: `"code"`। स्थितीय: `"1"`। |
+| `name` | `string` | `$` उपसर्ग के बिना प्लेसहोल्डर आइडेंटिफ़ायर। नामित: `"code"`। स्थितीय: `"1"`। |
 | `positional` | `boolean` | `true` यदि पैरामीटर स्थितीय है (केवल अंकों वाला नाम)। |
 
 एक `Parameter` इनमें दिखाई दे सकता है:
 - `expression.value` `valueType === "parameter"` के साथ (स्केलर स्थिति)
 - `expression.values` के अंदर एक प्रविष्टि (IN-सूची स्थिति)
-- `FunctionCall.parameterArgs` के अंदर एक प्रविष्टि (टेम्पोरल फ़ंक्शन तर्क स्थिति)
+- `FunctionCall.parameterArgs` के अंदर एक प्रविष्टि (टेम्पोरल फ़ंक्शन आर्गुमेंट स्थिति)
 
 `bindParams()` द्वारा उन्हें हल करने के बाद, AST में कोई भी `Parameter` इंस्टेंस नहीं बचता।
 
@@ -72,14 +72,14 @@ AST तीन प्रकारों से बनता है: **Node** (ट
 | फ़ील्ड | प्रकार | विवरण |
 |-------|------|-------------|
 | `name` | `string` | इनमें से एक: `"ago"`, `"now"`, `"today"`, `"startOf"`। |
-| `durationArgs` | `Duration[]` | पार्स किए गए अवधि तर्क (जैसे `[{value: 5, unit: "m"}]`)। |
-| `unit` | `string` | `startOf` के लिए यूनिट तर्क (`"day"`, `"week"`, या `"month"`)। |
-| `timezone` | `string` | `today` और `startOf` के लिए टाइमज़ोन तर्क। |
+| `durationArgs` | `Duration[]` | पार्स किए गए अवधि आर्गुमेंट (जैसे `[{value: 5, unit: "m"}]`)। |
+| `unit` | `string` | `startOf` के लिए इकाई आर्गुमेंट (`"day"`, `"week"`, या `"month"`)। |
+| `timezone` | `string` | `today` और `startOf` के लिए टाइमज़ोन आर्गुमेंट। |
 | `parameterArgs` | `Parameter[]` | पैरामीटर प्लेसहोल्डर जो बाइंड समय पर `durationArgs`/`unit`/`timezone` को भरेंगे। |
 
 ### ऑपरेटर
 
-सभी ऑपरेटर इम्पोर्ट करने योग्य स्थिरांकों के रूप में उपलब्ध हैं:
+सभी ऑपरेटर ऐसे स्थिरांकों के रूप में उपलब्ध हैं जिन्हें आप इम्पोर्ट कर सकते हैं:
 
 ```javascript
 // JavaScript
@@ -161,7 +161,7 @@ BoolOperator.OR       # "or"
 
 ## AST संरचना उदाहरण
 
-### सरल कंडीशन
+### सरल शर्त
 
 क्वेरी: <FlyqlCode code="status = 200" inline />
 
@@ -238,10 +238,10 @@ Node (leaf)
     operator: "in"
     value: ""
     values: [200, 201, 204]
-    valuesType: "number"
+    valuesTypes: ["int", "int", "int"]
 ```
 
-### ट्रूथी जाँच
+### Truthy जाँच
 
 क्वेरी: <FlyqlCode code="active" inline />
 
@@ -322,7 +322,7 @@ Node (leaf)
 
 AST एक बाइनरी ट्री है। इसे प्रोसेस करने के लिए, रिकर्सिव ट्रैवर्सल का उपयोग करें:
 
-1. यदि नोड में `expression` है (लीफ़ नोड) — कंडीशन को हैंडल करें।
+1. यदि नोड में `expression` है (लीफ़ नोड) — शर्त को हैंडल करें।
 2. यदि नोड में `left`/`right` हैं (ब्रांच नोड) — चाइल्ड में रिकर्स करें और `boolOperator` से संयोजित करें।
 3. यदि `negated` true है — परिणाम को निषेध में लपेटें।
 
@@ -572,13 +572,13 @@ print(es_query)
 अंतर्निहित SQL जनरेटर ऊपर दिखाए गए समान रिकर्सिव पैटर्न का पालन करते हैं। प्रत्येक जनरेटर:
 
 1. **रूट `Node`** और एक कॉलम स्कीमा मैप प्राप्त करता है।
-2. {/* TODO: native-speaker review */} **ट्री को रिकर्सिवली ट्रैवर्स करता है:** ब्रांच नोड्स `left OP right` को जोड़ते हैं; कोष्ठक केवल तभी जोड़े जाते हैं जब SQL प्रीसेडेंस के लिए आवश्यक हो (उदाहरण: `AND` के नीचे `OR` सबट्री `a AND (b OR c)` के रूप में बना रहता है, जबकि `a AND b AND c` जैसी समान-प्रीसेडेंस चेन सपाट रहती हैं)। `NOT (...)` अपने ऑपरेंड को SQL परंपरा के अनुसार लपेटता है। लीफ़ नोड्स SQL कंडीशन बन जाते हैं।
-3. **प्रत्येक ऑपरेटर को हैंडल करता है** `expression.operator` पर स्विच करके और बोली-विशिष्ट SQL उत्सर्जित करके।
-4. **निषेधित नोड्स को** `NOT (...)` में लपेटता है।
+2. **ट्री में रिकर्स करता है:** ब्रांच नोड `left OP right` को जोड़ते हैं, और कोष्ठक केवल तभी जोड़े जाते हैं जब SQL प्राथमिकता के लिए वे आवश्यक हों (उदाहरण के लिए, `AND` पैरेंट के नीचे का `OR` सबट्री `a AND (b OR c)` के रूप में लिपटा रहता है, जबकि `a AND b AND c` जैसी समान-प्राथमिकता चेन सपाट रेंडर होती हैं)। `NOT (...)` SQL परंपरा के अनुसार अपने ऑपरेंड को हमेशा लपेटता है। लीफ़ नोड SQL शर्तें बन जाते हैं।
+3. **प्रत्येक ऑपरेटर को हैंडल करता है** `expression.operator` पर स्विच करके और डायलेक्ट-विशिष्ट SQL उत्सर्जित करके।
+4. **निषेधित नोड को** `NOT (...)` में लपेटता है।
 
-कस्टम जनरेटर से मुख्य अंतर यह है कि SQL जनरेटर कॉलम स्कीमा के विरुद्ध एक्सप्रेशन को मान्य भी करते हैं (प्रकार, अनुमत मान, और कॉलम अस्तित्व की जाँच करते हुए)। कस्टम जनरेटर इस चरण को छोड़ सकता है या अपना स्वयं का मान्यकरण तर्क लागू कर सकता है।
+कस्टम जनरेटर से मुख्य अंतर यह है कि SQL जनरेटर कॉलम स्कीमा के विरुद्ध अभिव्यक्तियों को मान्य भी करते हैं (प्रकार, अनुमत मान, और कॉलम अस्तित्व की जाँच करते हुए)। कस्टम जनरेटर इस चरण को छोड़ सकता है या अपना स्वयं का मान्यकरण लॉजिक लागू कर सकता है।
 
-## निर्यातित प्रकार संदर्भ
+## एक्सपोर्ट किए गए प्रकारों का संदर्भ
 
 ### JavaScript
 
@@ -616,12 +616,12 @@ import flyql "github.com/iamtelescope/flyql/golang"
 // flyql.Parameter    — parameter placeholder struct ($name / $1)
 // flyql.FunctionCall — temporal function value struct
 // flyql.Key          — field path struct
-// flyql.Range       — source position range [Start, End)
-// flyql.Column      — core column type for validator
+// flyql.Range        — source position range [Start, End)
+// flyql.Column       — core column type for validator
 // flyql.ColumnSchema — column schema container with nested resolution
 // flyql.FromColumns(cols) *ColumnSchema — build schema from flat column slice
 // flyql.Diagnose(ast, schema, registry) []Diagnostic — AST validator
-// flyql.Diagnostic  — positioned diagnostic record
+// flyql.Diagnostic   — positioned diagnostic record
 //
 // Operator constants: flyql.OpEquals, flyql.OpIn, flyql.OpTruthy, etc.
 // Bool operator constants: flyql.BoolOpAnd, flyql.BoolOpOr

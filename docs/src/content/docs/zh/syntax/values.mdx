@@ -39,7 +39,7 @@ AST：`value_type: "bigint"`
 AST：`value_type: "float"`
 
 :::caution[字符串必须加引号]
-一个常见错误：<FlyqlCode code={`level = 'error'`} inline /> 匹配**字符串** `error`，而 <FlyqlCode code={`level = error`} inline /> 匹配**列引用** `error`（即"名为 `error` 的那一列"）。FlyQL 不会悄悄把不带引号的标识符转成字符串。
+一个常见错误：<FlyqlCode code={`level = 'error'`} inline /> 匹配**字符串** `error`，而 <FlyqlCode code={`level = error`} inline /> 匹配**列引用** `error`（即“名为 `error` 的列”）。FlyQL 绝不会悄悄把不带引号的标识符转成字符串。
 
 | FlyQL | 含义 |
 |-------|------|
@@ -47,12 +47,12 @@ AST：`value_type: "float"`
 | <FlyqlCode code={`level = "error"`} inline /> | `level` 等于字符串 `error`（单引号与双引号等价） |
 | <FlyqlCode code={`level = error`} inline /> | `level` 等于名为 `error` 的列的值（列与列的比较） |
 
-如果一条查询悄悄返回零结果，或者生成了形如 `level = error_column_name` 的奇怪 SQL，这是首先应当检查的地方。列与列的比较形式见[列引用](#列引用)。
+如果一条查询悄悄返回零结果，或者生成了形如 `level = error_column_name` 的意外 SQL，这是首先应当检查的地方。列与列的比较形式见[列引用](#列引用)。
 :::
 
 ### String
 
-文本值**必须**用单引号或双引号包裹。不加引号的值会被解析为列引用，而不是字符串。
+文本值**必须**用单引号或双引号**括起来**。不加引号的值会被解析为列引用，而不是字符串。
 
 <FlyqlCode code={`level = 'error'`} />
 <FlyqlCode code={`user = "John Doe"`} />
@@ -73,10 +73,10 @@ AST：`value_type: "string"`
 <FlyqlCode code={`message = 'said "hello"'`} />
 :::
 
-:::note[Date 列类型 vs. DateTime 列类型]
-列模式区分 **`Type.Date`**（仅日历日 — `YYYYMMDD`）和 **`Type.DateTime`**（毫秒分辨率的时间瞬时）。matcher 使用声明的类型来强制转换右侧的 ISO-8601 字符串字面量和原生时间值。DateTime 列可以声明可选的 `tz`（IANA）和 `unit`（`ms` / `s` / `ns`）元数据,用于消除 naive 字符串和数值的歧义。
+:::note[Date 与 DateTime 列类型]
+列 schema 区分 **`Type.Date`**（仅日历日——`YYYYMMDD`）和 **`Type.DateTime`**（毫秒精度的时间点）。匹配器使用声明的类型来转换右侧的 ISO-8601 字符串字面量和原生时间值。DateTime 列可以声明可选的 `tz`（IANA）和 `unit`（`ms` / `s` / `ns`）元数据，用于消除 naive 字符串和数值的歧义。
 
-关于完整的 iso8601 契约、tz 回退规则、DST 处理以及支持的记录值类型列表,请参见[日期](/zh/syntax/dates)。
+关于完整的 iso8601 约定、tz 回退规则、DST 处理以及支持的记录值类型列表，请参见[日期](/zh/syntax/dates)。
 :::
 
 ### Boolean
@@ -89,7 +89,7 @@ AST：`value_type: "string"`
 
 AST：`value_type: "bool"`，值为原生布尔类型。
 
-大写变体（`True`、`FALSE`）会被当作字符串处理。
+大写变体（`True`、`FALSE`）会被当作列引用，而不是布尔值。
 
 **SQL 生成：**
 | 方言 | FlyQL | 生成的 SQL |
@@ -110,15 +110,31 @@ AST：`value_type: "bool"`，值为原生布尔类型。
 
 AST：`value_type: "null"`，值为原生空值。
 
-大写变体（`Null`、`NULL`）会被当作字符串处理。
+大写变体（`Null`、`NULL`）会被当作列引用，而不是 null。
 
-**限制：** 空值仅允许使用 <FlyqlToken type="operator">=</FlyqlToken> 和 <FlyqlToken type="operator">!=</FlyqlToken> 运算符。对空值使用 <FlyqlToken type="operator">{'>'}</FlyqlToken>、<FlyqlToken type="operator">{'<'}</FlyqlToken>、<FlyqlToken type="operator">{'>='}</FlyqlToken>、<FlyqlToken type="operator">{'<='}</FlyqlToken>、<FlyqlToken type="operator">{'~'}</FlyqlToken> 或 <FlyqlToken type="operator">{'!~'}</FlyqlToken> 会产生解析错误。
+**限制：** null 仅允许使用 <FlyqlToken type="operator">=</FlyqlToken> 和 <FlyqlToken type="operator">!=</FlyqlToken> 操作符。对 null 使用 <FlyqlToken type="operator">{'>'}</FlyqlToken>、<FlyqlToken type="operator">{'<'}</FlyqlToken>、<FlyqlToken type="operator">{'>='}</FlyqlToken>、<FlyqlToken type="operator">{'<='}</FlyqlToken>、<FlyqlToken type="operator">{'~'}</FlyqlToken> 或 <FlyqlToken type="operator">{'!~'}</FlyqlToken> 会产生解析错误。
 
 **SQL 生成：** <FlyqlCode code={`field = null`} inline /> 生成 `field IS NULL`，<FlyqlCode code={`field != null`} inline /> 生成 `field IS NOT NULL`（所有方言）。
 
+### 列引用
+
+任何不带引号、且不是数字、布尔值、null 或时间函数的值，都会被视为**列引用**——指向另一列，用于列与列的比较：
+
+<FlyqlCode code={`price > min_price`} />
+<FlyqlCode code={`updated_at > created_at`} />
+<FlyqlCode code={`field = otherfield`} />
+
+AST：`value_type: "column"`
+
+如果你想匹配字符串值，就**必须**使用引号：
+
+<FlyqlCode code={`level = 'error'`} />
+
+不加引号时，<FlyqlCode code={`level = error`} inline /> 会把 `error` 当作对名为 `error` 的列的引用。
+
 ### Array
 
-数组与 <FlyqlToken type="operator">in</FlyqlToken> 和 <FlyqlToken type="operator">not in</FlyqlToken> 运算符搭配使用。元素可以是混合类型（异构数组）：
+数组与 <FlyqlToken type="operator">in</FlyqlToken> 和 <FlyqlToken type="operator">not in</FlyqlToken> 操作符搭配使用。元素可以是混合类型（异构数组）：
 
 <FlyqlCode code={`status in [200, 201, 202]`} />
 <FlyqlCode code={`name in ['alice', 'bob']`} />
@@ -134,7 +150,7 @@ AST：`value_type: "null"`，值为原生空值。
 Column(name="status", column_type=Type.String, values=["active", "inactive"])
 ```
 
-当存在允许列表时，SQL 生成器、内存中的 matcher 和验证器都会以 `unknown value: <value>` 拒绝不在允许列表中的值（验证器不会抛出异常，而是发出带位置信息的 `value_not_allowed` 诊断）。
+当存在允许列表时，SQL 生成器、内存匹配器和校验器都会以 `unknown value: <value>` 拒绝不在允许列表中的值（校验器不会抛出异常，而是发出带位置信息的 `value_not_allowed` 诊断）。
 
 允许列表只约束**相等性值**：
 
@@ -150,11 +166,11 @@ Column(name="status", column_type=Type.String, values=["active", "inactive"])
 
 <FlyqlToken type="operator">in</FlyqlToken> / <FlyqlToken type="operator">not in</FlyqlToken> 列表中的空值元素和列引用同样会被跳过。
 
-空字符串**不**享有豁免：如果某列可以合法地持有 `''`，请把 `""` 加入它的 `values` 列表。假值裸键形式（<FlyqlCode code={`not status`} inline />）是存在性检查，永远不会针对允许列表进行验证。
+空字符串**不**享有豁免：如果某列可以合法地持有 `''`，请把 `""` 加入它的 `values` 列表。假值的裸键形式（<FlyqlCode code={`not status`} inline />）是存在性检查，永远不会按允许列表进行校验。
 
 ## 真值/假值表达式
 
-一个不带运算符的独立键名表示检查该字段是否具有真值：
+不带操作符的独立键会检查该字段是否具有真值：
 
 <FlyqlCode code={`active`} />
 <FlyqlCode code={`message and status`} />
@@ -172,11 +188,11 @@ Column(name="status", column_type=Type.String, values=["active", "inactive"])
 <FlyqlCode code={`not archived`} />
 <FlyqlCode code={`active and not debug`} />
 
-真值/假值检查与空值比较不同：<FlyqlCode code={`not field`} inline /> 在字段为空值、空字符串或零时匹配。<FlyqlCode code={`field = null`} inline /> 仅在字段确实为空值时匹配。
+真值/假值检查与 null 比较不同：<FlyqlCode code={`not field`} inline /> 在字段为 null、空或零时匹配。<FlyqlCode code={`field = null`} inline /> 仅在字段确实为 null 时匹配。
 
 ## 空白字符
 
-FlyQL 对空白字符具有容错性。运算符周围的空格是可选的：
+FlyQL 对空白字符具有容错性。操作符周围的空格是可选的：
 
 <FlyqlCode code={`status = 200`} />
 <FlyqlCode code={`status =200`} />
@@ -222,18 +238,18 @@ AST：`value_type: "function"`，`value` 是 `FunctionCall` 对象。
 <FlyqlCode code={`created_at >= ago(7d)`} />
 <FlyqlCode code={`updated_at > ago(1h30m)`} />
 
-**单位（小写）:** `s`（秒）、`m`（分钟）、`h`（小时）、`d`（天）、`w`（周）。
+**单位（小写）：** `s`（秒）、`m`（分钟）、`h`（小时）、`d`（天）、`w`（周）。
 
-**语法。** 时间段由一个或多个 `<整数><单位>` 对组成。单位必须以 **严格递减顺序** 出现，且 **每个单位最多一次**：`w > d > h > m > s`。这遵循 Prometheus / Grafana / Loki 的约定。
+**语法。** 时间段由一个或多个 `<integer><unit>` 对组成。单位必须以**严格递减顺序**出现，且**每个单位最多一次**：`w > d > h > m > s`。这与 Prometheus / Grafana / Loki 的约定一致。
 
-有效:
+有效：
 
 <FlyqlCode code={`ago(30s)`} />
 <FlyqlCode code={`ago(2h15m)`} />
 <FlyqlCode code={`ago(1w2d3h4m5s)`} />
 <FlyqlCode code={`ago(1w30s)`} />
 
-解析时被拒绝:
+解析时被拒绝：
 
 - `ago(30m1h)` — 单位顺序错误
 - `ago(1h1h)` — 单位重复
@@ -241,7 +257,7 @@ AST：`value_type: "function"`，`value` 是 `FunctionCall` 对象。
 - `ago(1H)` — 单位字母必须为小写
 
 :::note[为什么没有月/年？]
-月和年单位故意 **不** 支持：其长度是可变的（28–31 天，365/366 天），因此相同的字面量在不同上下文中会表示不同的秒数。与日历相关的时间窗口通过 [`startOf('month')`](#startofunit) 表达。
+月和年单位是有意**不**支持的：其长度是可变的（28–31 天，365/366 天），因此相同的字面量在不同上下文中会表示不同的秒数。与日历相关的时间窗口改用 [`startOf('month')`](#startofunit) 表达。
 :::
 
 ### `now()`
@@ -283,7 +299,7 @@ AST：`value_type: "function"`，`value` 是 `FunctionCall` 对象。
 
 ## Parameter
 
-参数占位符（命名参数 `$name`、位置参数 `$1`）代表将在运行时由 `bindParams()` 解析的值。它们可以出现在任何字面值有效的位置 —— 包括 IN 列表、时间函数参数和 transformer 参数中。
+参数占位符（命名参数 `$name`、位置参数 `$1`）代表将在运行时由 `bindParams()` 解析的值。它们可以出现在任何字面量值有效的位置——包括 IN 列表、时间函数参数和转换器参数。
 
 <FlyqlCode code={`status = $code`} />
 <FlyqlCode code={`level in [$primary, 'warn']`} />

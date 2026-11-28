@@ -1,29 +1,29 @@
 ---
 title: 테마 설정
-description: CSS 커스텀 프로퍼티로 FlyQL editor의 모양을 커스터마이즈합니다
+description: CSS 사용자 정의 속성으로 FlyQL 에디터의 모양을 조정합니다
 ---
 
-FlyQL editor는 모든 시각적 스타일링에 CSS 커스텀 프로퍼티(변수)를 사용합니다. `--flyql-*` 변수를 재정의하여 애플리케이션 디자인에 맞게 조정할 수 있습니다.
+FlyQL 에디터는 모든 시각적 스타일링에 CSS 사용자 정의 속성(변수)을 사용합니다. 원하는 `--flyql-*` 변수를 재정의하여 애플리케이션 디자인에 맞추세요.
 
-## CSS 커스텀 프로퍼티
+## CSS 사용자 정의 속성
 
 ### 색상
 
-| 변수 | Light 기본값 | Dark 기본값 | 설명 |
-|------|--------------|-------------|------|
-| `--flyql-bg` | `#ffffff` | `#1e1e1e` | editor 배경 |
+| 변수 | 라이트 기본값 | 다크 기본값 | 설명 |
+|----------|--------------|--------------|-------------|
+| `--flyql-bg` | `#ffffff` | `#1e1e1e` | 에디터 배경 |
 | `--flyql-text` | `#1e1e1e` | `#d4d4d4` | 텍스트 색상 |
 | `--flyql-border` | `#d4d4d4` | `#525252` | 테두리 색상 |
 | `--flyql-border-focus` | `#075985` | `#0369a1` | 포커스 시 테두리 색상 |
-| `--flyql-border-hover` | `var(--flyql-border)` | `var(--flyql-border)` | 호버 시 테두리 색상. 기본값은 기본 테두리 색이라 지정하기 전에는 호버가 반응하지 않습니다 |
-| `--flyql-placeholder-color` | `#a0a0a0` | `#676767` | placeholder 텍스트 색상 |
-| `--flyql-label-color` | `#6b6b6b` | `#9d9d9d` | 필드 안 라벨 텍스트 색상 |
-| `--flyql-error-color` | `#ff0000` | `#f48771` | 오류 강조 색상 |
+| `--flyql-border-hover` | `var(--flyql-border)` | `var(--flyql-border)` | 호버 시 테두리 색상. 기본값이 평상시 테두리 색이므로 지정하기 전에는 호버해도 변화가 없습니다 |
+| `--flyql-placeholder-color` | `#a0a0a0` | `#676767` | placeholder 텍스트 |
+| `--flyql-label-color` | `#6b6b6b` | `#9d9d9d` | 필드 안의 라벨 텍스트 |
+| `--flyql-error-color` | `#ff0000` | `#f48771` | 오류 강조 |
 
-### 구문 하이라이팅
+### 구문 강조
 
-| 변수 | Light 기본값 | Dark 기본값 | 설명 |
-|------|--------------|-------------|------|
+| 변수 | 라이트 기본값 | 다크 기본값 | 설명 |
+|----------|--------------|--------------|-------------|
 | `--flyql-key-color` | `#0451a5` | `#6e9fff` | 컬럼/키 이름 |
 | `--flyql-operator-color` | `#0089ab` | `#0089ab` | 연산자 (`=`, `!=`, `and` 등) |
 | `--flyql-value-color` | `#8b0000` | `#ce9178` | 문자열 값 |
@@ -31,65 +31,65 @@ FlyQL editor는 모든 시각적 스타일링에 CSS 커스텀 프로퍼티(변�
 
 ### 제안 패널
 
-| 변수 | Light 기본값 | Dark 기본값 | 설명 |
-|------|--------------|-------------|------|
+| 변수 | 라이트 기본값 | 다크 기본값 | 설명 |
+|----------|--------------|--------------|-------------|
 | `--flyql-dropdown-bg` | `#ffffff` | `#252526` | 패널 배경 |
 | `--flyql-dropdown-border` | `#d4d4d4` | `#454545` | 패널 테두리 |
-| `--flyql-dropdown-item-hover` | `#f7f7f7` | `#2e3132` | hover된 항목 |
+| `--flyql-dropdown-item-hover` | `#f7f7f7` | `#2e3132` | 호버된 항목 |
 | `--flyql-dropdown-item-active` | `#eef4fb` | `#1a2a3a` | 선택된 항목 |
-| `--flyql-panel-z-index` | `100` | `100` | 제안 패널의 쌓임 순서 |
+| `--flyql-panel-z-index` | `100` | `100` | 제안 패널의 쌓임 위치 |
 
 ### 타이포그래피
 
 | 변수 | 기본값 | 설명 |
-|------|--------|------|
+|----------|---------|-------------|
 | `--flyql-font-family` | `'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif` | UI 폰트 |
 | `--flyql-code-font-family` | `ui-monospace, SFMono-Regular, Menlo, Consolas, monospace` | 코드/쿼리용 폰트 |
 | `--flyql-font-size` | `13px` | 기본 폰트 크기 |
-| `--flyql-line-height` | `18px` | 입력과 하이라이트 오버레이의 줄 높이 |
-| `--flyql-icon-offset` | `-1px` | 아이콘을 캡 하이트에 맞추는 보정값 (음수는 위로 이동) |
+| `--flyql-line-height` | `18px` | 입력과 그 강조 오버레이의 줄 높이 |
+| `--flyql-icon-offset` | `-1px` | 접두 아이콘을 대문자 높이 상자의 중앙에 맞추는 시각 보정값 (음수는 위로 이동) |
 | `--flyql-prefix-gap` | `9px` | 아이콘, 라벨, 쿼리 텍스트 사이 간격 |
 | `--flyql-label-offset` | `-1.5px` | UI 폰트를 쓰는 라벨의 베이스라인 보정 (음수는 위로 이동) |
 | `--flyql-label-font-weight` | `inherit` | 라벨의 글자 굵기 |
 
 ### 레이아웃
 
-| Variable | Default | Description |
+| 변수 | 기본값 | 설명 |
 |----------|---------|-------------|
 | `--flyql-border-radius` | `8px` | 필드의 모서리 반경 |
-| `--flyql-padding-block` | `6px` | 세로 패딩 — 입력, 하이라이트 오버레이, 접두 영역을 함께 움직입니다 |
+| `--flyql-padding-block` | `6px` | 세로 패딩 — 입력, 그 강조 오버레이, 접두 영역을 함께 움직입니다 |
 
-## Light 테마
+## 라이트 테마
 
-Light 테마가 기본값입니다. 추가 클래스는 필요하지 않습니다.
+라이트 테마가 기본값입니다. 추가 클래스는 필요하지 않습니다.
 
 ```html
 <FlyqlEditor v-model="query" :columns="columns" />
 ```
 
-## Dark 테마
+## 다크 테마
 
-내장 Dark 테마를 활성화하려면 `dark` prop을 사용합니다.
+내장 다크 테마를 활성화하려면 `dark` prop을 사용하세요.
 
 ```html
 <FlyqlEditor v-model="query" :columns="columns" :dark="isDark" />
 <FlyqlColumns v-model="expr" :columns="columns" :dark="isDark" />
 ```
 
-`dark` prop은 `<body>`로 teleport되는 제안 패널에 `flyql-dark` 클래스를 적용합니다. 이 패널은 상위 wrapper로부터 상속받을 수 없습니다. 반면 editor 입력 자체는 일반적으로 상위 요소의 CSS 변수를 계속 상속하므로, wrapper 수준의 override는 그대로 동작합니다.
+`dark` prop은 제안 패널에 `flyql-dark` 클래스를 적용합니다. 이 패널은 `<body>`로 텔레포트되므로 상위 래퍼로부터 상속받을 수 없습니다. 에디터 입력 자체는 평소처럼 상위 요소의 CSS 변수를 계속 상속하므로, 래퍼 수준의 재정의는 그대로 동작합니다.
 
-또는 `flyql-dark` 클래스를 `<html>` 또는 `<body>`에 적용할 수도 있습니다. 그러면 CSS 변수 상속을 통해 editor와 teleport된 패널 모두에 적용됩니다.
+또는 `flyql-dark` 클래스를 `<html>` 또는 `<body>`에 적용할 수도 있습니다. 그러면 CSS 변수 상속을 통해 에디터와 텔레포트된 패널 모두에 적용됩니다.
 
 ```javascript
 document.documentElement.classList.toggle('flyql-dark', isDark)
 ```
 
-## 사용자 지정 테마
+## 사용자 정의 테마
 
-필요한 변수만 CSS에서 재정의할 수 있습니다.
+CSS에서 필요한 변수만 재정의하세요.
 
 ```css
-/* 사용자 지정 브랜드 테마 */
+/* Custom brand theme */
 :root {
     --flyql-border-focus: #7c3aed;
     --flyql-key-color: #7c3aed;
@@ -97,7 +97,7 @@ document.documentElement.classList.toggle('flyql-dark', isDark)
     --flyql-dropdown-item-active: #ede9fe;
 }
 
-/* 사용자 지정 다크 모드 오버라이드 */
+/* Custom dark overrides */
 .flyql-dark {
     --flyql-bg: #0f172a;
     --flyql-text: #e2e8f0;
@@ -109,7 +109,7 @@ document.documentElement.classList.toggle('flyql-dark', isDark)
 
 ## 범위 한정 테마
 
-특정 editor 인스턴스에만 테마를 적용하려면, override가 지정된 컨테이너로 감싸면 됩니다.
+특정 에디터 인스턴스에만 테마를 적용하려면, 재정의를 지정한 컨테이너로 감싸세요.
 
 ```html
 <div class="my-editor-theme">
@@ -125,4 +125,4 @@ document.documentElement.classList.toggle('flyql-dark', isDark)
 </style>
 ```
 
-CSS 커스텀 프로퍼티는 상속되므로, 어떤 상위 요소에서든 지정한 override는 그 안의 모든 FlyQL 컴포넌트에 적용됩니다.
+CSS 사용자 정의 속성은 캐스케이드되므로, 어떤 상위 요소에 지정한 재정의든 그 안의 모든 FlyQL 컴포넌트에 적용됩니다.

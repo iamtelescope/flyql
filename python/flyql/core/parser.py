@@ -9,6 +9,7 @@ from flyql.core.expression import (
     convert_unquoted_value,
 )
 from flyql.core.char import Char
+from flyql.core._token_buffer import TokenBuffer
 from flyql.literal import LiteralKind
 from flyql.core.state import State
 from flyql.core.exceptions import FlyqlError, KeyParseError
@@ -74,6 +75,20 @@ from flyql.core.key import parse_key, Key
 _BOOL_OP_PRECEDENCE = {"and": 2, "or": 1}
 
 
+def _is_all_zeros(digits: str) -> bool:
+    """True if a string of digits is the number zero.
+
+    Used in place of ``int(digits) == 0``: CPython raises ValueError when it
+    converts a run of more than 4300 digits.
+    """
+    return digits.strip("0") == ""
+
+
+# Maximum number of characters that the parser keeps for a key-value operator.
+# It is larger than each valid operator.
+_MAX_OPERATOR_BUFFER_LENGTH = 64
+
+
 def _precedence(op: str) -> int:
     """Precedence of a boolean operator. Unknown/empty -> 0 so wrappers
     with unset `bool_operator` fall into the same-or-lower wrap path."""
@@ -101,6 +116,13 @@ class ParserError(FlyqlError):
 
 
 class Parser:
+    key = TokenBuffer()
+    value = TokenBuffer()
+    in_list_current_value = TokenBuffer()
+    _function_duration_buf = TokenBuffer()
+    _function_current_arg = TokenBuffer()
+    _function_param_buf = TokenBuffer()
+
     def __init__(self, capabilities: Optional[Dict[str, Any]] = None) -> None:
         del capabilities
         self.pos: int = 0
@@ -109,8 +131,8 @@ class Parser:
         self.text: str = ""
         self.state: State = State.INITIAL
         self.char: Optional[Char] = None
-        self.key: str = ""
-        self.value: str = ""
+        self.key = ""
+        self.value = ""
         self.value_is_string: Union[bool, None] = None
         self.key_value_operator: str = ""
         self.bool_operator: str = "and"
@@ -127,7 +149,7 @@ class Parser:
         self.pending_negation: bool = False
         self.negation_stack: List[bool] = []
         self.in_list_values: List[Any] = []
-        self.in_list_current_value: str = ""
+        self.in_list_current_value = ""
         self.in_list_current_value_is_string: Union[bool, None] = None
         self.in_list_values_type: Optional[str] = None
         self.in_list_values_types: List[LiteralKind] = []
@@ -154,12 +176,12 @@ class Parser:
         self._in_list_value_ranges: List[Range] = []
         self._error_range: Optional[Range] = None
         self._function_name: str = ""
-        self._function_duration_buf: str = ""
+        self._function_duration_buf = ""
         self._function_args: List[str] = []
         self._function_durations: List[Duration] = []
-        self._function_current_arg: str = ""
+        self._function_current_arg = ""
         self._function_parameter_args: List[Parameter] = []
-        self._function_param_buf: str = ""
+        self._function_param_buf = ""
         # Maximum nesting depth for boolean-grouping parens. Values `<= 0`
         # disable the limit. Read on every group-open, so mid-parse mutation
         # takes effect on the next `(`.
@@ -254,7 +276,7 @@ class Parser:
             if self._in_list_value_start == -1:
                 self._in_list_value_start = self.char.pos
             self._in_list_value_end = self.char.pos + 1
-            self.in_list_current_value += self.char.value
+            Parser.in_list_current_value.append(self, self.char.value)
 
     def finalize_in_list_value(self) -> bool:
         if (
@@ -299,21 +321,25 @@ class Parser:
                 if self._expr_start == -1:
                     self._expr_start = self.char.pos
             self._key_end = self.char.pos + 1
-            self.key += self.char.value
+            Parser.key.append(self, self.char.value)
 
     def extend_value(self) -> None:
         if self.char:
             if self._value_start == -1:
                 self._value_start = self.char.pos
             self._value_end = self.char.pos + 1
-            self.value += self.char.value
+            Parser.value.append(self, self.char.value)
 
     def extend_key_value_operator(self) -> None:
         if self.char:
             if self._operator_start == -1:
                 self._operator_start = self.char.pos
             self._operator_end = self.char.pos + 1
-            self.key_value_operator += self.char.value
+            # Each valid operator is short. A longer run of operator
+            # characters is invalid in all cases, so the text after the limit
+            # is not kept. This prevents quadratic copying on a long run.
+            if len(self.key_value_operator) < _MAX_OPERATOR_BUFFER_LENGTH:
+                self.key_value_operator += self.char.value
 
     def extend_bool_operator(self) -> None:
         if self.char:
@@ -1155,7 +1181,7 @@ class Parser:
                     "invalid parameter name", ERR_INVALID_PARAMETER_NAME
                 )
                 return
-            if int(name) == 0:
+            if _is_all_zeros(name):
                 self.set_error_state(
                     "positional parameters are 1-indexed", ERR_PARAMETER_ZERO_INDEX
                 )
@@ -1795,7 +1821,7 @@ class Parser:
                     "invalid parameter name", ERR_INVALID_PARAMETER_NAME
                 )
                 return False
-            if int(name) == 0:
+            if _is_all_zeros(name):
                 self.set_error_state(
                     "positional parameters are 1-indexed", ERR_PARAMETER_ZERO_INDEX
                 )
@@ -1820,7 +1846,7 @@ class Parser:
 
         c = self.char.value
         if c.isalnum() or c == "_":
-            self.in_list_current_value += c
+            Parser.in_list_current_value.append(self, c)
             self._in_list_value_end = self.char.pos + 1
             self.store_typed_char(CharType.PARAMETER)
         elif self.char.is_delimiter():
@@ -1955,7 +1981,15 @@ class Parser:
                     )
                     return False
                 prev_magnitude = magnitude
-                self._function_durations.append(Duration(value=int(num_buf), unit=c))
+                try:
+                    duration_value = int(num_buf)
+                except ValueError:
+                    # CPython refuses to convert a very long run of digits.
+                    self.set_error_state(
+                        f"invalid duration value '{num_buf}'", ERR_INVALID_DURATION
+                    )
+                    return False
+                self._function_durations.append(Duration(value=duration_value, unit=c))
                 num_buf = ""
         if num_buf:
             self.set_error_state(
@@ -2105,7 +2139,7 @@ class Parser:
             self.set_state(State.FUNCTION_PARAMETER)
             self.store_typed_char(CharType.PARAMETER)
         elif self.char.value.isdigit():
-            self._function_duration_buf += self.char.value
+            Parser._function_duration_buf.append(self, self.char.value)
             self.set_state(State.FUNCTION_DURATION)
             self.store_typed_char(CharType.NUMBER)
         elif self.char.is_single_quote():
@@ -2122,10 +2156,10 @@ class Parser:
             return
 
         if self.char.value.isdigit():
-            self._function_duration_buf += self.char.value
+            Parser._function_duration_buf.append(self, self.char.value)
             self.store_typed_char(CharType.NUMBER)
         elif self.char.value in ("s", "m", "h", "d", "w"):
-            self._function_duration_buf += self.char.value
+            Parser._function_duration_buf.append(self, self.char.value)
             self.store_typed_char(CharType.NUMBER)
         elif self.char.is_group_close():
             self.store_typed_char(CharType.OPERATOR)
@@ -2143,14 +2177,14 @@ class Parser:
         if self.char.is_single_quote():
             prev_pos = self.char.pos - 1
             if prev_pos >= 0 and self.text[prev_pos] == "\\":
-                self._function_current_arg += self.char.value
+                Parser._function_current_arg.append(self, self.char.value)
                 self.store_typed_char(CharType.VALUE)
             else:
                 self._function_args.append(self._function_current_arg)
                 self.set_state(State.FUNCTION_EXPECT_COMMA_OR_CLOSE)
                 self.store_typed_char(CharType.VALUE)
         else:
-            self._function_current_arg += self.char.value
+            Parser._function_current_arg.append(self, self.char.value)
             self.store_typed_char(CharType.VALUE)
 
     def in_state_function_expect_comma_or_close(self) -> None:
@@ -2201,7 +2235,7 @@ class Parser:
                     "invalid parameter name", ERR_INVALID_PARAMETER_NAME
                 )
                 return False
-            if int(name) == 0:
+            if _is_all_zeros(name):
                 self.set_error_state(
                     "positional parameters are 1-indexed", ERR_PARAMETER_ZERO_INDEX
                 )
@@ -2217,7 +2251,7 @@ class Parser:
 
         c = self.char.value
         if c.isalnum() or c == "_":
-            self._function_param_buf += c
+            Parser._function_param_buf.append(self, c)
             self.store_typed_char(CharType.PARAMETER)
         elif self.char.is_group_close():
             if not self._finalize_function_parameter():

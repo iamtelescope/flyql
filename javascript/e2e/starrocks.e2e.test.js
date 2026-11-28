@@ -22,7 +22,10 @@ async function srQuery(sql) {
     const url = `http://${SR_HOST}:${SR_HTTP_PORT}/api/v1/catalogs/default_catalog/databases/flyql_test/sql`
     const response = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Basic ${credentials}` },
+        // StarRocks closes the connection after an error response, although it
+        // reports keep-alive. Without `Connection: close`, fetch uses the dead
+        // connection again and the next request fails with "fetch failed".
+        headers: { 'Content-Type': 'application/json', Authorization: `Basic ${credentials}`, Connection: 'close' },
         body: JSON.stringify({ query: `${sql};` }),
     })
     const text = await response.text()
@@ -117,6 +120,42 @@ describe('StarRocks E2E', () => {
                 reportResults.push(result)
                 expect(returnedIds.sort()).toEqual([...expectedIds].sort())
             } catch (e) { result.error = e.message; reportResults.push(result); throw e }
+        })
+    })
+
+    // The database must reject the generated SQL. A query that succeeds is a
+    // failure: it means that the input was read as SQL.
+    describe('WHERE clause rejected by the database', () => {
+        it.each(
+            loadJSON(path.join(testDataDir, 'error_test_cases.json'))
+                .tests.filter((tc) => tc.databases.includes('starrocks'))
+                .map((tc) => [tc.name, tc.flyql, tc.expected_error_contains]),
+        )('%s: %s', async (name, flyql, expectedError) => {
+            const result = { kind: 'where_error', database: 'starrocks', name, flyql, sql: '', expected_error: expectedError, database_error: '', returned_ids: [], passed: false, error: '' }
+            if (!srAvailable) { result.error = 'StarRocks not available'; reportResults.push(result); return }
+            let sqlWhere
+            try {
+                const parsed = parse(flyql)
+                if (parsed.error) throw new Error(`parse: ${parsed.error}`)
+                sqlWhere = generateWhere(parsed.root, columns)
+                result.sql = sqlWhere
+            } catch (e) { result.error = `generate SQL: ${e.message}`; reportResults.push(result); throw e }
+
+            let rows = null
+            try {
+                rows = await srQuery(`SELECT id FROM flyql_e2e_test WHERE ${sqlWhere} ORDER BY id`)
+            } catch (e) { result.database_error = e.message }
+
+            if (rows !== null) {
+                result.returned_ids = rows.map((r) => Number(r.id))
+                result.error = `query succeeded and returned ids [${result.returned_ids}], expected a database error with '${expectedError}'`
+                reportResults.push(result)
+                expect.fail(result.error)
+            }
+            result.passed = result.database_error.toLowerCase().includes(expectedError.toLowerCase())
+            if (!result.passed) result.error = `database error does not contain '${expectedError}': ${result.database_error}`
+            reportResults.push(result)
+            expect(result.database_error.toLowerCase()).toContain(expectedError.toLowerCase())
         })
     })
 

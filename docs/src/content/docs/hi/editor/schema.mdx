@@ -3,9 +3,9 @@ title: स्कीमा कॉन्फ़िगरेशन
 description: FlyQL एडिटर के लिए कॉलम स्कीमा संरचना
 ---
 
-`columns` prop डेटा स्कीमा को परिभाषित करता है जो एडिटर सुझावों को संचालित करता है। कुंजियाँ कॉलम नाम हैं, मान कॉलम परिभाषाएँ हैं।
+`columns` प्रॉप एक `ColumnSchema` इंस्टेंस स्वीकार करता है जो एडिटर के सुझावों, मान्यकरण, और नेस्टेड कॉलम रिज़ॉल्यूशन को संचालित करता है। इसे `ColumnSchema.fromPlainObject()` से बनाएँ:
 
-## मूल स्कीमा
+## बुनियादी स्कीमा
 
 ```javascript
 import { ColumnSchema } from 'flyql-vue'
@@ -24,10 +24,10 @@ const columns = ColumnSchema.fromPlainObject({
 |-------|------|---------|-------------|
 | `type` | `string` | — | कॉलम प्रकार: `'string'`, `'number'`, `'enum'`, `'object'` |
 | `suggest` | `boolean` | `true` | सुझावों में यह कॉलम दिखाएँ |
-| `autocomplete` | `boolean` | `false` | इस कॉलम के लिए वैल्यू ऑटोकम्प्लीट सक्षम करें |
+| `autocomplete` | `boolean` | `false` | इस कॉलम के लिए मान ऑटोकम्प्लीट सक्षम करें |
 | `values` | `string[]` या `number[]` | — | ऑटोकम्प्लीट के लिए स्थैतिक मान (`onAutocomplete` कॉलबैक से पहले उपयोग किए जाते हैं) |
 | `children` | `object` | — | ऑब्जेक्ट-प्रकार कॉलम के लिए नेस्टेड कॉलम परिभाषाएँ |
-| `display_name` | `string` | `''` | कॉलम के लिए वैकल्पिक उपयोगकर्ता-अनुकूल प्रदर्शन नाम। पार्स्ड कॉलम पर, उपनाम इस मान को ओवरराइड करता है |
+| `display_name` | `string` | `''` | कॉलम के लिए वैकल्पिक उपयोगकर्ता-अनुकूल प्रदर्शन नाम। पार्स किए गए कॉलम पर, एलियास इस मान को ओवरराइड करता है |
 
 ## कॉलम प्रकार
 
@@ -57,7 +57,7 @@ const columns = ColumnSchema.fromPlainObject({
 
 ### `object`
 
-चिल्ड्रेन के साथ नेस्टेड कॉलम। जब उपयोगकर्ता कॉलम नाम के बाद `.` टाइप करता है, तो चाइल्ड कॉलम सुझाए जाते हैं:
+चाइल्ड कॉलम वाला नेस्टेड कॉलम। जब उपयोगकर्ता कॉलम नाम के बाद `.` टाइप करता है, तो चाइल्ड कॉलम सुझाए जाते हैं:
 
 ```javascript
 {
@@ -77,7 +77,7 @@ const columns = ColumnSchema.fromPlainObject({
 }
 ```
 
-## वैल्यू ऑटोकम्प्लीट
+## मान ऑटोकम्प्लीट
 
 ### स्थैतिक मान
 
@@ -102,7 +102,7 @@ const columns = ColumnSchema.fromPlainObject({
 
 ### एसिंक मान
 
-`values` के बिना `autocomplete: true` सेट करें और एडिटर कम्पोनेंट पर `onAutocomplete` कॉलबैक प्रदान करें। जब उपयोगकर्ता उस कॉलम के लिए वैल्यू पोजीशन पर पहुँचता है तो कॉलबैक कॉल किया जाता है।
+`values` के बिना `autocomplete: true` सेट करें और एडिटर कम्पोनेंट पर `onAutocomplete` कॉलबैक प्रदान करें। जब उपयोगकर्ता उस कॉलम के लिए मान की स्थिति पर पहुँचता है तो कॉलबैक कॉल किया जाता है।
 
 ```javascript
 // Column definition — no static values
@@ -142,20 +142,20 @@ const columns = ColumnSchema.fromPlainObject({
 
 `metadata.` टाइप करने पर `labels` और `version` सुझाए जाते हैं। `metadata.labels.` टाइप करने पर `tier` और `env` सुझाए जाते हैं। गहराई की कोई सीमा नहीं है।
 
-## रिमोट कुंजी खोज (स्कीमालेस)
+## रिमोट कुंजी खोज (स्कीमा-रहित)
 
-ऑब्जेक्ट कॉलम के लिए जहाँ नेस्टेड कुंजियाँ स्कीमा परिभाषा समय पर ज्ञात नहीं हैं, `children` छोड़ें और `onKeyDiscovery` कॉलबैक प्रदान करें:
+जिन ऑब्जेक्ट कॉलम की नेस्टेड कुंजियाँ स्कीमा परिभाषा के समय ज्ञात नहीं हैं, उनके लिए `children` छोड़ दें और `onKeyDiscovery` कॉलबैक प्रदान करें:
 
 ```javascript
 const columns = ColumnSchema.fromPlainObject({
     request: { type: 'object', suggest: true }, // no children — triggers discovery
-}
+})
 
 async function onKeyDiscovery(columnName, segments) {
     const resp = await fetch(`/api/keys?column=${columnName}&path=${segments.join(',')}`)
     const data = await resp.json()
     return data.keys // Array<{ name: string, type?: string, hasChildren?: boolean }>
-})
+}
 ```
 
 जब उपयोगकर्ता `request.` टाइप करता है, तो कॉलबैक `('request', ['request'])` के साथ कॉल किया जाता है। खोजी गई कुंजियाँ प्रति सक्रियण सत्र कैश की जाती हैं।
@@ -165,6 +165,8 @@ async function onKeyDiscovery(columnName, segments) {
 ## पूर्ण उदाहरण
 
 ```javascript
+import { ColumnSchema } from 'flyql-vue'
+
 const columns = ColumnSchema.fromPlainObject({
     // Enum with static values
     level: { type: 'enum', suggest: true, autocomplete: true, values: ['debug', 'info', 'error'] },

@@ -3,6 +3,14 @@ title: Python 빠른 시작
 description: Python 프로젝트에서 FlyQL 설치 및 사용
 ---
 
+import { Code } from '@astrojs/starlight/components'
+import parseSnippet from '@snippets/python/getting_started/parse.py?raw'
+import generateSnippet from '@snippets/python/getting_started/generate_clickhouse.py?raw'
+import matchSnippet from '@snippets/python/getting_started/match.py?raw'
+import columnsSnippet from '@snippets/python/getting_started/columns.py?raw'
+import transformersSnippet from '@snippets/python/getting_started/transformers.py?raw'
+import parametersSnippet from '@snippets/python/getting_started/parameters.py?raw'
+
 ## 설치
 
 Python용 FlyQL은 PyPI에서 제공됩니다.
@@ -15,114 +23,49 @@ pip install flyql
 
 **요구 사항:** Python 3.10+
 
-## 쿼리 parse하기
+## 쿼리 파싱하기
 
-```python
-from flyql import parse
-
-result = parse("status = 200 and active")
-print(result.root)
-```
+<Code code={parseSnippet.trim()} lang="python" />
 
 `parse()`는 AST를 나타내는 `root` 노드를 가진 `ParseResult` 객체를 반환합니다. 입력이 잘못되면 `ParserError`를 발생시킵니다.
 
-## SQL 생성
+## SQL 생성하기
 
-Generator를 사용하면 AST를 파라미터화된 WHERE 절로 바꿀 수 있습니다. 각 데이터베이스 방언에는 전용 generator가 있습니다.
+생성기를 사용해 AST를 WHERE 절로 바꿉니다. 각 데이터베이스 방언에는 전용 생성기가 있습니다.
 
 ### ClickHouse
 
-```python
-from flyql import parse
-from flyql.generators.clickhouse.generator import to_sql_where
-from flyql.generators.clickhouse.column import Column
+<Code code={generateSnippet.trim()} lang="python" />
 
-result = parse("status >= 400 and host like 'prod%'")
-
-columns = {
-    "status": Column("status", False, "UInt32"),
-    "host": Column("host", False, "String"),
-}
-
-sql = to_sql_where(result.root, columns)
-print(sql)
-```
-
-PostgreSQL과 StarRocks generator도 같은 패턴을 따릅니다. 대신 `flyql.generators.postgresql` 또는 `flyql.generators.starrocks`에서 import하세요.
+PostgreSQL과 StarRocks 생성기도 같은 패턴을 따릅니다. 대신 `flyql.generators.postgresql` 또는 `flyql.generators.starrocks`에서 import하세요.
 
 ## 메모리에서 매칭하기
 
-SQL을 생성하지 않고 데이터 레코드에 대해 쿼리를 평가할 수 있습니다.
+SQL을 생성하지 않고 데이터 레코드에 대해 쿼리를 평가합니다. Python에는 최상위 `match(query, data)` 헬퍼가 없으므로(Go와 JavaScript에는 있습니다) `Evaluator`를 직접 사용하세요.
 
-```python
-from flyql import parse
-from flyql.matcher import Evaluator, Record
+<Code code={matchSnippet.trim()} lang="python" />
 
+## 컬럼 표현식 파싱하기
 
-result = parse("status = 200 and active")
+컬럼 표현식을 세그먼트, transformer, 별칭을 포함하는 구조화된 데이터로 파싱합니다.
 
-data = {
-    "status": 200,
-    "active": True,
-    "host": "prod-api-01",
-}
-
-evaluator = Evaluator()
-matches = evaluator.evaluate(result.root, Record(data))
-print(f"Matches: {matches}")  # True
-```
-
-## 컬럼 표현식 parse하기
-
-컬럼 표현식을 segments, transformers, aliases를 포함하는 구조화된 데이터로 parse할 수 있습니다.
-
-```python
-from flyql.columns import parse, parse_to_json
-
-# 기본 컬럼 parse (transformers는 기본적으로 비활성화)
-parsed = parse("message, status")
-for col in parsed:
-    print(f"{col.name} (display: {col.display_name!r}, segments: {col.segments})")
-
-# capabilities로 transformers 활성화
-with_transforms = parse("message|chars(25) as msg, status", capabilities={"transformers": True})
-
-# 또는 API 응답용으로 직접 JSON으로 직렬화
-json_str = parse_to_json("message, status|upper", capabilities={"transformers": True})
-print(json_str)
-```
+<Code code={columnsSnippet.trim()} lang="python" />
 
 ## 파라미터화된 쿼리
 
-`$name` 및 `$1` placeholder를 사용하고, 런타임에 `bind_params()`로 해석할 수 있습니다.
+`$name`과 `$1` placeholder를 사용한 다음, 런타임에 `bind_params()`로 값을 채웁니다.
 
-```python
-from flyql import parse, bind_params
+<Code code={parametersSnippet.trim()} lang="python" />
 
-ast = parse("status = $code and env = $env")
-bind_params(ast.root, {"code": 200, "env": "prod"})
-```
+전체 참조는 [파라미터](/ko/syntax/parameters/)를 참고하세요.
 
-전체 레퍼런스는 [파라미터](/ko/syntax/parameters/)를 참고하세요.
+## 쿼리에서 transformer 사용하기
 
-## 쿼리에서 Transformers 사용하기
+transformer가 포함된 쿼리를 파싱하고 SQL을 생성합니다.
 
-transformer가 포함된 쿼리를 parse하고 SQL을 생성할 수 있습니다.
+<Code code={transformersSnippet.trim()} lang="python" />
 
-```python
-from flyql import parse
-from flyql.generators.clickhouse.generator import to_sql_where, Column
-
-# transformer가 포함된 쿼리 parse
-result = parse("message|upper = 'ERROR'")
-
-# ClickHouse용 SQL 생성
-columns = {"message": Column("message", False, "String")}
-sql = to_sql_where(result.root, columns)
-print(sql)  # equals(upper(message), 'ERROR')
-```
-
-전체 문법은 [Transformers](/ko/syntax/transformers/)를 참고하세요.
+전체 구문 참조는 [Transformers](/ko/syntax/transformers/)를 참고하세요.
 
 ## 다음 단계
 

@@ -1,92 +1,92 @@
 ---
-title: Theming
-description: Personnaliser l'apparence de l'editeur FlyQL avec les proprietes personnalisees CSS
+title: Thèmes
+description: Personnaliser l'apparence de l'éditeur FlyQL avec les propriétés personnalisées CSS
 ---
 
-L'editeur FlyQL utilise des proprietes personnalisees CSS (variables) pour tout le style visuel. Surchargez n'importe quelle variable `--flyql-*` pour correspondre au design de votre application.
+L'éditeur FlyQL utilise des propriétés personnalisées CSS (variables) pour tout le style visuel. Surchargez n'importe quelle variable `--flyql-*` pour correspondre au design de votre application.
 
-## Proprietes personnalisees CSS
+## Propriétés personnalisées CSS
 
 ### Couleurs
 
-| Variable | Defaut clair | Defaut sombre | Description |
+| Variable | Défaut clair | Défaut sombre | Description |
 |----------|-------------|---------------|-------------|
-| `--flyql-bg` | `#ffffff` | `#1e1e1e` | Arriere-plan de l'editeur |
+| `--flyql-bg` | `#ffffff` | `#1e1e1e` | Arrière-plan de l'éditeur |
 | `--flyql-text` | `#1e1e1e` | `#d4d4d4` | Couleur du texte |
 | `--flyql-border` | `#d4d4d4` | `#525252` | Couleur de la bordure |
 | `--flyql-border-focus` | `#075985` | `#0369a1` | Couleur de la bordure au focus |
-| `--flyql-border-hover` | `var(--flyql-border)` | `var(--flyql-border)` | Couleur de bordure au survol ; par defaut celle au repos, le survol reste donc sans effet tant qu elle n est pas definie |
+| `--flyql-border-hover` | `var(--flyql-border)` | `var(--flyql-border)` | Couleur de la bordure au survol ; par défaut celle de la bordure au repos, le survol reste donc sans effet tant qu'elle n'est pas définie |
 | `--flyql-placeholder-color` | `#a0a0a0` | `#676767` | Texte de remplacement |
 | `--flyql-label-color` | `#6b6b6b` | `#9d9d9d` | Texte du libellé dans le champ |
 | `--flyql-error-color` | `#ff0000` | `#f48771` | Surbrillance d'erreur |
 
 ### Coloration syntaxique
 
-| Variable | Defaut clair | Defaut sombre | Description |
+| Variable | Défaut clair | Défaut sombre | Description |
 |----------|-------------|---------------|-------------|
-| `--flyql-key-color` | `#0451a5` | `#6e9fff` | Noms de colonnes/cles |
-| `--flyql-operator-color` | `#0089ab` | `#0089ab` | Operateurs (`=`, `!=`, `and`, etc.) |
-| `--flyql-value-color` | `#8b0000` | `#ce9178` | Valeurs de chaines |
-| `--flyql-number-color` | `#098658` | `#b5cea8` | Valeurs numeriques |
+| `--flyql-key-color` | `#0451a5` | `#6e9fff` | Noms de colonnes/clés |
+| `--flyql-operator-color` | `#0089ab` | `#0089ab` | Opérateurs (`=`, `!=`, `and`, etc.) |
+| `--flyql-value-color` | `#8b0000` | `#ce9178` | Valeurs de type chaîne |
+| `--flyql-number-color` | `#098658` | `#b5cea8` | Valeurs numériques |
 
 ### Panneau de suggestions
 
-| Variable | Defaut clair | Defaut sombre | Description |
+| Variable | Défaut clair | Défaut sombre | Description |
 |----------|-------------|---------------|-------------|
-| `--flyql-dropdown-bg` | `#ffffff` | `#252526` | Arriere-plan du panneau |
+| `--flyql-dropdown-bg` | `#ffffff` | `#252526` | Arrière-plan du panneau |
 | `--flyql-dropdown-border` | `#d4d4d4` | `#454545` | Bordure du panneau |
-| `--flyql-dropdown-item-hover` | `#f7f7f7` | `#2e3132` | Element survole |
-| `--flyql-dropdown-item-active` | `#eef4fb` | `#1a2a3a` | Element selectionne |
-| `--flyql-panel-z-index` | `100` | `100` | Position du panneau de suggestions dans l'ordre d'empilement |
+| `--flyql-dropdown-item-hover` | `#f7f7f7` | `#2e3132` | Élément survolé |
+| `--flyql-dropdown-item-active` | `#eef4fb` | `#1a2a3a` | Élément sélectionné |
+| `--flyql-panel-z-index` | `100` | `100` | Position d'empilement du panneau de suggestions |
 
 ### Typographie
 
-| Variable | Defaut | Description |
+| Variable | Défaut | Description |
 |----------|--------|-------------|
 | `--flyql-font-family` | `'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif` | Police de l'interface |
-| `--flyql-code-font-family` | `ui-monospace, SFMono-Regular, Menlo, Consolas, monospace` | Police du code/requete |
+| `--flyql-code-font-family` | `ui-monospace, SFMono-Regular, Menlo, Consolas, monospace` | Police du code/de la requête |
 | `--flyql-font-size` | `13px` | Taille de police de base |
 | `--flyql-line-height` | `18px` | Hauteur de ligne de la saisie et de sa couche de coloration |
-| `--flyql-icon-offset` | `-1px` | Correction optique qui centre l'icône sur la hauteur de capitale (négatif = vers le haut) |
+| `--flyql-icon-offset` | `-1px` | Correction optique qui centre l'icône du préfixe sur la hauteur de capitale (une valeur négative la remonte) |
 | `--flyql-prefix-gap` | `9px` | Espace entre l'icône, le libellé et le texte de la requête |
-| `--flyql-label-offset` | `-1.5px` | Correction de ligne de base du libellé, en police d'interface (négatif = vers le haut) |
-| `--flyql-label-font-weight` | `inherit` | Graisse de la police du libelle |
+| `--flyql-label-offset` | `-1.5px` | Correction de ligne de base du libellé, qui utilise la police de l'interface (une valeur négative le remonte) |
+| `--flyql-label-font-weight` | `inherit` | Graisse de la police du libellé |
 
 ### Disposition
 
-| Variable | Default | Description |
-|----------|---------|-------------|
+| Variable | Défaut | Description |
+|----------|--------|-------------|
 | `--flyql-border-radius` | `8px` | Rayon des coins du champ |
-| `--flyql-padding-block` | `6px` | Marge interne verticale : deplace ensemble la saisie, sa couche de coloration et le prefixe |
+| `--flyql-padding-block` | `6px` | Padding vertical — déplace ensemble la saisie, sa couche de coloration et le préfixe |
 
-## Theme clair
+## Thème clair
 
-Le theme clair est le theme par defaut. Aucune classe supplementaire n'est necessaire :
+Le thème clair est le thème par défaut. Aucune classe supplémentaire n'est nécessaire :
 
 ```html
 <FlyqlEditor v-model="query" :columns="columns" />
 ```
 
-## Theme sombre
+## Thème sombre
 
-Utilisez la prop `dark` pour activer le theme sombre integre :
+Utilisez la prop `dark` pour activer le thème sombre intégré :
 
 ```html
 <FlyqlEditor v-model="query" :columns="columns" :dark="isDark" />
 <FlyqlColumns v-model="expr" :columns="columns" :dark="isDark" />
 ```
 
-La prop `dark` applique la classe `flyql-dark` au panneau de suggestions, qui est teleporte vers `<body>` et ne peut pas heriter des conteneurs parents. Le champ de saisie de l'editeur continue d'heriter les variables CSS de ses ancetres normalement, donc les surcharges au niveau du conteneur fonctionnent toujours.
+La prop `dark` applique la classe `flyql-dark` au panneau de suggestions, qui est téléporté vers `<body>` et ne peut pas hériter des conteneurs parents. Le champ de saisie de l'éditeur continue d'hériter normalement des variables CSS de ses ancêtres, donc les surcharges au niveau du conteneur fonctionnent toujours.
 
-Alternativement, vous pouvez appliquer la classe `flyql-dark` a `<html>` ou `<body>`, ce qui atteindra a la fois l'editeur et le panneau teleporte via l'heritage des variables CSS :
+Vous pouvez aussi appliquer la classe `flyql-dark` à `<html>` ou `<body>`, ce qui atteindra à la fois l'éditeur et le panneau téléporté via l'héritage des variables CSS :
 
 ```javascript
 document.documentElement.classList.toggle('flyql-dark', isDark)
 ```
 
-## Theme personnalise
+## Thème personnalisé
 
-Surchargez des variables specifiques dans votre CSS :
+Surchargez des variables spécifiques dans votre CSS :
 
 ```css
 /* Custom brand theme */
@@ -107,9 +107,9 @@ Surchargez des variables specifiques dans votre CSS :
 }
 ```
 
-## Theming contextuel
+## Thème à portée limitée
 
-Appliquez un theme a une instance specifique de l'editeur en l'enveloppant dans un conteneur avec des surcharges :
+Appliquez un thème à une instance spécifique de l'éditeur en l'enveloppant dans un conteneur avec des surcharges :
 
 ```html
 <div class="my-editor-theme">
@@ -125,4 +125,4 @@ Appliquez un theme a une instance specifique de l'editeur en l'enveloppant dans 
 </style>
 ```
 
-Les proprietes personnalisees CSS se propagent en cascade, donc les surcharges sur n'importe quel ancetre s'appliquent a tous les composants FlyQL qu'il contient.
+Les propriétés personnalisées CSS se propagent en cascade, donc les surcharges sur n'importe quel ancêtre s'appliquent à tous les composants FlyQL qu'il contient.

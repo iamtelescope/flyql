@@ -3,6 +3,14 @@ title: Início Rápido Go
 description: Instalar e utilizar o FlyQL num projeto Go
 ---
 
+import { Code } from '@astrojs/starlight/components'
+import parseSnippet from '@snippets/go/getting_started/parse/main.go?raw'
+import generateSnippet from '@snippets/go/getting_started/generate_clickhouse/main.go?raw'
+import matchSnippet from '@snippets/go/getting_started/match/main.go?raw'
+import columnsSnippet from '@snippets/go/getting_started/columns/main.go?raw'
+import transformersSnippet from '@snippets/go/getting_started/transformers/main.go?raw'
+import parametersSnippet from '@snippets/go/getting_started/parameters/main.go?raw'
+
 ## Instalação
 
 ```bash
@@ -11,58 +19,17 @@ go get github.com/iamtelescope/flyql/golang
 
 ## Analisar uma Consulta
 
-```go
-package main
-
-import (
-	"fmt"
-	flyql "github.com/iamtelescope/flyql/golang"
-)
-
-func main() {
-	result, err := flyql.Parse("status = 200 and active")
-	if err != nil {
-		panic(err)
-	}
-	fmt.Printf("Parsed: %+v\n", result.Root)
-}
-```
+<Code code={parseSnippet.trim()} lang="go" />
 
 `Parse` devolve um `*ParseResult` com um nó `Root` que representa a AST.
 
 ## Gerar SQL
 
-Utilize um gerador para transformar a AST numa cláusula WHERE parametrizada. Cada dialeto de base de dados tem o seu próprio gerador com tipos de colunas específicos do dialeto.
+Utilize um gerador para transformar a AST numa cláusula WHERE. Cada dialeto de base de dados tem o seu próprio gerador com tipos de colunas específicos do dialeto.
 
 ### ClickHouse
 
-```go
-package main
-
-import (
-	"fmt"
-	flyql "github.com/iamtelescope/flyql/golang"
-	"github.com/iamtelescope/flyql/golang/generators/clickhouse"
-)
-
-func main() {
-	result, err := flyql.Parse("status >= 400 and host like 'prod%'")
-	if err != nil {
-		panic(err)
-	}
-
-	columns := map[string]*clickhouse.Column{
-		"status": clickhouse.NewColumn(clickhouse.ColumnDef{Name: "status", Type: "UInt32"}),
-		"host":   clickhouse.NewColumn(clickhouse.ColumnDef{Name: "host", Type: "String"}),
-	}
-
-	sql, err := clickhouse.ToSQLWhere(result.Root, columns)
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(sql)
-}
-```
+<Code code={generateSnippet.trim()} lang="go" />
 
 Os geradores PostgreSQL e StarRocks seguem o mesmo padrão — importe de `generators/postgresql` ou `generators/starrocks` em vez disso.
 
@@ -70,103 +37,21 @@ Os geradores PostgreSQL e StarRocks seguem o mesmo padrão — importe de `gener
 
 Avalie uma consulta contra um registo de dados sem gerar SQL:
 
-```go
-package main
-
-import (
-	"fmt"
-	"github.com/iamtelescope/flyql/golang/matcher"
-)
-
-func main() {
-	data := map[string]any{
-		"status": 200,
-		"active": true,
-		"host":   "prod-api-01",
-	}
-
-	matches, err := matcher.Match("status = 200 and active", data)
-	if err != nil {
-		panic(err)
-	}
-	fmt.Printf("Matches: %v\n", matches) // true
-}
-```
+<Code code={matchSnippet.trim()} lang="go" />
 
 ## Analisar Expressões de Colunas
 
 Analise uma expressão de colunas em dados estruturados com segmentos, transformadores e aliases.
 O segundo argumento é uma struct `Capabilities` que controla quais funcionalidades estão ativadas.
-Os transformadores estão desativados por predefinição.
+Os transformadores estão desativados por omissão.
 
-```go
-package main
-
-import (
-	"fmt"
-	"github.com/iamtelescope/flyql/golang/columns"
-)
-
-func main() {
-	// Analisar colunas básicas (transformadores desativados por predefinição)
-	parsed, err := columns.Parse("message, status", columns.Capabilities{})
-	if err != nil {
-		panic(err)
-	}
-	for _, col := range parsed {
-		fmt.Printf("%s (display: %q, segments: %v)\n", col.Name, col.DisplayName, col.Segments)
-	}
-
-	// Ativar transformadores via capabilities
-	caps := columns.Capabilities{Transformers: true}
-	withTransforms, err := columns.Parse("message|chars(25) as msg, status", caps)
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(withTransforms[0].Transformers)
-
-	// Ou serializar diretamente para JSON para respostas de API
-	jsonBytes, _ := columns.ParseToJSON("message, status|upper", caps)
-	fmt.Println(string(jsonBytes))
-}
-```
+<Code code={columnsSnippet.trim()} lang="go" />
 
 ## Consultas Parametrizadas
 
 Utilize marcadores `$name` e `$1` e depois resolva-os em tempo de execução com `BindParams()`:
 
-```go
-package main
-
-import (
-	"fmt"
-	flyql "github.com/iamtelescope/flyql/golang"
-	"github.com/iamtelescope/flyql/golang/generators/clickhouse"
-)
-
-func main() {
-	result, err := flyql.Parse("status = $code and env = $env")
-	if err != nil {
-		panic(err)
-	}
-
-	err = flyql.BindParams(result.Root, map[string]any{
-		"code": 200,
-		"env":  "prod",
-	})
-	if err != nil {
-		panic(err)
-	}
-
-	columns := map[string]*clickhouse.Column{
-		"status": clickhouse.NewColumn(clickhouse.ColumnDef{Name: "status", Type: "UInt32"}),
-		"env":    clickhouse.NewColumn(clickhouse.ColumnDef{Name: "env", Type: "String"}),
-	}
-
-	sql, _ := clickhouse.ToSQLWhere(result.Root, columns)
-	fmt.Println(sql)
-}
-```
+<Code code={parametersSnippet.trim()} lang="go" />
 
 Consulte [Parâmetros](/pt/syntax/parameters/) para a referência completa.
 
@@ -174,24 +59,7 @@ Consulte [Parâmetros](/pt/syntax/parameters/) para a referência completa.
 
 Analise uma consulta com transformadores e gere SQL:
 
-```go
-package main
-
-import (
-	"fmt"
-	flyql "github.com/iamtelescope/flyql/golang"
-	clickhousegen "github.com/iamtelescope/flyql/golang/generators/clickhouse"
-)
-
-func main() {
-	result, _ := flyql.Parse("message|upper = 'ERROR'")
-	columns := map[string]*clickhousegen.Column{
-		"message": clickhousegen.NewColumn(clickhousegen.ColumnDef{Name: "message", Type: "String"}),
-	}
-	sql, _ := clickhousegen.ToSQLWhere(result.Root, columns)
-	fmt.Println(sql) // equals(upper(message), 'ERROR')
-}
-```
+<Code code={transformersSnippet.trim()} lang="go" />
 
 Consulte [Transformadores](/pt/syntax/transformers/) para a referência completa da sintaxe.
 

@@ -5,7 +5,7 @@ description: The flyql.Type enum — the canonical, dialect-agnostic vocabulary 
 
 import { Tabs, TabItem } from '@astrojs/starlight/components'
 
-`flyql.Type` is the **single canonical vocabulary** for column and value types in flyql. Every transformer, validator, and SQL generator dispatches on this enum. Each language exposes the same 12 values with the same lowercase string identities, so JSON test fixtures and serialized columns are language-agnostic.
+`flyql.Type` is the **single canonical vocabulary** for column and value types in flyql. Every transformer, validator, and SQL generator dispatches on this enum. Each language exposes the same 13 values with the same lowercase string identities, so JSON test fixtures and serialized columns are language-agnostic.
 
 ## Inclusion criterion
 
@@ -17,7 +17,7 @@ A value belongs in the enum if **at least one** of the following holds:
 
 Speculative additions are explicitly avoided. If you encounter a real need for a new type, evaluate it against this criterion before proposing it.
 
-## The 12 values
+## The 13 values
 
 | Value | Purpose | Validator behavior | Generator dispatch | Raw DB types absorbed |
 |---|---|---|---|---|
@@ -25,7 +25,8 @@ Speculative additions are explicitly avoided. If you encounter a real need for a
 | **`Int`** | Integer numbers | Numeric ordering ops; rejects regex; IN-list numeric typing | Numeric-comparison SQL | int8/16/32/64/128/256, uint*, bigint, smallint, tinyint |
 | **`Float`** | Floating-point numbers | Numeric ordering ops; rejects regex | Numeric-comparison SQL | float, double, decimal, numeric, real |
 | **`Bool`** | Boolean values | Equality and truthy only; rejects ordering | Boolean SQL | bool, boolean |
-| **`Date`** | Point-in-time temporal values | Accepts temporal function calls (`ago()`, `now()`); accepts string literals coerced to dates | Temporal-comparison SQL with optional timezone | date, date32, datetime, datetime64, timestamp, year |
+| **`Date`** | Calendar day (year, month, day) with no time of day | Accepts temporal function calls (`ago()`, `today()`, `startOf()`) and ISO-8601 date strings; comparisons use day granularity | Temporal-comparison SQL at day granularity | date, date32 |
+| **`DateTime`** | Instant in time, with millisecond resolution | Accepts temporal function calls (`ago()`, `now()`) and ISO-8601 strings with a time and an optional timezone | Temporal-comparison SQL with optional timezone | datetime, datetime64, timestamp, timestamptz, year |
 | **`Duration`** | Interval/duration values | Accepts duration literals (`30m1s`, `1h`, `7d`); rejects string-only ops | *(no special dispatch yet — see note below)* | ClickHouse `Interval*`, PostgreSQL `interval` |
 | **`Array`** | Ordered collection of values | Accepts `has` operator; segmented key access uses **0-based** numeric indices | `col[idx]` element access | array, ClickHouse `Array(...)`, PG arrays |
 | **`Map`** | Key→value collection with dynamic keys | Segmented key access uses string keys | `col['key']` lookup | ClickHouse `Map(...)`, PostgreSQL `hstore` |
@@ -51,12 +52,13 @@ import (
 // Use the prefixed names from the top-level flyql package:
 col := flyql.NewColumn("host", flyql.TypeString)
 
-// All twelve values:
+// All thirteen values:
 flyql.TypeString
 flyql.TypeInt
 flyql.TypeFloat
 flyql.TypeBool
 flyql.TypeDate
+flyql.TypeDateTime
 flyql.TypeDuration
 flyql.TypeArray
 flyql.TypeMap
@@ -76,12 +78,13 @@ from flyql import Column, Type
 
 col = Column(name="host", column_type=Type.String)
 
-# All twelve values:
+# All thirteen values:
 Type.String
 Type.Int
 Type.Float
 Type.Bool
 Type.Date
+Type.DateTime
 Type.Duration
 Type.Array
 Type.Map
@@ -103,12 +106,13 @@ import { Column, Type } from 'flyql'
 
 const col = new Column('host', Type.String)
 
-// All twelve values:
+// All thirteen values:
 Type.String
 Type.Int
 Type.Float
 Type.Bool
 Type.Date
+Type.DateTime
 Type.Duration
 Type.Array
 Type.Map
@@ -160,7 +164,7 @@ See [Custom transformers — Any-input transformers](/advanced/custom-transforme
 
 ## Strict-mode parsing
 
-The `parseFlyQLType` helper (`flyql.ParseType` in Go, `flyql.parse_flyql_type` in Python, `parseFlyQLType` in JS) is **strict**: it raises an error for any string that is not one of the 11 valid lowercase tokens.
+The `parseFlyQLType` helper (`flyql.ParseType` in Go, `flyql.parse_flyql_type` in Python, `parseFlyQLType` in JS) is **strict**: it raises an error for any string that is not one of the 13 valid lowercase tokens.
 
 Strict mode is mandatory because lenient parsing would silently corrupt downstream consumers. The legacy `normalized_type` JSON key is detected and produces a targeted migration error pointing back to this page.
 

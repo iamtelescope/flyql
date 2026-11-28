@@ -1,11 +1,11 @@
 ---
 title: トークナイザー
-description: FlyQL 式を型付きトークンのフラットなリストに変換する — ハイライター、フォーマッター、エディターツールの共通プリミティブ
+description: FlyQL 式を型付きトークンのフラットなリストに変換する — ハイライター、フォーマッター、エディタツールの共通プリミティブ
 ---
 
 `tokenize()` は FlyQL 式を型付きトークンのフラットなリストに変換する純粋な関数です。これは、あらゆる FlyQL シンタックスハイライター、pretty-printer、フォーマッターが構築できる共通基盤です。3 言語すべてで提供され、バイト単位で同一のセマンティクスを持ちます。同じ入力は JavaScript、Python、Go で同じトークンを生成します。
 
-レンダリングをトークン単位で制御したい場合（ANSI コンソール出力、独自の HTML、エディターの装飾、トークン対応 linter など）に使います。HTML 文字列だけが必要なら、より高レベルな [`flyql/highlight`](/ja/getting-started/javascript/#利用できるサブパス-import)（JavaScript のみ）を使ってください。
+レンダリングをトークン単位で制御したい場合（ANSI コンソール出力、独自の HTML、エディタの装飾、トークン対応 linter など）に使います。HTML 文字列だけが必要なら、より高レベルな [`flyql/highlight`](/ja/getting-started/javascript/#利用できるサブパス-import)（JavaScript のみ）を使ってください。
 
 ## トークンの形
 
@@ -47,7 +47,7 @@ const tokens = tokenize("status=200 and region='us-east'")
 //   { text: "'us-east'", type: 'string',        start: 22, end: 31 },
 // ]
 
-// columns モード（JavaScript のみ）
+// Columns-mode tokens (JavaScript only)
 const columnTokens = tokenize('id as user_id', { mode: 'columns' })
 ```
 
@@ -60,7 +60,7 @@ tokens = tokenize("status=200 and region='us-east'")
 for t in tokens:
     print(t.text, t.type.value, t.start, t.end)
 
-# Python の Token は text, type, start, end を持つ frozen な dataclass です
+# Python Token is a frozen dataclass with fields: text, type, start, end
 ```
 
 Python では columns モードはサポートされておらず、`ValueError` を送出します。
@@ -77,7 +77,7 @@ import "github.com/iamtelescope/flyql/golang"
 
 tokens, err := flyql.Tokenize("status=200 and region='us-east'", "query")
 if err != nil {
-    // 未対応モードでは non-nil。"query" は決してエラーを返しません
+    // non-nil for unsupported modes; "query" never errors
 }
 for _, t := range tokens {
     fmt.Println(t.Text, t.Type, t.Start, t.End)
@@ -95,10 +95,10 @@ columns モードは non-nil エラー `columns mode is only available in the Ja
 | `flyqlKey` | `status`, `meta.region` | 演算子の左側のフィールド名 |
 | `flyqlOperator` | `=`, `!=`, `>=`, `and`, `or`, `not` | 比較演算子とブール演算子 |
 | `number` | `200`, `-42`, `3.14`, `1e5` | 数値リテラル（[標準的な数値規則](#標準的な数値規則)を参照） |
-| `string` | `'ok'`, `"hello"` | クオートされた文字列リテラル |
+| `string` | `'ok'`, `"hello"` | クォートされた文字列リテラル |
 | `flyqlBoolean` | `true`, `false` | 真偽値リテラル |
 | `flyqlNull` | `null` | null リテラル |
-| `flyqlColumn` | `alice`, `Infinity` | リテラルではない非クオート値 — カラム参照として扱う |
+| `flyqlColumn` | `alice`, `Infinity` | リテラルではないクォートなしの値 — カラム参照として扱う |
 | `flyqlPipe` | `\|` | transformer 区切りのパイプ |
 | `flyqlTransformer` | `upper`, `chars` | transformer 名 |
 | `flyqlArgument` | `25`（`chars(25)` 内） | transformer 引数 |
@@ -125,7 +125,7 @@ parser はまずすべての値の文字を `flyqlValue` として記録しま�
 
 ## 標準的な数値規則
 
-値トークンが `number` に分類されるのは、次の正規表現に完全に一致する場合のみです。
+値トークンが `number` に分類されるのは、次の regex に完全に一致する場合のみです。
 
 ```
 ^-?\d+(\.\d+)?([eE][+-]?\d+)?$
@@ -138,7 +138,7 @@ parser はまずすべての値の文字を `flyqlValue` として記録しま�
 - `0x1F` のような 16 進リテラル
 - `  42  ` のような空白付きの数値
 
-3 言語すべてが同じ正規表現を共有するため、`val=Infinity` は JavaScript、Python、Go で同じように tokenize されます。
+3 言語すべてが同じ regex を共有するため、`val=Infinity` は JavaScript、Python、Go で同じようにトークン化されます。
 
 ## 末尾の ERROR トークン
 
@@ -160,8 +160,8 @@ tokenize('x!y')
 ## 制限事項
 
 - **columns モードは JavaScript 専用。** 型付き文字出力を記録するのは JavaScript の columns parser のみで、Python と Go の columns parser は記録しません。そのため、これらの言語では `tokenize()` を columns モードに拡張できません。
-- **コードポイント単位のオフセット。** `start`/`end` はどの言語でも Unicode のコードポイント単位です。ASCII かどうかに関わらず、絵文字などの BMP 外の文字も含めて、1 文字につきオフセットがちょうど 1 進みます。どんな入力でも Python・Go・JavaScript で同じ値になり、バイト単位（Go）でも UTF-16 単位（JavaScript）でもありません。エディターの座標系が違う場合は、そちら側で変換してください。
-- **行・列番号はなし。** トークンは文字オフセットのみを公開します。エディター用に `(line, column)` が必要な場合は、`start` と元のテキストから計算してください。
+- **コードポイント単位のオフセット。** `start`/`end` はどの言語でも Unicode のコードポイント単位です。ASCII かどうかに関わらず、絵文字などの BMP 外の文字も含めて、1 文字につきオフセットがちょうど 1 進みます。どんな入力でも Python・Go・JavaScript で同じ値になり、バイト単位（Go）でも UTF-16 単位（JavaScript）でもありません。エディタの座標系が違う場合は、そちら側で変換してください。
+- **行番号・桁番号はなし。** トークンは文字オフセットのみを公開します。エディタ用に `(line, column)` が必要な場合は、`start` と元のテキストから計算してください。
 
 ## 関連
 

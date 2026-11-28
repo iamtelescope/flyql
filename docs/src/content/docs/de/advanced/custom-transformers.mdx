@@ -1,26 +1,27 @@
 ---
 title: Benutzerdefinierte Transformers
-description: Registriere domänenspezifische Transformer, um FlyQL mit eigenen Werttransformationen zu erweitern
+description: Registriere domänenspezifische Transformers, um FlyQL mit eigenen Werttransformationen zu erweitern
 ---
 
 import { Tabs, TabItem } from '@astrojs/starlight/components'
 
-Das Transformer-System von FlyQL ist erweiterbar. Du kannst benutzerdefinierte Transformer registrieren, die sich in Parsern, SQL-Generatoren, In-Memory-Matchern und der Editor-Autovervollständigung genauso verhalten wie eingebaute Transformer (`upper`, `lower`, `len`).
+Das Transformer-System von FlyQL ist erweiterbar. Du kannst benutzerdefinierte Transformers registrieren, die sich in Parsern, SQL-Generatoren, im In-Memory-Matcher und in der Autovervollständigung des Editors genauso verhalten wie die eingebauten (`upper`, `lower`, `len`).
 
 ## Transformer-Interface
 
-Jeder Transformer implementiert 6 Elemente:
+Jeder Transformer implementiert 7 Elemente:
 
 | Element | Typ | Beschreibung |
 |---------|-----|--------------|
 | `name` | string | Eindeutiger Bezeichner in Kleinbuchstaben (z. B. `"firstoctet"`) |
-| `inputType` | Type | Erwarteter Eingabetyp (`string`, `int`, `float`, `bool`, `array` oder `any` für einen Wildcard-Eingang, der jeden Upstream-Typ akzeptiert — siehe [Any-Input-Transformer](#any-input-transformer)) |
-| `outputType` | Type | Ausgabetyp nach der Transformation |
+| `description` | string | Einzeilige Beschreibung, die in den Vorschlägen des Editors angezeigt wird (Standard: leer; in Go muss die Methode implementiert werden) |
+| `inputType` | [`Type`](/de/advanced/column-types/) | Erwarteter Eingabetyp (`string`, `int`, `float`, `bool`, `array`) oder `any` für eine Wildcard-Eingabe, die jeden vorgelagerten Typ akzeptiert — siehe [Any-Input-Transformers](#any-input-transformers) |
+| `outputType` | [`Type`](/de/advanced/column-types/) | Ausgabetyp nach der Transformation |
 | `argSchema` | ArgSpec[] | Deklarierte Argumenttypen und -anzahl (Standard: leer = keine Argumente) |
 | `sql(dialect, columnRef, args)` | string | Erzeugt dialektspezifisches SQL, das die Spaltenreferenz umschließt |
 | `apply(value, args)` | any | Transformiert einen Laufzeitwert im Speicher |
 
-Die Methode `sql()` erhält den SQL-Dialektnamen (`"clickhouse"`, `"postgresql"`, `"starrocks"`), eine Zeichenkette mit der Spaltenreferenz und die geparste Argumentliste. Sie gibt einen SQL-Ausdruck zurück, der diese Referenz umschließt. Die Methode `apply()` erhält einen Laufzeitwert und die Argumentliste, und gibt den transformierten Wert zurück.
+Die Methode `sql()` erhält den SQL-Dialektnamen (`"clickhouse"`, `"postgresql"`, `"starrocks"`), einen String mit der Spaltenreferenz und die geparste Argumentliste. Sie gibt einen SQL-Ausdruck zurück, der diese Referenz umschließt. Die Methode `apply()` erhält einen Laufzeitwert und die Argumentliste und gibt den transformierten Wert zurück.
 
 ### ArgSpec
 
@@ -28,36 +29,37 @@ Jeder Eintrag in `argSchema` deklariert ein erwartetes Argument:
 
 | Feld | Typ | Standard | Beschreibung |
 |------|-----|----------|--------------|
-| `type` | Type | — | Erwarteter Argumenttyp (`string`, `int`, `float`, `bool`) |
+| `type` | [`Type`](/de/advanced/column-types/) | — | Erwarteter Argumenttyp (`string`, `int`, `float`, `bool`) |
 | `required` | boolean | `true` | Ob das Argument angegeben werden muss |
 
-Die Arität ergibt sich aus der Schema-Länge: Pflichtargumente müssen vorhanden sein, optionale Argumente am Ende können weggelassen werden. Transformer ohne Argumente (wie `upper`, `lower`, `len`) verwenden das leere Standard-Schema.
+Die Arität ergibt sich aus der Länge des Schemas: Pflichtargumente müssen vorhanden sein, optionale Argumente am Ende können weggelassen werden. Transformers ohne Argumente (wie `upper`, `lower`, `len`) erben das leere Standardschema.
 
 ## Registry-API
 
 | Methode | Beschreibung |
 |---------|--------------|
-| `defaultRegistry()` | Gibt eine neue Registry mit bereits geladenen eingebauten Transformern zurück |
-| `registry.register(transformer)` | Fügt einen benutzerdefinierten Transformer hinzu (Fehler, wenn der Name bereits registriert ist) |
-| `registry.get(name)` | Sucht einen Transformer per Name (liefert null/None/nil, wenn nicht gefunden) |
-| `registry.names()` | Listet alle registrierten Transformer-Namen auf |
+| `defaultRegistry()` | Gibt eine neue Registry zurück, in der die eingebauten Transformers bereits geladen sind |
+| `registry.register(transformer)` | Fügt einen benutzerdefinierten Transformer hinzu (löst einen Fehler aus, wenn der Name bereits registriert ist) |
+| `registry.get(name)` | Sucht einen Transformer anhand des Namens (gibt null/None/nil zurück, wenn er nicht gefunden wird) |
+| `registry.names()` | Listet die Namen aller registrierten Transformers auf |
 
-Das typische Muster: Standard-Registry holen, benutzerdefinierte Transformer registrieren, Registry an Generatoren und Matcher übergeben.
+Das Muster: Hole eine Standard-Registry, registriere deine benutzerdefinierten Transformers und übergib die Registry an Generatoren und Matcher.
 
 ## Python
 
-Definiere einen benutzerdefinierten Transformer, indem du `Transformer` erweiterst:
+Definiere einen benutzerdefinierten Transformer, indem du von `Transformer` ableitest:
 
 ```python
-from flyql.transformers import Transformer, Type, default_registry
+from flyql import Type
+from flyql.transformers import Transformer, default_registry
 
 class FirstOctetTransformer(Transformer):
     @property
     def name(self): return "firstoctet"
     @property
-    def input_type(self): return Type.STRING
+    def input_type(self): return Type.String
     @property
-    def output_type(self): return Type.INT
+    def output_type(self): return Type.Int
     def sql(self, dialect, column_ref, args=None):
         if dialect == "clickhouse":
             return f"toUInt8(splitByChar('.', {column_ref})[1])"
@@ -66,7 +68,7 @@ class FirstOctetTransformer(Transformer):
         return int(str(value).split('.')[0])
 ```
 
-Das Klassenattribut `arg_schema` hat den Standardwert `()` (keine Argumente). Um Argumente zu deklarieren, überschreiben Sie es mit einem Tupel von `ArgSpec`:
+Das Klassenattribut `arg_schema` hat den Standardwert `()` (keine Argumente). Um Argumente zu deklarieren, überschreibe es mit einem Tupel aus `ArgSpec`:
 
 ```python
 from typing import ClassVar, Tuple
@@ -74,8 +76,8 @@ from flyql.transformers.base import ArgSpec
 
 class SubstringTransformer(Transformer):
     arg_schema: ClassVar[Tuple[ArgSpec, ...]] = (
-        ArgSpec(type=Type.INT),                    # start (required)
-        ArgSpec(type=Type.INT, required=False),    # length (optional)
+        ArgSpec(type=Type.Int),                    # start (required)
+        ArgSpec(type=Type.Int, required=False),    # length (optional)
     )
     # ... name, input_type, output_type, sql, apply ...
 ```
@@ -92,7 +94,7 @@ registry.register(FirstOctetTransformer())
 result = parse("src_ip|firstoctet > 192")
 columns = {"src_ip": Column("src_ip", "text")}
 sql = to_sql_where(result.root, columns, registry=registry)
-# CAST(SPLIT_PART(src_ip, '.', 1) AS INTEGER) > 192
+# CAST(SPLIT_PART("src_ip", '.', 1) AS INTEGER) > 192
 ```
 
 Für In-Memory-Matching:
@@ -111,12 +113,13 @@ evaluator.evaluate(result.root, record)  # True (193 > 192)
 Definiere einen benutzerdefinierten Transformer, indem du `Transformer` erweiterst:
 
 ```javascript
-import { Transformer, Type, ArgSpec, defaultRegistry } from 'flyql/transformers'
+import { Type } from 'flyql'
+import { Transformer, ArgSpec, defaultRegistry } from 'flyql/transformers'
 
 class FirstOctetTransformer extends Transformer {
     get name() { return 'firstoctet' }
-    get inputType() { return Type.STRING }
-    get outputType() { return Type.INT }
+    get inputType() { return Type.String }
+    get outputType() { return Type.Int }
     sql(dialect, columnRef, args = []) {
         if (dialect === 'clickhouse') return `toUInt8(splitByChar('.', ${columnRef})[1])`
         return `CAST(SPLIT_PART(${columnRef}, '.', 1) AS INTEGER)`
@@ -125,14 +128,14 @@ class FirstOctetTransformer extends Transformer {
 }
 ```
 
-Der `argSchema` Getter hat den Standardwert `[]` (keine Argumente). Um Argumente zu deklarieren, überschreiben Sie ihn:
+Der Getter `argSchema` hat den Standardwert `[]` (keine Argumente). Um Argumente zu deklarieren, überschreibe ihn:
 
 ```javascript
 class SubstringTransformer extends Transformer {
     get argSchema() {
         return [
-            new ArgSpec(Type.INT, true),     // start (required)
-            new ArgSpec(Type.INT, false),    // length (optional)
+            new ArgSpec(Type.Int, true),     // start (required)
+            new ArgSpec(Type.Int, false),    // length (optional)
         ]
     }
     // ... name, inputType, outputType, sql, apply ...
@@ -151,7 +154,7 @@ registry.register(new FirstOctetTransformer())
 const result = parse("src_ip|firstoctet > 192")
 const columns = { src_ip: newColumn({ name: 'src_ip', type: 'text' }) }
 const sql = generateWhere(result.root, columns, registry)
-// CAST(SPLIT_PART(src_ip, '.', 1) AS INTEGER) > 192
+// CAST(SPLIT_PART("src_ip", '.', 1) AS INTEGER) > 192
 ```
 
 Für In-Memory-Matching:
@@ -162,7 +165,7 @@ import { match } from 'flyql/matcher'
 match("src_ip|firstoctet > 192", { src_ip: "193.0.0.1" }, registry) // true
 ```
 
-Für die Editor-Autovervollständigung erscheinen benutzerdefinierte Transformer neben den eingebauten:
+Für die Autovervollständigung des Editors — benutzerdefinierte Transformers erscheinen neben den eingebauten:
 
 ```javascript
 import { EditorEngine } from 'flyql-vue'
@@ -182,15 +185,17 @@ import (
     "fmt"
     "strconv"
     "strings"
+    "github.com/iamtelescope/flyql/golang/flyqltype"
     "github.com/iamtelescope/flyql/golang/transformers"
 )
 
 type FirstOctet struct{}
 
-func (f FirstOctet) Name() string               { return "firstoctet" }
-func (f FirstOctet) InputType() transformers.Type  { return transformers.TransformerTypeString }
-func (f FirstOctet) OutputType() transformers.Type { return transformers.TransformerTypeInt }
-func (f FirstOctet) ArgSchema() []transformers.ArgSpec        { return []transformers.ArgSpec{} }
+func (f FirstOctet) Name() string                      { return "firstoctet" }
+func (f FirstOctet) Description() string               { return "First octet of an IPv4 address" }
+func (f FirstOctet) InputType() flyqltype.Type         { return flyqltype.String }
+func (f FirstOctet) OutputType() flyqltype.Type        { return flyqltype.Int }
+func (f FirstOctet) ArgSchema() []transformers.ArgSpec { return []transformers.ArgSpec{} }
 func (f FirstOctet) SQL(dialect, colRef string, args []any) string {
     if dialect == "clickhouse" {
         return fmt.Sprintf("toUInt8(splitByChar('.', %s)[1])", colRef)
@@ -204,13 +209,13 @@ func (f FirstOctet) Apply(value interface{}, args []any) interface{} {
 }
 ```
 
-Um Argumente zu deklarieren, geben Sie `ArgSpec`-Einträge aus `ArgSchema()` zurück:
+Um Argumente zu deklarieren, gib `ArgSpec`-Einträge aus `ArgSchema()` zurück:
 
 ```go
 func (s Substring) ArgSchema() []transformers.ArgSpec {
     return []transformers.ArgSpec{
-        {Type: transformers.TransformerTypeInt, Required: true},   // start (required)
-        {Type: transformers.TransformerTypeInt, Required: false},  // length (optional)
+        {Type: flyqltype.Int, Required: true},   // start (required)
+        {Type: flyqltype.Int, Required: false},  // length (optional)
     }
 }
 ```
@@ -228,10 +233,10 @@ registry.Register(FirstOctet{})
 
 result, _ := flyql.Parse("src_ip|firstoctet > 192")
 columns := map[string]*postgresqlgen.Column{
-    "src_ip": postgresqlgen.NewColumn("src_ip", "text", nil),
+    "src_ip": postgresqlgen.NewColumn(postgresqlgen.ColumnDef{Name: "src_ip", Type: "text"}),
 }
 sql, _ := postgresqlgen.ToSQLWhere(result.Root, columns, registry)
-// CAST(SPLIT_PART(src_ip, '.', 1) AS INTEGER) > 192
+// CAST(SPLIT_PART("src_ip", '.', 1) AS INTEGER) > 192
 ```
 
 Für In-Memory-Matching:
@@ -243,15 +248,15 @@ matched, _ := matcher.Match("src_ip|firstoctet > 192", map[string]any{"src_ip": 
 // matched == true
 ```
 
-## Any-Input-Transformer
+## Any-Input-Transformers
 
-Ein Transformer kann `inputType = Type.Any` (String-Wert `"any"`) deklarieren, um jeden Upstream-Spalten- oder Transformer-Ausgabetyp zu akzeptieren. Der motivierende Anwendungsfall sind typunabhängige Operationen — zum Beispiel ein `type`-Transformer, der den Typnamen der Spalte zurückgibt, unabhängig davon, um welchen Typ es sich handelt.
+Ein Transformer kann `inputType = Type.Any` (String-Wert `"any"`) deklarieren, um jeden vorgelagerten Spaltentyp oder Ausgabetyp eines Transformers zu akzeptieren. Der motivierende Anwendungsfall sind typunabhängige Operationen — zum Beispiel ein `type`-Transformer, der den Typnamen der Spalte zurückgibt, unabhängig davon, um welchen Typ es sich handelt.
 
 Regeln:
 
-- `Any` ist **nur** auf `inputType` gültig. Das Deklarieren von `Any` als `outputType` oder auf einem beliebigen `ArgSpec.type` wird zur `register()`-Zeit mit einem gezielten Fehler abgelehnt. Jeder Transformer muss weiterhin einen konkreten Ausgabetyp deklarieren.
-- Wenn ein Any-Input-Transformer in einer Kette verwendet wird, wird die Eingabetyp-Gleichheitsprüfung für diesen Schritt übersprungen. Die Downstream-Striktheit bleibt erhalten — z. B. `col|accepts_any_returning_array|upper` schlägt weiterhin bei `upper` fehl, weil `array` keine gültige Eingabe für `upper` ist.
-- `parseFlyQLType("any")` löst einen Fehler aus: `any` ist kein gültiger Spalten- oder Werttyp.
+- `Any` ist **nur** für `inputType` gültig. Die Deklaration von `Any` als `outputType` oder in einem `ArgSpec.type` wird bei `register()` mit einem gezielten Fehler abgelehnt. Jeder Transformer muss weiterhin einen konkreten Ausgabetyp deklarieren.
+- Wenn ein Any-Input-Transformer in einer Kette verwendet wird, wird die Gleichheitsprüfung des Eingabetyps für diesen Schritt übersprungen. Die Strenge für nachgelagerte Schritte bleibt erhalten — der nächste Transformer in der Kette wird weiterhin gegen den konkreten `outputType` des Any-Input-Transformers geprüft. Zum Beispiel schlägt `col|accepts_any_returning_array|upper` weiterhin bei `upper` fehl, weil `array` keine gültige Eingabe für `upper` ist.
+- `parseFlyQLType("any")` löst einen Fehler aus: `any` ist kein gültiger Spalten- oder Werttyp. Es ist ausschließlich ein Sentinel für Transformer-Eingaben.
 
 <Tabs syncKey="lang">
 <TabItem label="Python">
@@ -264,9 +269,9 @@ class TypeTransformer(Transformer):
     @property
     def name(self): return "type"
     @property
-    def input_type(self): return Type.Any      # akzeptiert jeden Upstream-Typ
+    def input_type(self): return Type.Any      # accepts any upstream type
     @property
-    def output_type(self): return Type.String  # muss konkret sein
+    def output_type(self): return Type.String  # must be concrete
     def sql(self, dialect, column_ref, args=None):
         if dialect == "clickhouse":
             return f"toTypeName({column_ref})"
@@ -284,8 +289,8 @@ import { Transformer } from 'flyql/transformers'
 
 class TypeTransformer extends Transformer {
     get name() { return 'type' }
-    get inputType() { return Type.Any }         // akzeptiert jeden Upstream-Typ
-    get outputType() { return Type.String }     // muss konkret sein
+    get inputType() { return Type.Any }         // accepts any upstream type
+    get outputType() { return Type.String }     // must be concrete
     sql(dialect, columnRef) {
         if (dialect === 'clickhouse') return `toTypeName(${columnRef})`
         return `pg_typeof(${columnRef})::text`
@@ -311,8 +316,8 @@ type TypeTransformer struct{}
 
 func (TypeTransformer) Name() string                      { return "type" }
 func (TypeTransformer) Description() string               { return "" }
-func (TypeTransformer) InputType() flyqltype.Type         { return flyqltype.Any }     // Wildcard
-func (TypeTransformer) OutputType() flyqltype.Type        { return flyqltype.String }  // konkret
+func (TypeTransformer) InputType() flyqltype.Type         { return flyqltype.Any }     // wildcard
+func (TypeTransformer) OutputType() flyqltype.Type        { return flyqltype.String }  // concrete
 func (TypeTransformer) ArgSchema() []transformers.ArgSpec { return nil }
 func (TypeTransformer) SQL(dialect, columnRef string, args []any) string {
     if dialect == "clickhouse" {
@@ -333,19 +338,19 @@ func (TypeTransformer) Apply(value any, args []any) any {
 
 ## Typkompatibilität
 
-Benutzerdefinierte Transformer nehmen an derselben Typketten-Validierung teil wie eingebaute. Wenn du `field|firstoctet|upper` verkettst, erkennt das System, dass `firstoctet` einen `int` ausgibt, `upper` aber einen `string` als Eingabe benötigt.
+Benutzerdefinierte Transformers nehmen an derselben Validierung der Typkette teil wie die eingebauten. Wenn du `field|firstoctet|upper` verkettest, erkennt das System, dass `firstoctet` einen `int` ausgibt, `upper` aber einen `string` als Eingabe benötigt.
 
-Verfügbare Typen: siehe [`flyql.Type`](/advanced/column-types/). Die einzige Ausnahme ist `Any`, was ein Transformer-Input-Wildcard und kein gültiger Spalten- oder Werttyp ist.
+Verfügbare Typen: siehe [`flyql.Type`](/de/advanced/column-types/). Die einzige Ausnahme ist `Any`: eine Wildcard für Transformer-Eingaben und kein gültiger Spalten- oder Werttyp.
 
 ## Validierung mit `diagnose()`
 
-Die Funktion `diagnose()` durchläuft einen geparsten AST gegen ein Spaltenschema und eine Transformer-Registry und gibt positionierte `Diagnostic`-Einträge zurück, ohne Exceptions auszulösen. Sie prüft:
+Die Funktion `diagnose()` durchläuft einen geparsten AST gegen ein Spaltenschema und eine Transformer-Registry und gibt positionierte `Diagnostic`-Einträge zurück, ohne Exceptions zu werfen. Sie prüft:
 
 - **Unbekannte Spalte** — Basisschlüssel nicht in der Spaltenliste
 - **Unbekannter Transformer** — Transformer-Name nicht in der Registry
 - **Falsche Arität** — zu wenige oder zu viele Argumente gegenüber `argSchema`
-- **Falscher Argumenttyp** — Werttyp des Arguments stimmt nicht mit dem deklarierten `ArgSpec`-Typ überein (int-zu-float-Erweiterung ist erlaubt)
-- **Kettentyp-Konflikt** — Ausgabetyp eines Transformers stimmt nicht mit dem Eingabetyp des nächsten überein, oder der Spaltentyp stimmt nicht mit dem Eingabetyp des ersten Transformers überein
+- **Falscher Argumenttyp** — Werttyp des Arguments stimmt nicht mit dem deklarierten `ArgSpec`-Typ überein (die Erweiterung von int zu float ist erlaubt)
+- **Kettentyp-Konflikt** — Ausgabetyp eines Transformers stimmt nicht mit dem Eingabetyp des nächsten überein, oder der normalisierte Typ der Spalte stimmt nicht mit dem Eingabetyp des ersten Transformers überein
 
 Jede Diagnose enthält einen `range` (Quellposition), `message`, `severity` (`"error"`) und `code` (`"unknown_column"`, `"unknown_transformer"`, `"arg_count"`, `"arg_type"`, `"chain_type"`).
 
@@ -364,7 +369,7 @@ diags = diagnose(ast, columns)  # columns is a ColumnSchema
 import { parse, Column, ColumnSchema, Type, diagnose } from 'flyql'
 
 const ast = parse('hstt|upper=X').root
-const columns = ColumnSchema.fromColumns([new Column('host', false, Type.String)])
+const columns = ColumnSchema.fromColumns([new Column('host', Type.String)])
 const diags = diagnose(ast, columns)  // columns is a ColumnSchema
 // [Diagnostic { range: Range(0, 4), message: "column 'hstt' is not defined", severity: 'error', code: 'unknown_column' }]
 ```
@@ -383,11 +388,20 @@ diags := flyql.Diagnose(result.Root, schema, nil) // nil = default registry
 
 ## Sicherheit
 
-Die `sql()`-Methoden benutzerdefinierter Transformer erhalten nur Spaltenreferenzen aus dem Schema, niemals benutzerdefinierte Werte. Benutzerwerte werden vom Generator escaped bzw. parametrisiert. Damit bleibt die Injektionssicherheits-Garantie von FlyQL erhalten – benutzerdefiniertes SQL umschließt Spaltennamen, nicht Benutzereingaben.
+Die `sql()`-Methode eines benutzerdefinierten Transformers erhält zwei Arten von Eingaben:
+
+- **`columnRef`** — ein SQL-Fragment, das der Generator aus deinem Schema erzeugt hat. Es ist bereits quotiert. Setze es unverändert in dein SQL ein.
+- **`args`** — die Argumente des Transformers. Sie stammen aus dem Abfragetext und sind daher **nicht vertrauenswürdige Benutzereingaben**. Der Generator prüft nur die Anzahl der Argumente. Er escaped sie nicht und prüft auch ihre Typen nicht.
+
+Kodiere jedes Argument, bevor du es in den SQL-Text einsetzt:
+
+- Verwende für ein String-Argument den dialektabhängigen Literal-Encoder: `sql_string_literal(dialect, value)` (Python, `flyql.transformers`), `sqlStringLiteral(dialect, value)` (JavaScript, `flyql/transformers`) oder `transformers.SQLStringLiteral(dialect, value)` (Go). Schreibe kein eigenes Escaping für Anführungszeichen. PostgreSQL wertet ein Backslash-Escape nur in einem `E'...'`-Literal aus, daher schließt ein `\'` in einem einfachen `'...'`-Literal den String.
+- Stelle bei einem numerischen Argument sicher, dass der Wert eine Zahl ist (zum Beispiel mit `int(value)`), und formatiere ihn erst dann.
+
+Der eingebaute Transformer `split` verwendet denselben Encoder für sein Trennzeichen.
 
 ## Siehe auch
 
-- [Benutzerdefinierte Renderers](/advanced/custom-renderers/) — registriere
-  Post-Alias-Anzeige-Metadaten-Deskriptoren. Im Gegensatz zu Transformers
-  beeinflussen Renderers niemals das generierte SQL; sie beschreiben nur, wie
-  deine Anwendung einen Wert darstellen soll.
+- [Benutzerdefinierte Renderers](/de/advanced/custom-renderers/) — registriere Deskriptoren für Anzeige-Metadaten nach dem Alias.
+  Anders als Transformers beeinflussen Renderers niemals das generierte
+  SQL; sie beschreiben nur, wie deine Anwendung einen Wert darstellen soll.

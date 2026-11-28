@@ -65,34 +65,34 @@ multiIf(JSONType(data, 'user', 'name') = 'String',
 
 ## Map アクセス
 
-**FlyQL 入力:** <FlyqlCode code={`metadata.key1 = 'value1'`} inline />
-
 <SqlExamplesTable
     rows={mapAccess}
-    metaHeader="Dialect"
+    sqlHeader="生成される SQL"
+    metaHeader="方言"
     metaLabels={['ClickHouse', 'PostgreSQL', 'StarRocks']}
 />
 
-ClickHouse は Map アクセスに `equals()` / `notEquals()` を使います。PostgreSQL は hstore の `->` 演算子を使います。StarRocks は角括弧記法を直接使います。
+ClickHouse は Map アクセスに `equals()`/`notEquals()` 関数を使います。PostgreSQL は hstore の `->` 演算子を使います。StarRocks は角括弧記法を直接使います。
 
 ## Array アクセス
 
-**FlyQL 入力:** <FlyqlCode code={`tags.0 = 'first'`} inline />（FlyQL では 0 始まり）
+FlyQL の配列インデックスは一律に 0 始まりです。3 つの方言はいずれも SQL レイヤーで 1 始まりの配列を使うため、generator は flyql のインデックスに 1 を加えてから出力します。
 
 <SqlExamplesTable
     rows={arrayAccess}
-    metaHeader="Dialect"
+    sqlHeader="生成される SQL"
+    metaHeader="方言"
     metaLabels={['ClickHouse', 'PostgreSQL', 'StarRocks']}
 />
 
-FlyQL の配列インデックスはすべての方言で統一的に 0 始まりです。3 つのすべての方言は SQL レイヤーで 1 始まりの配列を使うため、ジェネレーターは flyql のインデックスに 1 を加えてから出力します。同じ FlyQL 式は方言ごとに異なる SQL 文字列を生成しますが（識別子のクォートや関数構文の違いによる）、同じ基底データに対しては同じ結果に評価されます。
+同じ FlyQL 式は方言ごとに異なる SQL 文字列を生成しますが（識別子のクォートや関数構文の違いによる）、同じ基底データに対しては同じ結果に評価されます。
 
 ## 出力形式
 
-generator は WHERE 句断片だけを返します。`WHERE` キーワードも、プレースホルダー形式のパラメータ化も行いません。すべての値はエスケープされたうえで直接埋め込まれます。
+generator は WHERE 句断片だけを返します。`WHERE` キーワードも、プレースホルダ形式のパラメータ化も行いません。すべての値はエスケープされたうえで直接埋め込まれます。
 
 ```
-message = 'hello' and count > 10
+message = 'hello' AND count > 10
 ```
 
 次のようにはなりません。

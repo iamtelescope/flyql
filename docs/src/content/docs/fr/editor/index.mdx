@@ -1,9 +1,9 @@
 ---
-title: Composant editeur
-description: Integrer l'editeur de requetes FlyQL dans votre application Vue 3
+title: Composant éditeur
+description: Intégrer l'éditeur de requêtes FlyQL dans votre application Vue 3
 ---
 
-L'editeur FlyQL est un composant Vue 3 qui fournit un champ de saisie de requetes pilot par le schema, avec autocompletion, coloration syntaxique et navigation au clavier.
+L'éditeur FlyQL est un composant Vue 3 publié sous la forme du paquet npm [`flyql-vue`](https://www.npmjs.com/package/flyql-vue). Il fournit un champ de saisie de requêtes piloté par le schéma, avec autocomplétion, coloration syntaxique et navigation au clavier.
 
 ## Configuration rapide
 
@@ -40,7 +40,7 @@ function onParseError(error) {
 </template>
 ```
 
-Cela affiche un champ de saisie avec des suggestions d'autocompletion pour les colonnes, des operateurs adaptes aux types et des operateurs booleens — le tout pilote par le schema `columns`.
+Cela affiche un champ de saisie avec des suggestions d'autocomplétion pour les colonnes, des opérateurs adaptés aux types et des opérateurs booléens — le tout piloté par le schéma `columns`.
 
 ## Installation
 
@@ -48,51 +48,51 @@ Cela affiche un champ de saisie avec des suggestions d'autocompletion pour les c
 npm install flyql-vue
 ```
 
-L'editeur necessite Vue 3 comme dependance pair :
+`flyql-vue` tire automatiquement le paquet principal `flyql` comme dépendance ordinaire, vous n'avez donc pas besoin de l'installer séparément. L'éditeur nécessite Vue 3 comme dépendance pair :
 
 ```bash
 npm install vue
 ```
 
-Importez depuis le sous-chemin `flyql-vue` :
+Importez depuis `flyql-vue` :
 
 ```javascript
 import { FlyqlEditor, FlyqlColumns } from 'flyql-vue'
 ```
 
-Les deux composants importent `flyql.css` en interne, qui fournit les variables de theme, les styles du panneau de suggestions et la coloration des tokens. Avec les bundlers standards (Vite, webpack, etc.), cela fonctionne automatiquement.
-
-Si votre configuration ne traite pas les imports CSS depuis JS, importez la feuille de styles manuellement :
+Les composants n'importent pas la feuille de styles automatiquement — importez `flyql.css` une fois dans le point d'entrée de votre application :
 
 ```javascript
 import 'flyql-vue/flyql.css'
 ```
 
+Elle fournit les variables de thème, les styles du panneau de suggestions et la coloration des tokens.
+
 ## Props
 
-| Prop | Type | Defaut | Description |
+| Prop | Type | Défaut | Description |
 |------|------|--------|-------------|
-| `modelValue` | `String` | `''` | Texte de la requete (v-model) |
-| `columns` | `Object` | `{}` | [Schema](/fr/editor/schema/) des colonnes |
+| `modelValue` | `String` | `''` | Texte de la requête (v-model) |
+| `columns` | `Object` | `{}` | [Schéma](/fr/editor/schema/) des colonnes |
 | `onAutocomplete` | `Function` | `null` | Callback asynchrone pour les valeurs |
-| `onKeyDiscovery` | `Function` | `null` | Callback de decouverte de cles distantes |
+| `onKeyDiscovery` | `Function` | `null` | Callback de découverte de clés distantes |
 | `placeholder` | `String` | `''` | Texte de remplacement |
 | `autofocus` | `Boolean` | `false` | Focus automatique au montage |
-| `debug` | `Boolean` | `false` | Journalisation de debogage |
-| `debounceMs` | `Number` | `300` | Delai de debounce (ms) pour les appels d'autocompletion asynchrones. Mettre a `0` pour desactiver |
-| `dark` | `Boolean` | `false` | Activer le theme sombre ([voir theming](/fr/editor/theming/)) |
+| `debug` | `Boolean` | `false` | Journalisation de débogage |
+| `debounceMs` | `Number` | `150` | Délai de debounce (ms) pour les appels d'autocomplétion asynchrones. Mettre à `0` pour désactiver |
+| `dark` | `Boolean` | `false` | Activer le thème sombre ([voir les thèmes](/fr/editor/theming/)) |
 | `label` | `String` | `''` | Texte affiché dans le champ, à gauche de la requête |
 | `icon` | `String \| Object \| Function \| Boolean` | `null` | Icône affichée avant le libellé : une chaîne est rendue comme texte, un composant tel quel, `false` la supprime |
 | `multiline` | `Boolean` | `true` | Autoriser la saisie multiligne. Avec `false`, les sauts de ligne deviennent des espaces et le champ reste sur une ligne |
-| `hasClear` | `Boolean` | `false` | Afficher un bouton d'effacement au bord droit ; il n'apparait que si le champ a une valeur |
+| `hasClear` | `Boolean` | `false` | Afficher un bouton d'effacement au bord de fin ; il n'apparaît que si le champ a une valeur |
 | `clearButtonLabel` | `String` | `'Clear'` | Nom accessible du bouton d'effacement |
-| `panelContainer` | `String \| Object` | `'body'` | Ou porter le panneau de suggestions : un selecteur ou un element. Par defaut `body` |
+| `panelContainer` | `String \| Object` | `'body'` | Où porter le panneau de suggestions : un sélecteur ou un élément. Par défaut `body` |
 
 **Signatures des callbacks :**
 - `onAutocomplete(key, value)` — retourne `Promise<{ items: string[], incomplete?: boolean }>`
 - `onKeyDiscovery(columnName, segments)` — retourne `Promise<Array<{ name, type?, hasChildren? }>>`
 
-Lorsque `incomplete` est `true` dans la reponse, l'editeur sait que la liste retournee est partielle et relancera la requete a la prochaine frappe. Les appels asynchrones sont debouncees (150ms par defaut) et les requetes en cours sont automatiquement annulees quand une nouvelle commence.
+Lorsque `incomplete` est `true` dans la réponse, l'éditeur sait que la liste retournée est partielle et relancera la requête à la prochaine frappe. Les appels asynchrones sont soumis à un debounce (150ms par défaut) et les requêtes en cours sont automatiquement annulées quand une nouvelle commence.
 
 ## Libellé et icône
 
@@ -118,19 +118,19 @@ Les slots `icon` et `label` ont priorité sur les props lorsque vous avez besoin
 </template>
 ```
 
-## Evenements
+## Événements
 
-| Evenement | Payload | Description |
+| Événement | Payload | Description |
 |-----------|---------|-------------|
-| `update:modelValue` | `string` | Le texte de la requete a change (v-model) |
-| `submit` | — | L'utilisateur a appuye sur Ctrl/Cmd+Entree |
-| `parse-error` | `string` | Message d'erreur d'analyse quand la requete est invalide |
-| `focus` | — | L'editeur a recu le focus |
-| `blur` | — | L'editeur a perdu le focus |
+| `update:modelValue` | `string` | Le texte de la requête a changé (v-model) |
+| `submit` | — | L'utilisateur a appuyé sur Ctrl/Cmd+Entrée |
+| `parse-error` | `string` | Message d'erreur d'analyse quand la requête est invalide |
+| `focus` | — | L'éditeur a reçu le focus |
+| `blur` | — | L'éditeur a perdu le focus |
 
-## Methodes exposees
+## Méthodes exposées
 
-Acces via une ref de template :
+Accès via une ref de template :
 
 ```vue
 <script setup>
@@ -151,15 +151,15 @@ function checkStatus() {
 </template>
 ```
 
-| Methode | Retour | Description |
+| Méthode | Retour | Description |
 |---------|--------|-------------|
-| `focus()` | — | Mettre le focus sur le champ de l'editeur |
-| `blur()` | — | Retirer le focus du champ de l'editeur |
-| `getQueryStatus()` | `{ valid: boolean, message: string }` | Valider la requete actuelle |
+| `focus()` | — | Mettre le focus sur le champ de l'éditeur |
+| `blur()` | — | Retirer le focus du champ de l'éditeur |
+| `getQueryStatus()` | `{ valid: boolean, message: string }` | Valider la requête actuelle |
 
-## Autocompletion asynchrone des valeurs
+## Autocomplétion asynchrone des valeurs
 
-Fournissez un callback `onAutocomplete` pour recuperer les suggestions de valeurs depuis votre API :
+Fournissez un callback `onAutocomplete` pour récupérer les suggestions de valeurs depuis votre API :
 
 ```vue
 <script setup>
@@ -184,26 +184,26 @@ async function onAutocomplete(key, value) {
 </template>
 ```
 
-Le callback recoit la `key` de la colonne et le prefixe de `value` actuel. Retournez `{ items: string[], incomplete?: boolean }`. Un indicateur de chargement apparait automatiquement apres 200ms.
+Le callback reçoit la `key` de la colonne et le préfixe de `value` actuel. Retournez `{ items: string[], incomplete?: boolean }`. Un indicateur de chargement apparaît automatiquement après 200ms.
 
-### Flux d'autocompletion avec etat
+### Flux d'autocomplétion avec état
 
-L'editeur utilise un flux d'autocompletion avec etat qui minimise les appels serveur :
+L'éditeur utilise un flux d'autocomplétion avec état qui minimise les appels serveur :
 
-- **Chargement initial** — Lors de l'entree dans le contexte de valeur (par ex., `service=`), l'editeur recupere immediatement sans debounce. Un spinner complet est affiche jusqu'a l'arrivee des resultats.
-- **Liste complete** (`incomplete: false`) — L'editeur stocke les elements retournes et bascule vers le filtrage cote client. Les frappes suivantes filtrent instantanement sans appels serveur, jusqu'a ce que l'utilisateur change de colonne.
-- **Liste incomplete** (`incomplete: true`) — L'editeur continue d'afficher les suggestions actuelles pendant qu'une nouvelle requete debouncee s'execute en arriere-plan. Un spinner en ligne apparait dans l'en-tete. Quand les nouveaux resultats arrivent, ils remplacent les suggestions actuelles.
+- **Chargement initial** — Lors de l'entrée dans le contexte de valeur (par ex. `service=`), l'éditeur lance la récupération immédiatement, sans debounce. Un spinner complet est affiché jusqu'à l'arrivée des résultats.
+- **Liste complète** (`incomplete: false`) — L'éditeur stocke les éléments retournés et bascule vers le filtrage côté client. Les frappes suivantes filtrent instantanément sans appels serveur, jusqu'à ce que l'utilisateur passe à une autre colonne.
+- **Liste incomplète** (`incomplete: true`) — L'éditeur continue d'afficher les suggestions actuelles pendant qu'une nouvelle récupération, soumise au debounce, s'exécute en arrière-plan. Un spinner en ligne apparaît dans l'en-tête. Quand les nouveaux résultats arrivent, ils remplacent les suggestions actuelles.
 
-Si le serveur retourne 0 elements, l'editeur affiche "No matching values". Pour le filtrage cote client d'une liste complete, un resultat vide n'affiche simplement aucune suggestion (l'utilisateur peut revenir en arriere pour en voir plus).
+Si le serveur retourne 0 élément, l'éditeur affiche « No matching values ». Pour le filtrage côté client d'une liste complète, un résultat vide n'affiche simplement aucune suggestion (l'utilisateur peut effacer des caractères pour en voir plus).
 
-Les colonnes avec `autocomplete: true` et des `values` statiques utilisent ces valeurs directement sans appeler le callback. Les colonnes avec `autocomplete: true` mais sans `values` declenchent le callback.
+Les colonnes avec `autocomplete: true` et des `values` statiques utilisent ces valeurs directement sans appeler le callback. Les colonnes avec `autocomplete: true` mais sans `values` déclenchent le callback.
 
 ## Raccourcis clavier
 
 | Touche | Action |
 |--------|--------|
-| Fleche Haut/Bas | Naviguer dans les suggestions |
-| Entree / Tab | Accepter la suggestion selectionnee |
-| Echap | Fermer les suggestions |
-| Ctrl/Cmd+Entree | Soumettre la requete (emet l'evenement `submit`) |
-| Shift+Entree | Inserer un saut de ligne (sauf si `multiline` vaut `false`) |
+| Flèche Haut/Bas | Naviguer dans les suggestions |
+| Entrée / Tab | Accepter la suggestion sélectionnée |
+| Échap | Fermer les suggestions |
+| Ctrl/Cmd+Entrée | Soumettre la requête (émet l'événement `submit`) |
+| Shift+Entrée | Insérer un saut de ligne (sauf si `multiline` vaut `false`) |

@@ -8,6 +8,7 @@ import SqlExamplesTable from '../../../../components/SqlExamplesTable.astro'
 import { rows as basicExamples } from '../../../../snippets/sql/clickhouse/basic-examples.js'
 import { rows as booleanOperators } from '../../../../snippets/sql/clickhouse/boolean-operators.js'
 import { rows as listMembership } from '../../../../snippets/sql/clickhouse/list-membership.js'
+import { rows as truthyChecks } from '../../../../snippets/sql/clickhouse/truthy-checks.js'
 import { rows as containment } from '../../../../snippets/sql/clickhouse/containment.js'
 import { rows as jsonNative } from '../../../../snippets/sql/clickhouse/json-native.js'
 import { rows as jsonString } from '../../../../snippets/sql/clickhouse/json-string.js'
@@ -17,26 +18,49 @@ import { rows as transformers } from '../../../../snippets/sql/clickhouse/transf
 
 ClickHouse-SQL verwendet unquotierte Spaltennamen, `match()` für Regex und `LIKE` für Wildcards.
 
+Ein Spaltenname bleibt nur dann unquotiert, wenn er ein einfacher ClickHouse-Bezeichner ist: ASCII-Buchstaben, ASCII-Ziffern und `_`, ohne Ziffer am Anfang. Alle anderen Namen werden in Backticks gesetzt, wobei ein enthaltener Backtick verdoppelt wird. Das gilt auch für einen Namen mit Nicht-ASCII-Buchstaben: Die Spalte `имя` wird als `` `имя` `` ausgegeben.
+
 ## Grundlegende Beispiele
 
-<SqlExamplesTable rows={basicExamples} />
+<SqlExamplesTable rows={basicExamples} sqlHeader="Generiertes SQL" />
 
 ## Boolesche Operatoren
 
-<SqlExamplesTable rows={booleanOperators} />
+<SqlExamplesTable rows={booleanOperators} sqlHeader="Generiertes SQL" />
 
 ## Listenzugehörigkeit
 
-<SqlExamplesTable rows={listMembership} />
+<SqlExamplesTable rows={listMembership} sqlHeader="Generiertes SQL" />
+
+## Truthy-Prüfungen
+
+Eine alleinstehende Spaltenreferenz (`active`, `not active`) erzeugt typabhängiges SQL — es gibt keinen einzelnen „ist truthy“-Ausdruck, weil je nach Spaltentyp etwas anderes als falsy gilt.
+
+<SqlExamplesTable
+    rows={truthyChecks}
+    sqlHeader="Generiertes SQL"
+    metaHeader="Spaltentyp"
+    metaLabels={['String', 'Int / Float', 'Bool', 'Date', 'String (negiert)']}
+/>
 
 ## Enthalten (`has` / `not has`)
 
-Der <FlyqlToken type="operator">has</FlyqlToken> Operator erzeugt je nach Spaltentyp unterschiedliches SQL:
+Der Operator <FlyqlToken type="operator">has</FlyqlToken> erzeugt je nach Spaltentyp unterschiedliches SQL:
 
 <SqlExamplesTable
     rows={containment}
+    sqlHeader="Generiertes SQL"
     metaHeader="Spaltentyp"
-    metaLabels={["String", "String (negiert)", "Array", "Array (negiert)", "Map", "Map (negiert)", "Natives JSON", "JSON-String"]}
+    metaLabels={[
+        'String',
+        'String (negiert)',
+        'Array',
+        'Array (negiert)',
+        'Map',
+        'Map (negiert)',
+        'Natives JSON',
+        'JSON-String',
+    ]}
 />
 
 ## JSON-Spalten
@@ -45,39 +69,38 @@ ClickHouse unterstützt zwei Typen von JSON-Spalten mit unterschiedlicher SQL-Au
 
 ### Nativer JSON-Typ
 
-Spalten des Typs `JSON` verwenden Punktnotation mit in Backticks gesetzten Segmenten:
+Spalten, die als `JSON` deklariert sind, verwenden Punktnotation mit in Backticks gesetzten Segmenten:
 
-<SqlExamplesTable rows={jsonNative} />
+<SqlExamplesTable rows={jsonNative} sqlHeader="Generiertes SQL" />
 
 ### JSON-String-Typ
 
-Spalten, die JSON als String speichern (z. B. Typ `String` mit JSON-Inhalt), verwenden `JSONExtract`-Funktionen, die zur Typprüfung in `multiIf` eingebettet sind:
+Spalten, die JSON als String speichern (deklariert mit dem synthetischen Rohtyp `jsonstring`), verwenden `JSONExtract`-Funktionen, die zur Typprüfung in `multiIf` eingebettet sind:
 
-<SqlExamplesTable rows={jsonString} />
+<SqlExamplesTable rows={jsonString} sqlHeader="Generiertes SQL" />
 
 ## Map-Spalten
 
-Map-Spalten verwenden Klammernotation mit den Funktionen `equals()` / `notEquals()`:
+Map-Spalten verwenden Klammernotation mit den Funktionen `equals()`/`notEquals()`:
 
-<SqlExamplesTable rows={mapColumns} />
+<SqlExamplesTable rows={mapColumns} sqlHeader="Generiertes SQL" />
 
 ## Array-Spalten
 
 FlyQL-Array-Indizes sind 0-basiert; der ClickHouse-Generator addiert beim Erzeugen des SQL 1, weil Arrays in ClickHouse auf der SQL-Ebene 1-basiert sind:
 
-<SqlExamplesTable rows={arrayColumns} />
+<SqlExamplesTable rows={arrayColumns} sqlHeader="Generiertes SQL" />
 
 ### Spaltenkonfiguration
 
-{/* TODO: native-speaker review */}
-Text/Varchar-Spalten mit JSON-Inhalt werden mit dem synthetischen Rohtyp `jsonstring` deklariert:
+Text-/Varchar-Spalten, deren Inhalt gültiges JSON ist, werden mit dem synthetischen Rohtyp `jsonstring` deklariert:
 
 ```go
 // Go
 columns := map[string]*clickhouse.Column{
     "message": clickhouse.NewColumn(clickhouse.ColumnDef{Name: "message", Type: "String"}),
-    "data":    clickhouse.NewColumn(clickhouse.ColumnDef{Name: "data", Type: "JSON"}),      // native JSON
-    "log":     clickhouse.NewColumn(clickhouse.ColumnDef{Name: "log", Type: "jsonstring"}),       // JSON string
+    "data":    clickhouse.NewColumn(clickhouse.ColumnDef{Name: "data", Type: "JSON"}),       // native JSON
+    "log":     clickhouse.NewColumn(clickhouse.ColumnDef{Name: "log", Type: "jsonstring"}),  // JSON-in-text
 }
 ```
 
@@ -85,8 +108,8 @@ columns := map[string]*clickhouse.Column{
 // JavaScript
 const columns = {
     message: newColumn({ name: "message", type: "String" }),
-    data:    newColumn({ name: "data", type: "JSON" }),      // native JSON
-    log:     newColumn({ name: "log", type: "jsonstring" }),       // JSON string
+    data:    newColumn({ name: "data", type: "JSON" }),        // native JSON
+    log:     newColumn({ name: "log", type: "jsonstring" }),    // JSON-in-text
 }
 ```
 
@@ -94,4 +117,4 @@ const columns = {
 
 Transformers erzeugen ClickHouse-spezifische Funktionsaufrufe:
 
-<SqlExamplesTable rows={transformers} />
+<SqlExamplesTable rows={transformers} sqlHeader="Generiertes SQL" />

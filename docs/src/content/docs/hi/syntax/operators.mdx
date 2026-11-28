@@ -41,17 +41,17 @@ FlyQL निम्नलिखित तुलना ऑपरेटर का �
 <FlyqlCode code={`name > 'm'`} />
 <FlyqlCode code={`path <= '/api/z'`} />
 
-## रीजेक्स मैचिंग
+## रेगेक्स मैचिंग
 
 | ऑपरेटर | नाम | उदाहरण |
 |----------|------|---------|
-| <FlyqlToken type="operator">{'~'}</FlyqlToken> | रीजेक्स मैच | <FlyqlCode code={`message ~ "error.*"`} inline /> |
-| <FlyqlToken type="operator">{'!~'}</FlyqlToken> | रीजेक्स मैच नहीं | <FlyqlCode code={`path !~ "^/health"`} inline /> |
+| <FlyqlToken type="operator">{'~'}</FlyqlToken> | रेगेक्स मैच | <FlyqlCode code={`message ~ "error.*"`} inline /> |
+| <FlyqlToken type="operator">{'!~'}</FlyqlToken> | रेगेक्स मैच नहीं | <FlyqlCode code={`path !~ "^/health"`} inline /> |
 
 <FlyqlCode code={`message ~ "timeout|connection refused"`} />
 <FlyqlCode code={`host !~ "^test-.*"`} />
 
-रीजेक्स पैटर्न लक्ष्य डेटाबेस या रनटाइम के सिंटैक्स का पालन करते हैं। रीजेक्स फ़्लैग और विवरण के लिए [पैटर्न मैचिंग](/hi/syntax/pattern-matching/) देखें।
+रेगेक्स पैटर्न लक्ष्य डेटाबेस या रनटाइम के सिंटैक्स का पालन करते हैं। रेगेक्स फ़्लैग और विवरण के लिए [पैटर्न मैचिंग](/hi/syntax/pattern-matching/) देखें।
 
 :::note
 `~` और `!~` ऑपरेटर टेम्पोरल फ़ंक्शन मानों (जैसे `ago(1h)`, `now()`) के साथ उपयोग नहीं किए जा सकते। ऐसा करने पर पार्स त्रुटि होती है। इसी प्रकार, `in`, `has`, `like`, और `ilike` ऑपरेटर भी फ़ंक्शन मानों के साथ संगत नहीं हैं।
@@ -118,8 +118,8 @@ SQL-शैली पैटर्न मैचिंग दो वाइल्ड
 | <FlyqlToken type="operator">{'>='}</FlyqlToken> | बड़ा या बराबर | <FlyqlCode code={`count >= 10`} inline /> |
 | <FlyqlToken type="operator">{'<'}</FlyqlToken> | से छोटा | <FlyqlCode code={`count < 100`} inline /> |
 | <FlyqlToken type="operator">{'<='}</FlyqlToken> | छोटा या बराबर | <FlyqlCode code={`count <= 100`} inline /> |
-| <FlyqlToken type="operator">{'~'}</FlyqlToken> | रीजेक्स मैच | <FlyqlCode code={`msg ~ "err.*"`} inline /> |
-| <FlyqlToken type="operator">{'!~'}</FlyqlToken> | रीजेक्स मैच नहीं | <FlyqlCode code={`msg !~ "^ok"`} inline /> |
+| <FlyqlToken type="operator">{'~'}</FlyqlToken> | रेगेक्स मैच | <FlyqlCode code={`msg ~ "err.*"`} inline /> |
+| <FlyqlToken type="operator">{'!~'}</FlyqlToken> | रेगेक्स मैच नहीं | <FlyqlCode code={`msg !~ "^ok"`} inline /> |
 | <FlyqlToken type="operator">in</FlyqlToken> | सूची में | <FlyqlCode code={`s in [1, 2]`} inline /> |
 | <FlyqlToken type="operator">not in</FlyqlToken> | सूची में नहीं | <FlyqlCode code={`s not in [3]`} inline /> |
 | <FlyqlToken type="operator">has</FlyqlToken> | शामिल है | <FlyqlCode code={`msg has 'err'`} inline /> |

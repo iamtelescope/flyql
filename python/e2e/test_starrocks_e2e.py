@@ -171,6 +171,11 @@ def load_test_cases() -> list[dict[str, Any]]:
     return [tc for tc in data["tests"] if "starrocks" in tc["databases"]]
 
 
+def load_error_test_cases() -> list[dict[str, Any]]:
+    data = load_json(TEST_DATA_DIR / "error_test_cases.json")
+    return [tc for tc in data["tests"] if "starrocks" in tc["databases"]]
+
+
 def load_join_test_cases() -> list[dict[str, Any]]:
     data = load_json(TEST_DATA_DIR / "join_test_cases.json")
     return [tc for tc in data["tests"] if "starrocks" in tc["databases"]]
@@ -252,6 +257,75 @@ def test_starrocks_where(
         result["error"] = str(e)
         _results.append(result)
         raise
+
+
+@pytest.mark.parametrize(
+    "name,flyql,expected_error",
+    [
+        (tc["name"], tc["flyql"], tc["expected_error_contains"])
+        for tc in load_error_test_cases()
+    ],
+    ids=[tc["name"] for tc in load_error_test_cases()],
+)
+def test_starrocks_where_error(
+    sr_available: bool,
+    columns: dict[str, Column],
+    name: str,
+    flyql: str,
+    expected_error: str,
+) -> None:
+    """The database must reject the generated SQL. A query that succeeds is a
+    failure: it means that the input was read as SQL."""
+    result: dict[str, Any] = {
+        "kind": "where_error",
+        "database": "starrocks",
+        "name": name,
+        "flyql": flyql,
+        "sql": "",
+        "expected_error": expected_error,
+        "database_error": "",
+        "returned_ids": [],
+        "passed": False,
+        "error": "",
+    }
+
+    if not sr_available:
+        result["error"] = "StarRocks not available"
+        _results.append(result)
+        pytest.skip("StarRocks not available")
+        return
+
+    try:
+        parsed = parse(flyql)
+        sql_where = to_sql_where(parsed.root, columns)
+        result["sql"] = sql_where
+    except Exception as e:
+        result["error"] = f"generate SQL: {e}"
+        _results.append(result)
+        raise
+
+    query = f"SELECT id FROM flyql_e2e_test WHERE {sql_where} ORDER BY id"
+    try:
+        rows = sr_query(query)
+    except RuntimeError as e:
+        result["database_error"] = str(e)
+    else:
+        result["returned_ids"] = [int(r["id"]) for r in rows]
+        result["error"] = (
+            f"query succeeded and returned ids {result['returned_ids']}, "
+            f"expected a database error with {expected_error!r}"
+        )
+        _results.append(result)
+        pytest.fail(result["error"])
+
+    result["passed"] = expected_error.lower() in result["database_error"].lower()
+    if not result["passed"]:
+        result["error"] = (
+            f"database error does not contain {expected_error!r}: "
+            f"{result['database_error']}"
+        )
+    _results.append(result)
+    assert result["passed"], result["error"]
 
 
 @pytest.mark.parametrize(

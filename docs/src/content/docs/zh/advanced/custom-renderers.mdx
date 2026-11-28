@@ -4,23 +4,31 @@ description: 为你的应用注册渲染器定义和校验钩子
 ---
 
 :::note
-渲染器不会在 flyql 内部执行——你的应用负责解释 `parsed_column.renderers` 并渲染值。
+渲染器不会在 flyql 内部执行——
+你的应用负责解释 `parsed_column.renderers` 并渲染值。
 :::
 
 :::note
-`metadata` 是自由格式的、由开发者定义的。flyql 核心和编辑器不会读取其中的任何特定键。如果你需要标准化字段，请在你的应用中定义，并与你注册的渲染器一起记录在文档中。
+`metadata` 是自由格式的，由开发者定义。flyql 核心和编辑器不会读取其中的任何特定键。
+如果你需要标准化的字段，请在你自己的应用中定义，
+并与你注册的渲染器一起写入文档。
 :::
 
-语法和语义请参见[渲染器语法页面](/syntax/renderers/)。本页介绍用于将你自己的渲染器添加到校验器和编辑器的注册 API。
+语法和语义请参见[渲染器语法页面](/zh/syntax/renderers/)。
+本页介绍注册 API，
+用于把你自己的渲染器添加到校验器和编辑器中。
 
 ## Renderer 接口
 
-一个 `Renderer` 声明：
+`Renderer` 声明以下内容：
 
 - **`name`** — 用户在别名管道符之后输入的标识符
-- **`arg_schema`** — 由 `ArgSpec(type, required)` 条目组成的元组，驱动参数数量和参数类型校验
-- **`metadata`** — 用于应用的可选自由格式 dict/map/object；flyql 不会检查其内容
-- **`diagnose(args, parsed_column)`** — 可选的逐渲染器钩子，返回 `Diagnostic[]` 用于自定义校验
+- **`arg_schema`** — 由 `ArgSpec(type, required)` 条目组成的元组，
+  驱动参数数量和参数类型的校验
+- **`metadata`** — 可选的自由格式 dict/map/object，供应用使用；
+  flyql 从不检查其内容
+- **`diagnose(args, parsed_column)`** — 可选的逐渲染器钩子，
+  返回 `Diagnostic[]`，用于自定义校验
 
 ## Python 示例
 
@@ -60,13 +68,14 @@ registry.register(HrefRenderer())
 cols = parse('url as link|href("/users/{{value}}")',
              capabilities={"transformers": True, "renderers": True})
 
-# ...然后使用两个注册器运行校验器：
+# ...then run the validator with both registries:
 diags = diagnose(cols, schema, renderer_registry=registry)
 ```
 
-## 注册器级别的链式钩子
+## 注册器级别的链钩子
 
-对于链级别的规则（例如"禁止 `href` 出现在 `truncate` 之后"），使用 `set_diagnose`：
+对于链级别的规则（例如“禁止 `href` 出现在 `truncate` 之后”），
+请使用 `set_diagnose`：
 
 ```python
 def chain_rule(parsed_column, chain):
@@ -84,7 +93,8 @@ def chain_rule(parsed_column, chain):
 registry.set_diagnose(chain_rule)
 ```
 
-链式钩子在逐渲染器 `diagnose` 钩子之后运行，也在内置的未知名称/参数数量/参数类型检查之后运行。
+链钩子在逐渲染器的 `diagnose` 钩子之后运行，
+也在内置的未知名称/参数数量/参数类型检查之后运行。
 
 ## Go 示例
 
@@ -144,7 +154,9 @@ const diags = diagnose(cols, schema, null, registry)
 
 ## 接入 flyql-vue 编辑器
 
-`FlyqlColumns` Vue 组件接受一个 `rendererRegistry` prop。提供该 prop 后，编辑器会启用后置别名渲染器解析、发出渲染器建议并展示渲染器诊断信息：
+`FlyqlColumns` Vue 组件接受 `rendererRegistry` prop。
+提供该 prop 后，编辑器会启用别名之后的渲染器解析，给出渲染器建议，
+并显示渲染器诊断：
 
 ```vue
 <template>
@@ -157,9 +169,13 @@ const diags = diagnose(cols, schema, null, registry)
 </template>
 ```
 
-当 `rendererRegistry` 被省略或为 `null` 时，渲染器解析会完全禁用——用户输入后置别名 `|` 时会看到解析器级别的拒绝，而不是每次按键都出现 `unknown_renderer` 诊断信息。完整的 prop 参考请参见 [Columns Component](/editor/columns-component/)。
+当 `rendererRegistry` 被省略或为 `null` 时，渲染器解析会被完全禁用——
+用户输入别名之后的 `|` 时会看到解析器级别的拒绝，
+而不是每次按键都出现 `unknown_renderer` 诊断。
+完整的 prop 参考请参见[列组件](/zh/editor/columns-component/)。
 
-## 另见
+## 参见
 
-- [渲染器语法](/syntax/renderers/) — 语法和语义
-- [自定义转换器](/advanced/custom-transformers/) — 转换器姊妹系统的注册 API
+- [渲染器语法](/zh/syntax/renderers/) — 语法和语义
+- [自定义转换器](/zh/advanced/custom-transformers/) —
+  同类的转换器系统的注册 API

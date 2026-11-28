@@ -3,6 +3,14 @@ title: Быстрый старт с Python
 description: Установка и использование FlyQL в проекте на Python
 ---
 
+import { Code } from '@astrojs/starlight/components'
+import parseSnippet from '@snippets/python/getting_started/parse.py?raw'
+import generateSnippet from '@snippets/python/getting_started/generate_clickhouse.py?raw'
+import matchSnippet from '@snippets/python/getting_started/match.py?raw'
+import columnsSnippet from '@snippets/python/getting_started/columns.py?raw'
+import transformersSnippet from '@snippets/python/getting_started/transformers.py?raw'
+import parametersSnippet from '@snippets/python/getting_started/parameters.py?raw'
+
 ## Установка
 
 FlyQL для Python доступен в PyPI:
@@ -11,122 +19,54 @@ FlyQL для Python доступен в PyPI:
 pip install flyql
 ```
 
-Будет установлен пакет `flyql` и его зависимость `google-re2`.
+Будет установлен пакет `flyql` вместе с его зависимостью `google-re2`.
 
 **Требования:** Python 3.10+
 
 ## Разбор запроса
 
-```python
-from flyql import parse
+<Code code={parseSnippet.trim()} lang="python" />
 
-result = parse("status = 200 and active")
-print(result.root)
-```
-
-`parse()` возвращает объект результата с корневым узлом. При неверном вводе возбуждается `ParserError`.
+`parse()` возвращает объект `ParseResult` с узлом `root`, который представляет AST. При неверном вводе возбуждается `ParserError`.
 
 ## Генерация SQL
 
-С помощью генератора AST превращается в SQL-фрагмент `WHERE`. У каждого диалекта свой генератор.
+С помощью генератора можно превратить AST во фрагмент WHERE. У каждого диалекта базы данных свой генератор.
 
 ### ClickHouse
 
-```python
-from flyql import parse
-from flyql.generators.clickhouse.generator import to_sql_where
-from flyql.generators.clickhouse.column import Column
+<Code code={generateSnippet.trim()} lang="python" />
 
-result = parse("status >= 400 and host like 'prod%'")
-
-columns = {
-    "status": Column("status", False, "UInt32"),
-    "host": Column("host", False, "String"),
-}
-
-sql = to_sql_where(result.root, columns)
-print(sql)
-```
-
-Для PostgreSQL и StarRocks паттерн тот же, меняется только путь импорта.
+Генераторы для PostgreSQL и StarRocks используются по тому же шаблону — достаточно импортировать их из `flyql.generators.postgresql` или `flyql.generators.starrocks`.
 
 ## Сопоставление в памяти
 
-```python
-from flyql import parse
-from flyql.matcher import Evaluator, Record
+Запрос можно вычислить для записи данных без генерации SQL. В Python нет вспомогательной функции верхнего уровня `match(query, data)` (в Go и JavaScript она есть) — используйте `Evaluator` напрямую:
 
+<Code code={matchSnippet.trim()} lang="python" />
 
-result = parse("status = 200 and active")
+## Разбор выражений колонок
 
-data = {
-    "status": 200,
-    "active": True,
-    "host": "prod-api-01",
-}
+Выражение колонок можно разобрать в структурированные данные с сегментами, трансформерами и алиасами:
 
-evaluator = Evaluator()
-matches = evaluator.evaluate(result.root, Record(data))
-print(f"Matches: {matches}")  # True
-```
-
-## Разбор выражений списка колонок
-
-```python
-from flyql.columns import parse, parse_to_json
-
-parsed = parse("message, status")
-for col in parsed:
-    print(f"{col.name} (display: {col.display_name!r}, segments: {col.segments})")
-
-with_transforms = parse("message|chars(25) as msg, status", capabilities={"transformers": True})
-
-json_str = parse_to_json("message, status|upper", capabilities={"transformers": True})
-print(json_str)
-```
+<Code code={columnsSnippet.trim()} lang="python" />
 
 ## Параметризованные запросы
 
 Используйте плейсхолдеры `$name` и `$1`, а затем разрешайте их во время выполнения с помощью `bind_params()`:
 
-```python
-from flyql import parse, bind_params
-from flyql.generators.clickhouse.generator import to_sql_where
-from flyql.generators.clickhouse.column import Column
-
-# Парсим запрос с плейсхолдерами параметров
-result = parse("status = $code and env in [$env, 'staging']")
-
-# Связываем конкретные значения с параметрами
-bind_params(result.root, {"code": 200, "env": "prod"})
-
-# Генерируем SQL
-columns = {
-    "status": Column("status", False, "Int32"),
-    "env": Column("env", False, "String"),
-}
-sql = to_sql_where(result.root, columns)
-print(sql)
-```
+<Code code={parametersSnippet.trim()} lang="python" />
 
 Полный справочник см. в разделе [Параметры](/ru/syntax/parameters/).
 
-## Запросы с трансформерами
+## Трансформеры в запросах
 
-```python
-from flyql import parse
-from flyql.generators.clickhouse.generator import to_sql_where, Column
+Разбор запроса с трансформерами и генерация SQL:
 
-result = parse("message|upper = 'ERROR'")
+<Code code={transformersSnippet.trim()} lang="python" />
 
-columns = {"message": Column("message", False, "String")}
-sql = to_sql_where(result.root, columns)
-print(sql)  # equals(upper(message), 'ERROR')
-```
-
-Полный синтаксис см. в разделе [Трансформеры](/ru/syntax/transformers/).
+Полный справочник по синтаксису см. в разделе [Трансформеры](/ru/syntax/transformers/).
 
 ## Что дальше
 
-- [Справочник по синтаксису](/ru/syntax/)
-- [Диалекты SQL](/ru/sql/)
+- [Справочник по синтаксису](/ru/syntax/) — все операторы, булева логика, шаблоны и многое другое

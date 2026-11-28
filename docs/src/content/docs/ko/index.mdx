@@ -8,9 +8,9 @@ import FlyqlQuickExampleTable from '../../../components/FlyqlQuickExampleTable.a
 import TechLabel from '../../../components/TechLabel.astro'
 import { flyqlVersion, landingIntroQuery, landingQuickExampleQuery } from '../../../data/flyql-examples'
 
-**FlyQL** 프로젝트 문서에 오신 것을 환영합니다. 현재 버전: **{flyqlVersion}** ([변경 이력](/ko/changelog)).
+**FlyQL** 프로젝트 문서에 오신 것을 환영합니다. 현재 버전: **{flyqlVersion}** ([변경 로그](/ko/changelog)).
 
-FlyQL은 데이터를 필터링하기 위해 설계된 가볍고 읽기 쉬운 쿼리 언어입니다. **ClickHouse**, **PostgreSQL**, **StarRocks** 전반에서 인젝션에 안전한 파라미터화 SQL로 변환되며, **Go**, **Python**, **JavaScript**의 완전한 구현을 제공합니다. 쿼리를 한 번 작성하면 FlyQL이 데이터베이스에 맞는 SQL을 생성하거나, 데이터 레코드에 대해 메모리에서 직접 평가합니다.
+FlyQL은 데이터를 필터링하기 위해 설계된 가볍고 읽기 쉬운 쿼리 언어입니다. **ClickHouse**, **PostgreSQL**, **StarRocks** 전반에서 인젝션에 안전한 SQL로 변환되며, **Go**, **Python**, **JavaScript**의 완전한 구현을 제공합니다. 쿼리를 한 번 작성하면 FlyQL이 데이터베이스에 맞는 SQL을 생성하거나, 데이터 레코드에 대해 메모리에서 직접 평가합니다.
 
 <FlyqlCode code={landingIntroQuery} />
 
@@ -18,11 +18,11 @@ FlyQL은 데이터를 필터링하기 위해 설계된 가볍고 읽기 쉬운 �
 
 ## 주요 기능
 
-- **설계 자체로 인젝션 방지**: 문법상 서브쿼리, `JOIN`, `UNION`, DDL을 표현할 수 없습니다. 보안은 방어 로직이 아니라 구조 자체로 보장됩니다. 생성되는 SQL은 모두 파라미터화된 값을 사용합니다.
-- **여러 SQL 방언 지원**: 하나의 쿼리 언어로 방언별 출력을 생성합니다. FlyQL은 JSON 경로, Map 접근, Array 처리 등 타입 특성을 올바르게 반영하여 ClickHouse, PostgreSQL, StarRocks용 SQL을 생성합니다.
-- **다중 언어 지원**: Go, Python, JavaScript에 완전한 구현이 제공됩니다. 프런트엔드에서 parse하고, 백엔드에서 validate하고, 어디서든 SQL을 생성할 수 있으며, 같은 쿼리는 같은 결과를 냅니다.
-- **파라미터화된 쿼리**: 런타임에 `bindParams()`로 해석되는 `$name` 및 `$1` placeholder를 지원합니다. 쿼리를 한 번 템플릿화한 후 값을 안전하게 바인딩할 수 있으며, 문자열 연결이나 수동 이스케이프가 필요 없습니다.
-- **최소 의존성**: Go와 JavaScript 구현은 외부 의존성 없는 수작업 상태 머신 parser를 사용합니다. Python은 RE2 기반 안전한 regex 매칭을 위해 `google-re2`가 필요합니다. 통합이 간단하고 충돌할 요소가 없습니다.
+- **설계 자체로 인젝션 방지** — 구문상 서브쿼리, JOIN, UNION, DDL을 표현할 수 없습니다. 보안은 방어 로직이 아니라 구조 자체로 보장됩니다. 생성되는 SQL에서 모든 값은 이스케이프됩니다.
+- **여러 SQL 방언 지원** — 하나의 쿼리 언어로 방언별 출력을 생성합니다. JSON 경로, Map 접근, Array 처리 등 타입 특성을 올바르게 반영하여 ClickHouse, PostgreSQL, StarRocks용 SQL을 생성합니다.
+- **다중 언어 지원** — Go, Python, JavaScript에 완전한 구현이 제공됩니다. 프런트엔드에서 파싱하고, 백엔드에서 검증하고, 어디서든 SQL을 생성할 수 있습니다. 같은 쿼리는 같은 결과를 냅니다.
+- **파라미터화된 쿼리** — 런타임에 `bindParams()`로 값이 채워지는 `$name`과 `$1` placeholder를 지원합니다. 쿼리를 한 번 템플릿으로 만들어 두고 나중에 값을 안전하게 바인딩할 수 있으며, 문자열 연결이나 수동 이스케이프가 필요 없습니다.
+- **최소 의존성** — Go와 JavaScript 구현은 외부 의존성이 전혀 없는, 직접 작성한 상태 머신 파서를 사용합니다. Python은 RE2 기반의 안전한 regex 매칭을 위해 `google-re2`를 가져옵니다. 통합이 간단하고 충돌할 요소가 없습니다.
 
 ## 빠른 예제
 
@@ -32,27 +32,27 @@ FlyQL은 데이터를 필터링하기 위해 설계된 가볍고 읽기 쉬운 �
   componentHeader="구성 요소"
   meaningHeader="의미"
   meanings={{
-    service: '`service` 필드는 `"api"`가 아님',
-    status: '`status`가 400 이상임',
-    level: '`level` 필드가 `"error"`와 같음',
-    message: '`message`가 regex 패턴과 일치함',
-    boolean: '불리언 로직, 왼쪽에서 오른쪽으로 평가',
+    service: 'service 필드가 "api"가 아님',
+    status: 'status가 400 이상임',
+    level: 'level 필드가 "error"와 같음',
+    message: 'message가 regex 패턴과 일치함',
+    boolean: '불리언 로직, 표준 우선순위 (not > and > or)',
     grouping: '명시적 그룹화',
   }}
 />
 
 ## 지원 언어
 
-| 언어 | Parser | In-Memory Matcher |
+| 언어 | 파서 | 메모리 내 매처 |
 |------|--------|-------------------|
-| <TechLabel icon="/icons/go.svg" label="Go" variant="go" /> | Yes | Yes |
-| <TechLabel icon="/icons/python.svg" label="Python" /> | Yes | Yes |
-| <TechLabel icon="/icons/javascript.svg" label="JavaScript" /> | Yes | Yes |
+| <TechLabel icon="/icons/go.svg" label="Go" variant="go" /> | 예 | 예 |
+| <TechLabel icon="/icons/python.svg" label="Python" /> | 예 | 예 |
+| <TechLabel icon="/icons/javascript.svg" label="JavaScript" /> | 예 | 예 |
 
-## SQL Generator
+## SQL 생성기
 
 | 데이터베이스 | Go | Python | JavaScript |
 |--------------|----|--------|------------|
-| <TechLabel icon="/icons/clickhouse_light.svg" iconDark="/icons/clickhouse_dark.svg" label="ClickHouse" variant="db" /> | Yes | Yes | Yes |
-| <TechLabel icon="/icons/postgresql.svg" label="PostgreSQL" variant="db" /> | Yes | Yes | Yes |
-| <TechLabel icon="/icons/starrocks.svg" label="StarRocks" variant="db" /> | Yes | Yes | Yes |
+| <TechLabel icon="/icons/clickhouse_light.svg" iconDark="/icons/clickhouse_dark.svg" label="ClickHouse" variant="db" /> | 예 | 예 | 예 |
+| <TechLabel icon="/icons/postgresql.svg" label="PostgreSQL" variant="db" /> | 예 | 예 | 예 |
+| <TechLabel icon="/icons/starrocks.svg" label="StarRocks" variant="db" /> | 예 | 예 | 예 |

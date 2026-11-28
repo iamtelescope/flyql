@@ -17,6 +17,11 @@
       "type": "integer",
       "values": null
     },
+    "город": {
+      "name": "город",
+      "type": "text",
+      "values": null
+    },
     "price": {
       "name": "price",
       "type": "real",

@@ -1,5 +1,5 @@
 ---
-title: Saída formatada
+title: Saída Formatada
 description: Formatação opcional de espaços em branco para cláusulas WHERE e SELECT em ClickHouse, PostgreSQL e StarRocks
 ---
 
@@ -161,6 +161,6 @@ message,
 
 ## Garantia semântica
 
-A saída formatada difere da não formatada apenas em espaços em branco — a estrutura de parênteses é idêntica, os operadores são idênticos, os valores são idênticos. O formatador nunca adiciona nem remove parênteses. Fragmentos SQL internos (`multiIf(...)`, `ago(...)`, expressões emitidas por transformers, acesso por caminho JSON/map) são transmitidos inalterados.
+A saída formatada difere da não formatada apenas em espaços em branco — a estrutura de parênteses é idêntica, os operadores são idênticos, os valores são idênticos. O formatador nunca adiciona nem remove parênteses. Fragmentos SQL internos (`multiIf(...)`, `ago(...)`, expressões emitidas por transformadores, acesso por caminho JSON/map) são transmitidos inalterados.
 
-A forma da árvore dita o layout visual, não a formatação original do código fonte. Cadeias de igual precedência como `a AND b AND c` ficam planas, porque o parser não preserva parênteses do usuário ao redor de grupos equivalentes por associatividade.
+A forma da árvore dita o layout visual, não a formatação original do código-fonte. Cadeias de igual precedência como `a AND b AND c` ficam planas, porque o parser não preserva parênteses do usuário ao redor de grupos equivalentes por associatividade.

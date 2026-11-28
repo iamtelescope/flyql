@@ -11,7 +11,9 @@ import (
 	"github.com/iamtelescope/flyql/golang/transformers"
 )
 
-var validColumnNameRE = regexp.MustCompile(`^[a-zA-Z0-9_.:/@|\-]+$`)
+// Letters and digits of any script (the same characters that the parser
+// accepts in an unquoted key), plus the key punctuation.
+var validColumnNameRE = regexp.MustCompile(`^[\p{L}\p{Nd}_.:/@|\-]+$`)
 
 // iso8601DateRE matches pure YYYY-MM-DD.
 var iso8601DateRE = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)

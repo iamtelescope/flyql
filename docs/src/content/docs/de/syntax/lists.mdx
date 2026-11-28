@@ -1,6 +1,6 @@
 ---
 title: Listen
-description: Listenoperatoren in FlyQL (in, not in)
+description: Operatoren für die Listenzugehörigkeit in FlyQL (in, not in)
 ---
 
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
@@ -39,15 +39,15 @@ Leere Listen sind erlaubt:
 
 <FlyqlCode code={`status in []`} />
 
-Eine leere <FlyqlToken type="operator">in</FlyqlToken>-Liste ist immer false — nichts stimmt mit einer leeren Liste überein.
+Eine leere <FlyqlToken type="operator">in</FlyqlToken>-Liste ist immer false — nichts matcht eine leere Liste.
 
 <FlyqlCode code={`status not in []`} />
 
-Eine leere <FlyqlToken type="operator">not in</FlyqlToken>-Liste ist immer true — alles ist „not in" einer leeren Liste.
+Eine leere <FlyqlToken type="operator">not in</FlyqlToken>-Liste ist immer true — alles ist „not in“ einer leeren Liste.
 
 ## Gemischte Typen
 
-Listen unterstützen heterogene Werte – du kannst Strings, Zahlen, Booleans und null mischen:
+Listen unterstützen heterogene Werte — du kannst Strings, Zahlen, Booleans und null mischen:
 
 <FlyqlCode code={`field in [200, 'ok', true, null]`} />
 
@@ -57,9 +57,9 @@ Wenn ein SQL-Generator eine Liste verarbeitet, prüft er, ob die Werttypen der L
 
 ## Typkonsistenz in IN-Listen
 
-Der Parser akzeptiert **immer** heterogene Listen — die Typvalidierung lebt in den SQL-Generatoren, nicht im Parser. Jeder Generator (ClickHouse, PostgreSQL, StarRocks) wendet dieselbe zweistufige Skip-Logik an, bevor er einen Fehler auslöst.
+Der Parser akzeptiert **immer** heterogene Listen — die Typvalidierung liegt in den SQL-Generatoren, nicht im Parser. Jeder Generator (ClickHouse, PostgreSQL, StarRocks) wendet dieselbe zweistufige Logik zum Überspringen an, bevor er einen Fehler auslöst.
 
-### Stufe 1 — Aufrufstellen-Gate
+### Stufe 1 — Prüfung an der Aufrufstelle
 
 Vor dem Aufruf des Validators prüft der Generator drei Bedingungen:
 
@@ -67,11 +67,11 @@ Vor dem Aufruf des Validators prüft der Generator drei Bedingungen:
 2. Der Schlüssel ist **nicht segmentiert** (ein einzelnes Segment wie `category`, nicht `meta.category`).
 3. Die Liste ist **homogen** — jedes Element hat denselben Werttyp (`len(set(values_types)) == 1` in Python; `new Set(valuesTypes).size === 1` in JavaScript; analog in Go).
 
-Wenn **eine** dieser Bedingungen nicht erfüllt ist, wird der Validator vollständig übersprungen, und SQL wird unverändert generiert. Heterogene Listen passieren. Listen gegen untypisierte Spalten passieren. Listen gegen segmentierte Schlüssel (JSON-Pfade, Array-Indizes) passieren.
+Wenn **eine** dieser Bedingungen nicht erfüllt ist, wird der Validator vollständig übersprungen, und SQL wird unverändert generiert. Heterogene Listen werden durchgelassen. Listen gegen untypisierte Spalten werden durchgelassen. Listen gegen segmentierte Schlüssel (JSON-Pfade, Array-Indizes) werden durchgelassen.
 
-### Stufe 2 — Element-Prüfung
+### Stufe 2 — Elementprüfung
 
-Wenn das Aufrufstellen-Gate passiert ist, iteriert der Validator über jedes Element und löst beim ersten inkompatiblen Wert aus, gemäß dieser Kompatibilitätsmatrix:
+Wenn die Prüfung an der Aufrufstelle bestanden ist, iteriert der Validator über jedes Element und löst beim ersten inkompatiblen Wert einen Fehler aus, gemäß dieser Kompatibilitätstabelle:
 
 | Spaltentyp | Erlaubte Elementtypen |
 |------------|-----------------------|
@@ -81,7 +81,7 @@ Wenn das Aufrufstellen-Gate passiert ist, iteriert der Validator über jedes Ele
 | `Bool`     | `bool`, `int`         |
 | `Date`     | `string`              |
 
-Andere Spaltentypen (`Array`, `Map`, `JSON`, `JSONString`, `Struct`, `Duration`, `Unknown`) sind nicht in der Matrix und überspringen die Element-Prüfung stillschweigend.
+Andere Spaltentypen (`Array`, `Map`, `JSON`, `JSONString`, `Struct`, `Duration`, `Unknown`) stehen nicht in der Tabelle und umgehen die Elementprüfung stillschweigend.
 
 ### Der Fehlertext
 
@@ -95,9 +95,9 @@ Konkret:
 - Go: `errors.New("type mismatch in IN list: int column cannot contain string values")`
 - JavaScript: `new Error("type mismatch in IN list: int column cannot contain string values")`
 
-Der Teilstring `type mismatch in IN list:` ist über alle drei Sprachen und alle drei SQL-Dialekte stabil und kann sicher gegrept werden.
+Der Teilstring `type mismatch in IN list:` ist über alle drei Sprachen und alle drei SQL-Dialekte stabil du kannst also gefahrlos danach greppen.
 
-Eine ausführbare End-zu-End-Demonstration aller drei Fälle (homogener Match, heterogener Bypass, homogener Falsch-Typ-Fehler) findest du unter [Rezepte — Typkonsistenz in IN-Listen](/de/syntax/recipes/#typkonsistenz-in-in-listen).
+Eine ausführbare End-to-End-Demonstration aller drei Fälle (homogener Treffer, heterogene Umgehung, homogener Fehler wegen falschen Typs) findest du unter [Rezepte — Typkonsistenz in IN-Listen](/de/syntax/recipes/#typkonsistenz-in-in-listen).
 
 ## Werte-Allowlist
 
@@ -113,15 +113,15 @@ SQL folgt der dreiwertigen Logik: `col NOT IN (...)` ist für Zeilen, in denen `
 
 <FlyqlCode code={`resolution not in ['fixed', 'wont_fix']`} />
 
-Das generierte `resolution NOT IN ('fixed', 'wont_fix')` liefert **keine** Zeilen mit einer SQL-`NULL`-Resolution. Um sie einzuschließen, füge eine explizite Null-Prüfung hinzu:
+Das generierte `resolution NOT IN ('fixed', 'wont_fix')` liefert **keine** Zeilen mit einer `resolution` von SQL-`NULL`. Um sie einzuschließen, füge eine explizite Null-Prüfung hinzu:
 
 <FlyqlCode code={`resolution = null or resolution not in ['fixed', 'wont_fix']`} />
 
-oder verwende die falsy Bare-Key-Form, die auch leere Strings abdeckt:
+oder verwende die falsy Form mit alleinstehendem Schlüssel, die auch leere Strings abdeckt:
 
 <FlyqlCode code={`not resolution or resolution not in ['fixed', 'wont_fix']`} />
 
-Der In-Memory-Matcher kennt diese Falle nicht — er wertet `not in` direkt gegen den Datensatzwert aus, sodass null/fehlende Werte dort mit `not in`-Listen matchen. Behalte diese Divergenz im Blick, wenn dieselbe Query beide Pfade durchläuft.
+Der In-Memory-Matcher kennt diese Falle nicht — er wertet `not in` direkt gegen den Datensatzwert aus, sodass null/fehlende Werte dort mit `not in`-Listen matchen. Behalte diese Abweichung im Blick, wenn dieselbe Abfrage beide Pfade durchläuft.
 
 ## Parameter in Listen
 

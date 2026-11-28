@@ -8,7 +8,7 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
 ## Regex 매칭
 
-값을 정규식과 비교하려면 <FlyqlToken type="operator">{'~'}</FlyqlToken>를, 매칭을 부정하려면 <FlyqlToken type="operator">{'!~'}</FlyqlToken>를 사용합니다.
+값을 regex와 매칭하려면 <FlyqlToken type="operator">{'~'}</FlyqlToken>를, 매칭을 부정하려면 <FlyqlToken type="operator">{'!~'}</FlyqlToken>를 사용합니다.
 
 <FlyqlCode code={`message ~ "error.*timeout"`} />
 <FlyqlCode code={`path !~ "^/health"`} />
@@ -18,14 +18,42 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 | <FlyqlToken type="operator">{'~'}</FlyqlToken> | 값이 regex 패턴과 일치함 |
 | <FlyqlToken type="operator">{'!~'}</FlyqlToken> | 값이 regex 패턴과 일치하지 않음 |
 
-### Regex 패턴 문법
+### Regex 패턴 구문
 
-Regex 문법은 대상 백엔드에 따라 달라집니다.
+Regex 구문은 대상 백엔드에 따라 달라집니다.
 
-- **ClickHouse** — `match()` 함수 사용 (RE2 문법)
+- **ClickHouse** — `match()` 함수 사용 (RE2 구문)
 - **PostgreSQL** — <FlyqlToken type="operator">{'~'}</FlyqlToken>, <FlyqlToken type="operator">{'!~'}</FlyqlToken> 연산자 사용 (POSIX regex)
 - **StarRocks** — `regexp` 함수 사용
-- **In-memory matcher** — 호스트 언어의 regex 엔진 사용 (Go `regexp`, Python `re2`, JS `RegExp`)
+- **메모리 내 매처** — 호스트 언어의 regex 엔진 사용:
+  - Go: 표준 라이브러리 `regexp` (RE2 기반, 항상 사용 가능)
+  - Python: 선택적 `[re2]` extra로 설치하는 `google-re2` (`~`와 LIKE 연산자에 필요하며, 없으면 `ERR_RE2_MISSING` 발생)
+  - JavaScript: `regexEngine` 옵션으로 선택한 엔진. 기본 엔진은 없습니다. [JavaScript Regex 엔진](#javascript-regex-엔진)을 참고하세요
+
+  이식 가능한 패턴에서는 역참조와 전방 탐색을 피하세요. RE2 엔진은 세 언어 모두에서 둘 다 거부합니다. JavaScript의 `'native'` 엔진만 이를 허용합니다.
+
+### JavaScript Regex 엔진
+
+JavaScript에 내장된 `RegExp`는 백트래킹을 합니다. `(a+)+$` 같은 짧은 패턴 하나가 이벤트 루프를 아주 오랫동안 막을 수 있으므로, 사용자에게서 온 패턴에 `RegExp`를 쓰는 것은 안전하지 않습니다. 이 때문에 JavaScript 매처에는 기본 regex 엔진이 없습니다. `match()` 또는 `Evaluator`의 `regexEngine` 옵션으로 엔진을 선택해야 합니다. 이 옵션이 없으면 <FlyqlToken type="operator">{'~'}</FlyqlToken>와 <FlyqlToken type="operator">{'!~'}</FlyqlToken>는 `FlyqlError`(코드 `regex_engine_missing`)를 던집니다. `RegExp`로 조용히 대체되는 일은 없습니다. `like`와 `ilike`를 포함한 다른 모든 연산자는 엔진 없이 동작합니다.
+
+권장 엔진은 선형 시간에 매칭하는 RE2입니다. Python과 Go의 매처가 사용하는 것과 같은 regex 방언입니다. FlyQL은 RE2 패키지에 의존하지 않습니다. 패키지를 하나 설치해서 전달하세요. [`re2js`](https://www.npmjs.com/package/re2js)는 순수 JavaScript로 포팅한 구현으로, Node.js와 브라우저에서 모두 동작합니다.
+
+```javascript
+import { RE2JS } from 're2js'
+import { match, Evaluator } from 'flyql/matcher'
+
+match('message ~ "error.*timeout"', data, null, { regexEngine: RE2JS })
+
+const evaluator = new Evaluator({ regexEngine: RE2JS })
+```
+
+`regexEngine`에는 다음 값 중 하나를 지정할 수 있습니다.
+
+| 값 | 용도 |
+|----|------|
+| `RE2JS`처럼 `compile(pattern)` 함수가 있는 RE2 구현 | 권장. 선형 시간에 동작하며, 사용자에게서 온 패턴에도 안전합니다. |
+| 함수 `(pattern, flags) => compiled` | 다른 엔진용. `flags`에는 `i`, `m`, `s`, `u` 문자가 0개 이상 들어 있습니다. `compiled`에는 텍스트 전체에서 검색하는 `test(text)` 함수가 있어야 합니다. 네이티브 애드온 [`re2`](https://www.npmjs.com/package/re2)의 예: `(pattern, flags) => new RE2(pattern, flags)`. |
+| `'native'` | 보호 기능을 끄는 선택지: 내장 `RegExp`를 사용합니다. 패턴의 출처를 신뢰할 수 있을 때만 사용하세요. |
 
 패턴에 공백이나 특수 문자가 포함되면 따옴표로 감싸세요.
 
@@ -38,16 +66,16 @@ Regex 문법은 대상 백엔드에 따라 달라집니다.
 
 #### `(?i)` — 대소문자 구분 없음
 
-대소문자에 관계없이 패턴을 매칭합니다:
+대소문자에 관계없이 패턴을 매칭합니다.
 
 <FlyqlCode code={`message ~ "(?i)error"`} />
 <FlyqlCode code={`level ~ "(?i)^(warn|error|fatal)$"`} />
 
 `(?i)error`는 "Error", "ERROR", "error" 등과 일치합니다.
 
-#### `(?m)` — 멀티라인
+#### `(?m)` — 여러 줄
 
-`^`와 `$`가 전체 문자열이 아닌 각 **줄**의 시작과 끝에 일치하도록 변경합니다:
+`^`와 `$`가 전체 문자열이 아닌 각 **줄**의 시작과 끝에 일치하도록 변경합니다.
 
 <FlyqlCode code={`log ~ "(?m)^ERROR"`} />
 
@@ -55,7 +83,7 @@ Regex 문법은 대상 백엔드에 따라 달라집니다.
 
 #### `(?s)` — Dotall
 
-`.`이 줄바꿈을 포함한 **모든** 문자와 일치하도록 합니다. 기본적으로 `.`은 `\n`과 일치하지 않습니다:
+`.`이 줄바꿈을 포함한 **모든** 문자와 일치하도록 합니다. 기본적으로 `.`은 `\n`과 일치하지 않습니다.
 
 <FlyqlCode code={`log ~ "(?s)start.*end"`} />
 
@@ -63,31 +91,31 @@ Regex 문법은 대상 백엔드에 따라 달라집니다.
 
 #### 플래그 조합
 
-플래그는 하나의 그룹에서 조합할 수 있습니다:
+플래그는 하나의 그룹 안에서 조합할 수 있습니다.
 
 <FlyqlCode code={`log ~ "(?im)^ERROR"`} />
 <FlyqlCode code={`log ~ "(?ims)^START.*END$"`} />
 
-#### 백엔드 지원 현황
+#### 백엔드 지원
 
-세 가지 플래그 모두 모든 FlyQL 백엔드에서 동작합니다:
+세 가지 플래그 모두 모든 FlyQL 백엔드에서 동작합니다.
 
 | 백엔드 | `(?i)` | `(?m)` | `(?s)` |
 |--------|--------|--------|--------|
-| **ClickHouse** | Yes | Yes | Yes |
-| **PostgreSQL** | Yes | Yes | Yes |
-| **StarRocks** | Yes | Yes | Yes |
-| **Go matcher** | Yes | Yes | Yes |
-| **Python matcher** | Yes | Yes | Yes |
-| **JavaScript matcher** | Yes | Yes | Yes |
+| **ClickHouse** | 예 | 예 | 예 |
+| **PostgreSQL** | 예 | 예 | 예 |
+| **StarRocks** | 예 | 예 | 예 |
+| **Go 매처** | 예 | 예 | 예 |
+| **Python 매처** | 예 | 예 | 예 |
+| **JavaScript 매처** | 예 | 예 | 예 |
 
-대소문자 구분 없는 매칭과 부정을 결합하면 대소문자에 상관없이 특정 패턴을 제외할 수 있습니다:
+대소문자 구분 없는 매칭과 부정을 결합하면 대소문자에 상관없이 특정 패턴을 제외할 수 있습니다.
 
 <FlyqlCode code={`message ~ "(?i)error" and message !~ "(?i)warning"`} />
 
 ## LIKE 매칭
 
-SQL 스타일 와일드카드 패턴 매칭을 위해 <FlyqlToken type="operator">like</FlyqlToken>와 <FlyqlToken type="operator">ilike</FlyqlToken>를 사용합니다:
+와일드카드를 사용하는 SQL 방식의 패턴 매칭에는 <FlyqlToken type="operator">like</FlyqlToken>와 <FlyqlToken type="operator">ilike</FlyqlToken>를 사용합니다.
 
 <FlyqlCode code={`host like 'prod%'`} />
 <FlyqlCode code={`service like 'api-%'`} />
@@ -102,14 +130,14 @@ SQL 스타일 와일드카드 패턴 매칭을 위해 <FlyqlToken type="operator
 
 ### 와일드카드
 
-<FlyqlToken type="operator">like</FlyqlToken> / <FlyqlToken type="operator">ilike</FlyqlToken> 패턴에서 두 가지 와일드카드 문자를 사용할 수 있습니다:
+<FlyqlToken type="operator">like</FlyqlToken> / <FlyqlToken type="operator">ilike</FlyqlToken> 패턴에서 두 가지 와일드카드 문자를 사용할 수 있습니다.
 
 | 와일드카드 | 의미 | 예제 | 일치하는 값 |
 |----------|------|------|-----------|
-| `%` | 임의의 문자열 (빈 문자열 포함) | <FlyqlCode code={`host like 'prod%'`} inline /> | `prod`, `prod-1`, `production` |
+| `%` | 임의의 문자 시퀀스 (빈 시퀀스 포함) | <FlyqlCode code={`host like 'prod%'`} inline /> | `prod`, `prod-1`, `production` |
 | `_` | 정확히 한 문자 | <FlyqlCode code={`code like 'E__'`} inline /> | `E01`, `Exx`, 하지만 `E1`이나 `Error`는 아님 |
 
-와일드카드는 패턴의 어디에든 올 수 있습니다 -- 시작, 중간, 끝 또는 조합:
+와일드카드는 패턴의 시작, 중간, 끝 어디에든 올 수 있고 함께 쓸 수도 있습니다.
 
 <FlyqlCode code={`message like '%timeout%'`} />
 <FlyqlCode code={`host like 'web-_-prod'`} />
@@ -117,7 +145,7 @@ SQL 스타일 와일드카드 패턴 매칭을 위해 <FlyqlToken type="operator
 
 ### 와일드카드 이스케이프
 
-리터럴 `%` 또는 `_`와 매칭하려면 백슬래시로 이스케이프하세요:
+리터럴 `%` 또는 `_`와 매칭하려면 백슬래시로 이스케이프하세요.
 
 <FlyqlCode code={`value like '100\\%'`} />
 <FlyqlCode code={`col like 'foo\\_bar'`} />
@@ -126,28 +154,46 @@ SQL 스타일 와일드카드 패턴 매칭을 위해 <FlyqlToken type="operator
 
 ### 대소문자 구분 없는 매칭
 
-대소문자 구분 없는 패턴 매칭에는 <FlyqlToken type="operator">ilike</FlyqlToken>를 사용하세요:
+대소문자 구분 없는 패턴 매칭에는 <FlyqlToken type="operator">ilike</FlyqlToken>를 사용하세요.
 
 <FlyqlCode code={`message ilike '%error%'`} />
 <FlyqlCode code={`host not ilike 'TEST%'`} />
 
 ### LIKE vs. Regex
 
-| 사용 사례 | 문법 | 예제 |
+| 사용 사례 | 구문 | 예제 |
 |----------|------|------|
-| 접두사 매칭 | <FlyqlCode code={`key like 'prefix%'`} inline /> | <FlyqlCode code={`host like 'prod%'`} inline /> |
+| 접두사 일치 | <FlyqlCode code={`key like 'prefix%'`} inline /> | <FlyqlCode code={`host like 'prod%'`} inline /> |
 | 포함 | <FlyqlCode code={`key like '%word%'`} inline /> | <FlyqlCode code={`msg like '%error%'`} inline /> |
 | 복잡한 패턴 | <FlyqlCode code={`key ~ "pattern"`} inline /> | <FlyqlCode code={`host ~ "^prod-[0-9]+"`} inline /> |
 
-단순 와일드카드 매칭에는 <FlyqlToken type="operator">like</FlyqlToken>를 사용하세요. 문자 클래스, 선택, 또는 기타 고급 패턴이 필요하면 regex (<FlyqlToken type="operator">{'~'}</FlyqlToken>)를 사용하세요.
+단순 와일드카드 매칭에는 <FlyqlToken type="operator">like</FlyqlToken>를 사용하세요. 문자 클래스, 선택(alternation), 또는 기타 고급 패턴이 필요하면 regex(<FlyqlToken type="operator">{'~'}</FlyqlToken>)를 사용하세요.
 
-### 백엔드 지원 현황
+### 백엔드 지원
 
-모든 SQL 백엔드 (ClickHouse, PostgreSQL, StarRocks)는 네이티브 `LIKE` / `ILIKE` / `NOT LIKE` / `NOT ILIKE` SQL 연산자를 생성합니다. In-memory matcher는 패턴을 내부적으로 regex로 변환합니다.
+모든 SQL 백엔드(ClickHouse, PostgreSQL, StarRocks)는 네이티브 `LIKE` / `ILIKE` / `NOT LIKE` / `NOT ILIKE` SQL 연산자를 생성합니다. 메모리 내 매처는 Python과 Go에서 패턴을 내부적으로 regex로 변환합니다(둘 다 RE2 엔진을 사용합니다). JavaScript 매처는 `LIKE`에 `RegExp`를 사용하지 않습니다. 백트래킹을 하지 않는 자체 매처를 갖고 있어, `%` 와일드카드가 많은 패턴도 이벤트 루프를 막을 수 없습니다. [JavaScript LIKE 작업량 제한](#javascript-like-작업량-제한)을 참고하세요. `LIKE`에는 regex 엔진이 필요하지 않습니다. JavaScript의 `~`, `!~` 연산자는 선택한 엔진을 사용합니다. [JavaScript Regex 엔진](#javascript-regex-엔진)을 참고하세요.
 
 :::note
 StarRocks `ILIKE`는 버전 2.5 이상이 필요합니다.
 :::
+
+### JavaScript LIKE 작업량 제한
+
+JavaScript 매처는 패턴을 `%`마다 나누고, 나뉜 부분을 왼쪽에서 오른쪽으로 차례로 검색합니다. 거의 모든 패턴에서 작업량은 값의 길이와 패턴의 길이를 더한 것에 선형으로 비례합니다. `%error%`, `api-%-prod`, `E__`처럼 각 부분이 리터럴 텍스트만으로 또는 `_`만으로 이루어진 패턴과 `%`가 없는 패턴이 모두 여기에 해당합니다.
+
+한 가지 종류의 패턴은 작업이 더 필요할 수 있습니다. `%a_b%`처럼 리터럴 텍스트와 `_`가 섞인 부분이 두 `%` 사이에 있고, 그 텍스트가 값 안에 여러 번 나타나는 경우입니다. 매처는 이 검색에서 수행한 문자 비교 횟수를 셉니다. 값 하나를 비교하는 데 `maxLikeSteps`보다 많은 문자 비교를 쓰면 매처는 `FlyqlError`(코드 `like_work_limit_exceeded`)를 던지므로, 사용자에게서 온 패턴이 이벤트 루프를 막을 수 없습니다. 기본값은 `DEFAULT_MAX_LIKE_STEPS`이며, 그 값은 10,000,000으로 수십 밀리초 분량의 작업입니다. 일반적인 패턴과 값은 이 제한에 가까이 가지 않습니다.
+
+제한은 `match()` 또는 `Evaluator`의 `maxLikeSteps` 옵션으로 설정합니다. 0 이하의 값은 제한을 없앱니다. 패턴의 출처를 신뢰할 수 있을 때만 그렇게 하세요.
+
+```javascript
+import { match, DEFAULT_MAX_LIKE_STEPS } from 'flyql/matcher'
+
+match("message like '%a_b%'", data) // limit: DEFAULT_MAX_LIKE_STEPS
+match("message like '%a_b%'", data, null, { maxLikeSteps: 100_000 }) // lower limit
+match("message like '%a_b%'", data, null, { maxLikeSteps: 0 }) // no limit
+```
+
+Python과 Go의 매처는 선형으로 동작하는 RE2 엔진으로 `LIKE`를 평가하므로 이런 옵션이 없습니다.
 
 ## 예제
 

@@ -113,7 +113,7 @@ a = 1 AND b = 2
 OR count = 3
 ```
 
-### Parenthèses forcées, corps d'une ligne — parenthèse reste inline
+### Parenthèses forcées, corps d'une ligne — la parenthèse reste sur une ligne
 
 **Entrée :** `a = 1 and (b = 2 or count = 3)`
 
@@ -122,7 +122,7 @@ a = 1
 AND (b = 2 OR count = 3)
 ```
 
-### Parenthèses forcées, corps multilignes — parenthèse explose sur plusieurs lignes
+### Parenthèses forcées, corps multilignes — la parenthèse éclate sur plusieurs lignes
 
 **Entrée :** `a = 1 and (b = 2 or (count = 3 and status = 4))`
 
@@ -163,4 +163,4 @@ message,
 
 La sortie formatée ne diffère de la sortie non formatée que par les espaces — structure des parenthèses identique, opérateurs identiques, valeurs identiques. Le formateur n'ajoute ni ne supprime jamais de parenthèses. Les fragments SQL internes (`multiIf(...)`, `ago(...)`, expressions émises par les transformateurs, accès par chemin JSON/map) sont transmis sans modification.
 
-La forme de l'arbre dicte la mise en page visuelle, pas le formatage source d'origine. Les chaînes de même précédence comme `a AND b AND c` s'aplatissent, car le parser ne conserve pas les parenthèses utilisateur autour de groupes équivalents par associativité.
+La forme de l'arbre dicte la mise en page visuelle, pas le formatage source d'origine. Les chaînes de même précédence comme `a AND b AND c` s'aplatissent, car le parseur ne conserve pas les parenthèses utilisateur autour de groupes équivalents par associativité.

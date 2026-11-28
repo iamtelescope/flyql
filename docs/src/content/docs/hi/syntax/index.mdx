@@ -32,20 +32,21 @@ FlyQL क्वेरी एक या अधिक शर्तों से �
 
 - **स्वतंत्र कुंजी** — बिना ऑपरेटर वाली कुंजी को [truthy जाँच](/hi/syntax/values/#truthyfalsy-अभिव्यक्तियाँ) माना जाता है: <FlyqlCode code={`active`} inline />
 - **तुलनाएँ** — ऑपरेटर वाली कुंजी के साथ एक संगत मान होना आवश्यक है: <FlyqlCode code={`status = 200`} inline />
+- **कुंजी नाम** — बिना उद्धरण वाली कुंजी में किसी भी लिपि के अक्षर और अंक, साथ ही `_`, `-`, `:`, `/`, `@` और पथ विभाजक `.` हो सकते हैं: <FlyqlCode code={`имя = 'алиса'`} inline />। अन्य वर्णों वाले नाम को उद्धृत करें। देखें [कुंजी नामों में वर्ण](/hi/syntax/nested-keys/#कुंजी-नामों-में-वर्ण)
 - **व्हाइटस्पेस** — ऑपरेटर के आसपास स्पेस वैकल्पिक हैं: <FlyqlCode code={`status=200`} inline /> और <FlyqlCode code={`status = 200`} inline /> समतुल्य हैं
 - **मानक ऑपरेटर प्राथमिकता** — <FlyqlToken type="operator">not</FlyqlToken> सबसे कसकर बंधता है, फिर <FlyqlToken type="operator">and</FlyqlToken>, फिर <FlyqlToken type="operator">or</FlyqlToken> (SQL, Python, JavaScript, Go के समान): <FlyqlCode code={`a = 1 or b = 2 and c = 3`} inline /> को <FlyqlCode code={`a = 1 or (b = 2 and c = 3)`} inline /> के रूप में पार्स किया जाता है
 - **कोष्ठक** — डिफ़ॉल्ट प्राथमिकता को ओवरराइड करने के लिए <FlyqlToken type="operator">( )</FlyqlToken> का उपयोग करें: <FlyqlCode code={`(a = 1 or b = 2) and c = 3`} inline />
 
 ## सिंटैक्स अनुभाग
 
-- [ऑपरेटर](/hi/syntax/operators/) — तुलना, रीजेक्स, सूची सदस्यता, पैटर्न मैचिंग और समाहित जाँच
+- [ऑपरेटर](/hi/syntax/operators/) — तुलना, रेगेक्स, सूची सदस्यता, पैटर्न मैचिंग और समाहित जाँच
 - [बूलियन लॉजिक](/hi/syntax/boolean-logic/) — <FlyqlToken type="operator">and</FlyqlToken>, <FlyqlToken type="operator">or</FlyqlToken>, <FlyqlToken type="operator">not</FlyqlToken>, मानक प्राथमिकता, कोष्ठक समूहीकरण
-- [पैटर्न मैचिंग](/hi/syntax/pattern-matching/) — रीजेक्स (<FlyqlToken type="operator">{'~'}</FlyqlToken>, <FlyqlToken type="operator">{'!~'}</FlyqlToken>) और SQL वाइल्डकार्ड (<FlyqlToken type="operator">{'%'}</FlyqlToken>, <FlyqlToken type="operator">{'_'}</FlyqlToken>) के साथ <FlyqlToken type="operator">like</FlyqlToken>/<FlyqlToken type="operator">ilike</FlyqlToken>
+- [पैटर्न मैचिंग](/hi/syntax/pattern-matching/) — रेगेक्स (<FlyqlToken type="operator">{'~'}</FlyqlToken>, <FlyqlToken type="operator">{'!~'}</FlyqlToken>) और SQL वाइल्डकार्ड (<FlyqlToken type="operator">{'%'}</FlyqlToken>, <FlyqlToken type="operator">{'_'}</FlyqlToken>) के साथ <FlyqlToken type="operator">like</FlyqlToken>/<FlyqlToken type="operator">ilike</FlyqlToken>
 - [सूचियाँ](/hi/syntax/lists/) — <FlyqlToken type="operator">in</FlyqlToken> और <FlyqlToken type="operator">not in</FlyqlToken> सूची मानों के साथ
-- [समाहित जाँच](/hi/syntax/operators/#containment-check) — <FlyqlToken type="operator">has</FlyqlToken> और <FlyqlToken type="operator">not has</FlyqlToken> सबस्ट्रिंग, कुंजी अस्तित्व, और सदस्यता जाँच के लिए
-- [मान और अभिव्यक्तियाँ](/hi/syntax/values/) — Truthy/falsy, स्ट्रिंग, संख्याएँ, बूलियन, null, कॉलम, ऐरे, टेम्पोरल फ़ंक्शन
+- [समाहित जाँच](/hi/syntax/operators/#समाहित-जाँच) — <FlyqlToken type="operator">has</FlyqlToken> और <FlyqlToken type="operator">not has</FlyqlToken> सबस्ट्रिंग, कुंजी अस्तित्व, और आइटम सदस्यता के लिए
+- [मान और प्रकार](/hi/syntax/values/) — Truthy/falsy, स्ट्रिंग, संख्याएँ, बूलियन, null, कॉलम, ऐरे, टेम्पोरल फ़ंक्शन
 - [नेस्टेड कुंजी](/hi/syntax/nested-keys/) — डॉट-विभाजित पथ और उद्धृत कुंजी खंड
 - [पैरामीटर](/hi/syntax/parameters/) — `$name` और `$1` प्लेसहोल्डर जो रनटाइम पर `bindParams()` के माध्यम से हल किए जाते हैं
-- [आरक्षित शब्द](/hi/syntax/reserved-words/) — कीवर्ड-नामित कॉलम और कोटिंग कब आवश्यक है
+- [आरक्षित शब्द](/hi/syntax/reserved-words/) — कीवर्ड-नामित कॉलम (<FlyqlToken type="operator">not</FlyqlToken>, <FlyqlToken type="operator">has</FlyqlToken>, <FlyqlToken type="operator">in</FlyqlToken>, आदि) का उपयोग और कोटिंग कब आवश्यक है
 - [दिनांक](/hi/syntax/dates/) — स्ट्रिंग लिटरल दिनांक तुलना और कब टेम्पोरल फ़ंक्शन का उपयोग करें
-- [क्वेरी रेसिपीज़](/hi/syntax/recipes/) — Python, Go और JavaScript में पूर्ण parse → generate → run उदाहरणों के साथ सामान्य क्वेरी पैटर्न
+- [क्वेरी रेसिपी](/hi/syntax/recipes/) — Python, Go और JavaScript में पूर्ण parse → generate → run उदाहरणों के साथ सामान्य क्वेरी पैटर्न

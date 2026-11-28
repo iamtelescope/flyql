@@ -10,7 +10,7 @@ import { flyqlVersion, landingIntroQuery, landingQuickExampleQuery } from '../..
 
 Willkommen zur **FlyQL**-Projektdokumentation. Aktuelle Version: **{flyqlVersion}** ([Änderungsprotokoll](/de/changelog)).
 
-FlyQL ist eine leichtgewichtige, gut lesbare Abfragesprache zum Filtern von Daten. Sie transpiliert in injektionssicheres, parametrisiertes SQL für **ClickHouse**, **PostgreSQL** und **StarRocks** — mit vollständigen Implementierungen in **Go**, **Python** und **JavaScript**. Schreibe eine Abfrage einmal, und FlyQL generiert dialektspezifisches SQL für deine Datenbank — oder wertet sie im Speicher gegen Datensätze aus.
+FlyQL ist eine leichtgewichtige, gut lesbare Abfragesprache zum Filtern von Daten. Sie transpiliert in injektionssicheres SQL für **ClickHouse**, **PostgreSQL** und **StarRocks** — mit vollständigen Implementierungen in **Go**, **Python** und **JavaScript**. Schreibe eine Abfrage einmal, und FlyQL generiert dialektspezifisches SQL für deine Datenbank — oder wertet sie im Speicher gegen Datensätze aus.
 
 <FlyqlCode code={landingIntroQuery} />
 
@@ -18,13 +18,13 @@ Diese Abfrage funktioniert identisch, egal ob dein Backend ClickHouse, PostgreSQ
 
 ## Hauptmerkmale
 
-- **Injektionssicher per Design**: Die Grammatik kann keine Subqueries, `JOIN`s, `UNION`s oder DDL ausdrücken. Sicherheit ist strukturell verankert, nicht nur defensiv umgesetzt. Das gesamte generierte SQL verwendet parametrisierte Werte.
-- **Mehrere SQL-Dialekte**: Eine Abfragesprache, dialektspezifische Ausgabe. FlyQL generiert korrektes SQL für ClickHouse, PostgreSQL und StarRocks mit passender Typbehandlung für JSON-Pfade, Map-Zugriffe und Arrays.
-- **Mehrere Programmiersprachen**: Vollständige Implementierungen in Go, Python und JavaScript. Parse im Frontend, validiere im Backend, generiere SQL überall, gleiche Abfrage, gleiches Ergebnis.
-- **Parametrisierte Abfragen**: `$name`- und `$1`-Platzhalter, die zur Laufzeit über `bindParams()` aufgelöst werden. Templatisiere eine Abfrage einmal und binde Werte später sicher – keine Stringverkettung, kein manuelles Escapen.
-- **Minimale Abhängigkeiten**: Ein handgeschriebener State-Machine-Parser ohne externe Abhängigkeiten in Go und JavaScript. Python zieht `google-re2` für RE2-sichere Regex-Vergleiche nach. Leicht integrierbar und konfliktfrei.
+- **Injektionssicher per Design** — Die Grammatik kann keine Subqueries, JOINs, UNIONs oder DDL ausdrücken. Die Sicherheit ist strukturell, nicht defensiv. Alle Werte werden im generierten SQL escaped.
+- **Mehrere SQL-Dialekte** — Eine Abfragesprache, dialektspezifische Ausgabe. FlyQL generiert korrektes SQL für ClickHouse, PostgreSQL und StarRocks mit passender Typbehandlung (JSON-Pfade, Map-Zugriffe, Arrays).
+- **Mehrere Programmiersprachen** — Vollständige Implementierungen in Go, Python und JavaScript. Parse im Frontend, validiere im Backend, generiere SQL überall — gleiche Abfrage, gleiche Ergebnisse.
+- **Parametrisierte Abfragen** — Die Platzhalter `$name` und `$1` werden zur Laufzeit über `bindParams()` aufgelöst. Lege eine Abfrage einmal als Vorlage an und binde die Werte später sicher — keine Stringverkettung, kein manuelles Escapen.
+- **Minimale Abhängigkeiten** — Ein handgeschriebener State-Machine-Parser ohne externe Abhängigkeiten in Go und JavaScript. Python bringt `google-re2` für RE2-sicheres Regex-Matching mit. Leicht zu integrieren, nichts, womit es in Konflikt geraten kann.
 
-## Schnelles Beispiel
+## Kurzes Beispiel
 
 <FlyqlCode code={landingQuickExampleQuery} />
 
@@ -32,11 +32,11 @@ Diese Abfrage funktioniert identisch, egal ob dein Backend ClickHouse, PostgreSQ
   componentHeader="Komponente"
   meaningHeader="Bedeutung"
   meanings={{
-    service: 'Feld `service` ist nicht `"api"`',
-    status: '`status` ist 400 oder größer',
-    level: 'Feld `level` ist gleich `"error"`',
-    message: '`message` entspricht dem Regex-Muster',
-    boolean: 'boolesche Logik, Auswertung von links nach rechts',
+    service: 'Feld service ist nicht "api"',
+    status: 'status ist 400 oder größer',
+    level: 'Feld level ist gleich "error"',
+    message: 'message passt auf das Regex-Muster',
+    boolean: 'boolesche Logik, Standardpräzedenz (not > and > or)',
     grouping: 'explizite Gruppierung',
   }}
 />
@@ -45,14 +45,14 @@ Diese Abfrage funktioniert identisch, egal ob dein Backend ClickHouse, PostgreSQ
 
 | Sprache | Parser | In-Memory-Matcher |
 |----------|--------|-------------------|
-| <TechLabel icon="/icons/go.svg" label="Go" variant="go" /> | Yes | Yes |
-| <TechLabel icon="/icons/python.svg" label="Python" /> | Yes | Yes |
-| <TechLabel icon="/icons/javascript.svg" label="JavaScript" /> | Yes | Yes |
+| <TechLabel icon="/icons/go.svg" label="Go" variant="go" /> | Ja | Ja |
+| <TechLabel icon="/icons/python.svg" label="Python" /> | Ja | Ja |
+| <TechLabel icon="/icons/javascript.svg" label="JavaScript" /> | Ja | Ja |
 
 ## SQL-Generatoren
 
 | Datenbank | Go | Python | JavaScript |
-|-----------|----|--------|------------|
-| <TechLabel icon="/icons/clickhouse_light.svg" iconDark="/icons/clickhouse_dark.svg" label="ClickHouse" variant="db" /> | Yes | Yes | Yes |
-| <TechLabel icon="/icons/postgresql.svg" label="PostgreSQL" variant="db" /> | Yes | Yes | Yes |
-| <TechLabel icon="/icons/starrocks.svg" label="StarRocks" variant="db" /> | Yes | Yes | Yes |
+|----------|----|--------|------------|
+| <TechLabel icon="/icons/clickhouse_light.svg" iconDark="/icons/clickhouse_dark.svg" label="ClickHouse" variant="db" /> | Ja | Ja | Ja |
+| <TechLabel icon="/icons/postgresql.svg" label="PostgreSQL" variant="db" /> | Ja | Ja | Ja |
+| <TechLabel icon="/icons/starrocks.svg" label="StarRocks" variant="db" /> | Ja | Ja | Ja |

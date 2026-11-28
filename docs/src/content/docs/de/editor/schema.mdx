@@ -3,7 +3,7 @@ title: Schema-Konfiguration
 description: Struktur des Spaltenschemas für den FlyQL-Editor
 ---
 
-Die Prop `columns` definiert das Datenschema, das die Vorschläge im Editor steuert. Schlüssel sind Spaltennamen, Werte sind Spaltendefinitionen.
+Die Prop `columns` akzeptiert eine `ColumnSchema`-Instanz, die die Vorschläge im Editor, die Validierung und die Auflösung verschachtelter Spalten steuert. Erzeuge eine mit `ColumnSchema.fromPlainObject()`:
 
 ## Grundschema
 
@@ -20,20 +20,20 @@ const columns = ColumnSchema.fromPlainObject({
 
 ## Felder der Spaltendefinition
 
-| Feld | Typ | Default | Beschreibung |
+| Feld | Typ | Standard | Beschreibung |
 |------|-----|---------|--------------|
 | `type` | `string` | — | Spaltentyp: `'string'`, `'number'`, `'enum'`, `'object'` |
 | `suggest` | `boolean` | `true` | Zeigt diese Spalte in Vorschlägen an |
-| `autocomplete` | `boolean` | `false` | Aktiviert Wert-Autovervollständigung für diese Spalte |
-| `values` | `string[]` oder `number[]` | — | Statische Werte für Autovervollständigung (werden vor `onAutocomplete` verwendet) |
+| `autocomplete` | `boolean` | `false` | Aktiviert die Wert-Autovervollständigung für diese Spalte |
+| `values` | `string[]` oder `number[]` | — | Statische Werte für die Autovervollständigung (werden vor dem Callback `onAutocomplete` verwendet) |
 | `children` | `object` | — | Verschachtelte Spaltendefinitionen für Objektspalten |
-| `display_name` | `string` | `''` | Optionaler benutzerfreundlicher Anzeigename. Bei geparsten Spalten überschreibt der Alias diesen Wert |
+| `display_name` | `string` | `''` | Optionaler benutzerfreundlicher Anzeigename der Spalte. Bei geparsten Spalten überschreibt der Alias diesen Wert |
 
 ## Spaltentypen
 
 ### `string`
 
-Allgemeine Textspalte. Alle Vergleichsoperatoren inklusive Regex (`~`, `!~`) sind verfügbar.
+Allgemeine Textspalte. Alle Vergleichsoperatoren einschließlich Regex (`~`, `!~`) sind verfügbar.
 
 ```javascript
 { type: 'string', suggest: true }
@@ -57,7 +57,7 @@ Enumerierte Spalte mit festem Wertesatz. Wie bei `number` werden Regex-Operatore
 
 ### `object`
 
-Verschachtelte Spalte mit untergeordneten Feldern. Wenn der Benutzer den Spaltennamen gefolgt von `.` eingibt, werden untergeordnete Spalten vorgeschlagen:
+Verschachtelte Spalte mit untergeordneten Spalten. Wenn der Benutzer den Spaltennamen gefolgt von `.` eingibt, werden untergeordnete Spalten vorgeschlagen:
 
 ```javascript
 {
@@ -102,13 +102,13 @@ Gib für Spalten mit bekannten Optionen ein `values`-Array an:
 
 ### Asynchrone Werte
 
-Setze `autocomplete: true` ohne `values` und stelle im Editor eine `onAutocomplete`-Callback-Funktion bereit. Der Callback wird aufgerufen, wenn der Benutzer die Wertposition für diese Spalte erreicht.
+Setze `autocomplete: true` ohne `values` und stelle an der Editor-Komponente einen `onAutocomplete`-Callback bereit. Der Callback wird aufgerufen, wenn der Benutzer die Wertposition für diese Spalte erreicht.
 
 ```javascript
-// Spaltendefinition — keine statischen Werte
+// Column definition — no static values
 { type: 'string', suggest: true, autocomplete: true }
 
-// Editor-Callback lädt Werte aus der API
+// Editor callback fetches values from API
 async function onAutocomplete(key, value) {
     const resp = await fetch(`/api/values?column=${key}`)
     const data = await resp.json()
@@ -142,43 +142,45 @@ const columns = ColumnSchema.fromPlainObject({
 
 Bei `metadata.` werden `labels` und `version` vorgeschlagen. Bei `metadata.labels.` werden `tier` und `env` vorgeschlagen. Die Tiefe ist unbegrenzt.
 
-## Remote-Key-Discovery (schemafrei)
+## Remote-Schlüsselerkennung (schemalos)
 
-Bei Objektspalten, deren verschachtelte Schlüssel zur Schema-Definition noch nicht bekannt sind, lasse `children` weg und gib eine `onKeyDiscovery`-Callback-Funktion an:
+Bei Objektspalten, deren verschachtelte Schlüssel zum Zeitpunkt der Schemadefinition nicht bekannt sind, lasse `children` weg und gib einen `onKeyDiscovery`-Callback an:
 
 ```javascript
 const columns = ColumnSchema.fromPlainObject({
     request: { type: 'object', suggest: true }, // no children — triggers discovery
-}
+})
 
 async function onKeyDiscovery(columnName, segments) {
     const resp = await fetch(`/api/keys?column=${columnName}&path=${segments.join(',')}`)
     const data = await resp.json()
     return data.keys // Array<{ name: string, type?: string, hasChildren?: boolean }>
-})
+}
 ```
 
-Wenn der Benutzer `request.` eingibt, wird der Callback mit `('request', ['request'])` aufgerufen. Entdeckte Schlüssel werden pro Aktivierungssitzung zwischengespeichert.
+Wenn der Benutzer `request.` eingibt, wird der Callback mit `('request', ['request'])` aufgerufen. Erkannte Schlüssel werden pro Aktivierungssitzung zwischengespeichert.
 
 Wenn eine Spalte sowohl `children` als auch `onKeyDiscovery` hat, haben die statischen `children` Vorrang.
 
 ## Vollständiges Beispiel
 
 ```javascript
+import { ColumnSchema } from 'flyql-vue'
+
 const columns = ColumnSchema.fromPlainObject({
-    // Enum mit statischen Werten
+    // Enum with static values
     level: { type: 'enum', suggest: true, autocomplete: true, values: ['debug', 'info', 'error'] },
 
-    // String mit asynchroner Autovervollständigung
+    // String with async autocomplete
     service: { type: 'string', suggest: true, autocomplete: true },
 
-    // Number — Regex-Operatoren ausgeschlossen
+    // Number — excludes regex operators
     status_code: { type: 'number', suggest: true, autocomplete: true, values: [200, 400, 500] },
 
-    // Einfacher String
+    // Simple string
     host: { type: 'string', suggest: true },
 
-    // Verschachtelt mit bekannten Kindern
+    // Nested with known children
     metadata: {
         type: 'object',
         suggest: true,
@@ -195,7 +197,7 @@ const columns = ColumnSchema.fromPlainObject({
         },
     },
 
-    // Schemalos — verschachtelte Schlüssel werden zur Laufzeit erkannt
+    // Schemaless — nested keys discovered at runtime
     request: { type: 'object', suggest: true },
 })
 ```

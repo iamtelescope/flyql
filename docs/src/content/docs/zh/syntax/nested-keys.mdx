@@ -14,7 +14,7 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 <FlyqlCode code={`response.headers.content_type = "application/json"`} />
 <FlyqlCode code={`metadata.labels.env = 'prod'`} />
 
-每一个 `.` 都表示向下进入一层嵌套结构。SQL 生成器会根据目标数据库，把这些路径转换为对应的访问语法。
+每个以点号分隔的片段都表示向下进入一层嵌套结构。SQL 生成器会把这些路径转换为各数据库方言的正确语法（JSON 路径访问、Map 查找等）。
 
 ## 带引号的键片段
 
@@ -23,24 +23,47 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 <FlyqlCode code={`"foo.bar".baz = value`} />
 
 这里：
-
-- `"foo.bar"` 是一个完整键名，其中的点号是字面字符
-- <FlyqlToken type="key">baz</FlyqlToken> 是 `"foo.bar"` 的子字段
+- `"foo.bar"` 是单个键片段（其中的点号是字面字符）
+- <FlyqlToken type="key">baz</FlyqlToken> 是 `"foo.bar"` 的子级
 
 如果不加引号，<FlyqlToken type="key">foo.bar.baz</FlyqlToken> 会被解析为三个片段：<FlyqlToken type="key">foo</FlyqlToken> → <FlyqlToken type="key">bar</FlyqlToken> → <FlyqlToken type="key">baz</FlyqlToken>。
 
 ### 引号规则
 
-单引号和双引号都可以用于带点号的键片段：
+单引号和双引号都可以用于键片段：
 
 <FlyqlCode code={`"foo.bar".baz = value`} />
 <FlyqlCode code={`'foo.bar'.baz = value`} />
 
-只有真正包含点号的片段需要加引号：
+只有包含点号的片段需要加引号：
 
 <FlyqlCode code={`metadata."dotted.key".value = 123`} />
 
-带引号的标识符还允许你将[保留字](/zh/syntax/reserved-words/)用作列名 —— 例如 <FlyqlCode code={`"not" = 1`} inline />。
+带引号的标识符还允许你将[保留字](/zh/syntax/reserved-words/)用作列名——例如 <FlyqlCode code={`"not" = 1`} inline />。
+
+## 键名中的字符
+
+不带引号的键片段可以包含：
+
+- 任意文字的字母（拉丁、西里尔、希腊、中日韩、阿拉伯等）
+- 任意文字的十进制数字
+- 字符 `_`、`-`、`:`、`/` 和 `@`
+
+<FlyqlCode code={`имя = 'алиса' and данные.город = 'москва'`} />
+<FlyqlCode code={`名前 = 'x' or café = 'y'`} />
+
+其他所有字符都需要加引号。例如空格、`€` 之类的符号、表情符号，以及既不是字母也不是十进制数字的字符（`½`、`²`）：
+
+<FlyqlCode code={`"unit price €" > 10`} />
+
+同样的规则也适用于值一侧不带引号的列引用（<FlyqlCode code={`name = имя`} inline />），以及[列列表](/zh/syntax/renderers/)中的列名和别名。
+
+这条规则在 Python、Go 和 JavaScript 中相同，但有两点限制：
+
+- **Python 在不带引号的名称中会多接受一些字符。** 它使用 `str.isalnum()` 判断，这个方法还会接受 `½`、`Ⅷ` 之类的数字字符。Go 和 JavaScript 只接受字母（Unicode 类别 `L`）和十进制数字（类别 `Nd`）。如果查询必须在三种语言中都能工作，请给含有此类字符的名称加上引号。
+- **JavaScript 列列表解析器**按 UTF-16 码元读取。在列列表中，如果名称含有基本多文种平面之外的字母（例如 `𝓐`），请给它加上引号。JavaScript 查询解析器没有这一限制。
+
+每个 SQL 生成器都会按其方言的要求为名称加引号。例如，ClickHouse 只接受 ASCII 的裸标识符，因此 ClickHouse 生成器会输出用反引号包裹的 `` `имя` ``。
 
 ## 路径深度
 
@@ -67,7 +90,7 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 <FlyqlCode code={`tags.0 = 'important'`} />
 <FlyqlCode code={`tags.1 = 'second'`} />
 
-FlyQL 数组索引在**所有 SQL 方言以及内存匹配器中均为 0 起始**。生成器会将 flyql 索引转换为各目标方言的原生 SQL 约定 —— ClickHouse、StarRocks 与 PostgreSQL 的数组在 SQL 层都是 1 起始，因此 flyql 的 `tags.0` 在每种方言中都会输出为 `tags[1]`（带有方言特定的标识符引用和函数形式）。这意味着同一个 flyql 表达式在不同方言下生成不同的 SQL 字符串，但针对相同的底层数据 **会得到相同的结果**。
+FlyQL 数组索引在**所有 SQL 方言以及内存匹配器中均从 0 开始**。生成器会将 flyql 索引转换为各目标方言的原生 SQL 约定——ClickHouse、StarRocks 与 PostgreSQL 的数组在 SQL 层都从 1 开始，因此 flyql 的 `tags.0` 在每种方言中都会输出为 `tags[1]`（带有方言特定的标识符引号和函数形式）。这意味着同一个 flyql 表达式在不同方言下生成不同的 SQL 字符串，但针对相同的底层数据**会得到相同的结果**。
 
 ## 示例
 

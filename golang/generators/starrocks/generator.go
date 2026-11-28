@@ -27,6 +27,23 @@ func quoteAlias(alias string) string {
 	return "`" + escaped + "`"
 }
 
+// quoteIdentifier quotes one StarRocks identifier. Embedded backticks are
+// doubled, so the name cannot close the quoted identifier.
+func quoteIdentifier(name string) string {
+	return "`" + strings.ReplaceAll(name, "`", "``") + "`"
+}
+
+// quoteStructPath quotes each STRUCT field of a key path and joins them with
+// dots. The path segments come from the query text (a quoted segment can hold
+// any character), so each segment must be quoted separately.
+func quoteStructPath(path []string) string {
+	quoted := make([]string, len(path))
+	for i, part := range path {
+		quoted[i] = quoteIdentifier(part)
+	}
+	return strings.Join(quoted, ".")
+}
+
 func applyTransformerSQL(columnRef string, keyTransformers []flyql.Transformer, dialect string, registry *transformers.TransformerRegistry) (string, error) {
 	result := columnRef
 	for _, t := range keyTransformers {
@@ -616,7 +633,7 @@ func expressionToSQLSegmented(expr *flyql.Expression, columns map[string]*Column
 
 	} else if column.FlyQLType() == flyqltype.Struct {
 		structPath := expr.Key.Segments[1:]
-		structColumn := strings.Join(structPath, "`.`")
+		structColumn := quoteStructPath(structPath)
 
 		var value string
 		if rhsRef, resolved := resolveRhsColumnRef(fmt.Sprintf("%v", expr.Value), columns); expr.ValueType == literal.Column && resolved {
@@ -628,7 +645,7 @@ func expressionToSQLSegmented(expr *flyql.Expression, columns map[string]*Column
 				return "", err
 			}
 		}
-		columnExp := fmt.Sprintf("%s.`%s`", getIdentifier(column), structColumn)
+		columnExp := fmt.Sprintf("%s.%s", getIdentifier(column), structColumn)
 		if hasTransformers {
 			registry := transformers.DefaultRegistry()
 			var err error
@@ -834,8 +851,8 @@ func inExpressionToSQL(expr *flyql.Expression, columns map[string]*Column) (stri
 			return fmt.Sprintf("%s %s (%s)", leafExpr, sqlOp, valuesSQL), nil
 		} else if column.FlyQLType() == flyqltype.Struct {
 			structPath := expr.Key.Segments[1:]
-			structColumn := strings.Join(structPath, "`.`")
-			leafExpr := fmt.Sprintf("%s.`%s`", getIdentifier(column), structColumn)
+			structColumn := quoteStructPath(structPath)
+			leafExpr := fmt.Sprintf("%s.%s", getIdentifier(column), structColumn)
 			if hasTransformers {
 				registry := transformers.DefaultRegistry()
 				var err error
@@ -975,8 +992,8 @@ func hasExpressionToSQL(expr *flyql.Expression, columns map[string]*Column) (str
 			return fmt.Sprintf("INSTR(%s, %s) > 0", leafExpr, value), nil
 		} else if column.FlyQLType() == flyqltype.Struct {
 			structPath := expr.Key.Segments[1:]
-			structColumn := strings.Join(structPath, "`.`")
-			leafExpr := fmt.Sprintf("%s.`%s`", getIdentifier(column), structColumn)
+			structColumn := quoteStructPath(structPath)
+			leafExpr := fmt.Sprintf("%s.%s", getIdentifier(column), structColumn)
 			if hasTransformers {
 				registry := transformers.DefaultRegistry()
 				var err error
@@ -1186,8 +1203,8 @@ func likeExpressionToSQL(expr *flyql.Expression, columns map[string]*Column, reg
 			return formatLikeSQL(leafExpr, expr.Operator, value), nil
 		case flyqltype.Struct:
 			structPath := expr.Key.Segments[1:]
-			structColumn := strings.Join(structPath, "`.`")
-			leafExpr := fmt.Sprintf("%s.`%s`", colID, structColumn)
+			structColumn := quoteStructPath(structPath)
+			leafExpr := fmt.Sprintf("%s.%s", colID, structColumn)
 			if hasTransformers {
 				var err error
 				leafExpr, err = applyTransformerSQL(leafExpr, expr.Key.Transformers, "starrocks", registry)
@@ -1304,8 +1321,8 @@ func truthyExpressionToSQL(expr *flyql.Expression, columns map[string]*Column) (
 				getIdentifier(column), sqlIndex, leafExpr), nil
 		} else if column.FlyQLType() == flyqltype.Struct {
 			structPath := expr.Key.Segments[1:]
-			structColumn := strings.Join(structPath, "`.`")
-			leafExpr := fmt.Sprintf("%s.`%s`", getIdentifier(column), structColumn)
+			structColumn := quoteStructPath(structPath)
+			leafExpr := fmt.Sprintf("%s.%s", getIdentifier(column), structColumn)
 			if hasTransformers {
 				registry := transformers.DefaultRegistry()
 				var err error
@@ -1439,8 +1456,8 @@ func falsyExpressionToSQL(expr *flyql.Expression, columns map[string]*Column) (s
 				getIdentifier(column), sqlIndex, leafExpr), nil
 		} else if column.FlyQLType() == flyqltype.Struct {
 			structPath := expr.Key.Segments[1:]
-			structColumn := strings.Join(structPath, "`.`")
-			leafExpr := fmt.Sprintf("%s.`%s`", getIdentifier(column), structColumn)
+			structColumn := quoteStructPath(structPath)
+			leafExpr := fmt.Sprintf("%s.%s", getIdentifier(column), structColumn)
 			if hasTransformers {
 				registry := transformers.DefaultRegistry()
 				var err error

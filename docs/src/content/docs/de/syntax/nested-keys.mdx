@@ -1,6 +1,6 @@
 ---
 title: Verschachtelte Schlüssel
-description: Punktgetrennte Pfade und Schlüssel-Segmente in Anführungszeichen in FlyQL
+description: Punktgetrennte Pfade und Schlüsselsegmente in Anführungszeichen in FlyQL
 ---
 
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
@@ -16,21 +16,21 @@ Verwende punktgetrennte Pfade, um auf verschachtelte Felder in JSON, Map oder st
 
 Jedes punktgetrennte Segment traversiert eine Ebene in der verschachtelten Struktur. Die SQL-Generatoren übersetzen diese Pfade in die korrekte Syntax für jeden Datenbankdialekt (JSON-Pfad-Zugriff, Map-Lookups usw.).
 
-## Schlüssel-Segmente in Anführungszeichen
+## Schlüsselsegmente in Anführungszeichen
 
-Wenn ein Schlüssel-Segment selbst einen Punkt enthält, setze es in Anführungszeichen, damit der Punkt nicht als Trenner behandelt wird:
+Wenn ein Schlüsselsegment selbst einen Punkt enthält, setze es in Anführungszeichen, damit der Punkt nicht als Trennzeichen behandelt wird:
 
 <FlyqlCode code={`"foo.bar".baz = value`} />
 
 Hier gilt:
-- `"foo.bar"` ist ein einzelnes Schlüssel-Segment (der Punkt ist wörtlich)
+- `"foo.bar"` ist ein einzelnes Schlüsselsegment (der Punkt ist wörtlich)
 - <FlyqlToken type="key">baz</FlyqlToken> ist ein Kind von `"foo.bar"`
 
 Ohne Anführungszeichen wäre <FlyqlToken type="key">foo.bar.baz</FlyqlToken> in drei Segmente aufgeteilt: <FlyqlToken type="key">foo</FlyqlToken> → <FlyqlToken type="key">bar</FlyqlToken> → <FlyqlToken type="key">baz</FlyqlToken>.
 
 ### Regeln für Anführungszeichen
 
-Für Schlüssel-Segmente funktionieren sowohl einfache als auch doppelte Anführungszeichen:
+Für Schlüsselsegmente funktionieren sowohl einfache als auch doppelte Anführungszeichen:
 
 <FlyqlCode code={`"foo.bar".baz = value`} />
 <FlyqlCode code={`'foo.bar'.baz = value`} />
@@ -40,6 +40,30 @@ Nur die Segmente mit Punkten müssen in Anführungszeichen stehen:
 <FlyqlCode code={`metadata."dotted.key".value = 123`} />
 
 Bezeichner in Anführungszeichen ermöglichen es auch, [reservierte Wörter](/de/syntax/reserved-words/) als Spaltennamen zu verwenden — zum Beispiel <FlyqlCode code={`"not" = 1`} inline />.
+
+## Zeichen in Schlüsselnamen
+
+Ein Schlüsselsegment ohne Anführungszeichen darf Folgendes enthalten:
+
+- Buchstaben jeder Schrift (lateinisch, kyrillisch, griechisch, CJK, arabisch und andere)
+- Dezimalziffern jeder Schrift
+- die Zeichen `_`, `-`, `:`, `/` und `@`
+
+<FlyqlCode code={`имя = 'алиса' and данные.город = 'москва'`} />
+<FlyqlCode code={`名前 = 'x' or café = 'y'`} />
+
+Alle anderen Zeichen erfordern Anführungszeichen. Beispiele sind ein Leerzeichen, ein Symbol wie `€`, ein Emoji und ein Zeichen, das weder Buchstabe noch Dezimalziffer ist (`½`, `²`):
+
+<FlyqlCode code={`"unit price €" > 10`} />
+
+Dieselbe Regel gilt für eine Spaltenreferenz ohne Anführungszeichen auf der Wertseite (<FlyqlCode code={`name = имя`} inline />) sowie für Spaltennamen und Aliasse in einer [Spaltenliste](/de/syntax/renderers/).
+
+Die Regel ist in Python, Go und JavaScript dieselbe, mit zwei Einschränkungen:
+
+- **Python akzeptiert einige Zeichen mehr** in einem Namen ohne Anführungszeichen. Geprüft wird dort mit `str.isalnum()`, das auch numerische Zeichen wie `½` und `Ⅷ` akzeptiert. Go und JavaScript akzeptieren nur Buchstaben (Unicode-Kategorie `L`) und Dezimalziffern (Kategorie `Nd`). Setze einen Namen mit einem solchen Zeichen in Anführungszeichen, wenn die Abfrage in allen drei Sprachen funktionieren muss.
+- **Der Spaltenlisten-Parser in JavaScript** liest UTF-16-Code-Units. Setze in einer Spaltenliste einen Namen in Anführungszeichen, der einen Buchstaben außerhalb der Basic Multilingual Plane enthält (zum Beispiel `𝓐`). Der Abfrage-Parser in JavaScript hat diese Einschränkung nicht.
+
+Jeder SQL-Generator quotiert den Namen so, wie sein Dialekt es verlangt. ClickHouse akzeptiert zum Beispiel einen Bezeichner ohne Quotierung nur, wenn er aus ASCII-Zeichen besteht; der ClickHouse-Generator gibt daher `` `имя` `` in Backticks aus.
 
 ## Pfadtiefe
 
@@ -61,7 +85,7 @@ Verschachtelte Schlüssel funktionieren mit allen Operatoren:
 
 ## Zugriff auf Array-Elemente
 
-Für Spalten vom Typ Array verwenden Sie nullbasierte numerische Pfadsegmente, um auf Elemente zuzugreifen:
+Verwende bei Spalten vom Typ Array nullbasierte numerische Pfadsegmente, um auf Elemente zuzugreifen:
 
 <FlyqlCode code={`tags.0 = 'important'`} />
 <FlyqlCode code={`tags.1 = 'second'`} />

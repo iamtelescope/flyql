@@ -18,7 +18,7 @@ import { VALIDATOR_REGISTRY } from '../../src/errors_generated.js'
 import { Range } from '../../src/core/range.js'
 import { Renderer, RendererRegistry, ArgSpec } from '../../src/renderers/index.js'
 import { Type, parseFlyQLType } from '../../src/flyql_type.js'
-import { Transformer, defaultRegistry } from '../../src/transformers/index.js'
+import { Transformer, TransformerRegistry, defaultRegistry } from '../../src/transformers/index.js'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -69,7 +69,8 @@ describe('Columns Validator', () => {
                     parsedColumns = []
                 }
                 const schema = makeSchema(tc.columns)
-                const diags = diagnose(parsedColumns, schema)
+                const registry = tc.empty_registry ? new TransformerRegistry() : null
+                const diags = diagnose(parsedColumns, schema, registry)
                 expect(diags).toHaveLength(tc.expected_diagnostics.length)
                 for (let i = 0; i < tc.expected_diagnostics.length; i++) {
                     const expected = tc.expected_diagnostics[i]

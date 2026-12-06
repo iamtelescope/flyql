@@ -6,7 +6,7 @@ Language-specific tests (invalid AST guard, dialect subclass) remain inline.
 
 import json
 import os
-from typing import ClassVar, Tuple
+from typing import ClassVar, Optional, Tuple
 
 import pytest
 
@@ -257,7 +257,9 @@ def test_shared_validator(test_case: dict, registry: TransformerRegistry) -> Non
     query = test_case["query"]
     cols = _columns_from_spec(test_case["columns"])
     use_default = test_case.get("use_default_registry", False)
-    reg = None if use_default else registry
+    reg: Optional[TransformerRegistry] = None if use_default else registry
+    if test_case.get("empty_registry", False):
+        reg = TransformerRegistry()
 
     if query is None:
         ast = None

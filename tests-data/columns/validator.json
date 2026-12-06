@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "description": "Shared columns validator test fixtures. Tests validate diagnose() output for column expressions against a column schema and default transformer registry.",
+  "description": "Shared columns validator test fixtures. Tests validate diagnose() output for column expressions against a column schema and default transformer registry. `empty_registry: true` passes a transformer registry with no transformers at all, so each transformer in the input is unknown.",
   "test_suite": "columns_validator",
   "tests": [
     {
@@ -287,6 +287,343 @@
       "capabilities": { "transformers": true },
       "columns": [{ "name": "body", "type": "json" }],
       "expected_diagnostics": []
+    },
+    {
+      "name": "empty_registry_reports_builtin_transformer",
+      "input": "message|len",
+      "capabilities": { "transformers": true },
+      "columns": [{ "name": "message", "type": "string" }],
+      "empty_registry": true,
+      "expected_diagnostics": [
+        {
+          "code": "unknown_transformer",
+          "severity": "error",
+          "range": [8, 11],
+          "message_contains": "len"
+        }
+      ]
+    },
+    {
+      "name": "empty_registry_reports_each_builtin_in_each_column",
+      "input": "message|lower|len as size, level|upper",
+      "capabilities": { "transformers": true },
+      "columns": [
+        { "name": "message", "type": "string" },
+        { "name": "level", "type": "string" }
+      ],
+      "empty_registry": true,
+      "expected_diagnostics": [
+        {
+          "code": "unknown_transformer",
+          "severity": "error",
+          "range": [8, 13],
+          "message_contains": "lower"
+        },
+        {
+          "code": "unknown_transformer",
+          "severity": "error",
+          "range": [14, 17],
+          "message_contains": "len"
+        },
+        {
+          "code": "unknown_transformer",
+          "severity": "error",
+          "range": [33, 38],
+          "message_contains": "upper"
+        }
+      ]
+    },
+    {
+      "name": "empty_registry_column_without_transformer_ok",
+      "input": "message, level as lvl",
+      "capabilities": { "transformers": true },
+      "columns": [
+        { "name": "message", "type": "string" },
+        { "name": "level", "type": "string" }
+      ],
+      "empty_registry": true,
+      "expected_diagnostics": []
+    },
+    {
+      "name": "segment_range_plain_nested",
+      "input": "labels.missing",
+      "capabilities": {
+        "transformers": true
+      },
+      "columns": [
+        {
+          "name": "labels",
+          "type": "struct",
+          "children": {
+            "tier": {
+              "name": "tier",
+              "type": "string"
+            }
+          }
+        }
+      ],
+      "expected_diagnostics": [
+        {
+          "code": "unknown_column",
+          "severity": "error",
+          "range": [7, 14],
+          "message_contains": "missing"
+        }
+      ]
+    },
+    {
+      "name": "segment_range_after_non_ascii_segment",
+      "input": "дата.missing",
+      "capabilities": {
+        "transformers": true
+      },
+      "columns": [
+        {
+          "name": "дата",
+          "type": "struct",
+          "children": {
+            "x": {
+              "name": "x",
+              "type": "string"
+            }
+          }
+        }
+      ],
+      "expected_diagnostics": [
+        {
+          "code": "unknown_column",
+          "severity": "error",
+          "range": [5, 12],
+          "message_contains": "missing"
+        }
+      ]
+    },
+    {
+      "name": "segment_range_after_quoted_segment",
+      "input": "'app.kubernetes.io/name'.missing",
+      "capabilities": {
+        "transformers": true
+      },
+      "columns": [
+        {
+          "name": "app.kubernetes.io/name",
+          "type": "struct",
+          "children": {
+            "x": {
+              "name": "x",
+              "type": "string"
+            }
+          }
+        }
+      ],
+      "expected_diagnostics": [
+        {
+          "code": "unknown_column",
+          "severity": "error",
+          "range": [25, 32],
+          "message_contains": "missing"
+        }
+      ]
+    },
+    {
+      "name": "segment_range_of_quoted_segment",
+      "input": "labels.'a b'",
+      "capabilities": {
+        "transformers": true
+      },
+      "columns": [
+        {
+          "name": "labels",
+          "type": "struct",
+          "children": {
+            "tier": {
+              "name": "tier",
+              "type": "string"
+            }
+          }
+        }
+      ],
+      "expected_diagnostics": [
+        {
+          "code": "unknown_column",
+          "severity": "error",
+          "range": [7, 12],
+          "message_contains": "a b"
+        }
+      ]
+    },
+    {
+      "name": "segment_range_after_astral_segment",
+      "input": "'😀'.missing",
+      "capabilities": {
+        "transformers": true
+      },
+      "columns": [
+        {
+          "name": "😀",
+          "type": "struct",
+          "children": {
+            "x": {
+              "name": "x",
+              "type": "string"
+            }
+          }
+        }
+      ],
+      "expected_diagnostics": [
+        {
+          "code": "unknown_column",
+          "severity": "error",
+          "range": [4, 11],
+          "message_contains": "missing"
+        }
+      ]
+    },
+    {
+      "name": "segment_range_after_escaped_quote",
+      "input": "'a\\'b'.missing",
+      "capabilities": {
+        "transformers": true
+      },
+      "columns": [
+        {
+          "name": "a'b",
+          "type": "struct",
+          "children": {
+            "x": {
+              "name": "x",
+              "type": "string"
+            }
+          }
+        }
+      ],
+      "expected_diagnostics": [
+        {
+          "code": "unknown_column",
+          "severity": "error",
+          "range": [7, 14],
+          "message_contains": "missing"
+        }
+      ]
+    },
+    {
+      "name": "segment_range_in_second_column",
+      "input": "labels.tier, 'a,b'.missing as m",
+      "capabilities": {
+        "transformers": true
+      },
+      "columns": [
+        {
+          "name": "labels",
+          "type": "struct",
+          "children": {
+            "tier": {
+              "name": "tier",
+              "type": "string"
+            }
+          }
+        },
+        {
+          "name": "a,b",
+          "type": "struct",
+          "children": {
+            "x": {
+              "name": "x",
+              "type": "string"
+            }
+          }
+        }
+      ],
+      "expected_diagnostics": [
+        {
+          "code": "unknown_column",
+          "severity": "error",
+          "range": [19, 26],
+          "message_contains": "missing"
+        }
+      ]
+    },
+    {
+      "name": "segment_range_third_segment_after_quoted",
+      "input": "a.'b.c'.missing|upper",
+      "capabilities": {
+        "transformers": true
+      },
+      "columns": [
+        {
+          "name": "a",
+          "type": "struct",
+          "children": {
+            "b.c": {
+              "name": "b.c",
+              "type": "struct",
+              "children": {
+                "x": {
+                  "name": "x",
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "expected_diagnostics": [
+        {
+          "code": "unknown_column",
+          "severity": "error",
+          "range": [8, 15],
+          "message_contains": "missing"
+        }
+      ]
+    },
+    {
+      "name": "quoted_name_with_space_known",
+      "input": "'a b' as x",
+      "capabilities": {
+        "transformers": true
+      },
+      "columns": [
+        {
+          "name": "a b",
+          "type": "string"
+        }
+      ],
+      "expected_diagnostics": []
+    },
+    {
+      "name": "quoted_name_with_comma_and_pipe_known",
+      "input": "'a,b|c'|upper",
+      "capabilities": {
+        "transformers": true
+      },
+      "columns": [
+        {
+          "name": "a,b|c",
+          "type": "string"
+        }
+      ],
+      "expected_diagnostics": []
+    },
+    {
+      "name": "quoted_root_unknown",
+      "input": "'a b'",
+      "capabilities": {
+        "transformers": true
+      },
+      "columns": [
+        {
+          "name": "level",
+          "type": "string"
+        }
+      ],
+      "expected_diagnostics": [
+        {
+          "code": "unknown_column",
+          "severity": "error",
+          "range": [0, 5],
+          "message_contains": "a b"
+        }
+      ]
     }
   ]
 }

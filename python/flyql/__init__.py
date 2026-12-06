@@ -2,7 +2,7 @@ from .core.parser import Parser, ParserError, ParseResult, parse
 from .core.tree import Node
 from .core.expression import Expression, FunctionCall, Duration, Parameter
 from .bind import bind_params
-from .core.key import Key, parse_key
+from .core.key import Key, format_key, format_key_segment, parse_key
 from .core.column import Column, ColumnSchema
 from .core.constants import BoolOperator, Operator
 from .core.range import Range
@@ -72,6 +72,8 @@ __all__ = [
     "parse",
     "parse_flyql_type",
     "parse_key",
+    "format_key",
+    "format_key_segment",
     "reference",
     "reference_section",
     "tokenize",

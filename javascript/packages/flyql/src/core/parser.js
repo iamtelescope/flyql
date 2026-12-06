@@ -1623,6 +1623,18 @@ export class Parser {
         }
     }
 
+    /**
+     * Report if the character at `pos` has an odd number of backslashes before
+     * it. An even number is a sequence of escaped backslashes.
+     */
+    isEscaped(pos) {
+        let count = 0
+        for (let prevPos = pos - 1; prevPos >= 0 && this.text[prevPos] === '\\'; prevPos--) {
+            count++
+        }
+        return count % 2 === 1
+    }
+
     inStateSingleQuotedKey() {
         if (!this.char) {
             return
@@ -1633,11 +1645,8 @@ export class Parser {
             this.storeTypedChar(CharType.KEY)
         } else if (this.char.isSingleQuote()) {
             this.storeTypedChar(CharType.KEY)
-            const prevPos = this.char.pos - 1
-            if (prevPos >= 0 && this.text[prevPos] === '\\') {
-                this.extendKey()
-            } else {
-                this.extendKey()
+            this.extendKey()
+            if (!this.isEscaped(this.char.pos)) {
                 this.setState(State.KEY)
             }
         } else {
@@ -1655,11 +1664,8 @@ export class Parser {
             this.storeTypedChar(CharType.KEY)
         } else if (this.char.isDoubleQuote()) {
             this.storeTypedChar(CharType.KEY)
-            const prevPos = this.char.pos - 1
-            if (prevPos >= 0 && this.text[prevPos] === '\\') {
-                this.extendKey()
-            } else {
-                this.extendKey()
+            this.extendKey()
+            if (!this.isEscaped(this.char.pos)) {
                 this.setState(State.KEY)
             }
         } else {

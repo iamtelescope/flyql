@@ -1488,14 +1488,14 @@ describe('EditorEngine', () => {
             )
         })
 
-        it("AC9 — backslash-doubling parity (\\\\' treated as \\'): pinned output", () => {
+        it("AC9 — an escaped backslash before a quote (\\\\') closes the segment: pinned output", () => {
             const engine = new EditorEngine(TEST_COLUMNS)
             const html = engine.getHighlightTokens("a.'b\\\\'c.d' = 1")
-            // Walker uses single-prev-char check, mirroring parser
-            // (core/parser.js:1631 / :1653). \\' is mis-handled the same way.
-            expect(html).toBe(
-                `${KEY_OPEN}a${DOT}&#x27;b\\\\&#x27;c.d&#x27;${SP_CLOSE}${SPACE}${OP_EQ}${SPACE}<span class="flyql-number">1</span>`,
-            )
+            // `'b\\'` is a complete segment (b and one backslash). Thus `c.d`
+            // is outside quotes and its dot is a path separator. The last
+            // quote opens a segment that has no end, so the rest is key text.
+            // The walker and the parser use the same rule.
+            expect(html).toBe(`${KEY_OPEN}a${DOT}&#x27;b\\\\&#x27;c${DOT}d&#x27; = 1${SP_CLOSE}`)
         })
 
         it('AC7 — regression: unquoted dotted path keeps wrapped separators', () => {

@@ -80,6 +80,42 @@
       "input": "имя as nm",
       "expected_result": "success",
       "expected_sql": "\"имя\" AS \"nm\""
+    },
+    {
+      "name": "quoted_segment_backslash_backtick",
+      "input": "jsonb_column.'a\\`, (SELECT 42) AS x -- '",
+      "expected_result": "success",
+      "expected_sql": "\"jsonb_column\"->'a`, (SELECT 42) AS x -- ' AS \"jsonb_column.'a\\`, (SELECT 42) AS x -- '\""
+    },
+    {
+      "name": "alias_trailing_backslash_then_quoted_segment",
+      "input": "jsonb_column.k as x\\, jsonb_column.'`, (SELECT 1) AS z -- '",
+      "expected_result": "success",
+      "expected_sql": "\"jsonb_column\"->'k' AS \"x\\\", \"jsonb_column\"->'`, (SELECT 1) AS z -- ' AS \"jsonb_column.'`, (SELECT 1) AS z -- '\""
+    },
+    {
+      "name": "quoted_segment_pipe_default_alias",
+      "input": "jsonb_column.'a|b'",
+      "expected_result": "success",
+      "expected_sql": "\"jsonb_column\"->'a|b' AS \"jsonb_column.'a|b'\""
+    },
+    {
+      "name": "quoted_segment_double_quote",
+      "input": "jsonb_column.'a\"b'",
+      "expected_result": "success",
+      "expected_sql": "\"jsonb_column\"->'a\"b' AS \"jsonb_column.'a\"\"b'\""
+    },
+    {
+      "name": "quoted_segment_escaped_quote",
+      "input": "jsonb_column.'x\\' OR 1=1 --'",
+      "expected_result": "success",
+      "expected_sql": "\"jsonb_column\"->E'x\\' OR 1=1 --' AS \"jsonb_column.'x\\' OR 1=1 --'\""
+    },
+    {
+      "name": "quoted_segment_backslash",
+      "input": "jsonb_column.'a\\\\b'",
+      "expected_result": "success",
+      "expected_sql": "\"jsonb_column\"->E'a\\\\b' AS \"jsonb_column.'a\\\\b'\""
     }
   ]
 }

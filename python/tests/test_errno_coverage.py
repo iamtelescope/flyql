@@ -14,8 +14,8 @@ from typing import Any, Dict, List, Tuple
 
 import pytest
 
+from flyql.columns import parse as columns_parse
 from flyql.columns.exceptions import ParserError as ColumnsParserError
-from flyql.columns.parser import Parser as ColumnsParser
 from flyql.core.parser import Parser as CoreParser
 from flyql.core.parser import ParserError as CoreParserError
 
@@ -84,15 +84,15 @@ def test_columns_fixture_entry_triggers_declared_errno(
     name: str, entry: Dict[str, Any]
 ) -> None:
     caps = entry.get("capabilities") or {}
-    parser = ColumnsParser(capabilities=caps)
     text = _resolve_input(entry)
     with pytest.raises(ColumnsParserError) as exc_info:
-        parser.parse(text)
+        columns_parse(text, caps)
+    message = str(exc_info.value)
     expected = entry["expected_error"]
     if "errno" in expected:
         assert (
             exc_info.value.errno == expected["errno"]
-        ), f"{name}: expected errno {expected['errno']}, got {exc_info.value.errno} msg={parser.error_text!r}"
+        ), f"{name}: expected errno {expected['errno']}, got {exc_info.value.errno} msg={message!r}"
     if "errno_options" in expected:
         assert (
             exc_info.value.errno in expected["errno_options"]
@@ -100,8 +100,16 @@ def test_columns_fixture_entry_triggers_declared_errno(
     mc = expected.get("message_contains", "")
     if mc:
         assert (
-            mc in parser.error_text
-        ), f"{name}: expected message to contain {mc!r}, got {parser.error_text!r}"
+            mc in message
+        ), f"{name}: expected message to contain {mc!r}, got {message!r}"
+    if "range" in expected:
+        error_range = exc_info.value.range
+        assert error_range is not None, f"{name}: the error has no range"
+        assert [error_range.start, error_range.end] == expected[
+            "range"
+        ], f"{name}: expected range {expected['range']}, got {error_range}"
+    assert exc_info.value.error is not None
+    assert exc_info.value.error.code == exc_info.value.errno
 
 
 def test_core_registry_names_all_covered() -> None:

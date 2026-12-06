@@ -308,6 +308,13 @@
           "message": "renderers require an alias",
           "description": "A column used renderer syntax but no alias was declared. Split off from the former dual-purpose COLUMNS_ERR_RENDERERS_NOT_ENABLED_OR_NO_ALIAS (errno 11).",
           "hint": "Add `as alias` before the renderer."
+        },
+        "19": {
+          "name": "COLUMNS_ERR_INVALID_COLUMN_NAME",
+          "message": "invalid column name",
+          "description": "The column name does not parse as a key. Emitted at multiple sites: 'unexpected end of quoted column name' (a quote that is not closed) and the key parser messages (for example an incomplete escape sequence at the end of the name).",
+          "dynamic_message": true,
+          "hint": "Close the quote of the column name."
         }
       }
     },

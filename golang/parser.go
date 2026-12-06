@@ -1527,6 +1527,16 @@ func (p *Parser) inStateDoubleQuotedValue() {
 	}
 }
 
+// isEscaped reports if the character at pos has an odd number of backslashes
+// before it. An even number is a sequence of escaped backslashes.
+func (p *Parser) isEscaped(pos int) bool {
+	count := 0
+	for prevPos := pos - 1; prevPos >= 0 && p.text[prevPos] == '\\'; prevPos-- {
+		count++
+	}
+	return count%2 == 1
+}
+
 func (p *Parser) inStateSingleQuotedKey() {
 	if p.char == nil {
 		return
@@ -1537,11 +1547,8 @@ func (p *Parser) inStateSingleQuotedKey() {
 		p.storeTypedChar(CharTypeKey)
 	} else {
 		p.storeTypedChar(CharTypeKey)
-		prevPos := p.char.pos - 1
-		if prevPos >= 0 && p.text[prevPos] == '\\' {
-			p.extendKey()
-		} else {
-			p.extendKey()
+		p.extendKey()
+		if !p.isEscaped(p.char.pos) {
 			p.state = stateKey
 		}
 	}
@@ -1557,11 +1564,8 @@ func (p *Parser) inStateDoubleQuotedKey() {
 		p.storeTypedChar(CharTypeKey)
 	} else {
 		p.storeTypedChar(CharTypeKey)
-		prevPos := p.char.pos - 1
-		if prevPos >= 0 && p.text[prevPos] == '\\' {
-			p.extendKey()
-		} else {
-			p.extendKey()
+		p.extendKey()
+		if !p.isEscaped(p.char.pos) {
 			p.state = stateKey
 		}
 	}

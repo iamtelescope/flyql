@@ -284,6 +284,10 @@ def _find_failing_segment(
         else:
             current = None
         if current is None:
+            if col.segment_ranges is not None and i < len(col.segment_ranges):
+                return seg, col.segment_ranges[i], previous
+            # A column that the host built has no segment ranges. This
+            # estimate is correct only for segments without quotes.
             offset = name_range.start
             for j in range(i):
                 offset += len(segs[j]) + 1  # +1 for dot

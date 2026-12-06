@@ -55,8 +55,11 @@ function getIdentifier(column) {
     return column.name
 }
 
+// ClickHouse reads backslash escapes in a backtick identifier, so a backslash
+// before the closing backtick would keep the identifier open. Double the
+// backslash first, then the backtick.
 function quoteAlias(alias) {
-    const escaped = alias.replace(/`/g, '``')
+    const escaped = alias.replace(/\\/g, '\\\\').replace(/`/g, '``')
     return '`' + escaped + '`'
 }
 
@@ -1244,7 +1247,9 @@ export function generateSelect(text, columns, registry = null, options = {}) {
         if (alias) {
             sqlExpr = `${sqlExpr} AS ${quoteAlias(alias)}`
         } else if (path.length > 0) {
-            alias = key.raw.split('|')[0]
+            // The name has no transformer part, so a "|" here is in a
+            // quoted segment and belongs to the name.
+            alias = key.raw
             sqlExpr = `${sqlExpr} AS ${quoteAlias(alias)}`
         }
 

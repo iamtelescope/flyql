@@ -1065,7 +1065,9 @@ export function generateSelect(text, columns, registry = null, options = {}) {
         if (alias) {
             sqlExpr = `${sqlExpr} AS ${quoteAlias(alias)}`
         } else if (path.length > 0) {
-            alias = key.raw.split('|')[0]
+            // The name has no transformer part, so a "|" here is in a
+            // quoted segment and belongs to the name.
+            alias = key.raw
             sqlExpr = `${sqlExpr} AS ${quoteAlias(alias)}`
         }
 

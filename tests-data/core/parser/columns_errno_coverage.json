@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "description": "One triggering input per registered errno in columns_parser. Every registry entry must have a corresponding fixture entry here.",
+  "description": "One triggering input per registered errno in columns_parser. Every registry entry must have a corresponding fixture entry here. `expected_error.range` is the position of the error in the input, in code points: [start, end). The `position_*` entries are more position cases.",
   "test_suite": "columns_errno_coverage",
   "tests": [
     {
@@ -10,7 +10,8 @@
       "expected_result": "error",
       "expected_error": {
         "errno": 2,
-        "message_contains": "invalid character"
+        "message_contains": "invalid character",
+        "range": [0, 1]
       }
     },
     {
@@ -20,7 +21,8 @@
       "expected_result": "error",
       "expected_error": {
         "errno": 3,
-        "message_contains": "invalid character"
+        "message_contains": "invalid character",
+        "range": [5, 6]
       }
     },
     {
@@ -30,7 +32,8 @@
       "expected_result": "error",
       "expected_error": {
         "errno": 4,
-        "message_contains": "expected alias operator"
+        "message_contains": "expected alias operator",
+        "range": [5, 6]
       }
     },
     {
@@ -40,7 +43,8 @@
       "expected_result": "error",
       "expected_error": {
         "errno": 5,
-        "message_contains": "expected alias delimiter"
+        "message_contains": "expected alias delimiter",
+        "range": [6, 7]
       }
     },
     {
@@ -50,7 +54,8 @@
       "expected_result": "error",
       "expected_error": {
         "errno": 6,
-        "message_contains": "invalid character"
+        "message_contains": "invalid character",
+        "range": [3, 4]
       }
     },
     {
@@ -60,7 +65,8 @@
       "expected_result": "error",
       "expected_error": {
         "errno": 7,
-        "message_contains": "expected transformer"
+        "message_contains": "expected transformer",
+        "range": [3, 4]
       }
     },
     {
@@ -70,7 +76,8 @@
       "expected_result": "error",
       "expected_error": {
         "errno": 8,
-        "message_contains": "invalid character"
+        "message_contains": "invalid character",
+        "range": [10, 11]
       }
     },
     {
@@ -80,7 +87,8 @@
       "expected_result": "error",
       "expected_error": {
         "errno": 9,
-        "message_contains": "invalid character"
+        "message_contains": "invalid character",
+        "range": [11, 12]
       }
     },
     {
@@ -90,7 +98,8 @@
       "expected_result": "error",
       "expected_error": {
         "errno": 11,
-        "message_contains": "renderers are not enabled"
+        "message_contains": "renderers are not enabled",
+        "range": [8, 9]
       }
     },
     {
@@ -100,7 +109,8 @@
       "expected_result": "error",
       "expected_error": {
         "errno": 12,
-        "message_contains": "unexpected end of quoted argument"
+        "message_contains": "unexpected end of quoted argument",
+        "range": [11, 12]
       }
     },
     {
@@ -110,7 +120,8 @@
       "expected_result": "error",
       "expected_error": {
         "errno": 13,
-        "message_contains": "unexpected end of alias"
+        "message_contains": "unexpected end of alias",
+        "range": [6, 7]
       }
     },
     {
@@ -120,7 +131,8 @@
       "expected_result": "error",
       "expected_error": {
         "errno": 14,
-        "message_contains": "unexpected end of alias"
+        "message_contains": "unexpected end of alias",
+        "range": [4, 5]
       }
     },
     {
@@ -130,7 +142,8 @@
       "expected_result": "error",
       "expected_error": {
         "errno": 15,
-        "message_contains": "unexpected end of arguments list"
+        "message_contains": "unexpected end of arguments list",
+        "range": [10, 11]
       }
     },
     {
@@ -140,7 +153,8 @@
       "expected_result": "error",
       "expected_error": {
         "errno": 16,
-        "message_contains": "expected closing parenthesis"
+        "message_contains": "expected closing parenthesis",
+        "range": [8, 9]
       }
     },
     {
@@ -150,7 +164,8 @@
       "expected_result": "error",
       "expected_error": {
         "errno": 17,
-        "message_contains": "transformers are not enabled"
+        "message_contains": "transformers are not enabled",
+        "range": [3, 4]
       }
     },
     {
@@ -160,7 +175,107 @@
       "expected_result": "error",
       "expected_error": {
         "errno": 18,
-        "message_contains": "renderers require an alias"
+        "message_contains": "renderers require an alias",
+        "range": [7, 8]
+      }
+    },
+    {
+      "name": "COLUMNS_ERR_INVALID_COLUMN_NAME",
+      "input": "'abc",
+      "capabilities": {"transformers": false, "renderers": false},
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 19,
+        "message_contains": "unexpected end of quoted column name",
+        "range": [3, 4]
+      }
+    },
+    {
+      "name": "position_quote_not_closed_in_second_column",
+      "input": "a, b.'c d",
+      "capabilities": {"transformers": false, "renderers": false},
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 19,
+        "message_contains": "unexpected end of quoted column name",
+        "range": [8, 9]
+      }
+    },
+    {
+      "name": "position_incomplete_escape_in_name",
+      "input": "a, b\\",
+      "capabilities": {"transformers": false, "renderers": false},
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 19,
+        "message_contains": "Incomplete escape sequence",
+        "range": [4, 5]
+      }
+    },
+    {
+      "name": "position_after_non_ascii_name",
+      "input": "дата, col sa",
+      "capabilities": {"transformers": false, "renderers": false},
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 3,
+        "message_contains": "invalid character",
+        "range": [11, 12]
+      }
+    },
+    {
+      "name": "position_after_astral_quoted_name",
+      "input": "'😀' aX b",
+      "capabilities": {"transformers": false, "renderers": false},
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 4,
+        "message_contains": "expected alias operator",
+        "range": [5, 6]
+      }
+    },
+    {
+      "name": "position_after_astral_argument",
+      "input": "col|foo('😀')X",
+      "capabilities": {"transformers": true, "renderers": false},
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 8,
+        "message_contains": "invalid character",
+        "range": [12, 13]
+      }
+    },
+    {
+      "name": "position_after_quoted_name_with_comma",
+      "input": "'a,b' ax",
+      "capabilities": {"transformers": false, "renderers": false},
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 4,
+        "message_contains": "expected alias operator",
+        "range": [7, 8]
+      }
+    },
+    {
+      "name": "position_at_first_character",
+      "input": "(col",
+      "capabilities": {"transformers": false, "renderers": false},
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 2,
+        "message_contains": "invalid character",
+        "range": [0, 1]
+      }
+    },
+    {
+      "name": "position_after_escape_sequence",
+      "input": "col|foo('a\\tb')X",
+      "capabilities": {"transformers": true, "renderers": false},
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 8,
+        "message_contains": "invalid character",
+        "range": [15, 16]
       }
     }
   ]

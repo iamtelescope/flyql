@@ -93,7 +93,7 @@ REFERENCE_SECTIONS: dict[str, str] = {
         "\n"
         "One column: `name`, then optional `|transformer` steps, then optional `as alias`, then optional `|renderer` steps.\n"
         "\n"
-        "- Name: a column or a nested path, `request.headers.host`.\n"
+        '- Name: a column or a nested path, `request.headers.host`. Quote a segment as in a filter: `labels."my key"`.\n'
         "- Transformer: `|name` or `|name(arg, arg)`. It changes the value. Steps apply from left to right. Quote string arguments.\n"
         "- Alias: `as name`.\n"
         "- Renderer: `|name(args)` after the alias. It changes only the display, it needs an alias, and it exists only if the host defines it.\n"
@@ -176,6 +176,7 @@ REFERENCE_SECTIONS: dict[str, str] = {
         '- 11 "renderers are not enabled": The host does not permit renderers. Remove the `|...` part after the alias.\n'
         '- 17 "transformers are not enabled": The host does not permit transformers. Remove the `|...` part.\n'
         '- 18 "renderers require an alias": Add `as alias` before the renderer.\n'
+        '- 19 "invalid column name": Close the quote of the column name.\n'
         "\n"
         "Validator codes:\n"
         "- `unknown_column`: Use a column name from the schema. Check each segment of a nested path.\n"

@@ -290,6 +290,11 @@ function _findFailingSegment(col, schema, segments) {
             current = null
         }
         if (current == null) {
+            if (col.segmentRanges && i < col.segmentRanges.length) {
+                return { segment: segments[i], range: col.segmentRanges[i], parent: previous }
+            }
+            // A column that the host built has no segment ranges. This
+            // estimate is correct only for segments without quotes.
             let offset = col.nameRange.start
             for (let j = 0; j < i; j++) {
                 offset += segments[j].length + 1

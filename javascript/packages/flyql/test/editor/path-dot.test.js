@@ -46,12 +46,26 @@ describe('path-dot', () => {
             expect(computeOutsideQuoteMask("'a\\'b'")).toEqual([true, false, false, false, false, false])
         })
 
-        it("backslash-doubling parity: \\\\' is treated the same as \\'", () => {
+        it("an escaped backslash before a quote (\\\\') does not escape the quote", () => {
             // raw chars: ' a \ \ ' b '   (length 7)
-            // The walker uses a single-prev-char check, mirroring the parser
-            // (core/parser.js:1631 / :1653). The quote at index 4 has prev=\,
-            // so it does NOT close — matching parser behavior. AC9 pins this.
-            expect(computeOutsideQuoteMask("'a\\\\'b'")).toEqual([true, false, false, false, false, false, false])
+            // The two backslashes are one escaped backslash, so the quote at
+            // index 4 closes the segment. `b` is outside quotes and the quote
+            // at index 6 opens a new segment. The parsers use the same rule.
+            expect(computeOutsideQuoteMask("'a\\\\'b'")).toEqual([true, false, false, false, false, true, true])
+        })
+
+        it("three backslashes before a quote (\\\\\\') escape the quote", () => {
+            // raw chars: ' a \ \ \ ' b '   (length 8)
+            expect(computeOutsideQuoteMask("'a\\\\\\'b'")).toEqual([
+                true,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+            ])
         })
 
         it('empty input', () => {

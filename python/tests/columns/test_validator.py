@@ -74,7 +74,8 @@ def test_shared_fixtures(tc):
     except Exception:
         parsed = []
     schema = make_schema(tc["columns"])
-    diags = diagnose(parsed, schema)
+    registry = TransformerRegistry() if tc.get("empty_registry") else None
+    diags = diagnose(parsed, schema, registry=registry)
     assert len(diags) == len(
         tc["expected_diagnostics"]
     ), f"Expected {len(tc['expected_diagnostics'])} diagnostics, got {len(diags)}"

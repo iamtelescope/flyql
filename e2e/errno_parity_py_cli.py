@@ -18,8 +18,8 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "python"))
 
+from flyql.columns import parse as columns_parse
 from flyql.columns.exceptions import ParserError as ColumnsParserError
-from flyql.columns.parser import Parser as ColumnsParser
 from flyql.core.parser import Parser as CoreParser
 from flyql.core.parser import ParserError as CoreParserError
 
@@ -41,11 +41,12 @@ def main() -> None:
             out = {"errno": e.errno, "error_text": p.error_text}
     else:
         caps = {"transformers": args.transformers, "renderers": args.renderers}
-        p = ColumnsParser(capabilities=caps)
+        # The public parse function also parses each column name as a key,
+        # the same as the JavaScript and Go stubs.
         try:
-            p.parse(args.input)
+            columns_parse(args.input, caps)
         except ColumnsParserError as e:
-            out = {"errno": e.errno, "error_text": p.error_text}
+            out = {"errno": e.errno, "error_text": e.message}
 
     json.dump(out, sys.stdout, ensure_ascii=False)
     sys.stdout.write("\n")

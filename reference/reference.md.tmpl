@@ -81,7 +81,7 @@ A columns expression is a list of columns, separated with commas. It has no `sel
 
 One column: `name`, then optional `|transformer` steps, then optional `as alias`, then optional `|renderer` steps.
 
-- Name: a column or a nested path, `request.headers.host`.
+- Name: a column or a nested path, `request.headers.host`. Quote a segment as in a filter: `labels."my key"`.
 - Transformer: `|name` or `|name(arg, arg)`. It changes the value. Steps apply from left to right. Quote string arguments.
 - Alias: `as name`.
 - Renderer: `|name(args)` after the alias. It changes only the display, it needs an alias, and it exists only if the host defines it.

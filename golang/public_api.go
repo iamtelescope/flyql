@@ -14,6 +14,8 @@ var PublicSymbols = []string{
 	"Duration",
 	"ErrorEntry",
 	"Expression",
+	"FormatKey",
+	"FormatKeySegment",
 	"FromColumns",
 	"FromPlainObject",
 	"FunctionCall",

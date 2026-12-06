@@ -85,6 +85,12 @@ describe('Columns errno coverage fixture', () => {
             if (mc) {
                 expect(thrown.message).toContain(mc)
             }
+            if ('range' in expected) {
+                expect(thrown.range).not.toBeNull()
+                expect([thrown.range.start, thrown.range.end]).toEqual(expected.range)
+            }
+            expect(thrown.error).not.toBeNull()
+            expect(thrown.error.code).toBe(thrown.errno)
         })
     }
 })

@@ -176,7 +176,9 @@ func ToSQLSelectWithOptions(text string, cols map[string]*Column, options *Gener
 		if alias != "" {
 			sqlExpr = fmt.Sprintf("%s AS %s", sqlExpr, quoteAlias(alias))
 		} else if len(path) > 0 {
-			alias = strings.SplitN(key.Raw, "|", 2)[0]
+			// The name has no transformer part, so a "|" here is in a
+			// quoted segment and belongs to the name.
+			alias = key.Raw
 			sqlExpr = fmt.Sprintf("%s AS %s", sqlExpr, quoteAlias(alias))
 		}
 

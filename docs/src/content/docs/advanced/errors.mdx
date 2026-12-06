@@ -61,7 +61,7 @@ The nested `ErrorEntry` shape:
 |---|---|---|
 | `errno` (Py/JS) / `Code` (Go) | `int` | numeric error code |
 | `message` (Py/JS) / `Message` (Go) | `string` | rich runtime message |
-| `range` (Py/JS) / `Range` (Go) | `Range?` | source span (core parser only — columns parser does not report a range) |
+| `range` (Py/JS) / `Range` (Go) | `Range?` | source span, in code points. The query parser and the columns parser report it. For an error at the end of the input, the range is the last character |
 | `error` (Py/JS) / `Entry` (Go) | `ErrorEntry` (`?` in Py/JS) | registry entry, populated at the terminal raise/return site |
 
 ## Consumer examples

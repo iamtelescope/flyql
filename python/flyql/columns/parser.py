@@ -7,6 +7,8 @@ from .constants import (
     DOUBLE_QUOTE,
     SINGLE_QUOTE,
     VALID_ALIAS_OPERATOR,
+    BACKSLASH,
+    NEWLINE,
 )
 from flyql.core.range import Range
 from flyql.core._token_buffer import TokenBuffer
@@ -19,6 +21,7 @@ from flyql.errors_generated import (
     COLUMNS_ERR_INVALID_CHAR_EXPECTED_ALIAS_OPERATOR,
     COLUMNS_ERR_INVALID_CHAR_IN_ARGS,
     COLUMNS_ERR_INVALID_CHAR_IN_COLUMN,
+    COLUMNS_ERR_INVALID_COLUMN_NAME,
     COLUMNS_ERR_INVALID_TRANSFORMER_OR_RENDERER,
     COLUMNS_ERR_RENDERER_REQUIRES_ALIAS,
     COLUMNS_ERR_RENDERERS_NOT_ENABLED,
@@ -65,7 +68,16 @@ class Parser:
         self.renderer_arguments: List[Any] = []
         self.columns: List[Dict[str, Any]] = []
         self.text = ""
+        self.error_range: Optional[Range] = None
+        # Source range of the column name. The name is kept as source text
+        # (quotes and escapes included): the key parser reads it later.
         self._column_start: int = -1
+        self._column_end: int = -1
+        # The quote character of the quoted segment that is open, or "".
+        self._column_quote: str = ""
+        # Source offset after the current char. It is not always pos + 1: an
+        # escape sequence is two source characters.
+        self._char_end: int = 0
         self._transformer_start: int = -1
         self._transformer_arg_start: int = -1
         self._transformer_arg_ranges: List[Range] = []
@@ -78,7 +90,7 @@ class Parser:
 
     def store_column(self) -> None:
         name_range = (
-            Range(self._column_start, self._column_start + len(self.column))
+            Range(self._column_start, self._column_end)
             if self._column_start >= 0
             else None
         )
@@ -235,21 +247,39 @@ class Parser:
         self.reset_renderers()
         self.reset_alias_operator()
         self._column_start = -1
+        self._column_end = -1
+        self._column_quote = ""
 
     def set_error_state(self, error_text: str, errno: int) -> None:
         self.state = State.ERROR
         self.error_text = error_text
         self.errno = errno
         if self.char:
+            self.error_range = Range(self.char.pos, self._char_end)
             self.error_text += (
                 f" [char {self.char.value} at pos {self.char.pos}], errno={errno}"
             )
+        else:
+            self.error_range = Range(0, 0)
 
     def extend_column(self) -> None:
         if self.char:
             if self._column_start < 0:
                 self._column_start = self.char.pos
-            Parser.column.append(self, self.char.value)
+            Parser.column.append(self, self.text[self.char.pos : self._char_end])
+            self._column_end = self._char_end
+
+    def take_column_chars(self, start: int, size: int) -> None:
+        """Add `size` source characters to the column name as they are."""
+        for pos in range(start, start + size):
+            self.set_char(Char(self.text[pos], pos, self.line, self.line_pos))
+            self._char_end = pos + 1
+            self.extend_column()
+            if self.text[pos] == NEWLINE:
+                self.line += 1
+                self.line_pos = 0
+            else:
+                self.line_pos += 1
 
     def extend_transformer(self) -> None:
         if self.char:
@@ -292,6 +322,28 @@ class Parser:
             if self.state == State.ERROR:
                 break
 
+            if self.state == State.COLUMN and self._column_quote:
+                # Inside a quoted segment of a column name each character is
+                # part of the name. A backslash keeps the next character.
+                size = 2 if text[i] == BACKSLASH and i + 1 < len(text) else 1
+                self.take_column_chars(i, size)
+                if size == 1 and text[i] == self._column_quote:
+                    self._column_quote = ""
+                i += size
+                continue
+
+            if (
+                self.state in (State.EXPECT_COLUMN, State.COLUMN)
+                and text[i] == BACKSLASH
+                and i + 1 < len(text)
+                and text[i + 1] in (SINGLE_QUOTE, DOUBLE_QUOTE)
+            ):
+                # An escaped quote outside quotes does not open a segment.
+                self.take_column_chars(i, 2)
+                self.set_state(State.COLUMN)
+                i += 2
+                continue
+
             self.set_char(Char(text[i], i, self.line, self.line_pos))
             assert self.char is not None  # char is always set by set_char()
             if self.char.is_backslash():
@@ -305,6 +357,7 @@ class Parser:
                             )
                         )
                         i += 1
+            self._char_end = i + 1
 
             if self.char.is_newline() and not parsed_newline:
                 self.line += 1
@@ -366,6 +419,7 @@ class Parser:
                 message=self.error_text,
                 errno=self.errno,
                 error=COLUMNS_PARSER_REGISTRY.get(self.errno),
+                range=self.error_range,
             )
 
         self.in_state_last_char()
@@ -376,11 +430,18 @@ class Parser:
                 message=self.error_text,
                 errno=self.errno,
                 error=COLUMNS_PARSER_REGISTRY.get(self.errno),
+                range=self.error_range,
             )
 
     def in_state_last_char(self) -> None:
         if self.state == State.COLUMN:
-            self.store_column()
+            if self._column_quote:
+                self.set_error_state(
+                    "unexpected end of quoted column name",
+                    COLUMNS_ERR_INVALID_COLUMN_NAME,
+                )
+            else:
+                self.store_column()
         elif self.state == State.EXPECT_COLUMN:
             return
         elif self.state == State.EXPECT_ALIAS:
@@ -487,11 +548,16 @@ class Parser:
             return
         elif self.char.is_column_value():
             self.extend_column()
+            self.open_column_quote()
             self.set_state(State.COLUMN)
         else:
             self.set_error_state(
                 "invalid character", COLUMNS_ERR_INVALID_CHAR_EXPECT_COLUMN
             )
+
+    def open_column_quote(self) -> None:
+        if self.char and (self.char.is_single_quote() or self.char.is_double_quote()):
+            self._column_quote = self.char.value
 
     def in_state_column(self) -> None:
         if not self.char:
@@ -500,6 +566,7 @@ class Parser:
             self.set_state(State.EXPECT_ALIAS_OPERATOR)
         elif self.char.is_column_value():
             self.extend_column()
+            self.open_column_quote()
         elif self.char.is_columns_delimiter():
             self.set_state(State.EXPECT_COLUMN)
             self.store_column()

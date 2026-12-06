@@ -1,0 +1,424 @@
+{
+  "version": "1.0",
+  "description": "Key builder cases. For each case: format_key(segments) must give `expected`. When `segments` is not empty, `expected` must parse back to `segments` with the key parser, in a filter (`<expected> = 1`, `<expected>=1`, `a=1 and <expected>=1`), and in a columns expression (`<expected>`, `<expected>|upper as x`, `a, <expected> as y`). format_key_segment(segments[i]) must give the same text as format_key([segments[i]]).",
+  "test_suite": "key_format",
+  "tests": [
+    {
+      "name": "plain_nested",
+      "segments": [
+        "body",
+        "http",
+        "status"
+      ],
+      "expected": "body.http.status"
+    },
+    {
+      "name": "single_segment",
+      "segments": [
+        "a"
+      ],
+      "expected": "a"
+    },
+    {
+      "name": "no_segments",
+      "segments": [],
+      "expected": ""
+    },
+    {
+      "name": "digits_only",
+      "segments": [
+        "123"
+      ],
+      "expected": "123"
+    },
+    {
+      "name": "starts_with_digit",
+      "segments": [
+        "1abc"
+      ],
+      "expected": "1abc"
+    },
+    {
+      "name": "digit_segment_after_name",
+      "segments": [
+        "items",
+        "0"
+      ],
+      "expected": "items.0"
+    },
+    {
+      "name": "underscore",
+      "segments": [
+        "user_id",
+        "_x"
+      ],
+      "expected": "user_id._x"
+    },
+    {
+      "name": "hyphen",
+      "segments": [
+        "x-request-id"
+      ],
+      "expected": "x-request-id"
+    },
+    {
+      "name": "starts_with_hyphen",
+      "segments": [
+        "-a"
+      ],
+      "expected": "-a"
+    },
+    {
+      "name": "slash",
+      "segments": [
+        "a/b"
+      ],
+      "expected": "a/b"
+    },
+    {
+      "name": "colon",
+      "segments": [
+        "a:b"
+      ],
+      "expected": "a:b"
+    },
+    {
+      "name": "at",
+      "segments": [
+        "@timestamp"
+      ],
+      "expected": "@timestamp"
+    },
+    {
+      "name": "dot_in_segment",
+      "segments": [
+        "a.b"
+      ],
+      "expected": "'a.b'"
+    },
+    {
+      "name": "kubernetes_label",
+      "segments": [
+        "labels",
+        "app.kubernetes.io/name"
+      ],
+      "expected": "labels.'app.kubernetes.io/name'"
+    },
+    {
+      "name": "space_in_segment",
+      "segments": [
+        "a b"
+      ],
+      "expected": "'a b'"
+    },
+    {
+      "name": "only_spaces",
+      "segments": [
+        "  "
+      ],
+      "expected": "'  '"
+    },
+    {
+      "name": "empty_segment",
+      "segments": [
+        ""
+      ],
+      "expected": "''"
+    },
+    {
+      "name": "empty_segment_in_the_middle",
+      "segments": [
+        "a",
+        "",
+        "b"
+      ],
+      "expected": "a.''.b"
+    },
+    {
+      "name": "single_quote",
+      "segments": [
+        "it's"
+      ],
+      "expected": "'it\\'s'"
+    },
+    {
+      "name": "only_single_quote",
+      "segments": [
+        "'"
+      ],
+      "expected": "'\\''"
+    },
+    {
+      "name": "double_quote",
+      "segments": [
+        "say \"x\""
+      ],
+      "expected": "'say \"x\"'"
+    },
+    {
+      "name": "backslash",
+      "segments": [
+        "a\\b"
+      ],
+      "expected": "'a\\\\b'"
+    },
+    {
+      "name": "only_backslash",
+      "segments": [
+        "\\"
+      ],
+      "expected": "'\\\\'"
+    },
+    {
+      "name": "backslash_at_end",
+      "segments": [
+        "a\\"
+      ],
+      "expected": "'a\\\\'"
+    },
+    {
+      "name": "backslash_before_quote",
+      "segments": [
+        "a\\'b"
+      ],
+      "expected": "'a\\\\\\'b'"
+    },
+    {
+      "name": "newline",
+      "segments": [
+        "a\nb"
+      ],
+      "expected": "'a\\nb'"
+    },
+    {
+      "name": "tab",
+      "segments": [
+        "a\tb"
+      ],
+      "expected": "'a\\tb'"
+    },
+    {
+      "name": "carriage_return",
+      "segments": [
+        "a\rb"
+      ],
+      "expected": "'a\rb'"
+    },
+    {
+      "name": "null_character",
+      "segments": [
+        "a\u0000b"
+      ],
+      "expected": "'a\u0000b'"
+    },
+    {
+      "name": "unit_separator",
+      "segments": [
+        "a\u001fb"
+      ],
+      "expected": "'a\u001fb'"
+    },
+    {
+      "name": "delete_character",
+      "segments": [
+        "ab"
+      ],
+      "expected": "'ab'"
+    },
+    {
+      "name": "cyrillic",
+      "segments": [
+        "дата"
+      ],
+      "expected": "'дата'"
+    },
+    {
+      "name": "accented_letter",
+      "segments": [
+        "café"
+      ],
+      "expected": "'café'"
+    },
+    {
+      "name": "combining_mark",
+      "segments": [
+        "é"
+      ],
+      "expected": "'é'"
+    },
+    {
+      "name": "emoji",
+      "segments": [
+        "😀"
+      ],
+      "expected": "'😀'"
+    },
+    {
+      "name": "emoji_between_segments",
+      "segments": [
+        "a",
+        "😀b",
+        "c"
+      ],
+      "expected": "a.'😀b'.c"
+    },
+    {
+      "name": "pipe",
+      "segments": [
+        "a|b"
+      ],
+      "expected": "'a|b'"
+    },
+    {
+      "name": "comma",
+      "segments": [
+        "a,b"
+      ],
+      "expected": "'a,b'"
+    },
+    {
+      "name": "equals",
+      "segments": [
+        "a=b"
+      ],
+      "expected": "'a=b'"
+    },
+    {
+      "name": "parentheses",
+      "segments": [
+        "f(x)"
+      ],
+      "expected": "'f(x)'"
+    },
+    {
+      "name": "brackets",
+      "segments": [
+        "a[0]"
+      ],
+      "expected": "'a[0]'"
+    },
+    {
+      "name": "operator_characters",
+      "segments": [
+        "a>b",
+        "c<d",
+        "e!f",
+        "g~h"
+      ],
+      "expected": "'a>b'.'c<d'.'e!f'.'g~h'"
+    },
+    {
+      "name": "other_punctuation",
+      "segments": [
+        "a$b",
+        "c%d",
+        "e*f",
+        "g#h",
+        "i+j",
+        "k&l",
+        "m;n",
+        "o?p",
+        "q`r",
+        "s{t}",
+        "u^v"
+      ],
+      "expected": "'a$b'.'c%d'.'e*f'.'g#h'.'i+j'.'k&l'.'m;n'.'o?p'.'q`r'.'s{t}'.'u^v'"
+    },
+    {
+      "name": "reserved_and",
+      "segments": [
+        "and"
+      ],
+      "expected": "'and'"
+    },
+    {
+      "name": "reserved_or",
+      "segments": [
+        "or"
+      ],
+      "expected": "'or'"
+    },
+    {
+      "name": "reserved_not",
+      "segments": [
+        "not"
+      ],
+      "expected": "'not'"
+    },
+    {
+      "name": "reserved_in",
+      "segments": [
+        "in"
+      ],
+      "expected": "'in'"
+    },
+    {
+      "name": "reserved_has",
+      "segments": [
+        "has"
+      ],
+      "expected": "'has'"
+    },
+    {
+      "name": "reserved_like",
+      "segments": [
+        "like"
+      ],
+      "expected": "'like'"
+    },
+    {
+      "name": "reserved_ilike",
+      "segments": [
+        "ilike"
+      ],
+      "expected": "'ilike'"
+    },
+    {
+      "name": "reserved_upper_case",
+      "segments": [
+        "AND",
+        "Not",
+        "IN"
+      ],
+      "expected": "'AND'.'Not'.'IN'"
+    },
+    {
+      "name": "reserved_as_nested_segment",
+      "segments": [
+        "a",
+        "not",
+        "b"
+      ],
+      "expected": "a.'not'.b"
+    },
+    {
+      "name": "reserved_word_as_prefix",
+      "segments": [
+        "android",
+        "notice",
+        "index"
+      ],
+      "expected": "android.notice.index"
+    },
+    {
+      "name": "literal_words_stay_unquoted",
+      "segments": [
+        "true",
+        "false",
+        "null",
+        "as"
+      ],
+      "expected": "true.false.null.as"
+    },
+    {
+      "name": "mixed",
+      "segments": [
+        "resource",
+        "k8s.pod.name",
+        "my label",
+        "x-1"
+      ],
+      "expected": "resource.'k8s.pod.name'.'my label'.x-1"
+    }
+  ]
+}

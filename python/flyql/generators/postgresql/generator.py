@@ -1263,7 +1263,9 @@ def to_sql_select_with_options(
         if alias:
             sql_expr = f"{sql_expr} AS {escape_identifier(alias)}"
         elif path:
-            alias = key.raw.split("|")[0]
+            # The name has no transformer part, so a "|" here is in a
+            # quoted segment and belongs to the name.
+            alias = key.raw
             sql_expr = f"{sql_expr} AS {escape_identifier(alias)}"
 
         select_columns.append(

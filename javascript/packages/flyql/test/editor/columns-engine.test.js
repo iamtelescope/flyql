@@ -762,12 +762,11 @@ describe('ColumnsEngine', () => {
         it('AC9 — backslash-doubling parity in columns mode: pinned output', () => {
             const engine = new ColumnsEngine(TEST_COLUMNS)
             const html = engine.getHighlightTokens("a.'b\\\\'c.d' as A")
-            // Columns parser has no quoted-key state; the column run breaks
-            // around the escape sequence and the column tokens get split.
-            // This pin documents what the renderer emits.
-            expect(html).toBe(
-                `${COL_OPEN}a${DOT}&#x27;b\\${SP_CLOSE}\\${COL_OPEN}&#x27;c.d&#x27;${SP_CLOSE}${ALIAS_AS}${aliasOpen('A')}`,
-            )
+            // `'b\\'` is a complete segment (b and one backslash). Thus `c.d`
+            // is outside quotes and its dot is a path separator. The last
+            // quote opens a segment that has no end, so the rest is column
+            // text. This is the same result as in the query editor.
+            expect(html).toBe(`${COL_OPEN}a${DOT}&#x27;b\\\\&#x27;c${DOT}d&#x27; as A${SP_CLOSE}`)
         })
 
         it('AC7 — regression: unquoted dotted column path keeps wrapped separators', () => {

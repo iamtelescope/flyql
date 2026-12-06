@@ -272,8 +272,12 @@ func getIdentifier(column *Column) string {
 	return column.Name
 }
 
+// ClickHouse reads backslash escapes in a backtick identifier, so a backslash
+// before the closing backtick would keep the identifier open. Double the
+// backslash first, then the backtick.
 func quoteAlias(alias string) string {
-	escaped := strings.ReplaceAll(alias, "`", "``")
+	escaped := strings.ReplaceAll(alias, `\`, `\\`)
+	escaped = strings.ReplaceAll(escaped, "`", "``")
 	return "`" + escaped + "`"
 }
 

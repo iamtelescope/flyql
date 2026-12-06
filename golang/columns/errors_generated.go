@@ -33,6 +33,7 @@ const (
 	columnsErrExpectedClosingParen              = 16
 	columnsErrTransformersNotEnabled            = 17
 	columnsErrRendererRequiresAlias             = 18
+	columnsErrInvalidColumnName                 = 19
 )
 
 // columnsParserMessages maps columns_parser errnos to canonical messages.
@@ -53,6 +54,7 @@ var columnsParserMessages = map[int]string{
 	columnsErrExpectedClosingParen:              "expected closing parenthesis",
 	columnsErrTransformersNotEnabled:            "transformers are not enabled",
 	columnsErrRendererRequiresAlias:             "renderers require an alias",
+	columnsErrInvalidColumnName:                 "invalid column name",
 }
 
 // columnsParserRegistry maps columns_parser errnos to ErrorEntry records.
@@ -73,6 +75,7 @@ var columnsParserRegistry = map[int]ErrorEntry{
 	columnsErrExpectedClosingParen:              {Code: columnsErrExpectedClosingParen, Name: "COLUMNS_ERR_EXPECTED_CLOSING_PAREN", Message: "expected closing parenthesis", Description: "", DynamicMessage: false},
 	columnsErrTransformersNotEnabled:            {Code: columnsErrTransformersNotEnabled, Name: "COLUMNS_ERR_TRANSFORMERS_NOT_ENABLED", Message: "transformers are not enabled", Description: "", DynamicMessage: false},
 	columnsErrRendererRequiresAlias:             {Code: columnsErrRendererRequiresAlias, Name: "COLUMNS_ERR_RENDERER_REQUIRES_ALIAS", Message: "renderers require an alias", Description: "A column used renderer syntax but no alias was declared. Split off from the former dual-purpose COLUMNS_ERR_RENDERERS_NOT_ENABLED_OR_NO_ALIAS (errno 11).", DynamicMessage: false},
+	columnsErrInvalidColumnName:                 {Code: columnsErrInvalidColumnName, Name: "COLUMNS_ERR_INVALID_COLUMN_NAME", Message: "invalid column name", Description: "The column name does not parse as a key. Emitted at multiple sites: 'unexpected end of quoted column name' (a quote that is not closed) and the key parser messages (for example an incomplete escape sequence at the end of the name).", DynamicMessage: true},
 }
 
 // Renderer diagnostic codes (moved from package flyql; renderers are a columns feature).

@@ -54,8 +54,13 @@ export function computeOutsideQuoteMask(rawText) {
             }
         } else {
             mask[i] = false
-            if (c === inQuote && (i === 0 || rawText[i - 1] !== '\\')) {
-                inQuote = null
+            if (c === inQuote) {
+                // An odd number of backslashes before the quote escapes it.
+                // An even number is a sequence of escaped backslashes. The
+                // parsers use the same rule.
+                let backslashes = 0
+                for (let k = i - 1; k >= 0 && rawText[k] === '\\'; k--) backslashes++
+                if (backslashes % 2 === 0) inQuote = null
             }
         }
     }

@@ -329,8 +329,66 @@ def _parse_transformer_spec(spec: str, base_offset: int) -> KeyTransformer:
     )
 
 
+def _split_pipeline(key_string: str) -> List[str]:
+    """Split a key at each `|` that is not in quotes and not escaped."""
+    if "|" not in key_string:
+        return [key_string]
+    parts: List[str] = []
+    start = 0
+    quote = ""
+    i = 0
+    while i < len(key_string):
+        char = key_string[i]
+        if char == "\\":
+            i += 2
+            continue
+        if quote:
+            if char == quote:
+                quote = ""
+        elif char in ("'", '"'):
+            quote = char
+        elif char == "|":
+            parts.append(key_string[start:i])
+            start = i + 1
+        i += 1
+    parts.append(key_string[start:])
+    return parts
+
+
+_UNQUOTED_SEGMENT_CHARS = frozenset(
+    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-/:@"
+)
+_RESERVED_SEGMENTS = frozenset(("and", "or", "not", "in", "has", "like", "ilike"))
+_SEGMENT_ESCAPES = {"\\": "\\\\", "'": "\\'", "\n": "\\n", "\t": "\\t"}
+
+
+def format_key_segment(segment: str) -> str:
+    """Return one key segment as FlyQL text, in quotes when it needs them.
+
+    A segment stays as it is when it has only ASCII letters, digits and
+    ``_ - / : @``, and it is not a reserved word. Each other segment is put in
+    single quotes with ``\\``, ``'``, newline and tab escaped. The result is
+    the same in each FlyQL implementation.
+    """
+    if (
+        segment
+        and segment.lower() not in _RESERVED_SEGMENTS
+        and all(char in _UNQUOTED_SEGMENT_CHARS for char in segment)
+    ):
+        return segment
+    return "'" + "".join(_SEGMENT_ESCAPES.get(char, char) for char in segment) + "'"
+
+
+def format_key(segments: List[str]) -> str:
+    """Build a key from its segments. This is the inverse of key parsing:
+    the result parses back to the same segments in a filter and in a columns
+    expression.
+    """
+    return ".".join(format_key_segment(segment) for segment in segments)
+
+
 def parse_key(key_string: str, base_offset: int = 0) -> Key:
-    parts = key_string.split("|")
+    parts = _split_pipeline(key_string)
     base_key_string = parts[0]
     transformer_specs = parts[1:] if len(parts) > 1 else []
 

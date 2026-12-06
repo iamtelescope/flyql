@@ -21,6 +21,7 @@ var generatedColumnsParserConstants = map[string]int{
 	"COLUMNS_ERR_EXPECTED_CLOSING_PAREN":                columnsErrExpectedClosingParen,
 	"COLUMNS_ERR_TRANSFORMERS_NOT_ENABLED":              columnsErrTransformersNotEnabled,
 	"COLUMNS_ERR_RENDERER_REQUIRES_ALIAS":               columnsErrRendererRequiresAlias,
+	"COLUMNS_ERR_INVALID_COLUMN_NAME":                   columnsErrInvalidColumnName,
 }
 
 var generatedColumnsParserMessages = map[string]string{
@@ -40,6 +41,7 @@ var generatedColumnsParserMessages = map[string]string{
 	"COLUMNS_ERR_EXPECTED_CLOSING_PAREN":                "expected closing parenthesis",
 	"COLUMNS_ERR_TRANSFORMERS_NOT_ENABLED":              "transformers are not enabled",
 	"COLUMNS_ERR_RENDERER_REQUIRES_ALIAS":               "renderers require an alias",
+	"COLUMNS_ERR_INVALID_COLUMN_NAME":                   "invalid column name",
 }
 
 var generatedColumnsParserRegistry = map[string]ErrorEntry{
@@ -59,6 +61,7 @@ var generatedColumnsParserRegistry = map[string]ErrorEntry{
 	"COLUMNS_ERR_EXPECTED_CLOSING_PAREN":                {Code: columnsErrExpectedClosingParen, Name: "COLUMNS_ERR_EXPECTED_CLOSING_PAREN", Message: "expected closing parenthesis", Description: "", DynamicMessage: false},
 	"COLUMNS_ERR_TRANSFORMERS_NOT_ENABLED":              {Code: columnsErrTransformersNotEnabled, Name: "COLUMNS_ERR_TRANSFORMERS_NOT_ENABLED", Message: "transformers are not enabled", Description: "", DynamicMessage: false},
 	"COLUMNS_ERR_RENDERER_REQUIRES_ALIAS":               {Code: columnsErrRendererRequiresAlias, Name: "COLUMNS_ERR_RENDERER_REQUIRES_ALIAS", Message: "renderers require an alias", Description: "A column used renderer syntax but no alias was declared. Split off from the former dual-purpose COLUMNS_ERR_RENDERERS_NOT_ENABLED_OR_NO_ALIAS (errno 11).", DynamicMessage: false},
+	"COLUMNS_ERR_INVALID_COLUMN_NAME":                   {Code: columnsErrInvalidColumnName, Name: "COLUMNS_ERR_INVALID_COLUMN_NAME", Message: "invalid column name", Description: "The column name does not parse as a key. Emitted at multiple sites: 'unexpected end of quoted column name' (a quote that is not closed) and the key parser messages (for example an incomplete escape sequence at the end of the name).", DynamicMessage: true},
 }
 
 var generatedRendererValidatorConstants = map[string]string{

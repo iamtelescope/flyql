@@ -3,7 +3,13 @@ from typing import Any
 from flyql.core.parser import Parser, ParserError, ParseResult, parse
 from flyql.core.tree import Node
 from flyql.core.expression import Expression
-from flyql.core.key import Key, KeyTransformer, parse_key
+from flyql.core.key import (
+    Key,
+    KeyTransformer,
+    format_key,
+    format_key_segment,
+    parse_key,
+)
 from flyql.core.column import Column, ColumnSchema
 from flyql.core.constants import BoolOperator, Operator
 from flyql.core.range import Range
@@ -21,6 +27,8 @@ __all__ = [
     "Key",
     "KeyTransformer",
     "parse_key",
+    "format_key",
+    "format_key_segment",
     "Column",
     "ColumnSchema",
     "Operator",

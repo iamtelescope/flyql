@@ -18,7 +18,7 @@ function codePointLength(text) {
  * the Basic Multilingual Plane (a surrogate pair), so there is no table for a
  * string without surrogates.
  */
-class CodePointOffsets {
+export class CodePointOffsets {
     constructor(text) {
         this.table = null
         if (!HAS_SURROGATE.test(text)) return
@@ -351,8 +351,59 @@ function parseTransformerSpec(spec, baseOffset) {
     )
 }
 
+/** Split a key at each `|` that is not in quotes and not escaped. */
+function splitPipeline(keyString) {
+    if (!keyString.includes('|')) return [keyString]
+    const parts = []
+    let start = 0
+    let quote = ''
+    for (let i = 0; i < keyString.length; i++) {
+        const char = keyString[i]
+        if (char === '\\') {
+            i++
+        } else if (quote) {
+            if (char === quote) quote = ''
+        } else if (char === "'" || char === '"') {
+            quote = char
+        } else if (char === '|') {
+            parts.push(keyString.slice(start, i))
+            start = i + 1
+        }
+    }
+    parts.push(keyString.slice(start))
+    return parts
+}
+
+const UNQUOTED_SEGMENT = /^[A-Za-z0-9_/:@-]+$/
+const RESERVED_SEGMENTS = new Set(['and', 'or', 'not', 'in', 'has', 'like', 'ilike'])
+const SEGMENT_ESCAPES = { '\\': '\\\\', "'": "\\'", '\n': '\\n', '\t': '\\t' }
+
+/**
+ * Return one key segment as FlyQL text, in quotes when it needs them.
+ *
+ * A segment stays as it is when it has only ASCII letters, digits and
+ * `_ - / : @`, and it is not a reserved word. Each other segment is put in
+ * single quotes with backslash, single quote, newline and tab escaped. The
+ * result is the same in each FlyQL implementation.
+ */
+export function formatKeySegment(segment) {
+    if (UNQUOTED_SEGMENT.test(segment) && !RESERVED_SEGMENTS.has(segment.toLowerCase())) {
+        return segment
+    }
+    return "'" + segment.replace(/[\\'\n\t]/g, (char) => SEGMENT_ESCAPES[char]) + "'"
+}
+
+/**
+ * Build a key from its segments. This is the inverse of key parsing: the
+ * result parses back to the same segments in a filter and in a columns
+ * expression.
+ */
+export function formatKey(segments) {
+    return segments.map(formatKeySegment).join('.')
+}
+
 export function parseKey(keyString, baseOffset = 0) {
-    const parts = keyString.split('|')
+    const parts = splitPipeline(keyString)
     const baseKeyString = parts[0]
     const transformerSpecs = parts.length > 1 ? parts.slice(1) : []
 

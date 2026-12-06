@@ -155,6 +155,7 @@ type validatorTestCase struct {
 	ExpectedDiagnostics []validatorExpectedDiag  `json:"expected_diagnostics"`
 	AbsentCodes         []string                 `json:"absent_codes,omitempty"`
 	UseDefaultRegistry  bool                     `json:"use_default_registry,omitempty"`
+	EmptyRegistry       bool                     `json:"empty_registry,omitempty"`
 }
 
 type validatorFixtureFile struct {
@@ -210,7 +211,10 @@ func TestValidatorShared(t *testing.T) {
 			}
 
 			var registry *transformers.TransformerRegistry
-			if !tc.UseDefaultRegistry {
+			switch {
+			case tc.EmptyRegistry:
+				registry = transformers.NewRegistry()
+			case !tc.UseDefaultRegistry:
 				registry = reg
 			}
 

@@ -2,6 +2,7 @@ package columns
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -20,6 +21,9 @@ type ParserError struct {
 	// Field is named Entry rather than Error to avoid clashing with the
 	// Error() string method on this type.
 	Entry ErrorEntry
+	// Range is the position of the error in the columns expression, in code
+	// points, the same unit as the Range of a query parse error.
+	Range flyql.Range
 }
 
 func (e *ParserError) Error() string { return e.Message }
@@ -61,6 +65,10 @@ type ParsedColumn struct {
 	NameRange         flyql.Range        `json:"-"`
 	TransformerRanges []TransformerRange `json:"-"`
 	RendererRanges    []RendererRange    `json:"-"`
+	// SegmentRanges is the source range of each segment of the name, quotes
+	// included. The parser sets it; it is nil for a column that the host
+	// built.
+	SegmentRanges []flyql.Range `json:"-"`
 }
 
 type state int
@@ -127,13 +135,24 @@ type Capabilities struct {
 }
 
 type parser struct {
-	capabilities            Capabilities
-	text                    []rune
-	state                   state
-	errorText               string
-	errno                   int
-	charValue               string
-	charPos                 int
+	capabilities Capabilities
+	text         []rune
+	state        state
+	errorText    string
+	errno        int
+	charValue    string
+	charPos      int
+	// charEnd is the source offset after the current char. It is not always
+	// charPos + 1: an escape sequence is two source characters.
+	charEnd    int
+	errorRange flyql.Range
+	// columnEnd is the source offset after the column name. The name is kept
+	// as source text (quotes and escapes included): the key parser reads it
+	// later.
+	columnEnd int
+	// columnQuote is the quote character of the quoted segment that is open,
+	// or 0.
+	columnQuote             rune
 	column                  strings.Builder
 	alias                   strings.Builder
 	aliasOperator           string
@@ -184,7 +203,7 @@ func newParser(capabilities Capabilities) *parser {
 func (p *parser) storeColumn() {
 	var nameRange flyql.Range
 	if p.columnStart >= 0 {
-		nameRange = flyql.Range{Start: p.columnStart, End: p.columnStart + utf8.RuneCountInString(p.column.String())}
+		nameRange = flyql.Range{Start: p.columnStart, End: p.columnEnd}
 	}
 	p.columns = append(p.columns, columnData{
 		name:              p.column.String(),
@@ -322,6 +341,8 @@ func (p *parser) resetData() {
 	p.transformerArgumentType = "auto"
 	p.aliasOperator = ""
 	p.columnStart = -1
+	p.columnEnd = -1
+	p.columnQuote = 0
 	p.transformerStart = -1
 	p.transformerArgStart = -1
 	p.transformerArgRanges = []flyql.Range{}
@@ -342,6 +363,36 @@ func (p *parser) setErrorState(errorText string, errno int) {
 	p.errorText = errorText
 	p.errno = errno
 	p.errorText += fmt.Sprintf(" [char %s at pos %d], errno=%d", p.charValue, p.charPos, errno)
+	p.errorRange = flyql.Range{Start: p.charPos, End: p.charEnd}
+}
+
+func (p *parser) newError() *ParserError {
+	return &ParserError{Message: p.errorText, Errno: p.errno, Entry: columnsParserRegistry[p.errno], Range: p.errorRange}
+}
+
+// extendColumn adds the source text of the current char to the column name.
+func (p *parser) extendColumn() {
+	if p.columnStart < 0 {
+		p.columnStart = p.charPos
+	}
+	p.column.WriteString(string(p.text[p.charPos:p.charEnd]))
+	p.columnEnd = p.charEnd
+}
+
+// takeColumnChars adds size source characters to the column name as they are.
+func (p *parser) takeColumnChars(start, size int) {
+	for pos := start; pos < start+size; pos++ {
+		p.charValue = string(p.text[pos])
+		p.charPos = pos
+		p.charEnd = pos + 1
+		p.extendColumn()
+	}
+}
+
+func (p *parser) openColumnQuote() {
+	if p.charValue == "'" || p.charValue == "\"" {
+		p.columnQuote = []rune(p.charValue)[0]
+	}
 }
 
 // trimAlias removes the spaces at the end of the alias.
@@ -408,6 +459,30 @@ func (p *parser) parse(input string) error {
 			break
 		}
 
+		if p.state == stateColumn && p.columnQuote != 0 {
+			// Inside a quoted segment of a column name each character is
+			// part of the name. A backslash keeps the next character.
+			size := 1
+			if text[i] == '\\' && i+1 < len(text) {
+				size = 2
+			}
+			p.takeColumnChars(i, size)
+			if size == 1 && text[i] == p.columnQuote {
+				p.columnQuote = 0
+			}
+			i += size
+			continue
+		}
+
+		if (p.state == stateExpectColumn || p.state == stateColumn) &&
+			text[i] == '\\' && i+1 < len(text) && (text[i+1] == '\'' || text[i+1] == '"') {
+			// An escaped quote outside quotes does not open a segment.
+			p.takeColumnChars(i, 2)
+			p.state = stateColumn
+			i += 2
+			continue
+		}
+
 		parsedNewline := false
 		ch := string(text[i])
 		p.charValue = ch
@@ -424,6 +499,7 @@ func (p *parser) parse(input string) error {
 				}
 			}
 		}
+		p.charEnd = i + 1
 
 		if p.charValue == "\n" && !parsedNewline {
 			line++
@@ -485,13 +561,13 @@ func (p *parser) parse(input string) error {
 	}
 
 	if p.state == stateError {
-		return &ParserError{Message: p.errorText, Errno: p.errno, Entry: columnsParserRegistry[p.errno]}
+		return p.newError()
 	}
 
 	p.inStateLastChar()
 
 	if p.state == stateError {
-		return &ParserError{Message: p.errorText, Errno: p.errno, Entry: columnsParserRegistry[p.errno]}
+		return p.newError()
 	}
 
 	return nil
@@ -500,7 +576,11 @@ func (p *parser) parse(input string) error {
 func (p *parser) inStateLastChar() {
 	switch p.state {
 	case stateColumn:
-		p.storeColumn()
+		if p.columnQuote != 0 {
+			p.setErrorState("unexpected end of quoted column name", columnsErrInvalidColumnName)
+		} else {
+			p.storeColumn()
+		}
 	case stateExpectColumn:
 		return
 	case stateExpectAlias:
@@ -565,10 +645,8 @@ func (p *parser) inStateExpectColumn() {
 	if p.charValue == " " {
 		return
 	} else if isColumnValue(p.charValue) {
-		if p.columnStart < 0 {
-			p.columnStart = p.charPos
-		}
-		p.column.WriteString(p.charValue)
+		p.extendColumn()
+		p.openColumnQuote()
 		p.state = stateColumn
 	} else {
 		p.setErrorState("invalid character", columnsErrInvalidCharExpectColumn)
@@ -579,10 +657,8 @@ func (p *parser) inStateColumn() {
 	if p.charValue == " " {
 		p.state = stateExpectAliasOperator
 	} else if isColumnValue(p.charValue) {
-		if p.columnStart < 0 {
-			p.columnStart = p.charPos
-		}
-		p.column.WriteString(p.charValue)
+		p.extendColumn()
+		p.openColumnQuote()
 	} else if p.charValue == "," {
 		p.state = stateExpectColumn
 		p.storeColumn()
@@ -973,6 +1049,15 @@ func (p *parser) inStateExpectAliasDelimiter() {
 	}
 }
 
+// rangeInName keeps the range of a key parse error inside the column name.
+// The key parser reports an error at the end of the name one position after
+// it.
+func rangeInName(errorRange, nameRange flyql.Range) flyql.Range {
+	start := min(max(errorRange.Start, nameRange.Start), nameRange.End-1)
+	end := min(max(errorRange.End, start+1), nameRange.End)
+	return flyql.Range{Start: start, End: end}
+}
+
 // Parse parses a columns expression and returns a slice of ParsedColumn.
 func Parse(text string, capabilities Capabilities) ([]ParsedColumn, error) {
 	p := newParser(capabilities)
@@ -982,9 +1067,20 @@ func Parse(text string, capabilities Capabilities) ([]ParsedColumn, error) {
 
 	result := make([]ParsedColumn, 0, len(p.columns))
 	for _, col := range p.columns {
-		key, err := flyql.ParseKey(col.name, 0)
+		// The base offset makes the segment ranges positions in text.
+		key, err := flyql.ParseKey(col.name, col.nameRange.Start)
 		if err != nil {
-			return nil, fmt.Errorf("failed to parse key %q: %w", col.name, err)
+			parseErr := &ParserError{
+				Message: err.Error(),
+				Errno:   columnsErrInvalidColumnName,
+				Entry:   columnsParserRegistry[columnsErrInvalidColumnName],
+				Range:   col.nameRange,
+			}
+			var keyErr *flyql.KeyParseError
+			if errors.As(err, &keyErr) {
+				parseErr.Range = rangeInName(keyErr.Range, col.nameRange)
+			}
+			return nil, parseErr
 		}
 
 		var alias *string
@@ -1058,6 +1154,7 @@ func Parse(text string, capabilities Capabilities) ([]ParsedColumn, error) {
 			NameRange:         col.nameRange,
 			TransformerRanges: trRanges,
 			RendererRanges:    rRanges,
+			SegmentRanges:     key.SegmentRanges,
 		})
 	}
 

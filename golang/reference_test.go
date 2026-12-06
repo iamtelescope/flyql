@@ -173,7 +173,7 @@ func (firstTransformer) SQL(_, columnRef string, _ []any) string { return column
 func (firstTransformer) Apply(value any, _ []any) any            { return value }
 
 func TestReferenceHostRegistry(t *testing.T) {
-	registry := transformers.DefaultRegistry()
+	registry := transformers.NewRegistry()
 	if err := registry.Register(firstTransformer{}); err != nil {
 		t.Fatalf("register: %v", err)
 	}
@@ -188,6 +188,12 @@ func TestReferenceHostRegistry(t *testing.T) {
 		if !strings.Contains(text, line) {
 			t.Errorf("%s with a host registry does not list the host transformer", name)
 		}
+		if strings.Contains(text, "- `upper`") {
+			t.Errorf("%s with a host registry lists a transformer that the host did not register", name)
+		}
+	}
+	if !strings.Contains(flyql.Reference(), "- `upper`") {
+		t.Error("Reference() without options does not list the built-in transformers")
 	}
 	if strings.Contains(flyql.Reference(), "`first") {
 		t.Error("Reference() without options lists a transformer that is not built in")

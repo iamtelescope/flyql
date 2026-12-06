@@ -79,7 +79,7 @@ A columns expression is a list of columns, separated with commas. It has no `sel
 
 One column: `name`, then optional `|transformer` steps, then optional `as alias`, then optional `|renderer` steps.
 
-- Name: a column or a nested path, `request.headers.host`.
+- Name: a column or a nested path, `request.headers.host`. Quote a segment as in a filter: `labels."my key"`.
 - Transformer: `|name` or `|name(arg, arg)`. It changes the value. Steps apply from left to right. Quote string arguments.
 - Alias: `as name`.
 - Renderer: `|name(args)` after the alias. It changes only the display, it needs an alias, and it exists only if the host defines it.
@@ -163,6 +163,7 @@ Columns parse errors (errno, message):
 - 11 "renderers are not enabled": The host does not permit renderers. Remove the `|...` part after the alias.
 - 17 "transformers are not enabled": The host does not permit transformers. Remove the `|...` part.
 - 18 "renderers require an alias": Add `as alias` before the renderer.
+- 19 "invalid column name": Close the quote of the column name.
 
 Validator codes:
 - `unknown_column`: Use a column name from the schema. Check each segment of a nested path.

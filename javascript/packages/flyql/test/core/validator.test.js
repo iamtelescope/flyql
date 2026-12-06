@@ -23,7 +23,7 @@ import {
     Range,
 } from '../../src/index.js'
 import { ColumnSchema } from '../../src/core/column.js'
-import { ArgSpec, Transformer, defaultRegistry } from '../../src/transformers/index.js'
+import { ArgSpec, Transformer, TransformerRegistry, defaultRegistry } from '../../src/transformers/index.js'
 import { Type } from '../../src/flyql_type.js'
 import { Column as CHColumn } from '../../src/generators/clickhouse/column.js'
 import { makeDiag } from '../../src/core/validator.js'
@@ -205,7 +205,10 @@ describe('Validator (shared fixtures)', () => {
             const cols = columnsFromSpec(tc.columns)
             const schema = ColumnSchema.fromColumns(cols)
             const useDefault = tc.use_default_registry || false
-            const reg = useDefault ? null : registry
+            let reg = useDefault ? null : registry
+            if (tc.empty_registry) {
+                reg = new TransformerRegistry()
+            }
 
             let ast = null
             if (tc.query !== null) {

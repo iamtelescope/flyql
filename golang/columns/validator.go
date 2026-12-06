@@ -282,6 +282,11 @@ func findFailingSegment(col ParsedColumn, schema *flyql.ColumnSchema, segments [
 			current = nil
 		}
 		if current == nil {
+			if i < len(col.SegmentRanges) {
+				return seg, col.SegmentRanges[i], previous
+			}
+			// A column that the host built has no segment ranges. This
+			// estimate is correct only for segments without quotes.
 			offset := col.NameRange.Start
 			for j := 0; j < i; j++ {
 				offset += len(segments[j]) + 1 // +1 for dot separator

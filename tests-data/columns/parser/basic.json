@@ -640,6 +640,319 @@
           "display_name": "název"
         }
       ]
+    },
+    {
+      "name": "quoted_name_with_space",
+      "input": "'unit price'",
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "'unit price'",
+          "transformers": [],
+          "alias": null,
+          "segments": [
+            "unit price"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        }
+      ]
+    },
+    {
+      "name": "quoted_name_double_quotes",
+      "input": "\"unit price\" as price",
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "\"unit price\"",
+          "transformers": [],
+          "alias": "price",
+          "segments": [
+            "unit price"
+          ],
+          "is_segmented": false,
+          "display_name": "price"
+        }
+      ]
+    },
+    {
+      "name": "quoted_segment_with_dot",
+      "input": "labels.'app.kubernetes.io/name'",
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "labels.'app.kubernetes.io/name'",
+          "transformers": [],
+          "alias": null,
+          "segments": [
+            "labels",
+            "app.kubernetes.io/name"
+          ],
+          "is_segmented": true,
+          "display_name": ""
+        }
+      ]
+    },
+    {
+      "name": "quoted_name_with_comma",
+      "input": "'a,b', c",
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "'a,b'",
+          "transformers": [],
+          "alias": null,
+          "segments": [
+            "a,b"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        },
+        {
+          "name": "c",
+          "transformers": [],
+          "alias": null,
+          "segments": [
+            "c"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        }
+      ]
+    },
+    {
+      "name": "quoted_name_with_pipe",
+      "input": "'a|b' as x",
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "'a|b'",
+          "transformers": [],
+          "alias": "x",
+          "segments": [
+            "a|b"
+          ],
+          "is_segmented": false,
+          "display_name": "x"
+        }
+      ]
+    },
+    {
+      "name": "quoted_name_with_operator_characters",
+      "input": "'a=b>c(d)' , e",
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "'a=b>c(d)'",
+          "transformers": [],
+          "alias": null,
+          "segments": [
+            "a=b>c(d)"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        },
+        {
+          "name": "e",
+          "transformers": [],
+          "alias": null,
+          "segments": [
+            "e"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        }
+      ]
+    },
+    {
+      "name": "quoted_name_with_other_quote_type",
+      "input": "'say \"x\"', \"it's\"",
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "'say \"x\"'",
+          "transformers": [],
+          "alias": null,
+          "segments": [
+            "say \"x\""
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        },
+        {
+          "name": "\"it's\"",
+          "transformers": [],
+          "alias": null,
+          "segments": [
+            "it's"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        }
+      ]
+    },
+    {
+      "name": "quoted_name_with_escaped_quote",
+      "input": "'it\\'s' as y",
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "'it\\'s'",
+          "transformers": [],
+          "alias": "y",
+          "segments": [
+            "it's"
+          ],
+          "is_segmented": false,
+          "display_name": "y"
+        }
+      ]
+    },
+    {
+      "name": "quoted_name_with_escaped_backslash",
+      "input": "'a\\\\b', 'c\\\\'",
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "'a\\\\b'",
+          "transformers": [],
+          "alias": null,
+          "segments": [
+            "a\\b"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        },
+        {
+          "name": "'c\\\\'",
+          "transformers": [],
+          "alias": null,
+          "segments": [
+            "c\\"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        }
+      ]
+    },
+    {
+      "name": "quoted_name_with_escaped_newline_and_tab",
+      "input": "'a\\nb\\tc'",
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "'a\\nb\\tc'",
+          "transformers": [],
+          "alias": null,
+          "segments": [
+            "a\nb\tc"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        }
+      ]
+    },
+    {
+      "name": "quoted_name_with_emoji",
+      "input": "'😀'.x, y",
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "'😀'.x",
+          "transformers": [],
+          "alias": null,
+          "segments": [
+            "😀",
+            "x"
+          ],
+          "is_segmented": true,
+          "display_name": ""
+        },
+        {
+          "name": "y",
+          "transformers": [],
+          "alias": null,
+          "segments": [
+            "y"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        }
+      ]
+    },
+    {
+      "name": "quoted_name_empty_segment",
+      "input": "a.''.b",
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "a.''.b",
+          "transformers": [],
+          "alias": null,
+          "segments": [
+            "a",
+            "",
+            "b"
+          ],
+          "is_segmented": true,
+          "display_name": ""
+        }
+      ]
+    },
+    {
+      "name": "quoted_name_after_plain_columns",
+      "input": "a, b as c, d.'e f'",
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "a",
+          "transformers": [],
+          "alias": null,
+          "segments": [
+            "a"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        },
+        {
+          "name": "b",
+          "transformers": [],
+          "alias": "c",
+          "segments": [
+            "b"
+          ],
+          "is_segmented": false,
+          "display_name": "c"
+        },
+        {
+          "name": "d.'e f'",
+          "transformers": [],
+          "alias": null,
+          "segments": [
+            "d",
+            "e f"
+          ],
+          "is_segmented": true,
+          "display_name": ""
+        }
+      ]
+    },
+    {
+      "name": "unquoted_escaped_quote",
+      "input": "it\\'s",
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "it\\'s",
+          "transformers": [],
+          "alias": null,
+          "segments": [
+            "it's"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        }
+      ]
     }
   ]
 }

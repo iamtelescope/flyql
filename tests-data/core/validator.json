@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "description": "Shared validator test fixtures. Each test provides a query, column schema, and expected diagnostics. Custom transformers (takes_string_then_int, string_to_int, takes_float, takes_int, accepts_any, accepts_any_returning_array) must be registered per-language before running.",
+  "description": "Shared validator test fixtures. Each test provides a query, column schema, and expected diagnostics. Custom transformers (takes_string_then_int, string_to_int, takes_float, takes_int, accepts_any, accepts_any_returning_array) must be registered per-language before running. Registry of a test: by default the built-in transformers plus the custom transformers; `use_default_registry: true` passes no registry (the validator then uses the built-in transformers); `empty_registry: true` passes a registry with no transformers at all.",
   "test_suite": "validator",
   "custom_transformers": {
     "takes_string_then_int": {
@@ -838,6 +838,73 @@
       "columns": [{ "name": "plain", "type": "string" }],
       "expected_diagnostics": [],
       "absent_codes": ["value_not_allowed"]
+    },
+    {
+      "name": "empty_registry_reports_builtin_transformer",
+      "query": "host|upper='V'",
+      "columns": [{ "name": "host", "type": "string" }],
+      "empty_registry": true,
+      "expected_diagnostics": [
+        {
+          "code": "unknown_transformer",
+          "severity": "error",
+          "range": [5, 10],
+          "message_contains": "upper"
+        }
+      ]
+    },
+    {
+      "name": "empty_registry_reports_each_builtin_in_chain",
+      "query": "host|lower|len > 3",
+      "columns": [{ "name": "host", "type": "string" }],
+      "empty_registry": true,
+      "expected_diagnostics": [
+        {
+          "code": "unknown_transformer",
+          "severity": "error",
+          "range": [5, 10],
+          "message_contains": "lower"
+        },
+        {
+          "code": "unknown_transformer",
+          "severity": "error",
+          "range": [11, 14],
+          "message_contains": "len"
+        }
+      ],
+      "absent_codes": ["chain_type"]
+    },
+    {
+      "name": "empty_registry_reports_split_with_argument",
+      "query": "host|split(',') has 'a'",
+      "columns": [{ "name": "host", "type": "string" }],
+      "empty_registry": true,
+      "expected_diagnostics": [
+        {
+          "code": "unknown_transformer",
+          "severity": "error",
+          "range": [5, 10],
+          "message_contains": "split"
+        }
+      ],
+      "absent_codes": ["arg_count", "arg_type"]
+    },
+    {
+      "name": "empty_registry_key_without_transformer_ok",
+      "query": "host='V'",
+      "columns": [{ "name": "host", "type": "string" }],
+      "empty_registry": true,
+      "expected_diagnostics": []
+    },
+    {
+      "name": "empty_registry_still_reports_unknown_column",
+      "query": "missing|upper='V'",
+      "columns": [{ "name": "host", "type": "string" }],
+      "empty_registry": true,
+      "expected_diagnostics": [
+        { "code": "unknown_column", "severity": "error", "range": [0, 7] },
+        { "code": "unknown_transformer", "severity": "error", "range": [8, 13] }
+      ]
     }
   ]
 }

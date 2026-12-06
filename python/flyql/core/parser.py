@@ -1293,6 +1293,16 @@ class Parser:
                 "unreachable: is_double_quoted_value() is true for every non-quote char"
             )
 
+    def _is_escaped(self, pos: int) -> bool:
+        """Report if the character at `pos` has an odd number of backslashes
+        before it. An even number is a sequence of escaped backslashes."""
+        count = 0
+        prev_pos = pos - 1
+        while prev_pos >= 0 and self.text[prev_pos] == "\\":
+            count += 1
+            prev_pos -= 1
+        return count % 2 == 1
+
     def in_state_single_quoted_key(self) -> None:
         if not self.char:
             return
@@ -1302,11 +1312,8 @@ class Parser:
             self.store_typed_char(CharType.KEY)
         elif self.char.is_single_quote():
             self.store_typed_char(CharType.KEY)
-            prev_pos = self.char.pos - 1
-            if prev_pos >= 0 and self.text[prev_pos] == "\\":
-                self.extend_key()
-            else:
-                self.extend_key()
+            self.extend_key()
+            if not self._is_escaped(self.char.pos):
                 self.set_state(State.KEY)
         else:
             raise AssertionError(
@@ -1322,11 +1329,8 @@ class Parser:
             self.store_typed_char(CharType.KEY)
         elif self.char.is_double_quote():
             self.store_typed_char(CharType.KEY)
-            prev_pos = self.char.pos - 1
-            if prev_pos >= 0 and self.text[prev_pos] == "\\":
-                self.extend_key()
-            else:
-                self.extend_key()
+            self.extend_key()
+            if not self._is_escaped(self.char.pos):
                 self.set_state(State.KEY)
         else:
             raise AssertionError(

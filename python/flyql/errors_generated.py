@@ -385,6 +385,7 @@ COLUMNS_ERR_UNEXPECTED_END_OF_ARGS_LIST = 15
 COLUMNS_ERR_EXPECTED_CLOSING_PAREN = 16
 COLUMNS_ERR_TRANSFORMERS_NOT_ENABLED = 17
 COLUMNS_ERR_RENDERER_REQUIRES_ALIAS = 18
+COLUMNS_ERR_INVALID_COLUMN_NAME = 19
 
 COLUMNS_PARSER_MESSAGES: dict[int, str] = {
     COLUMNS_ERR_INVALID_CHAR_EXPECT_COLUMN: "invalid character",
@@ -403,6 +404,7 @@ COLUMNS_PARSER_MESSAGES: dict[int, str] = {
     COLUMNS_ERR_EXPECTED_CLOSING_PAREN: "expected closing parenthesis",
     COLUMNS_ERR_TRANSFORMERS_NOT_ENABLED: "transformers are not enabled",
     COLUMNS_ERR_RENDERER_REQUIRES_ALIAS: "renderers require an alias",
+    COLUMNS_ERR_INVALID_COLUMN_NAME: "invalid column name",
 }
 
 COLUMNS_PARSER_REGISTRY: dict[int, ErrorEntry] = {
@@ -517,6 +519,13 @@ COLUMNS_PARSER_REGISTRY: dict[int, ErrorEntry] = {
         message="renderers require an alias",
         description="A column used renderer syntax but no alias was declared. Split off from the former dual-purpose COLUMNS_ERR_RENDERERS_NOT_ENABLED_OR_NO_ALIAS (errno 11).",
         dynamic_message=False,
+    ),
+    COLUMNS_ERR_INVALID_COLUMN_NAME: ErrorEntry(
+        code=COLUMNS_ERR_INVALID_COLUMN_NAME,
+        name="COLUMNS_ERR_INVALID_COLUMN_NAME",
+        message="invalid column name",
+        description="The column name does not parse as a key. Emitted at multiple sites: 'unexpected end of quoted column name' (a quote that is not closed) and the key parser messages (for example an incomplete escape sequence at the end of the name).",
+        dynamic_message=True,
     ),
 }
 

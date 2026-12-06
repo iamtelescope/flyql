@@ -242,7 +242,8 @@ def _escape_identifier(name: str) -> str:
     needs_quoting = name != "" and _BARE_IDENTIFIER_RE.fullmatch(name) is None
     if not needs_quoting:
         return name
-    escaped = name.replace("`", "``")
+    # ClickHouse reads backslash escapes in a backtick identifier.
+    escaped = name.replace("\\", "\\\\").replace("`", "``")
     return f"`{escaped}`"
 
 

@@ -45,6 +45,18 @@ Arity is derived from the schema length: required args must be present, trailing
 
 The pattern: get a default registry, register your custom transformers, pass the registry to generators and matcher.
 
+### Empty registry
+
+A host that supports only some transformers, or none, starts from an empty registry. Then the validator reports each transformer that the host did not register as `unknown_transformer`, built-in transformers included.
+
+| Language | Empty registry |
+|----------|----------------|
+| Go | `transformers.NewRegistry()` |
+| Python | `TransformerRegistry()` |
+| JavaScript | `new TransformerRegistry()` |
+
+When you pass no registry (`nil`, `None`, `null`) to the validator, it uses the default registry. To validate against no transformers, pass an empty registry.
+
 ## Python
 
 Define a custom transformer by subclassing `Transformer`:

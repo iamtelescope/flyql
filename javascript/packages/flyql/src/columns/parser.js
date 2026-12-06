@@ -1,8 +1,17 @@
 import { Char } from './char.js'
 import { State } from './state.js'
 import { ParserError } from './exceptions.js'
-import { ESCAPE_SEQUENCES, DOUBLE_QUOTE, SINGLE_QUOTE, VALID_ALIAS_OPERATOR, CharType } from './constants.js'
+import {
+    ESCAPE_SEQUENCES,
+    DOUBLE_QUOTE,
+    SINGLE_QUOTE,
+    BACKSLASH,
+    NEWLINE,
+    VALID_ALIAS_OPERATOR,
+    CharType,
+} from './constants.js'
 import { Range } from '../core/range.js'
+import { CodePointOffsets } from '../core/key.js'
 
 // Strict numeric classifiers for unquoted transformer/renderer arguments.
 // Deliberately stricter than parseInt / parseFloat so that values like
@@ -18,6 +27,7 @@ import {
     COLUMNS_ERR_INVALID_CHAR_EXPECTED_ALIAS_OPERATOR,
     COLUMNS_ERR_INVALID_CHAR_IN_ARGS,
     COLUMNS_ERR_INVALID_CHAR_IN_COLUMN,
+    COLUMNS_ERR_INVALID_COLUMN_NAME,
     COLUMNS_ERR_INVALID_TRANSFORMER_OR_RENDERER,
     COLUMNS_ERR_RENDERER_REQUIRES_ALIAS,
     COLUMNS_ERR_RENDERERS_NOT_ENABLED,
@@ -55,7 +65,17 @@ export class Parser {
         this.columns = []
         this.text = ''
         this.typedChars = []
+        this.errorRange = null
+        // Source range of the column name. The name is kept as source text
+        // (quotes and escapes included): the key parser reads it later.
         this._columnStart = -1
+        this._columnEnd = -1
+        // The quote character of the quoted segment that is open, or ''.
+        this._columnQuote = ''
+        // Source offset after the current char. It is not always pos + 1: an
+        // escape sequence is two source characters.
+        this._charEnd = 0
+        this._offsets = new CodePointOffsets('')
         this._transformerStart = -1
         this._transformerArgStart = -1
         this._transformerArgRanges = []
@@ -85,11 +105,19 @@ export class Parser {
 
     setText(text) {
         this.text = text
+        this._offsets = new CodePointOffsets(text)
+    }
+
+    /**
+     * A range from two UTF-16 offsets. The parser reads UTF-16 code units, but
+     * a range is in code points, the same unit as the query parser.
+     */
+    _range(start, end) {
+        return new Range(this._offsets.at(start), this._offsets.at(end))
     }
 
     storeColumn() {
-        const nameRange =
-            this._columnStart >= 0 ? new Range(this._columnStart, this._columnStart + this.column.length) : null
+        const nameRange = this._columnStart >= 0 ? this._range(this._columnStart, this._columnEnd) : null
         this.columns.push({
             name: this.column,
             transformers: this.transformers,
@@ -103,7 +131,7 @@ export class Parser {
     storeTransformer() {
         const nameRange =
             this._transformerStart >= 0
-                ? new Range(this._transformerStart, this._transformerStart + this.transformer.length)
+                ? this._range(this._transformerStart, this._transformerStart + this.transformer.length)
                 : null
         this.transformers.push({
             name: this.transformer,
@@ -140,7 +168,7 @@ export class Parser {
             } else {
                 end = this._transformerArgStart + raw.length
             }
-            this._transformerArgRanges.push(new Range(this._transformerArgStart, end))
+            this._transformerArgRanges.push(this._range(this._transformerArgStart, end))
             if (kind === 'int' || kind === 'float') {
                 this._reclassifyTypedChars(this._transformerArgStart, end, CharType.ARGUMENT_NUMBER)
             } else if (kind === 'col') {
@@ -152,7 +180,9 @@ export class Parser {
 
     storeRenderer() {
         const nameRange =
-            this._rendererStart >= 0 ? new Range(this._rendererStart, this._rendererStart + this.renderer.length) : null
+            this._rendererStart >= 0
+                ? this._range(this._rendererStart, this._rendererStart + this.renderer.length)
+                : null
         this.renderers.push({
             name: this.renderer,
             arguments: this.rendererArguments,
@@ -187,7 +217,7 @@ export class Parser {
             } else {
                 end = this._rendererArgStart + raw.length
             }
-            this._rendererArgRanges.push(new Range(this._rendererArgStart, end))
+            this._rendererArgRanges.push(this._range(this._rendererArgStart, end))
             if (kind === 'int' || kind === 'float') {
                 this._reclassifyTypedChars(this._rendererArgStart, end, CharType.ARGUMENT_NUMBER)
             } else if (kind === 'col') {
@@ -286,6 +316,8 @@ export class Parser {
         this.resetRenderers()
         this.resetAliasOperator()
         this._columnStart = -1
+        this._columnEnd = -1
+        this._columnQuote = ''
     }
 
     setErrorState(errorText, errno) {
@@ -293,8 +325,16 @@ export class Parser {
         this.errorText = errorText
         this.errno = errno
         if (this.char) {
+            this.errorRange = this._range(this.char.pos, this._charEnd)
             this.errorText += ` [char ${this.char.value} at pos ${this.char.pos}], errno=${errno}`
+        } else {
+            this.errorRange = new Range(0, 0)
         }
+    }
+
+    _newError() {
+        const entry = COLUMNS_PARSER_REGISTRY[this.errno] ?? null
+        return new ParserError(this.errorText, this.errno, entry, this.errorRange)
     }
 
     extendColumn() {
@@ -302,8 +342,30 @@ export class Parser {
             if (this._columnStart < 0) {
                 this._columnStart = this.char.pos
             }
-            this.column += this.char.value
+            this.column += this.text.slice(this.char.pos, this._charEnd)
+            this._columnEnd = this._charEnd
             this.trackChar(CharType.COLUMN)
+        }
+    }
+
+    /** Add `size` source characters to the column name as they are. */
+    takeColumnChars(start, size) {
+        for (let pos = start; pos < start + size; pos++) {
+            this.setChar(new Char(this.text[pos], pos, this.line, this.linePos))
+            this._charEnd = pos + 1
+            this.extendColumn()
+            if (this.text[pos] === NEWLINE) {
+                this.line += 1
+                this.linePos = 0
+            } else {
+                this.linePos += 1
+            }
+        }
+    }
+
+    openColumnQuote() {
+        if (this.char && (this.char.isSingleQuote() || this.char.isDoubleQuote())) {
+            this._columnQuote = this.char.value
         }
     }
 
@@ -352,6 +414,31 @@ export class Parser {
                 break
             }
 
+            if (this.state === State.COLUMN && this._columnQuote) {
+                // Inside a quoted segment of a column name each character is
+                // part of the name. A backslash keeps the next character.
+                const size = text[i] === BACKSLASH && i + 1 < text.length ? 2 : 1
+                this.takeColumnChars(i, size)
+                if (size === 1 && text[i] === this._columnQuote) {
+                    this._columnQuote = ''
+                }
+                i += size
+                continue
+            }
+
+            if (
+                (this.state === State.EXPECT_COLUMN || this.state === State.COLUMN) &&
+                text[i] === BACKSLASH &&
+                i + 1 < text.length &&
+                (text[i + 1] === SINGLE_QUOTE || text[i + 1] === DOUBLE_QUOTE)
+            ) {
+                // An escaped quote outside quotes does not open a segment.
+                this.takeColumnChars(i, 2)
+                this.setState(State.COLUMN)
+                i += 2
+                continue
+            }
+
             this.setChar(new Char(text[i], i, this.line, this.linePos))
 
             if (this.char.isBackslash()) {
@@ -364,6 +451,7 @@ export class Parser {
                     }
                 }
             }
+            this._charEnd = i + 1
 
             if (this.char.isNewline() && !parsedNewline) {
                 this.trackChar(CharType.SPACE)
@@ -423,8 +511,7 @@ export class Parser {
         }
 
         if (this.state === State.ERROR && this.raiseError) {
-            const entry = COLUMNS_PARSER_REGISTRY[this.errno] ?? null
-            throw new ParserError(this.errorText, this.errno, entry)
+            throw this._newError()
         }
 
         if (!this.ignoreLastChar) {
@@ -432,14 +519,17 @@ export class Parser {
         }
 
         if (this.state === State.ERROR && this.raiseError) {
-            const entry = COLUMNS_PARSER_REGISTRY[this.errno] ?? null
-            throw new ParserError(this.errorText, this.errno, entry)
+            throw this._newError()
         }
     }
 
     inStateLastChar() {
         if (this.state === State.COLUMN) {
-            this.storeColumn()
+            if (this._columnQuote) {
+                this.setErrorState('unexpected end of quoted column name', COLUMNS_ERR_INVALID_COLUMN_NAME)
+            } else {
+                this.storeColumn()
+            }
         } else if (this.state === State.EXPECT_COLUMN) {
             return
         } else if (this.state === State.EXPECT_ALIAS) {
@@ -522,6 +612,7 @@ export class Parser {
             return
         } else if (this.char.isColumnValue()) {
             this.extendColumn()
+            this.openColumnQuote()
             this.setState(State.COLUMN)
         } else {
             this.trackChar(CharType.ERROR)
@@ -536,6 +627,7 @@ export class Parser {
             this.setState(State.EXPECT_ALIAS_OPERATOR)
         } else if (this.char.isColumnValue()) {
             this.extendColumn()
+            this.openColumnQuote()
         } else if (this.char.isColumnsDelimiter()) {
             this.trackChar(CharType.OPERATOR)
             this.setState(State.EXPECT_COLUMN)

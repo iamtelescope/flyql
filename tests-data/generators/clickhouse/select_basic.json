@@ -62,6 +62,42 @@
       "input": "имя as nm",
       "expected_result": "success",
       "expected_sql": "`имя` AS `nm`"
+    },
+    {
+      "name": "quoted_segment_backslash_backtick",
+      "input": "metadata.'a\\`, (SELECT 42) AS x -- '",
+      "expected_result": "success",
+      "expected_sql": "metadata['a`, (SELECT 42) AS x -- '] AS `metadata.'a\\\\``, (SELECT 42) AS x -- '`"
+    },
+    {
+      "name": "alias_trailing_backslash_then_quoted_segment",
+      "input": "metadata.k as x\\, metadata.'`, (SELECT 1) AS z -- '",
+      "expected_result": "success",
+      "expected_sql": "metadata['k'] AS `x\\\\`, metadata['`, (SELECT 1) AS z -- '] AS `metadata.'``, (SELECT 1) AS z -- '`"
+    },
+    {
+      "name": "quoted_segment_pipe_default_alias",
+      "input": "metadata.'a|b'",
+      "expected_result": "success",
+      "expected_sql": "metadata['a|b'] AS `metadata.'a|b'`"
+    },
+    {
+      "name": "quoted_segment_double_quote",
+      "input": "metadata.'a\"b'",
+      "expected_result": "success",
+      "expected_sql": "metadata['a\"b'] AS `metadata.'a\"b'`"
+    },
+    {
+      "name": "quoted_segment_escaped_quote",
+      "input": "metadata.'x\\' OR 1=1 --'",
+      "expected_result": "success",
+      "expected_sql": "metadata['x\\' OR 1=1 --'] AS `metadata.'x\\\\' OR 1=1 --'`"
+    },
+    {
+      "name": "quoted_segment_backslash",
+      "input": "metadata.'a\\\\b'",
+      "expected_result": "success",
+      "expected_sql": "metadata['a\\\\b'] AS `metadata.'a\\\\\\\\b'`"
     }
   ]
 }

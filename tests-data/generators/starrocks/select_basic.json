@@ -98,6 +98,18 @@
       "input": "metadata.'a\\\\b'",
       "expected_result": "success",
       "expected_sql": "`metadata`['a\\\\b'] AS `metadata.'a\\\\b'`"
+    },
+    {
+      "name": "array_index_leading_zeros",
+      "input": "tags.007",
+      "expected_result": "success",
+      "expected_sql": "`tags`[8] AS `tags.007`"
+    },
+    {
+      "name": "map_key_bel_and_vt",
+      "input": "metadata.'a\u0007b\u000bc'",
+      "expected_result": "success",
+      "expected_sql": "`metadata`['a\u0007b\u000bc'] AS `metadata.'a\u0007b\u000bc'`"
     }
   ]
 }

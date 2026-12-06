@@ -102,6 +102,8 @@ func validateBoolOperator(op string) error {
 
 var jsonKeyPattern = regexp.MustCompile(`^[a-zA-Z_][.a-zA-Z0-9_-]*$`)
 
+// BEL and VT have no entry: PostgreSQL has no \a or \v escape and would
+// read them as the letters a and v. These characters go into the literal as is.
 var escapeCharsMap = map[rune]string{
 	'\b':   "\\b",
 	'\f':   "\\f",
@@ -109,8 +111,6 @@ var escapeCharsMap = map[rune]string{
 	'\n':   "\\n",
 	'\t':   "\\t",
 	'\x00': "\\0",
-	'\a':   "\\a",
-	'\v':   "\\v",
 	'\\':   "\\\\",
 	'\'':   "\\'",
 }
@@ -122,7 +122,7 @@ func validateJSONPathPart(part string, quoted bool) error {
 	if part == "" {
 		return fmt.Errorf("invalid JSON path part")
 	}
-	if idx, err := strconv.Atoi(part); err == nil && idx >= 0 {
+	if _, err := common.ParseCanonicalIndex(part); err == nil {
 		return nil
 	}
 	if !jsonKeyPattern.MatchString(part) {
@@ -399,7 +399,7 @@ func buildJSONBPath(identifier string, pathParts []string, quoted []bool) string
 		isQuoted := i < len(quoted) && quoted[i]
 		isLast := i == len(pathParts)-1
 		if !isQuoted {
-			if idx, err := strconv.Atoi(part); err == nil && idx >= 0 {
+			if idx, err := common.ParseCanonicalIndex(part); err == nil {
 				if isLast {
 					sb.WriteString(fmt.Sprintf("->>%d", idx))
 				} else {
@@ -430,7 +430,7 @@ func buildJSONBPathRaw(identifier string, pathParts []string, quoted []bool) str
 	for i, part := range pathParts {
 		isQuoted := i < len(quoted) && quoted[i]
 		if !isQuoted {
-			if idx, err := strconv.Atoi(part); err == nil && idx >= 0 {
+			if idx, err := common.ParseCanonicalIndex(part); err == nil {
 				sb.WriteString(fmt.Sprintf("->%d", idx))
 				continue
 			}
@@ -576,7 +576,7 @@ func inExpressionToSQL(expr *flyql.Expression, columns map[string]*Column) (stri
 			return fmt.Sprintf("%s %s (%s)", leafExpr, sqlOp, valuesSQL), nil
 		} else if column.FlyQLType() == flyqltype.Array {
 			arrayIndexStr := strings.Join(expr.Key.Segments[1:], ".")
-			arrayIndex, err := strconv.Atoi(arrayIndexStr)
+			arrayIndex, err := common.ParseArrayIndex(arrayIndexStr)
 			if err != nil {
 				return "", fmt.Errorf("invalid array index, expected number: %s", arrayIndexStr)
 			}
@@ -678,7 +678,7 @@ func hasExpressionToSQL(expr *flyql.Expression, columns map[string]*Column) (str
 			return fmt.Sprintf("position(%s in %s) > 0", value, leafExpr), nil
 		} else if column.FlyQLType() == flyqltype.Array {
 			arrayIndexStr := strings.Join(expr.Key.Segments[1:], ".")
-			arrayIndex, err := strconv.Atoi(arrayIndexStr)
+			arrayIndex, err := common.ParseArrayIndex(arrayIndexStr)
 			if err != nil {
 				return "", fmt.Errorf("invalid array index, expected number: %s", arrayIndexStr)
 			}
@@ -800,7 +800,7 @@ func truthyExpressionToSQL(expr *flyql.Expression, columns map[string]*Column) (
 				identifier, escapedMapKey, leafExpr), nil
 		} else if column.FlyQLType() == flyqltype.Array {
 			arrayIndexStr := strings.Join(expr.Key.Segments[1:], ".")
-			arrayIndex, err := strconv.Atoi(arrayIndexStr)
+			arrayIndex, err := common.ParseArrayIndex(arrayIndexStr)
 			if err != nil {
 				return "", fmt.Errorf("invalid array index, expected number: %s", arrayIndexStr)
 			}
@@ -904,7 +904,7 @@ func falsyExpressionToSQL(expr *flyql.Expression, columns map[string]*Column) (s
 				identifier, escapedMapKey, leafExpr), nil
 		} else if column.FlyQLType() == flyqltype.Array {
 			arrayIndexStr := strings.Join(expr.Key.Segments[1:], ".")
-			arrayIndex, err := strconv.Atoi(arrayIndexStr)
+			arrayIndex, err := common.ParseArrayIndex(arrayIndexStr)
 			if err != nil {
 				return "", fmt.Errorf("invalid array index, expected number: %s", arrayIndexStr)
 			}
@@ -1108,7 +1108,7 @@ func expressionToSQLSegmented(expr *flyql.Expression, columns map[string]*Column
 
 	} else if column.FlyQLType() == flyqltype.Array {
 		arrayIndexStr := strings.Join(expr.Key.Segments[1:], ".")
-		arrayIndex, err := strconv.Atoi(arrayIndexStr)
+		arrayIndex, err := common.ParseArrayIndex(arrayIndexStr)
 		if err != nil {
 			return "", fmt.Errorf("invalid array index, expected number: %s", arrayIndexStr)
 		}

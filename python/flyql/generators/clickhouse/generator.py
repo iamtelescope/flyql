@@ -24,6 +24,7 @@ from flyql.generators._nested import (
     resolve_nested_key,
 )
 from flyql.generators._paren import wrap_child
+from flyql.generators._array_index import parse_array_index
 from flyql.generators.clickhouse.column import Column
 from flyql.generators.clickhouse.helpers import (
     validate_operation,
@@ -94,7 +95,7 @@ ESCAPE_CHARS_MAP = {
 def validate_json_path_part(part: str) -> None:
     if not part:
         raise FlyqlError("invalid JSON path part")
-    if not JSON_KEY_PATTERN.match(part):
+    if not JSON_KEY_PATTERN.fullmatch(part):
         raise FlyqlError("invalid JSON path part")
 
 
@@ -213,7 +214,7 @@ def truthy_expression_to_sql_where(
         elif column.flyql_type == Type.Array:
             array_index_str = ".".join(expression.key.segments[1:])
             try:
-                array_index = int(array_index_str)
+                array_index = parse_array_index(array_index_str)
             except Exception as err:
                 raise FlyqlError(
                     f"invalid array index, expected number: {array_index_str}"
@@ -316,7 +317,7 @@ def _falsy_expression_to_sql_where(
         elif column.flyql_type == Type.Array:
             array_index_str = ".".join(expression.key.segments[1:])
             try:
-                array_index = int(array_index_str)
+                array_index = parse_array_index(array_index_str)
             except Exception as err:
                 raise FlyqlError(
                     f"invalid array index, expected number: {array_index_str}"
@@ -481,7 +482,7 @@ def in_expression_to_sql_where(
         elif column.flyql_type == Type.Array:
             array_index_str = ".".join(expression.key.segments[1:])
             try:
-                array_index = int(array_index_str)
+                array_index = parse_array_index(array_index_str)
             except Exception as err:
                 raise FlyqlError(
                     f"invalid array index, expected number: {array_index_str}"
@@ -569,7 +570,7 @@ def has_expression_to_sql_where(
         elif column.flyql_type == Type.Array:
             array_index_str = ".".join(expression.key.segments[1:])
             try:
-                array_index = int(array_index_str)
+                array_index = parse_array_index(array_index_str)
             except Exception as err:
                 raise FlyqlError(
                     f"invalid array index, expected number: {array_index_str}"
@@ -710,7 +711,7 @@ def like_expression_to_sql_where(
         elif column.flyql_type == Type.Array:
             array_index_str = ".".join(expression.key.segments[1:])
             try:
-                array_index = int(array_index_str)
+                array_index = parse_array_index(array_index_str)
             except Exception as err:
                 raise FlyqlError(
                     f"invalid array index, expected number: {array_index_str}"
@@ -1007,7 +1008,7 @@ def _expression_to_sql_where(
         elif column.flyql_type == Type.Array:
             array_index_str = ".".join(expression.key.segments[1:])
             try:
-                array_index = int(array_index_str)
+                array_index = parse_array_index(array_index_str)
             except Exception as err:
                 raise FlyqlError(
                     f"invalid array index, expected number: {array_index_str}"
@@ -1363,7 +1364,7 @@ def _build_select_expr(column: Column, path: List[str]) -> str:
     if column.flyql_type == Type.Array:
         index_str = ".".join(path)
         try:
-            index = int(index_str)
+            index = parse_array_index(index_str)
         except ValueError as err:
             raise FlyqlError(
                 f"invalid array index, expected number: {index_str}"

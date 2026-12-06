@@ -20,6 +20,81 @@
       "input": "tags.abc",
       "expected_result": "error",
       "expected_error_contains": ["invalid array index"]
+    },
+    {
+      "name": "array_index_negative",
+      "input": "tags.-1",
+      "expected_result": "error"
+    },
+    {
+      "name": "array_index_with_sql_text",
+      "input": "tags.'1; DROP'",
+      "expected_result": "error"
+    },
+    {
+      "name": "array_index_exponent",
+      "input": "tags.1e3",
+      "expected_result": "error"
+    },
+    {
+      "name": "array_index_hexadecimal",
+      "input": "tags.0x10",
+      "expected_result": "error"
+    },
+    {
+      "name": "array_index_leading_space",
+      "input": "tags.' 1'",
+      "expected_result": "error"
+    },
+    {
+      "name": "array_index_underscore",
+      "input": "tags.'1_0'",
+      "expected_result": "error"
+    },
+    {
+      "name": "array_index_digit_of_other_script",
+      "input": "tags.'١'",
+      "expected_result": "error"
+    },
+    {
+      "name": "array_index_too_long",
+      "input": "tags.99999999999999999999999",
+      "expected_result": "error"
+    },
+    {
+      "name": "object_prototype_name_constructor",
+      "input": "constructor",
+      "expected_result": "error"
+    },
+    {
+      "name": "object_prototype_name_to_string",
+      "input": "toString",
+      "expected_result": "error"
+    },
+    {
+      "name": "object_prototype_name_with_alias",
+      "input": "hasOwnProperty as x",
+      "expected_result": "error"
+    },
+    {
+      "name": "object_prototype_name_proto",
+      "input": "__proto__",
+      "expected_result": "error"
+    },
+    {
+      "name": "json_key_trailing_newline",
+      "input": "new_json.'a\\n'",
+      "expected_result": "error"
+    },
+    {
+      "name": "json_string_key_double_quote",
+      "input": "json_column.'a\"b'",
+      "expected_result": "error"
+    },
+    {
+      "name": "json_string_key_double_quote_dot",
+      "input": "json_column.'a\".\"b'",
+      "expected_result": "error"
     }
   ]
 }

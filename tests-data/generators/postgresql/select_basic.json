@@ -116,6 +116,18 @@
       "input": "jsonb_column.'a\\\\b'",
       "expected_result": "success",
       "expected_sql": "\"jsonb_column\"->E'a\\\\b' AS \"jsonb_column.'a\\\\b'\""
+    },
+    {
+      "name": "array_index_leading_zeros",
+      "input": "tags.007",
+      "expected_result": "success",
+      "expected_sql": "\"tags\"[8] AS \"tags.007\""
+    },
+    {
+      "name": "jsonb_key_bel_and_vt",
+      "input": "jsonb_column.'a\u0007b\u000bc'",
+      "expected_result": "success",
+      "expected_sql": "\"jsonb_column\"->'a\u0007b\u000bc' AS \"jsonb_column.'a\u0007b\u000bc'\""
     }
   ]
 }

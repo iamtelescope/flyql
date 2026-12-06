@@ -8,7 +8,8 @@ import { parse as parseColumns } from '../../columns/index.js'
 import { validateOperation, validateInListTypes } from './helpers.js'
 import { applyTransformerSQL, validateTransformerChain } from '../transformerHelpers.js'
 import { wrapChild } from '../paren.js'
-import { assertNotGroup, expandColumns, hasChildren, resolveNestedKey, toFlyQLColumn } from '../nested.js'
+import { parseArrayIndex } from '../arrayIndex.js'
+import { assertNotGroup, expandColumns, getColumn, hasChildren, resolveNestedKey, toFlyQLColumn } from '../nested.js'
 import { defaultRegistry } from '../../transformers/index.js'
 import { Column, newColumn, normalizeClickHouseType } from './column.js'
 import { Column as FCol, ColumnSchema } from '../../core/column.js'
@@ -209,7 +210,7 @@ function resolveRhsColumnRef(value, columns) {
 
 function expressionToSQLSimple(expr, columns, registry = null, options = {}) {
     const columnName = expr.key.segments[0]
-    const column = columns[columnName]
+    const column = getColumn(columns, columnName)
     if (!column) {
         throw new Error(`unknown column: ${columnName}`)
     }
@@ -314,7 +315,7 @@ function expressionToSQLSegmented(expr, columns) {
     }
     const columnName = expr.key.segments[0]
 
-    const column = columns[columnName]
+    const column = getColumn(columns, columnName)
     if (!column) {
         throw new Error(`unknown column: ${columnName}`)
     }
@@ -420,7 +421,7 @@ function expressionToSQLSegmented(expr, columns) {
         return text
     } else if (column.flyqlType() === Type.Array) {
         const arrayIndexStr = expr.key.segments.slice(1).join('.')
-        const arrayIndex = parseInt(arrayIndexStr, 10)
+        const arrayIndex = parseArrayIndex(arrayIndexStr)
         if (isNaN(arrayIndex)) {
             throw new Error(`invalid array index, expected number: ${arrayIndexStr}`)
         }
@@ -472,7 +473,7 @@ function inExpressionToSQL(expr, columns) {
     }
 
     const columnName = expr.key.segments[0]
-    const column = columns[columnName]
+    const column = getColumn(columns, columnName)
     if (!column) {
         throw new Error(`unknown column: ${columnName}`)
     }
@@ -572,7 +573,7 @@ function inExpressionToSQL(expr, columns) {
             return result
         } else if (column.flyqlType() === Type.Array) {
             const arrayIndexStr = expr.key.segments.slice(1).join('.')
-            const arrayIndex = parseInt(arrayIndexStr, 10)
+            const arrayIndex = parseArrayIndex(arrayIndexStr)
             if (isNaN(arrayIndex)) {
                 throw new Error(`invalid array index, expected number: ${arrayIndexStr}`)
             }
@@ -601,7 +602,7 @@ function inExpressionToSQL(expr, columns) {
 
 function truthyExpressionToSQL(expr, columns) {
     const columnName = expr.key.segments[0]
-    const column = columns[columnName]
+    const column = getColumn(columns, columnName)
     if (!column) {
         throw new Error(`unknown column: ${columnName}`)
     }
@@ -643,7 +644,7 @@ function truthyExpressionToSQL(expr, columns) {
             return `(mapContains(${colId}, ${escapedMapKey}) AND ${leafExpr} != '')`
         } else if (column.flyqlType() === Type.Array) {
             const arrayIndexStr = expr.key.segments.slice(1).join('.')
-            const arrayIndex = parseInt(arrayIndexStr, 10)
+            const arrayIndex = parseArrayIndex(arrayIndexStr)
             if (isNaN(arrayIndex)) {
                 throw new Error(`invalid array index, expected number: ${arrayIndexStr}`)
             }
@@ -687,7 +688,7 @@ function truthyExpressionToSQL(expr, columns) {
 function falsyExpressionToSQL(sourceExpr, columns) {
     const expr = resolveNestedKey(sourceExpr, columns)
     const columnName = expr.key.segments[0]
-    const column = columns[columnName]
+    const column = getColumn(columns, columnName)
     if (!column) {
         throw new Error(`unknown column: ${columnName}`)
     }
@@ -729,7 +730,7 @@ function falsyExpressionToSQL(sourceExpr, columns) {
             return `(NOT mapContains(${colId}, ${escapedMapKey}) OR ${leafExpr} = '')`
         } else if (column.flyqlType() === Type.Array) {
             const arrayIndexStr = expr.key.segments.slice(1).join('.')
-            const arrayIndex = parseInt(arrayIndexStr, 10)
+            const arrayIndex = parseArrayIndex(arrayIndexStr)
             if (isNaN(arrayIndex)) {
                 throw new Error(`invalid array index, expected number: ${arrayIndexStr}`)
             }
@@ -771,7 +772,7 @@ function falsyExpressionToSQL(sourceExpr, columns) {
 function hasExpressionToSQL(expr, columns) {
     const isNotHas = expr.operator === Operator.NOT_HAS
     const columnName = expr.key.segments[0]
-    const column = columns[columnName]
+    const column = getColumn(columns, columnName)
     if (!column) {
         throw new Error(`unknown column: ${columnName}`)
     }
@@ -826,7 +827,7 @@ function hasExpressionToSQL(expr, columns) {
             return `position(${leafExpr}, ${value}) > 0`
         } else if (column.flyqlType() === Type.Array) {
             const arrayIndexStr = expr.key.segments.slice(1).join('.')
-            const arrayIndex = parseInt(arrayIndexStr, 10)
+            const arrayIndex = parseArrayIndex(arrayIndexStr)
             if (isNaN(arrayIndex)) {
                 throw new Error(`invalid array index, expected number: ${arrayIndexStr}`)
             }
@@ -922,7 +923,7 @@ const likeOpToFunc = {
 
 function likeExpressionToSQL(expr, columns, registry = null) {
     const columnName = expr.key.segments[0]
-    const column = columns[columnName]
+    const column = getColumn(columns, columnName)
     if (!column) throw new Error(`unknown column: ${columnName}`)
 
     const sqlOp = likeOpToSQL[expr.operator]
@@ -982,7 +983,7 @@ function likeExpressionToSQL(expr, columns, registry = null) {
         }
         if (column.flyqlType() === Type.Array) {
             const arrayIndexStr = expr.key.segments.slice(1).join('.')
-            const arrayIndex = parseInt(arrayIndexStr, 10)
+            const arrayIndex = parseArrayIndex(arrayIndexStr)
             if (isNaN(arrayIndex)) throw new Error(`invalid array index, expected number: ${arrayIndexStr}`)
             const sqlIndex = arrayIndex + 1
             let leafExpr = `${colId}[${sqlIndex}]`
@@ -1174,7 +1175,7 @@ function resolveColumn(key, columns) {
     const segments = key.segments
     for (let i = segments.length; i > 0; i--) {
         const candidateKey = segments.slice(0, i).join('.')
-        const col = columns[candidateKey]
+        const col = getColumn(columns, candidateKey)
         if (col) {
             assertNotGroup(col, segments, i)
             return { column: col, path: segments.slice(i) }
@@ -1211,7 +1212,7 @@ function buildSelectExpr(column, path) {
 
     if (column.flyqlType() === Type.Array) {
         const indexStr = path.join('.')
-        const index = parseInt(indexStr, 10)
+        const index = parseArrayIndex(indexStr)
         if (isNaN(index)) {
             throw new Error(`invalid array index, expected number: ${indexStr}`)
         }

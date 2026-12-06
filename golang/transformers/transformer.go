@@ -20,6 +20,14 @@ var sqlEscapeCharsMap = map[rune]string{
 	'\'':   "\\'",
 }
 
+// Characters that go into the literal as is for a dialect. PostgreSQL has no
+// \a or \v escape, and an escape that StarRocks does not know would lose its
+// backslash, so the value would change.
+var sqlRawChars = map[string]string{
+	"postgresql": "\a\v",
+	"starrocks":  "\a\v\f",
+}
+
 // SQLStringLiteral encodes value as a SQL string literal for dialect.
 //
 // Transformer arguments come from the query text, thus they are untrusted
@@ -37,8 +45,9 @@ func SQLStringLiteral(dialect string, value any) string {
 	}
 	needsEscape := false
 	var body strings.Builder
+	rawChars := sqlRawChars[dialect]
 	for _, c := range text {
-		if escaped, found := sqlEscapeCharsMap[c]; found {
+		if escaped, found := sqlEscapeCharsMap[c]; found && !strings.ContainsRune(rawChars, c) {
 			body.WriteString(escaped)
 			needsEscape = true
 		} else {

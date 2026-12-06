@@ -24,6 +24,10 @@ from flyql.generators._nested import (
     resolve_nested_key,
 )
 from flyql.generators._paren import wrap_child
+from flyql.generators._array_index import (
+    parse_array_index,
+    parse_canonical_index,
+)
 from flyql.generators.postgresql.column import Column
 from flyql.generators.postgresql.helpers import (
     validate_operation,
@@ -55,6 +59,8 @@ class GeneratorOptions:
 
 JSON_KEY_PATTERN = re.compile(r"^[a-zA-Z_][.a-zA-Z0-9_-]*$")
 
+# BEL and VT have no entry: PostgreSQL has no \a or \v escape and would
+# read them as the letters a and v. These characters go into the literal as is.
 ESCAPE_CHARS_MAP = {
     "\b": "\\b",
     "\f": "\\f",
@@ -62,8 +68,6 @@ ESCAPE_CHARS_MAP = {
     "\n": "\\n",
     "\t": "\\t",
     "\0": "\\0",
-    "\a": "\\a",
-    "\v": "\\v",
     "\\": "\\\\",
     "'": "\\'",
 }
@@ -75,12 +79,11 @@ def validate_json_path_part(part: str, quoted: bool) -> None:
     if not part:
         raise FlyqlError("invalid JSON path part")
     try:
-        idx = int(part)
-        if idx >= 0 and str(idx) == part:
-            return
+        parse_canonical_index(part)
+        return
     except ValueError:
         pass
-    if not JSON_KEY_PATTERN.match(part):
+    if not JSON_KEY_PATTERN.fullmatch(part):
         raise FlyqlError("invalid JSON path part")
 
 
@@ -208,10 +211,9 @@ def _build_jsonb_path(
         is_last = i == len(path_parts) - 1
         if not is_quoted:
             try:
-                idx = int(part)
-                if idx >= 0 and str(idx) == part:
-                    result += f"->>{idx}" if is_last else f"->{idx}"
-                    continue
+                idx = parse_canonical_index(part)
+                result += f"->>{idx}" if is_last else f"->{idx}"
+                continue
             except ValueError:
                 pass
         escaped = escape_param(part)
@@ -229,10 +231,9 @@ def _build_jsonb_path_raw(
         is_quoted = i < len(quoted) and quoted[i]
         if not is_quoted:
             try:
-                idx = int(part)
-                if idx >= 0 and str(idx) == part:
-                    result += f"->{idx}"
-                    continue
+                idx = parse_canonical_index(part)
+                result += f"->{idx}"
+                continue
             except ValueError:
                 pass
         escaped = escape_param(part)
@@ -480,7 +481,7 @@ def expression_to_sql_segmented(
     elif column.flyql_type == Type.Array:
         array_index_str = ".".join(expression.key.segments[1:])
         try:
-            array_index = int(array_index_str)
+            array_index = parse_array_index(array_index_str)
         except ValueError as err:
             raise FlyqlError(
                 f"invalid array index, expected number: {array_index_str}"
@@ -600,7 +601,7 @@ def in_expression_to_sql_where(
         elif column.flyql_type == Type.Array:
             array_index_str = ".".join(expression.key.segments[1:])
             try:
-                array_index = int(array_index_str)
+                array_index = parse_array_index(array_index_str)
             except ValueError as err:
                 raise FlyqlError(
                     f"invalid array index, expected number: {array_index_str}"
@@ -662,7 +663,7 @@ def truthy_expression_to_sql_where(
         elif column.flyql_type == Type.Array:
             array_index_str = ".".join(expression.key.segments[1:])
             try:
-                array_index = int(array_index_str)
+                array_index = parse_array_index(array_index_str)
             except ValueError as err:
                 raise FlyqlError(
                     f"invalid array index, expected number: {array_index_str}"
@@ -759,7 +760,7 @@ def _falsy_expression_to_sql_where(
         elif column.flyql_type == Type.Array:
             array_index_str = ".".join(expression.key.segments[1:])
             try:
-                array_index = int(array_index_str)
+                array_index = parse_array_index(array_index_str)
             except ValueError as err:
                 raise FlyqlError(
                     f"invalid array index, expected number: {array_index_str}"
@@ -854,7 +855,7 @@ def has_expression_to_sql_where(
         elif column.flyql_type == Type.Array:
             array_index_str = ".".join(expression.key.segments[1:])
             try:
-                array_index = int(array_index_str)
+                array_index = parse_array_index(array_index_str)
             except ValueError as err:
                 raise FlyqlError(
                     f"invalid array index, expected number: {array_index_str}"
@@ -1206,7 +1207,7 @@ def _build_select_expr(
     if column.flyql_type == Type.Array:
         index_str = ".".join(path)
         try:
-            index = int(index_str)
+            index = parse_array_index(index_str)
         except ValueError as err:
             raise FlyqlError(
                 f"invalid array index, expected number: {index_str}"

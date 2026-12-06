@@ -13,6 +13,14 @@ const SQL_ESCAPE_CHARS_MAP = {
     "'": "\\'",
 }
 
+// Characters that go into the literal as is for a dialect. PostgreSQL has no
+// \a or \v escape, and an escape that StarRocks does not know would lose its
+// backslash, so the value would change.
+const SQL_RAW_CHARS = {
+    postgresql: '\x07\v',
+    starrocks: '\x07\v\f',
+}
+
 /**
  * Encode `value` as a SQL string literal for `dialect`.
  *
@@ -29,8 +37,9 @@ export function sqlStringLiteral(dialect, value) {
     const text = String(value)
     let escaped = ''
     let needsEscape = false
+    const rawChars = SQL_RAW_CHARS[dialect] ?? ''
     for (const ch of text) {
-        const replacement = SQL_ESCAPE_CHARS_MAP[ch]
+        const replacement = rawChars.includes(ch) ? undefined : SQL_ESCAPE_CHARS_MAP[ch]
         if (replacement !== undefined) {
             escaped += replacement
             needsEscape = true

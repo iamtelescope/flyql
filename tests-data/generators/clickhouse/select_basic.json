@@ -98,6 +98,12 @@
       "input": "metadata.'a\\\\b'",
       "expected_result": "success",
       "expected_sql": "metadata['a\\\\b'] AS `metadata.'a\\\\\\\\b'`"
+    },
+    {
+      "name": "array_index_leading_zeros",
+      "input": "tags.007",
+      "expected_result": "success",
+      "expected_sql": "tags[8] AS `tags.007`"
     }
   ]
 }

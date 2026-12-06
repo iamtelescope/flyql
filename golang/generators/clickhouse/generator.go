@@ -552,7 +552,7 @@ func inExpressionToSQLWhere(expr *flyql.Expression, columns map[string]*Column) 
 			return result, nil
 		} else if column.FlyQLType() == flyqltype.Array {
 			arrayIndexStr := strings.Join(expr.Key.Segments[1:], ".")
-			arrayIndex, err := strconv.Atoi(arrayIndexStr)
+			arrayIndex, err := common.ParseArrayIndex(arrayIndexStr)
 			if err != nil {
 				return "", fmt.Errorf("invalid array index, expected number: %s", arrayIndexStr)
 			}
@@ -688,7 +688,7 @@ func hasExpressionToSQLWhere(expr *flyql.Expression, columns map[string]*Column)
 			return fmt.Sprintf("position(%s, %s) > 0", leafExpr, value), nil
 		} else if column.FlyQLType() == flyqltype.Array {
 			arrayIndexStr := strings.Join(expr.Key.Segments[1:], ".")
-			arrayIndex, err := strconv.Atoi(arrayIndexStr)
+			arrayIndex, err := common.ParseArrayIndex(arrayIndexStr)
 			if err != nil {
 				return "", fmt.Errorf("invalid array index, expected number: %s", arrayIndexStr)
 			}
@@ -838,7 +838,7 @@ func truthyExpressionToSQLWhere(expr *flyql.Expression, columns map[string]*Colu
 				getIdentifier(column), escapedMapKey, leafExpr), nil
 		} else if column.FlyQLType() == flyqltype.Array {
 			arrayIndexStr := strings.Join(expr.Key.Segments[1:], ".")
-			arrayIndex, err := strconv.Atoi(arrayIndexStr)
+			arrayIndex, err := common.ParseArrayIndex(arrayIndexStr)
 			if err != nil {
 				return "", fmt.Errorf("invalid array index, expected number: %s", arrayIndexStr)
 			}
@@ -970,7 +970,7 @@ func falsyExpressionToSQLWhere(expr *flyql.Expression, columns map[string]*Colum
 				getIdentifier(column), escapedMapKey, leafExpr), nil
 		} else if column.FlyQLType() == flyqltype.Array {
 			arrayIndexStr := strings.Join(expr.Key.Segments[1:], ".")
-			arrayIndex, err := strconv.Atoi(arrayIndexStr)
+			arrayIndex, err := common.ParseArrayIndex(arrayIndexStr)
 			if err != nil {
 				return "", fmt.Errorf("invalid array index, expected number: %s", arrayIndexStr)
 			}
@@ -1183,7 +1183,7 @@ func likeExpressionToSQLWhere(expr *flyql.Expression, columns map[string]*Column
 			return result, nil
 		case flyqltype.Array:
 			arrayIndexStr := strings.Join(expr.Key.Segments[1:], ".")
-			arrayIndex, err := strconv.Atoi(arrayIndexStr)
+			arrayIndex, err := common.ParseArrayIndex(arrayIndexStr)
 			if err != nil {
 				return "", fmt.Errorf("invalid array index, expected number: %s", arrayIndexStr)
 			}
@@ -1412,7 +1412,7 @@ func expressionToSQLSegmented(expr *flyql.Expression, columns map[string]*Column
 
 	} else if column.FlyQLType() == flyqltype.Array {
 		arrayIndexStr := strings.Join(expr.Key.Segments[1:], ".")
-		arrayIndex, err := strconv.Atoi(arrayIndexStr)
+		arrayIndex, err := common.ParseArrayIndex(arrayIndexStr)
 		if err != nil {
 			return "", fmt.Errorf("invalid array index, expected number: %s", arrayIndexStr)
 		}

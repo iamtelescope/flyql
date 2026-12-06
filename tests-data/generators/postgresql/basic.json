@@ -146,6 +146,12 @@
       "input": "message=имя",
       "expected_result": "success",
       "expected_sql": "\"message\" = \"имя\""
+    },
+    {
+      "name": "string_value_bel_and_vt",
+      "input": "message = 'a\u0007b\u000bc'",
+      "expected_result": "success",
+      "expected_sql": "\"message\" = 'a\u0007b\u000bc'"
     }
   ]
 }

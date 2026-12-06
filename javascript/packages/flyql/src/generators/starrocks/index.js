@@ -8,7 +8,8 @@ import { parse as parseColumns } from '../../columns/index.js'
 import { validateOperation, validateInListTypes } from './helpers.js'
 import { applyTransformerSQL, validateTransformerChain } from '../transformerHelpers.js'
 import { wrapChild } from '../paren.js'
-import { assertNotGroup, expandColumns, hasChildren, resolveNestedKey, toFlyQLColumn } from '../nested.js'
+import { parseArrayIndex } from '../arrayIndex.js'
+import { assertNotGroup, expandColumns, getColumn, hasChildren, resolveNestedKey, toFlyQLColumn } from '../nested.js'
 import { defaultRegistry } from '../../transformers/index.js'
 import { Column, newColumn, normalizeStarRocksType } from './column.js'
 import { Column as FCol, ColumnSchema } from '../../core/column.js'
@@ -77,15 +78,14 @@ function quoteStructPath(path) {
 
 const jsonKeyPattern = /^[a-zA-Z_][.a-zA-Z0-9_-]*$/
 
+// BEL, VT and FF have no entry: an escape that StarRocks does not know would
+// lose its backslash. These characters go into the literal as is.
 const escapeCharsMap = {
     '\b': '\\b',
-    '\f': '\\f',
     '\r': '\\r',
     '\n': '\\n',
     '\t': '\\t',
     '\0': '\\0',
-    '\x07': '\\a',
-    '\v': '\\v',
     '\\': '\\\\',
     "'": "\\'",
 }
@@ -134,6 +134,9 @@ export function escapeParam(item) {
 }
 
 export function quoteJsonPathPart(part) {
+    // The quoted form of a StarRocks JSON path has no escape for a double
+    // quote, so the quote would end the key and change the path.
+    if (part.includes('"')) throw new Error('Invalid JSON path part')
     let result = '\'"'
     for (const c of part) {
         result += escapeCharsMap[c] !== undefined ? escapeCharsMap[c] : c
@@ -197,7 +200,7 @@ function functionCallToSQL(fc, tz) {
 
 function expressionToSQLSimple(expr, columns, registry = null, options = {}) {
     const columnName = expr.key.segments[0]
-    const column = columns[columnName]
+    const column = getColumn(columns, columnName)
     if (!column) throw new Error(`unknown column: ${columnName}`)
 
     if (expr.valueType === LiteralKind.FUNCTION) {
@@ -290,7 +293,7 @@ function expressionToSQLSegmented(expr, columns) {
     const reverseOperator = expr.operator === Operator.NOT_REGEX ? 'NOT ' : ''
     const operator = operatorToStarRocksOperator[expr.operator]
     const columnName = expr.key.segments[0]
-    const column = columns[columnName]
+    const column = getColumn(columns, columnName)
     if (!column) throw new Error(`unknown column: ${columnName}`)
 
     const hasTransformers = expr.key.transformers && expr.key.transformers.length
@@ -326,7 +329,7 @@ function expressionToSQLSegmented(expr, columns) {
         return `${columnExp} ${reverseOperator}${operator} ${value}`
     } else if (column.flyqlType() === Type.Array) {
         const arrayIndexStr = expr.key.segments.slice(1).join('.')
-        const arrayIndex = parseInt(arrayIndexStr, 10)
+        const arrayIndex = parseArrayIndex(arrayIndexStr)
         if (isNaN(arrayIndex)) throw new Error(`invalid array index, expected number: ${arrayIndexStr}`)
         const sqlIndex = arrayIndex + 1
         const rhsRef = expr.valueType === LiteralKind.COLUMN ? resolveRhsColumnRef(String(expr.value), columns) : null
@@ -390,7 +393,7 @@ function inExpressionToSQL(expr, columns) {
     if (!expr.values || expr.values.length === 0) return isNotIn ? '1' : '0'
 
     const columnName = expr.key.segments[0]
-    const column = columns[columnName]
+    const column = getColumn(columns, columnName)
     if (!column) throw new Error(`unknown column: ${columnName}`)
 
     if (column.values && column.values.length > 0 && !expr.key.isSegmented) {
@@ -437,7 +440,7 @@ function inExpressionToSQL(expr, columns) {
             return `${leafExpr} ${sqlOp} (${valuesSQL})`
         } else if (column.flyqlType() === Type.Array) {
             const arrayIndexStr = expr.key.segments.slice(1).join('.')
-            const arrayIndex = parseInt(arrayIndexStr, 10)
+            const arrayIndex = parseArrayIndex(arrayIndexStr)
             if (isNaN(arrayIndex)) throw new Error(`invalid array index, expected number: ${arrayIndexStr}`)
             const sqlIndex = arrayIndex + 1
             let leafExpr = `${colId}[${sqlIndex}]`
@@ -475,7 +478,7 @@ function inExpressionToSQL(expr, columns) {
 
 function truthyExpressionToSQL(expr, columns) {
     const columnName = expr.key.segments[0]
-    const column = columns[columnName]
+    const column = getColumn(columns, columnName)
     if (!column) throw new Error(`unknown column: ${columnName}`)
 
     const colId = getIdentifier(column)
@@ -501,7 +504,7 @@ function truthyExpressionToSQL(expr, columns) {
             }
             return `(element_at(${colId}, ${mapKey}) IS NOT NULL AND ${leafExpr} != '')`
         } else if (column.flyqlType() === Type.Array) {
-            const arrayIndex = parseInt(expr.key.segments.slice(1).join('.'), 10)
+            const arrayIndex = parseArrayIndex(expr.key.segments.slice(1).join('.'))
             if (isNaN(arrayIndex))
                 throw new Error(`invalid array index, expected number: ${expr.key.segments.slice(1).join('.')}`)
             const sqlIndex = arrayIndex + 1
@@ -560,7 +563,7 @@ function truthyExpressionToSQL(expr, columns) {
 function falsyExpressionToSQL(sourceExpr, columns) {
     const expr = resolveNestedKey(sourceExpr, columns)
     const columnName = expr.key.segments[0]
-    const column = columns[columnName]
+    const column = getColumn(columns, columnName)
     if (!column) throw new Error(`unknown column: ${columnName}`)
 
     const colId = getIdentifier(column)
@@ -586,7 +589,7 @@ function falsyExpressionToSQL(sourceExpr, columns) {
             }
             return `(element_at(${colId}, ${mapKey}) IS NULL OR ${leafExpr} = '')`
         } else if (column.flyqlType() === Type.Array) {
-            const arrayIndex = parseInt(expr.key.segments.slice(1).join('.'), 10)
+            const arrayIndex = parseArrayIndex(expr.key.segments.slice(1).join('.'))
             if (isNaN(arrayIndex)) throw new Error(`invalid array index`)
             const sqlIndex = arrayIndex + 1
             let leafExpr = `${colId}[${sqlIndex}]`
@@ -642,7 +645,7 @@ function falsyExpressionToSQL(sourceExpr, columns) {
 function hasExpressionToSQL(expr, columns) {
     const isNotHas = expr.operator === Operator.NOT_HAS
     const columnName = expr.key.segments[0]
-    const column = columns[columnName]
+    const column = getColumn(columns, columnName)
     if (!column) throw new Error(`unknown column: ${columnName}`)
 
     const rhsRef = expr.valueType === LiteralKind.COLUMN ? resolveRhsColumnRef(String(expr.value), columns) : null
@@ -677,7 +680,7 @@ function hasExpressionToSQL(expr, columns) {
             return `INSTR(${leafExpr}, ${value}) > 0`
         } else if (column.flyqlType() === Type.Array) {
             const arrayIndexStr = expr.key.segments.slice(1).join('.')
-            const arrayIndex = parseInt(arrayIndexStr, 10)
+            const arrayIndex = parseArrayIndex(arrayIndexStr)
             if (isNaN(arrayIndex)) throw new Error(`invalid array index, expected number: ${arrayIndexStr}`)
             const sqlIndex = arrayIndex + 1
             let leafExpr = `${colId}[${sqlIndex}]`
@@ -775,7 +778,7 @@ function formatLikeSQL(leafExpr, operator, value) {
 
 function likeExpressionToSQL(expr, columns, registry = null) {
     const columnName = expr.key.segments[0]
-    const column = columns[columnName]
+    const column = getColumn(columns, columnName)
     if (!column) throw new Error(`unknown column: ${columnName}`)
 
     const rhsRef = expr.valueType === LiteralKind.COLUMN ? resolveRhsColumnRef(String(expr.value), columns) : null
@@ -815,7 +818,7 @@ function likeExpressionToSQL(expr, columns, registry = null) {
         }
         if (column.flyqlType() === Type.Array) {
             const arrayIndexStr = expr.key.segments.slice(1).join('.')
-            const arrayIndex = parseInt(arrayIndexStr, 10)
+            const arrayIndex = parseArrayIndex(arrayIndexStr)
             if (isNaN(arrayIndex)) throw new Error(`invalid array index, expected number: ${arrayIndexStr}`)
             const sqlIndex = arrayIndex + 1
             let leafExpr = `${colId}[${sqlIndex}]`
@@ -997,7 +1000,7 @@ export function generateWhere(root, columns, registry = null, options = {}) {
 function resolveColumn(key, columns) {
     for (let i = key.segments.length; i > 0; i--) {
         const candidateKey = key.segments.slice(0, i).join('.')
-        const col = columns[candidateKey]
+        const col = getColumn(columns, candidateKey)
         if (col) {
             assertNotGroup(col, key.segments, i)
             return { column: col, path: key.segments.slice(i) }
@@ -1032,7 +1035,7 @@ function buildSelectExpr(column, path) {
         return `${colId}[${escapeParam(path.join('.'))}]`
     }
     if (column.flyqlType() === Type.Array) {
-        const index = parseInt(path.join('.'), 10)
+        const index = parseArrayIndex(path.join('.'))
         if (isNaN(index)) throw new Error(`invalid array index, expected number: ${path.join('.')}`)
         const sqlIndex = index + 1
         return `${colId}[${sqlIndex}]`

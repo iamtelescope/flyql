@@ -8,9 +8,11 @@ import { parse as parseColumns } from '../../columns/index.js'
 import { validateOperation, validateInListTypes } from './helpers.js'
 import { applyTransformerSQL, validateTransformerChain } from '../transformerHelpers.js'
 import { wrapChild } from '../paren.js'
+import { parseArrayIndex, parseCanonicalIndex } from '../arrayIndex.js'
 import {
     assertNotGroup,
     expandColumns,
+    getColumn,
     hasChildren,
     isResolvedNestedKey,
     resolveNestedKey,
@@ -43,6 +45,8 @@ const boolOpToSQL = {
 
 const jsonKeyPattern = /^[a-zA-Z_][.a-zA-Z0-9_-]*$/
 
+// BEL and VT have no entry: PostgreSQL has no \a or \v escape and would
+// read them as the letters a and v. These characters go into the literal as is.
 const escapeCharsMap = {
     '\b': '\\b',
     '\f': '\\f',
@@ -50,8 +54,6 @@ const escapeCharsMap = {
     '\n': '\\n',
     '\t': '\\t',
     '\0': '\\0',
-    '\x07': '\\a',
-    '\v': '\\v',
     '\\': '\\\\',
     "'": "\\'",
 }
@@ -100,8 +102,8 @@ function validateJSONPathPart(part, quoted) {
     if (!part) {
         throw new Error('Invalid JSON path part')
     }
-    const idx = parseInt(part, 10)
-    if (!isNaN(idx) && idx >= 0 && String(idx) === part) {
+    const idx = parseCanonicalIndex(part)
+    if (!isNaN(idx)) {
         return
     }
     if (!jsonKeyPattern.test(part)) {
@@ -250,8 +252,8 @@ function buildJSONBPath(identifier, pathParts, quoted) {
         const isQuoted = i < quoted.length && quoted[i]
         const isLast = i === pathParts.length - 1
         if (!isQuoted) {
-            const idx = parseInt(part, 10)
-            if (!isNaN(idx) && idx >= 0 && String(idx) === part) {
+            const idx = parseCanonicalIndex(part)
+            if (!isNaN(idx)) {
                 result += isLast ? `->>${idx}` : `->${idx}`
                 continue
             }
@@ -282,8 +284,8 @@ function buildJSONBPathRaw(identifier, pathParts, quoted) {
         const part = pathParts[i]
         const isQuoted = i < quoted.length && quoted[i]
         if (!isQuoted) {
-            const idx = parseInt(part, 10)
-            if (!isNaN(idx) && idx >= 0 && String(idx) === part) {
+            const idx = parseCanonicalIndex(part)
+            if (!isNaN(idx)) {
                 result += `->${idx}`
                 continue
             }
@@ -296,7 +298,7 @@ function buildJSONBPathRaw(identifier, pathParts, quoted) {
 
 function expressionToSQLSimple(expr, columns, registry = null, options = {}) {
     const columnName = expr.key.segments[0]
-    const column = columns[columnName]
+    const column = getColumn(columns, columnName)
     if (!column) {
         throw new Error(`unknown column: ${columnName}`)
     }
@@ -421,7 +423,7 @@ const _LIKE_OPS_PG = new Set([Operator.LIKE, Operator.NOT_LIKE, Operator.ILIKE, 
 
 function expressionToSQLSegmented(expr, columns) {
     const columnName = expr.key.segments[0]
-    const column = columns[columnName]
+    const column = getColumn(columns, columnName)
     if (!column) {
         throw new Error(`unknown column: ${columnName}`)
     }
@@ -505,7 +507,7 @@ function expressionToSQLSegmented(expr, columns) {
         }
     } else if (column.flyqlType() === Type.Array) {
         const arrayIndexStr = expr.key.segments.slice(1).join('.')
-        const arrayIndex = parseInt(arrayIndexStr, 10)
+        const arrayIndex = parseArrayIndex(arrayIndexStr)
         if (isNaN(arrayIndex)) {
             throw new Error(`invalid array index, expected number: ${arrayIndexStr}`)
         }
@@ -561,7 +563,7 @@ function inExpressionToSQL(expr, columns) {
     }
 
     const columnName = expr.key.segments[0]
-    const column = columns[columnName]
+    const column = getColumn(columns, columnName)
     if (!column) {
         throw new Error(`unknown column: ${columnName}`)
     }
@@ -615,7 +617,7 @@ function inExpressionToSQL(expr, columns) {
             return `${leafExpr} ${sqlOp} (${valuesSQL})`
         } else if (column.flyqlType() === Type.Array) {
             const arrayIndexStr = expr.key.segments.slice(1).join('.')
-            const arrayIndex = parseInt(arrayIndexStr, 10)
+            const arrayIndex = parseArrayIndex(arrayIndexStr)
             if (isNaN(arrayIndex)) {
                 throw new Error(`invalid array index, expected number: ${arrayIndexStr}`)
             }
@@ -638,7 +640,7 @@ function inExpressionToSQL(expr, columns) {
 
 function truthyExpressionToSQL(expr, columns) {
     const columnName = expr.key.segments[0]
-    const column = columns[columnName]
+    const column = getColumn(columns, columnName)
     if (!column) {
         throw new Error(`unknown column: ${columnName}`)
     }
@@ -671,7 +673,7 @@ function truthyExpressionToSQL(expr, columns) {
             return `(${identifier} ? ${escapedMapKey} AND ${leafExpr} != '')`
         } else if (column.flyqlType() === Type.Array) {
             const arrayIndexStr = expr.key.segments.slice(1).join('.')
-            const arrayIndex = parseInt(arrayIndexStr, 10)
+            const arrayIndex = parseArrayIndex(arrayIndexStr)
             if (isNaN(arrayIndex)) {
                 throw new Error(`invalid array index, expected number: ${arrayIndexStr}`)
             }
@@ -715,7 +717,7 @@ function truthyExpressionToSQL(expr, columns) {
 function falsyExpressionToSQL(sourceExpr, columns) {
     const expr = resolveNestedKey(sourceExpr, columns)
     const columnName = expr.key.segments[0]
-    const column = columns[columnName]
+    const column = getColumn(columns, columnName)
     if (!column) {
         throw new Error(`unknown column: ${columnName}`)
     }
@@ -748,7 +750,7 @@ function falsyExpressionToSQL(sourceExpr, columns) {
             return `(NOT (${identifier} ? ${escapedMapKey}) OR ${leafExpr} = '')`
         } else if (column.flyqlType() === Type.Array) {
             const arrayIndexStr = expr.key.segments.slice(1).join('.')
-            const arrayIndex = parseInt(arrayIndexStr, 10)
+            const arrayIndex = parseArrayIndex(arrayIndexStr)
             if (isNaN(arrayIndex)) {
                 throw new Error(`invalid array index, expected number: ${arrayIndexStr}`)
             }
@@ -790,7 +792,7 @@ function falsyExpressionToSQL(sourceExpr, columns) {
 function hasExpressionToSQL(expr, columns) {
     const isNotHas = expr.operator === Operator.NOT_HAS
     const columnName = expr.key.segments[0]
-    const column = columns[columnName]
+    const column = getColumn(columns, columnName)
     if (!column) {
         throw new Error(`unknown column: ${columnName}`)
     }
@@ -834,7 +836,7 @@ function hasExpressionToSQL(expr, columns) {
             return `position(${value} in ${accessExpr}) > 0`
         } else if (column.flyqlType() === Type.Array) {
             const arrayIndexStr = expr.key.segments.slice(1).join('.')
-            const arrayIndex = parseInt(arrayIndexStr, 10)
+            const arrayIndex = parseArrayIndex(arrayIndexStr)
             if (isNaN(arrayIndex)) {
                 throw new Error(`invalid array index, expected number: ${arrayIndexStr}`)
             }
@@ -1048,7 +1050,7 @@ function resolveColumn(key, columns) {
     const segments = key.segments
     for (let i = segments.length; i > 0; i--) {
         const candidateKey = segments.slice(0, i).join('.')
-        const col = columns[candidateKey]
+        const col = getColumn(columns, candidateKey)
         if (col) {
             assertNotGroup(col, segments, i)
             const allQuoted = extractQuotedSegments(key.raw)
@@ -1079,7 +1081,7 @@ function buildSelectExpr(identifier, column, path, pathQuoted) {
 
     if (column.flyqlType() === Type.Array) {
         const indexStr = path.join('.')
-        const index = parseInt(indexStr, 10)
+        const index = parseArrayIndex(indexStr)
         if (isNaN(index)) {
             throw new Error(`invalid array index, expected number: ${indexStr}`)
         }

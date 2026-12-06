@@ -62,6 +62,31 @@
       "input": "enum_column in ['invalid_value']",
       "expected_result": "error",
       "expected_error_contains": "unknown value"
+    },
+    {
+      "name": "array_index_negative",
+      "input": "tags.-1 = 'x'",
+      "expected_result": "error"
+    },
+    {
+      "name": "array_index_exponent",
+      "input": "tags.1e3 = 'x'",
+      "expected_result": "error"
+    },
+    {
+      "name": "array_index_too_long",
+      "input": "tags.99999999999999999999999 = 'x'",
+      "expected_result": "error"
+    },
+    {
+      "name": "object_prototype_name_constructor",
+      "input": "constructor = 1",
+      "expected_result": "error"
+    },
+    {
+      "name": "object_prototype_name_to_string",
+      "input": "toString = 1",
+      "expected_result": "error"
     }
   ]
 }

@@ -3,11 +3,11 @@ package clickhouse
 import (
 	"fmt"
 	"github.com/iamtelescope/flyql/golang/v2/flyqltype"
-	"strconv"
 	"strings"
 
 	flyql "github.com/iamtelescope/flyql/golang/v2"
 	"github.com/iamtelescope/flyql/golang/v2/columns"
+	"github.com/iamtelescope/flyql/golang/v2/generators/common"
 	"github.com/iamtelescope/flyql/golang/v2/transformers"
 )
 
@@ -103,7 +103,7 @@ func buildSelectExpr(column *Column, path []string) (string, error) {
 
 	if column.FlyQLType() == flyqltype.Array {
 		indexStr := strings.Join(path, ".")
-		index, err := strconv.Atoi(indexStr)
+		index, err := common.ParseArrayIndex(indexStr)
 		if err != nil {
 			return "", fmt.Errorf("invalid array index, expected number: %s", indexStr)
 		}

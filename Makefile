@@ -46,6 +46,9 @@ run-docs:
 generate-errors:
 	python3 errors/generate.py
 
+generate-reference:
+	python3 reference/generate.py
+
 e2e-errno-parity:
 	$(MAKE) -C e2e errno-parity
 
@@ -59,4 +62,4 @@ check-package-metadata:
 	@diff -q javascript/packages/flyql-vue/src/flyql.css javascript/packages/flyql-react/src/flyql.css >/dev/null || { echo "CSS drift: flyql-react/src/flyql.css differs from flyql-vue/src/flyql.css"; exit 1; }
 	@echo "package metadata OK"
 
-.PHONY: generate-errors e2e-errno-parity check-package-metadata
+.PHONY: generate-errors generate-reference e2e-errno-parity check-package-metadata

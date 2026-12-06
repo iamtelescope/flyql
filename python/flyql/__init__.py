@@ -28,6 +28,7 @@ from .renderers import (
 from .flyql_type import Type, parse_flyql_type, type_permits_unknown_children
 from .literal import LiteralKind
 from .tokenize import tokenize, Token
+from .reference import REFERENCE_SECTION_IDS, reference, reference_section
 
 __all__ = [
     "ArgSpec",
@@ -52,6 +53,7 @@ __all__ = [
     "ParseResult",
     "Parser",
     "ParserError",
+    "REFERENCE_SECTION_IDS",
     "Range",
     "Renderer",
     "RendererRegistry",
@@ -70,6 +72,8 @@ __all__ = [
     "parse",
     "parse_flyql_type",
     "parse_key",
+    "reference",
+    "reference_section",
     "tokenize",
     "type_permits_unknown_children",
 ]

@@ -160,6 +160,8 @@ async function onKeyDiscovery(columnName, segments) {
 
 当用户输入 `request.` 时，回调会以 `('request', ['request'])` 被调用。发现的键会在每次激活会话内缓存。
 
+编辑器会原样显示发现的键。如果用户接受的键含有空格、引号、操作符，或者其他在不带引号的键片段中无效的字符，编辑器会给它加上引号再插入：键 `my key` 会变成 `request.'my key'`。schema 中的列名也是如此。
+
 如果某个列同时有 `children` 和 `onKeyDiscovery`，静态的 `children` 优先。
 
 ## 完整示例

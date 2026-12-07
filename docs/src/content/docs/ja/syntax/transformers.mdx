@@ -81,6 +81,15 @@ transformer は方言ごとの SQL 関数呼び出しを生成します。チェ
 
 これは <FlyqlToken type="transformer">len</FlyqlToken> が `int` を返す一方、<FlyqlToken type="transformer">upper</FlyqlToken> が `string` 入力を必要とするため失敗します。エディタには「len outputs int, upper requires string input」と表示されます。
 
+## Truthy チェックと null 値
+
+transformer があり演算子がないキーは、最後の transformer の結果に対する truthy チェックです。チェックは出力型に従います。数値は 0 でない場合、文字列は空でない場合、配列は存在する場合に truthy です。
+
+<FlyqlCode code={`message|len`} />
+<FlyqlCode code={`not message|len`} />
+
+null の値や存在しない値に対する transformer は、SQL でもメモリ上の matcher でも null を返します。そのため、`message` を持たないレコードに対して <FlyqlCode code={`message|len`} inline /> は false になり、<FlyqlCode code={`message|upper = null`} inline /> は true になります。
+
 ## 例
 
 <FlyqlCode code={`status|upper = "ERROR"`} />

@@ -41,6 +41,45 @@ Apenas os segmentos que contêm pontos precisam de estar entre aspas:
 
 Os identificadores entre aspas também permitem usar [palavras reservadas](/pt/syntax/reserved-words/) como nomes de colunas — por exemplo, <FlyqlCode code={`"not" = 1`} inline />.
 
+Um segmento entre aspas pode conter qualquer carácter: um espaço, uma vírgula, um pipe, um operador, um emoji. Dentro das aspas, uma barra invertida escapa o carácter seguinte:
+
+| Escape | Significado |
+|--------|---------|
+| `\'` e `\"` | o carácter de aspas |
+| `\\` | uma barra invertida |
+| `\n` | nova linha |
+| `\t` | tabulação |
+
+<FlyqlCode code={`labels.'it\\'s here' = 1`} />
+
+As regras são as mesmas num filtro e numa [lista de colunas](/pt/syntax/renderers/): `labels.'a,b'|upper as x` seleciona a chave `a,b` de `labels`.
+
+### Construir uma Chave a partir de Segmentos
+
+Quando um programa tem os segmentos de uma chave (por exemplo, o caminho de um campo JSON), não os una manualmente com pontos. `format_key` adiciona as aspas e os escapes, e o resultado é analisado de volta para os mesmos segmentos num filtro e numa lista de colunas.
+
+```python
+from flyql import format_key, format_key_segment
+
+format_key(["labels", "app.kubernetes.io/name"])  # labels.'app.kubernetes.io/name'
+format_key(["body", "http", "status"])            # body.http.status
+format_key_segment("my label")                    # 'my label'
+```
+
+```javascript
+import { formatKey, formatKeySegment } from 'flyql'
+
+formatKey(['labels', 'app.kubernetes.io/name']) // labels.'app.kubernetes.io/name'
+formatKeySegment('my label') // 'my label'
+```
+
+```go
+flyql.FormatKey([]string{"labels", "app.kubernetes.io/name"}) // labels.'app.kubernetes.io/name'
+flyql.FormatKeySegment("my label")                            // 'my label'
+```
+
+Um segmento fica sem aspas quando tem apenas letras ASCII, dígitos e `_`, `-`, `/`, `:`, `@`, e não é uma das palavras `and`, `or`, `not`, `in`, `has`, `like`, `ilike`. Qualquer outro segmento (incluindo um segmento vazio e um segmento com uma letra que não é ASCII) é colocado entre aspas simples. As três linguagens dão o mesmo texto para os mesmos segmentos.
+
 ## Caracteres em Nomes de Chave
 
 Um segmento de chave sem aspas pode conter:
@@ -91,6 +130,8 @@ Para colunas com o tipo array, utilize segmentos de caminho numéricos com índi
 <FlyqlCode code={`tags.1 = 'second'`} />
 
 A indexação de arrays no FlyQL é **baseada em 0 em todos os dialetos SQL e no matcher em memória**. Os geradores traduzem o índice flyql para a convenção SQL nativa de cada destino — os arrays do ClickHouse, do StarRocks e do PostgreSQL são todos indexados a partir de 1 ao nível do SQL, pelo que `tags.0` em flyql é emitido como `tags[1]` em todos os dialetos (com as aspas de identificadores e a forma da função específicas de cada dialeto). Isto significa que a mesma expressão flyql produz strings SQL diferentes em cada dialeto, mas **é avaliada com o mesmo resultado** sobre os mesmos dados subjacentes.
+
+Um índice de array tem 1 a 9 dígitos ASCII. Um sinal, um espaço ou outro texto (`tags.-1`, `tags.1e3`, `tags.'1 '`) não é um índice: os geradores SQL dão um erro, e o matcher em memória lê o valor como em falta.
 
 ## Exemplos
 

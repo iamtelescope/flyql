@@ -160,6 +160,8 @@ async function onKeyDiscovery(columnName, segments) {
 
 Wenn der Benutzer `request.` eingibt, wird der Callback mit `('request', ['request'])` aufgerufen. Erkannte Schlüssel werden pro Aktivierungssitzung zwischengespeichert.
 
+Der Editor zeigt einen erkannten Schlüssel unverändert an. Wenn der Benutzer einen Schlüssel übernimmt, der ein Leerzeichen, ein Anführungszeichen, einen Operator oder andere Zeichen enthält, die in einem Schlüsselsegment ohne Anführungszeichen nicht gültig sind, fügt der Editor ihn in Anführungszeichen ein: Aus dem Schlüssel `my key` wird `request.'my key'`. Dasselbe gilt für die Spaltennamen des Schemas.
+
 Wenn eine Spalte sowohl `children` als auch `onKeyDiscovery` hat, haben die statischen `children` Vorrang.
 
 ## Vollständiges Beispiel

@@ -41,6 +41,45 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
 带引号的标识符还允许你将[保留字](/zh/syntax/reserved-words/)用作列名——例如 <FlyqlCode code={`"not" = 1`} inline />。
 
+带引号的片段可以包含任意字符：空格、逗号、管道符、操作符、表情符号。在引号内，反斜杠会转义下一个字符：
+
+| 转义 | 含义 |
+|--------|---------|
+| `\'` 和 `\"` | 引号字符 |
+| `\\` | 一个反斜杠 |
+| `\n` | 换行符 |
+| `\t` | 制表符 |
+
+<FlyqlCode code={`labels.'it\\'s here' = 1`} />
+
+这些规则在过滤条件和[列列表](/zh/syntax/renderers/)中相同：`labels.'a,b'|upper as x` 选择 `labels` 的键 `a,b`。
+
+### 由片段构建键
+
+如果程序已有某个键的各个片段（例如 JSON 字段的路径），不要手动用点号把它们连接起来。`format_key` 会添加引号和转义，其结果在过滤条件和列列表中都能解析回相同的片段。
+
+```python
+from flyql import format_key, format_key_segment
+
+format_key(["labels", "app.kubernetes.io/name"])  # labels.'app.kubernetes.io/name'
+format_key(["body", "http", "status"])            # body.http.status
+format_key_segment("my label")                    # 'my label'
+```
+
+```javascript
+import { formatKey, formatKeySegment } from 'flyql'
+
+formatKey(['labels', 'app.kubernetes.io/name']) // labels.'app.kubernetes.io/name'
+formatKeySegment('my label') // 'my label'
+```
+
+```go
+flyql.FormatKey([]string{"labels", "app.kubernetes.io/name"}) // labels.'app.kubernetes.io/name'
+flyql.FormatKeySegment("my label")                            // 'my label'
+```
+
+如果一个片段只含有 ASCII 字母、数字以及 `_`、`-`、`/`、`:`、`@`，并且不是 `and`、`or`、`not`、`in`、`has`、`like`、`ilike` 这些词之一，它就不加引号。其他片段（包括空片段和含有非 ASCII 字母的片段）都会用单引号包裹。对于相同的片段，三种语言给出相同的文本。
+
 ## 键名中的字符
 
 不带引号的键片段可以包含：
@@ -91,6 +130,8 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 <FlyqlCode code={`tags.1 = 'second'`} />
 
 FlyQL 数组索引在**所有 SQL 方言以及内存匹配器中均从 0 开始**。生成器会将 flyql 索引转换为各目标方言的原生 SQL 约定——ClickHouse、StarRocks 与 PostgreSQL 的数组在 SQL 层都从 1 开始，因此 flyql 的 `tags.0` 在每种方言中都会输出为 `tags[1]`（带有方言特定的标识符引号和函数形式）。这意味着同一个 flyql 表达式在不同方言下生成不同的 SQL 字符串，但针对相同的底层数据**会得到相同的结果**。
+
+数组索引是 1 到 9 位 ASCII 数字。符号、空格或其他文本（`tags.-1`、`tags.1e3`、`tags.'1 '`）不是索引：SQL 生成器会报错，内存匹配器则把该值视为缺失。
 
 ## 示例
 

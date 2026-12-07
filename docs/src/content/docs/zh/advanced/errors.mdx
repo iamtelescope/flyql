@@ -61,7 +61,7 @@ flyql 提供单一的注册表，涵盖所有诊断代码和解析器 errno。�
 |---|---|---|
 | `errno` (Py/JS) / `Code` (Go) | `int` | 数字错误代码 |
 | `message` (Py/JS) / `Message` (Go) | `string` | 内容丰富的运行时消息 |
-| `range` (Py/JS) / `Range` (Go) | `Range?` | 源文本范围（仅核心解析器——列解析器不报告范围） |
+| `range` (Py/JS) / `Range` (Go) | `Range?` | 源文本范围，以码点为单位。查询解析器和列解析器都会报告它。对于位于输入末尾的错误，范围是最后一个字符 |
 | `error` (Py/JS) / `Entry` (Go) | `ErrorEntry`（在 Py/JS 中为 `?`） | 注册表条目，在最终抛出/返回处填充 |
 
 ## 使用方示例
@@ -167,6 +167,17 @@ for _, d := range flyql.Diagnose(ast.Root, schema, nil) {
 - **工具提示和面向用户的显示**：优先使用运行时的 `message`。把 `error.description`（非空时）用作补充上下文。
 - **聚合、分组、结构化日志**：使用 `error.code` 作为键。仅在需要规范模板作为日志指纹时才使用 `error.message`。
 - **静态分析或文档深层链接**：使用 `error.name`（符号名）——它是跨版本最稳定的标识符。
+
+## 解析器限制
+
+查询解析器有两项限制。它们使语法树保持足够小，以便读取它的递归函数能够处理：SQL 生成、`diagnose`、参数绑定和匹配。
+
+| 限制 | 默认值 | Go | Python | JavaScript | 错误 |
+|---|---|---|---|---|---|
+| 括号的嵌套层数 | 128 | `MaxDepth` | `max_depth` | `maxDepth` | errno 78，`ERR_MAX_DEPTH_EXCEEDED` |
+| 一条查询中的条件数 | 512 | `MaxConditions` | `max_conditions` | `maxConditions` | errno 79，`ERR_MAX_CONDITIONS_EXCEEDED` |
+
+一个条件是一次比较、一个真值键或一个列表表达式：`a=1 or b in [1, 2, 3] or not c` 有三个条件。请在调用 `parse` 之前在 `Parser` 实例上设置限制。零或更小的值会取消该限制；对于来自不可信用户的输入，不要取消它。如果一个键有多个值，请使用列表（`id in [1, 2, 3]`），它只算一个条件。
 
 ## 可选的 `error` 字段
 

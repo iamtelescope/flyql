@@ -61,7 +61,7 @@ A forma do `ErrorEntry` aninhado:
 |---|---|---|
 | `errno` (Py/JS) / `Code` (Go) | `int` | código numérico do erro |
 | `message` (Py/JS) / `Message` (Go) | `string` | mensagem rica de tempo de execução |
-| `range` (Py/JS) / `Range` (Go) | `Range?` | trecho do código-fonte (apenas no parser do núcleo — o parser de colunas não reporta um intervalo) |
+| `range` (Py/JS) / `Range` (Go) | `Range?` | trecho do código-fonte, em code points. O parser de consultas e o parser de colunas o reportam. Para um erro no fim da entrada, o intervalo é o último caractere |
 | `error` (Py/JS) / `Entry` (Go) | `ErrorEntry` (`?` em Py/JS) | entrada do registro, preenchida no ponto final de raise/return |
 
 ## Exemplos de consumo
@@ -167,6 +167,17 @@ Contrato do consumidor:
 - **Tooltips e exibição para humanos**: prefira a `message` de tempo de execução. Use `error.description` (quando não estiver vazia) como contexto complementar.
 - **Agregação, agrupamento, logging estruturado**: use `error.code` como chave. Use `error.message` somente quando você precisar do template canônico para fingerprints de log.
 - **Análise estática ou deep links para a documentação**: use `error.name` (simbólico) — o identificador mais estável entre versões.
+
+## Limites do parser
+
+O parser de consultas tem dois limites. Eles mantêm a árvore pequena o suficiente para as funções recursivas que a leem: geração de SQL, `diagnose`, vinculação de parâmetros e correspondência.
+
+| Limite | Padrão | Go | Python | JavaScript | Erro |
+|---|---|---|---|---|---|
+| Níveis de parênteses | 128 | `MaxDepth` | `max_depth` | `maxDepth` | errno 78, `ERR_MAX_DEPTH_EXCEEDED` |
+| Condições em uma consulta | 512 | `MaxConditions` | `max_conditions` | `maxConditions` | errno 79, `ERR_MAX_CONDITIONS_EXCEEDED` |
+
+Uma condição é uma comparação, uma chave truthy ou uma expressão de lista: `a=1 or b in [1, 2, 3] or not c` tem três condições. Defina um limite em uma instância de `Parser` antes de chamar `parse`. Zero ou menos remove o limite; não o remova para entrada de usuários não confiáveis. Para muitos valores de uma mesma chave, use uma lista (`id in [1, 2, 3]`), que é uma única condição.
 
 ## Campo `error` opcional
 

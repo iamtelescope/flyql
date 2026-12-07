@@ -116,6 +116,8 @@ AST：`value_type: "null"`，值为原生空值。
 
 **SQL 生成：** <FlyqlCode code={`field = null`} inline /> 生成 `field IS NULL`，<FlyqlCode code={`field != null`} inline /> 生成 `field IS NOT NULL`（所有方言）。
 
+**嵌套值：** 对于嵌套键（JSON 路径、map 键、数组索引、struct 字段），<FlyqlCode code={`data.x = null`} inline /> 在值为 null 以及值缺失时为 true。<FlyqlCode code={`data.x != null`} inline /> 仅在值存在且不为 null 时为 true。生成器会针对方言和列类型生成相应的 null 检查，例如 PostgreSQL 中的 `"data"->>'x' IS NULL`，内存匹配器给出相同的结果。
+
 ### 列引用
 
 任何不带引号、且不是数字、布尔值、null 或时间函数的值，都会被视为**列引用**——指向另一列，用于列与列的比较：
@@ -188,7 +190,9 @@ Column(name="status", column_type=Type.String, values=["active", "inactive"])
 <FlyqlCode code={`not archived`} />
 <FlyqlCode code={`active and not debug`} />
 
-真值/假值检查与 null 比较不同：<FlyqlCode code={`not field`} inline /> 在字段为 null、空或零时匹配。<FlyqlCode code={`field = null`} inline /> 仅在字段确实为 null 时匹配。
+真值/假值检查与 null 比较不同：<FlyqlCode code={`not field`} inline /> 在字段为 null、空或零时匹配。<FlyqlCode code={`field = null`} inline /> 仅在字段确实为 null 时匹配（对于嵌套键，则是 null 或缺失）。
+
+对于带有[转换器](/zh/syntax/transformers/)的键，该检查作用于最后一个转换器的结果：<FlyqlCode code={`message|len`} inline /> 在长度不为零时为真值。
 
 ## 空白字符
 
@@ -255,6 +259,10 @@ AST：`value_type: "function"`，`value` 是 `FunctionCall` 对象。
 - `ago(1h1h)` — 单位重复
 - `ago(3h1w)` — 较大单位出现在较小单位之后
 - `ago(1H)` — 单位字母必须为小写
+- `ago(1000000000s)` — 数字大于 999,999,999
+- `ago(1654w)` — 总计超过 999,999,999 秒
+
+时间段最长为 999,999,999 秒（约 31 年）。这一上限适用于一次 `ago()` 调用中所有单位的总和。它也适用于作为[参数](/zh/syntax/parameters/)绑定的时间段。有了这一上限，结果会落在 ClickHouse、PostgreSQL 和 StarRocks 的日期范围内。
 
 :::note[为什么没有月/年？]
 月和年单位是有意**不**支持的：其长度是可变的（28–31 天，365/366 天），因此相同的字面量在不同上下文中会表示不同的秒数。与日历相关的时间窗口改用 [`startOf('month')`](#startofunit) 表达。

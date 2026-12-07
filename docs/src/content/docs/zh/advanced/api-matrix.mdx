@@ -21,6 +21,8 @@ FlyQL 在 Go、Python 和 JavaScript 中提供完全相同的功能。本矩阵�
 |-----------|------|--------|------------|
 | 解析查询 | `Parse(query)` | `parse(query)` | `parse(query)` |
 | 解析键 | `ParseKey(key)` | `parse_key(key)` | `parseKey(key)` |
+| 由片段构建键 | `FormatKey(segments)` | `format_key(segments)` | `formatKey(segments)` |
+| 构建单个键片段 | `FormatKeySegment(segment)` | `format_key_segment(segment)` | `formatKeySegment(segment)` |
 | 绑定参数 | `BindParams(node, params)` | `bind_params(node, params)` | `bindParams(node, params)` |
 | **类型** | | | |
 | AST 节点 | `Node` | `Node` | `Node` |
@@ -100,7 +102,8 @@ FlyQL 在 Go、Python 和 JavaScript 中提供完全相同的功能。本矩阵�
 
 | 操作 | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| 注册器 | `DefaultRegistry()` | `default_registry()` | `defaultRegistry()` |
+| 带有内置转换器的注册器 | `DefaultRegistry()` | `default_registry()` | `defaultRegistry()` |
+| 空注册器 | `NewRegistry()` | `TransformerRegistry()` | `new TransformerRegistry()` |
 | 把字符串参数编码为 SQL 字面量 | `SQLStringLiteral(dialect, value)` | `sql_string_literal(dialect, value)` | `sqlStringLiteral(dialect, value)` |
 | **类型** | | | |
 | 转换器接口 | `Transformer`（接口） | `Transformer`（ABC） | `Transformer`（类） |

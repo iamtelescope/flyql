@@ -61,7 +61,7 @@ validator は `Diagnostic` インスタンスを返します。形はすべて�
 |---|---|---|
 | `errno` (Py/JS) / `Code` (Go) | `int` | 数値のエラーコード |
 | `message` (Py/JS) / `Message` (Go) | `string` | 実行時の詳細なメッセージ |
-| `range` (Py/JS) / `Range` (Go) | `Range?` | ソース範囲（コア parser のみ。カラム parser は範囲を報告しません） |
+| `range` (Py/JS) / `Range` (Go) | `Range?` | コードポイント単位のソース範囲。クエリ parser とカラム parser が報告します。入力の末尾で起きたエラーでは、範囲は最後の文字です |
 | `error` (Py/JS) / `Entry` (Go) | `ErrorEntry`（Py/JS では `?`） | レジストリのエントリ。最終的な raise/return の箇所で設定されます |
 
 ## 利用例
@@ -167,6 +167,17 @@ for _, d := range flyql.Diagnose(ast.Root, schema, nil) {
 - **ツールチップや人に見せる表示**: 実行時の `message` を優先してください。`error.description`（空でない場合）は補足情報として使ってください。
 - **集計、グループ化、構造化ログ**: `error.code` をキーとして使ってください。`error.message` は、ログのフィンガープリント用に正規テンプレートが必要な場合にのみ使ってください。
 - **静的解析やドキュメントへのディープリンク**: `error.name`（シンボル名）を使ってください。リリースをまたいで最も安定した識別子です。
+
+## parser の上限
+
+クエリ parser には 2 つの上限があります。これらの上限は、ツリーを読み取る再帰関数（SQL 生成、`diagnose`、パラメータのバインド、マッチング）が扱える大きさにツリーを抑えます。
+
+| 上限 | デフォルト | Go | Python | JavaScript | エラー |
+|---|---|---|---|---|---|
+| 括弧のネストの深さ | 128 | `MaxDepth` | `max_depth` | `maxDepth` | errno 78、`ERR_MAX_DEPTH_EXCEEDED` |
+| 1 つのクエリ内の条件の数 | 512 | `MaxConditions` | `max_conditions` | `maxConditions` | errno 79、`ERR_MAX_CONDITIONS_EXCEEDED` |
+
+条件とは、1 つの比較、1 つの truthy なキー、または 1 つのリスト式のことです。`a=1 or b in [1, 2, 3] or not c` には 3 つの条件があります。上限は、`parse` を呼び出す前に `Parser` インスタンスに設定してください。0 以下を指定すると上限がなくなります。信頼できないユーザーからの入力に対しては、上限をなくさないでください。1 つのキーに多くの値を指定するには、リスト（`id in [1, 2, 3]`）を使ってください。リストは 1 つの条件です。
 
 ## オプションの `error` フィールド
 

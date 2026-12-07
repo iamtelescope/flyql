@@ -160,6 +160,8 @@ async function onKeyDiscovery(columnName, segments) {
 
 Cuando el usuario escribe `request.`, el callback se llama con `('request', ['request'])`. Las claves descubiertas se almacenan en caché por sesión de activación.
 
+El editor muestra una clave descubierta tal como es. Cuando el usuario acepta una clave que tiene un espacio, una comilla, un operador u otros caracteres que no son válidos en un segmento de clave sin comillas, el editor la inserta entre comillas: la clave `my key` se convierte en `request.'my key'`. Lo mismo se aplica a los nombres de columna del esquema.
+
 Si una columna tiene tanto `children` como `onKeyDiscovery`, los `children` estáticos tienen prioridad.
 
 ## Ejemplo completo

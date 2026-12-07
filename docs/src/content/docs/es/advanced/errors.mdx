@@ -61,7 +61,7 @@ La forma del `ErrorEntry` anidado:
 |---|---|---|
 | `errno` (Py/JS) / `Code` (Go) | `int` | código de error numérico |
 | `message` (Py/JS) / `Message` (Go) | `string` | mensaje detallado en tiempo de ejecución |
-| `range` (Py/JS) / `Range` (Go) | `Range?` | tramo del texto de origen (solo el parser principal — el parser de columnas no informa de un rango) |
+| `range` (Py/JS) / `Range` (Go) | `Range?` | tramo del texto de origen, en puntos de código. Lo informan el parser de consultas y el parser de columnas. Para un error al final de la entrada, el rango es el último carácter |
 | `error` (Py/JS) / `Entry` (Go) | `ErrorEntry` (`?` en Py/JS) | entrada del registro, que se rellena en el punto final donde se lanza o se devuelve el error |
 
 ## Ejemplos para consumidores
@@ -167,6 +167,17 @@ Contrato para el consumidor:
 - **Tooltips y visualización para personas**: da preferencia al `message` en tiempo de ejecución. Usa `error.description` (cuando no esté vacío) como contexto complementario.
 - **Agregación, agrupación, logging estructurado**: usa `error.code` como clave. Usa `error.message` solo cuando necesites la plantilla canónica para las huellas de los logs.
 - **Análisis estático o enlaces profundos a la documentación**: usa `error.name` (simbólico) — el identificador más estable entre versiones.
+
+## Límites del parser
+
+El parser de consultas tiene dos límites. Mantienen el árbol lo bastante pequeño para las funciones recursivas que lo leen: la generación de SQL, `diagnose`, la asociación de parámetros y la evaluación de coincidencias.
+
+| Límite | Por defecto | Go | Python | JavaScript | Error |
+|---|---|---|---|---|---|
+| Niveles de paréntesis | 128 | `MaxDepth` | `max_depth` | `maxDepth` | errno 78, `ERR_MAX_DEPTH_EXCEEDED` |
+| Condiciones en una consulta | 512 | `MaxConditions` | `max_conditions` | `maxConditions` | errno 79, `ERR_MAX_CONDITIONS_EXCEEDED` |
+
+Una condición es una comparación, una clave truthy o una expresión de lista: `a=1 or b in [1, 2, 3] or not c` tiene tres condiciones. Define un límite en una instancia de `Parser` antes de llamar a `parse`. Un valor de cero o menos elimina el límite; no lo elimines para la entrada de usuarios no fiables. Para muchos valores de una misma clave, usa una lista (`id in [1, 2, 3]`), que es una sola condición.
 
 ## Campo `error` opcional
 

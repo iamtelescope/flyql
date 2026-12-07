@@ -116,6 +116,8 @@ As variantes com maiúsculas (`Null`, `NULL`) são tratadas como referências de
 
 **Geração de SQL:** <FlyqlCode code={`field = null`} inline /> emite `field IS NULL`, <FlyqlCode code={`field != null`} inline /> emite `field IS NOT NULL` (todos os dialetos).
 
+**Valores aninhados:** para uma chave aninhada (um caminho JSON, uma chave de map, um índice de array, um campo de struct), <FlyqlCode code={`data.x = null`} inline /> é verdadeiro quando o valor é null e quando está em falta. <FlyqlCode code={`data.x != null`} inline /> é verdadeiro apenas quando o valor está presente e não é null. Os geradores emitem um teste de null adequado ao dialeto e ao tipo da coluna, por exemplo `"data"->>'x' IS NULL` em PostgreSQL, e o matcher em memória dá o mesmo resultado.
+
 ### Referência de Coluna
 
 Qualquer valor sem aspas que não seja um número, um booleano, null ou uma função temporal é tratado como uma **referência de coluna** — um apontador para outra coluna, para comparações entre colunas:
@@ -188,7 +190,9 @@ Use <FlyqlToken type="operator">not</FlyqlToken> para verificar valores falsy:
 <FlyqlCode code={`not archived`} />
 <FlyqlCode code={`active and not debug`} />
 
-As verificações truthy/falsy são distintas das comparações com null: <FlyqlCode code={`not field`} inline /> corresponde quando o campo é null, vazio ou zero. <FlyqlCode code={`field = null`} inline /> corresponde apenas quando o campo é especificamente null.
+As verificações truthy/falsy são distintas das comparações com null: <FlyqlCode code={`not field`} inline /> corresponde quando o campo é null, vazio ou zero. <FlyqlCode code={`field = null`} inline /> corresponde apenas quando o campo é especificamente null (para uma chave aninhada, null ou em falta).
+
+Para uma chave com [transformadores](/pt/syntax/transformers/), a verificação aplica-se ao resultado do último transformador: <FlyqlCode code={`message|len`} inline /> é truthy quando o comprimento não é zero.
 
 ## Espaços em Branco
 
@@ -255,6 +259,10 @@ Rejeitado durante a análise:
 - `ago(1h1h)` — unidade repetida
 - `ago(3h1w)` — unidade maior depois de uma menor
 - `ago(1H)` — as letras das unidades devem estar em minúsculas
+- `ago(1000000000s)` — um número acima de 999,999,999
+- `ago(1654w)` — um total de mais de 999,999,999 segundos
+
+Uma duração pode ser no máximo de 999,999,999 segundos (aproximadamente 31 anos). O limite aplica-se ao total de todas as unidades de uma chamada a `ago()`. Aplica-se também às durações que são associadas como [parâmetros](/pt/syntax/parameters/). Com este limite, o resultado fica dentro do intervalo de datas do ClickHouse, do PostgreSQL e do StarRocks.
 
 :::note[Porque não há mês/ano?]
 As unidades de mês e ano **não** são suportadas, intencionalmente: a sua duração varia (28–31 dias, 365/366 dias), pelo que o mesmo literal significaria números de segundos diferentes consoante o contexto. As janelas de tempo relativas ao calendário são expressas, em vez disso, através de [`startOf('month')`](#startofunit).

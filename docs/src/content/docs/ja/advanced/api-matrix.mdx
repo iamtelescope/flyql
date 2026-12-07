@@ -21,6 +21,8 @@ FlyQL は Go、Python、JavaScript で同一の機能を提供します。この
 |-----------|------|--------|------------|
 | クエリをパースする | `Parse(query)` | `parse(query)` | `parse(query)` |
 | キーをパースする | `ParseKey(key)` | `parse_key(key)` | `parseKey(key)` |
+| セグメントからキーを構築する | `FormatKey(segments)` | `format_key(segments)` | `formatKey(segments)` |
+| キーセグメントを 1 つ構築する | `FormatKeySegment(segment)` | `format_key_segment(segment)` | `formatKeySegment(segment)` |
 | パラメータをバインドする | `BindParams(node, params)` | `bind_params(node, params)` | `bindParams(node, params)` |
 | **型** | | | |
 | AST ノード | `Node` | `Node` | `Node` |
@@ -100,7 +102,8 @@ columns モードは JavaScript 専用です。Python は `ValueError` を送出
 
 | 操作 | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| レジストリ | `DefaultRegistry()` | `default_registry()` | `defaultRegistry()` |
+| 組み込み transformer を持つレジストリ | `DefaultRegistry()` | `default_registry()` | `defaultRegistry()` |
+| 空のレジストリ | `NewRegistry()` | `TransformerRegistry()` | `new TransformerRegistry()` |
 | 文字列引数を SQL リテラルとしてエンコードする | `SQLStringLiteral(dialect, value)` | `sql_string_literal(dialect, value)` | `sqlStringLiteral(dialect, value)` |
 | **型** | | | |
 | transformer インターフェース | `Transformer`（interface） | `Transformer`（ABC） | `Transformer`（class） |

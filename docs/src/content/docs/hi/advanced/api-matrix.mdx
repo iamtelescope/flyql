@@ -21,6 +21,8 @@ FlyQL Go, Python, और JavaScript में समान कार्यक्
 |-----------|------|--------|------------|
 | क्वेरी पार्स करना | `Parse(query)` | `parse(query)` | `parse(query)` |
 | कुंजी पार्स करना | `ParseKey(key)` | `parse_key(key)` | `parseKey(key)` |
+| खंडों से कुंजी बनाना | `FormatKey(segments)` | `format_key(segments)` | `formatKey(segments)` |
+| एक कुंजी खंड बनाना | `FormatKeySegment(segment)` | `format_key_segment(segment)` | `formatKeySegment(segment)` |
 | पैरामीटर बाइंड करना | `BindParams(node, params)` | `bind_params(node, params)` | `bindParams(node, params)` |
 | **प्रकार** | | | |
 | AST नोड | `Node` | `Node` | `Node` |
@@ -100,7 +102,8 @@ Columns मोड केवल JavaScript में है। Python `ValueError
 
 | ऑपरेशन | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| रजिस्ट्री | `DefaultRegistry()` | `default_registry()` | `defaultRegistry()` |
+| अंतर्निहित ट्रांसफ़ॉर्मर वाली रजिस्ट्री | `DefaultRegistry()` | `default_registry()` | `defaultRegistry()` |
+| खाली रजिस्ट्री | `NewRegistry()` | `TransformerRegistry()` | `new TransformerRegistry()` |
 | स्ट्रिंग आर्गुमेंट को SQL लिटरल के रूप में एन्कोड करना | `SQLStringLiteral(dialect, value)` | `sql_string_literal(dialect, value)` | `sqlStringLiteral(dialect, value)` |
 | **प्रकार** | | | |
 | ट्रांसफ़ॉर्मर इंटरफ़ेस | `Transformer` (इंटरफ़ेस) | `Transformer` (ABC) | `Transformer` (क्लास) |

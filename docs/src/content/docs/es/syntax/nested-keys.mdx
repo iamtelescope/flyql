@@ -41,6 +41,45 @@ Solo hay que entrecomillar los segmentos que contienen puntos:
 
 Los identificadores entrecomillados también permiten usar [palabras reservadas](/es/syntax/reserved-words/) como nombres de columna — por ejemplo, <FlyqlCode code={`"not" = 1`} inline />.
 
+Un segmento entre comillas puede contener cualquier carácter: un espacio, una coma, una barra vertical, un operador, un emoji. Dentro de las comillas, una barra invertida escapa el carácter siguiente:
+
+| Escape | Significado |
+|--------|-------------|
+| `\'` y `\"` | el carácter de comilla |
+| `\\` | una barra invertida |
+| `\n` | salto de línea |
+| `\t` | tabulador |
+
+<FlyqlCode code={`labels.'it\\'s here' = 1`} />
+
+Las reglas son las mismas en un filtro y en una [lista de columnas](/es/syntax/renderers/): `labels.'a,b'|upper as x` selecciona la clave `a,b` de `labels`.
+
+### Construir una clave a partir de segmentos
+
+Cuando un programa tiene los segmentos de una clave (por ejemplo, la ruta de un campo JSON), no los unas con puntos a mano. `format_key` añade las comillas y los escapes, y el resultado se parsea de nuevo a los mismos segmentos en un filtro y en una lista de columnas.
+
+```python
+from flyql import format_key, format_key_segment
+
+format_key(["labels", "app.kubernetes.io/name"])  # labels.'app.kubernetes.io/name'
+format_key(["body", "http", "status"])            # body.http.status
+format_key_segment("my label")                    # 'my label'
+```
+
+```javascript
+import { formatKey, formatKeySegment } from 'flyql'
+
+formatKey(['labels', 'app.kubernetes.io/name']) // labels.'app.kubernetes.io/name'
+formatKeySegment('my label') // 'my label'
+```
+
+```go
+flyql.FormatKey([]string{"labels", "app.kubernetes.io/name"}) // labels.'app.kubernetes.io/name'
+flyql.FormatKeySegment("my label")                            // 'my label'
+```
+
+Un segmento se queda sin comillas cuando solo tiene letras ASCII, dígitos y `_`, `-`, `/`, `:`, `@`, y no es una de las palabras `and`, `or`, `not`, `in`, `has`, `like`, `ilike`. Cualquier otro segmento (también un segmento vacío y un segmento con una letra que no es ASCII) se pone entre comillas simples. Los tres lenguajes dan el mismo texto para los mismos segmentos.
+
 ## Caracteres en los nombres de clave
 
 Un segmento de clave sin comillas puede contener:
@@ -91,6 +130,8 @@ Para las columnas de tipo array, usa segmentos de ruta numéricos que empiezan e
 <FlyqlCode code={`tags.1 = 'second'`} />
 
 La indexación de arrays en FlyQL **empieza en 0 en todos los dialectos SQL y en el matcher en memoria**. Los generadores traducen el índice de flyql a la convención SQL nativa de cada destino — los arrays de ClickHouse, StarRocks y PostgreSQL se indexan a partir de 1 en la capa SQL, por lo que `tags.0` en flyql se emite como `tags[1]` en cada dialecto (con el entrecomillado de identificadores y la forma de función específicos del dialecto). Esto significa que la misma expresión flyql produce strings SQL distintos en cada dialecto, pero **da el mismo resultado** sobre los mismos datos subyacentes.
+
+Un índice de array tiene de 1 a 9 dígitos ASCII. Un signo, un espacio u otro texto (`tags.-1`, `tags.1e3`, `tags.'1 '`) no es un índice: los generadores SQL dan un error, y el matcher en memoria lee el valor como ausente.
 
 ## Ejemplos
 

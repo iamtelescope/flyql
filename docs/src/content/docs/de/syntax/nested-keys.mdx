@@ -41,6 +41,45 @@ Nur die Segmente mit Punkten müssen in Anführungszeichen stehen:
 
 Bezeichner in Anführungszeichen ermöglichen es auch, [reservierte Wörter](/de/syntax/reserved-words/) als Spaltennamen zu verwenden — zum Beispiel <FlyqlCode code={`"not" = 1`} inline />.
 
+Ein Segment in Anführungszeichen kann jedes Zeichen enthalten: ein Leerzeichen, ein Komma, eine Pipe, einen Operator, ein Emoji. Innerhalb der Anführungszeichen escapt ein Backslash das nächste Zeichen:
+
+| Escape | Bedeutung |
+|--------|-----------|
+| `\'` und `\"` | das Anführungszeichen |
+| `\\` | ein Backslash |
+| `\n` | Zeilenumbruch |
+| `\t` | Tabulator |
+
+<FlyqlCode code={`labels.'it\\'s here' = 1`} />
+
+Die Regeln sind in einem Filter und in einer [Spaltenliste](/de/syntax/renderers/) dieselben: `labels.'a,b'|upper as x` wählt den Schlüssel `a,b` von `labels` aus.
+
+### Einen Schlüssel aus Segmenten erzeugen
+
+Wenn ein Programm die Segmente eines Schlüssels hat (zum Beispiel den Pfad eines JSON-Felds), füge sie nicht von Hand mit Punkten zusammen. `format_key` ergänzt die Anführungszeichen und die Escapes, und das Ergebnis wird in einem Filter und in einer Spaltenliste wieder zu denselben Segmenten geparst.
+
+```python
+from flyql import format_key, format_key_segment
+
+format_key(["labels", "app.kubernetes.io/name"])  # labels.'app.kubernetes.io/name'
+format_key(["body", "http", "status"])            # body.http.status
+format_key_segment("my label")                    # 'my label'
+```
+
+```javascript
+import { formatKey, formatKeySegment } from 'flyql'
+
+formatKey(['labels', 'app.kubernetes.io/name']) // labels.'app.kubernetes.io/name'
+formatKeySegment('my label') // 'my label'
+```
+
+```go
+flyql.FormatKey([]string{"labels", "app.kubernetes.io/name"}) // labels.'app.kubernetes.io/name'
+flyql.FormatKeySegment("my label")                            // 'my label'
+```
+
+Ein Segment bleibt ohne Anführungszeichen, wenn es nur ASCII-Buchstaben, Ziffern und `_`, `-`, `/`, `:`, `@` enthält und keines der Wörter `and`, `or`, `not`, `in`, `has`, `like`, `ilike` ist. Jedes andere Segment (auch ein leeres Segment und ein Segment mit einem Buchstaben, der nicht ASCII ist) wird in einfache Anführungszeichen gesetzt. Die drei Sprachen liefern für dieselben Segmente denselben Text.
+
 ## Zeichen in Schlüsselnamen
 
 Ein Schlüsselsegment ohne Anführungszeichen darf Folgendes enthalten:
@@ -91,6 +130,8 @@ Verwende bei Spalten vom Typ Array nullbasierte numerische Pfadsegmente, um auf 
 <FlyqlCode code={`tags.1 = 'second'`} />
 
 FlyQL-Array-Indizes sind **0-basiert in allen SQL-Dialekten und im In-Memory-Matcher**. Die Generatoren übersetzen den flyql-Index in die native SQL-Konvention jedes Ziels — Arrays in ClickHouse, StarRocks und PostgreSQL sind auf der SQL-Ebene 1-basiert, sodass flyql `tags.0` in jedem Dialekt als `tags[1]` ausgegeben wird (mit dialektspezifischer Bezeichner-Quotierung und Funktionsform). Das bedeutet, dass derselbe flyql-Ausdruck pro Dialekt unterschiedliche SQL-Strings erzeugt, jedoch gegen dieselben zugrunde liegenden Daten zum **gleichen Ergebnis** ausgewertet wird.
+
+Ein Array-Index besteht aus 1 bis 9 ASCII-Ziffern. Ein Vorzeichen, ein Leerzeichen oder anderer Text (`tags.-1`, `tags.1e3`, `tags.'1 '`) ist kein Index: Die SQL-Generatoren melden einen Fehler, und der In-Memory-Matcher liest den Wert als fehlend.
 
 ## Beispiele
 

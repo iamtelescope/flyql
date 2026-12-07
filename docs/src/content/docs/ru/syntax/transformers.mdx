@@ -81,6 +81,15 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
 Это вызовет ошибку, потому что <FlyqlToken type="transformer">len</FlyqlToken> возвращает `int`, а <FlyqlToken type="transformer">upper</FlyqlToken> требует `string` на входе. Редактор покажет: «len outputs int, upper requires string input».
 
+## Проверки на истинность и значения null
+
+Ключ с трансформерами и без оператора — это проверка на истинность результата последнего трансформера. Проверка зависит от выходного типа: число истинно, когда оно не равно нулю, строка — когда она не пуста, массив — когда он присутствует.
+
+<FlyqlCode code={`message|len`} />
+<FlyqlCode code={`not message|len`} />
+
+Трансформер от null или отсутствующего значения даёт null — и в SQL, и в матчере в памяти. Поэтому <FlyqlCode code={`message|len`} inline /> ложно для записи без `message`, а <FlyqlCode code={`message|upper = null`} inline /> истинно.
+
 ## Примеры
 
 <FlyqlCode code={`status|upper = "ERROR"`} />

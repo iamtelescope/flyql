@@ -21,7 +21,7 @@ FlyQL의 transformer 시스템은 확장 가능합니다. 파서, SQL 생성기,
 | `sql(dialect, columnRef, args)` | string | 컬럼 참조를 감싸는 방언별 SQL을 생성 |
 | `apply(value, args)` | any | 런타임 값을 메모리에서 변환 |
 
-`sql()` 메서드는 SQL 방언 이름(`"clickhouse"`, `"postgresql"`, `"starrocks"`), 컬럼 참조 문자열, 파싱된 인수 목록을 받습니다. 이 메서드는 해당 참조를 감싸는 SQL 표현식을 반환합니다. `apply()` 메서드는 런타임 값과 인수 목록을 받아 변환된 값을 반환합니다.
+`sql()` 메서드는 SQL 방언 이름(`"clickhouse"`, `"postgresql"`, `"starrocks"`), 컬럼 참조 문자열, 파싱된 인수 목록을 받습니다. 이 메서드는 해당 참조를 감싸는 SQL 표현식을 반환합니다. `apply()` 메서드는 런타임 값과 인수 목록을 받아 변환된 값을 반환합니다. 메모리 내 매처는 null이거나 누락된 값에 대해서는 `apply()`를 호출하지 않습니다. SQL에서와 같이 결과는 null입니다.
 
 ### ArgSpec
 
@@ -44,6 +44,18 @@ FlyQL의 transformer 시스템은 확장 가능합니다. 파서, SQL 생성기,
 | `registry.names()` | 등록된 모든 transformer 이름을 나열 |
 
 패턴은 다음과 같습니다. 기본 레지스트리를 가져오고, 사용자 정의 transformer를 등록한 뒤, 그 레지스트리를 생성기와 매처에 전달합니다.
+
+### 빈 레지스트리
+
+일부 transformer만 지원하거나 하나도 지원하지 않는 호스트는 빈 레지스트리에서 시작합니다. 이 경우 검증기는 호스트가 등록하지 않은 transformer를 내장 transformer까지 포함해 모두 `unknown_transformer`로 보고합니다.
+
+| 언어 | 빈 레지스트리 |
+|----------|----------------|
+| Go | `transformers.NewRegistry()` |
+| Python | `TransformerRegistry()` |
+| JavaScript | `new TransformerRegistry()` |
+
+검증기에 레지스트리를 전달하지 않으면(`nil`, `None`, `null`) 검증기는 기본 레지스트리를 사용합니다. transformer를 하나도 허용하지 않고 검증하려면 빈 레지스트리를 전달하세요.
 
 ## Python
 

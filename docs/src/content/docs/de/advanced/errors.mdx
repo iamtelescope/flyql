@@ -61,7 +61,7 @@ Die Form des verschachtelten `ErrorEntry`:
 |---|---|---|
 | `errno` (Py/JS) / `Code` (Go) | `int` | numerischer Fehlercode |
 | `message` (Py/JS) / `Message` (Go) | `string` | ausführliche Laufzeitmeldung |
-| `range` (Py/JS) / `Range` (Go) | `Range?` | Bereich im Quelltext (nur Core-Parser — der Columns-Parser meldet keinen Bereich) |
+| `range` (Py/JS) / `Range` (Go) | `Range?` | Bereich im Quelltext, in Code-Points. Der Abfrage-Parser und der Columns-Parser melden ihn. Bei einem Fehler am Ende der Eingabe ist der Bereich das letzte Zeichen |
 | `error` (Py/JS) / `Entry` (Go) | `ErrorEntry` (`?` in Py/JS) | Registry-Eintrag, gesetzt an der Stelle, an der der Fehler endgültig ausgelöst bzw. zurückgegeben wird |
 
 ## Beispiele für Consumer
@@ -167,6 +167,17 @@ Vertrag für Consumer:
 - **Tooltips und Anzeige für Menschen**: Bevorzuge die `message` der Laufzeit. Verwende `error.description` (wenn nicht leer) als ergänzenden Kontext.
 - **Aggregation, Gruppierung, strukturiertes Logging**: Verwende `error.code` als Schlüssel. Verwende `error.message` nur, wenn du die kanonische Vorlage für Log-Fingerprints brauchst.
 - **Statische Analyse oder Deep-Links in die Dokumentation**: Verwende `error.name` (symbolisch) — den stabilsten Bezeichner über Releases hinweg.
+
+## Parser-Limits
+
+Der Abfrage-Parser hat zwei Limits. Sie halten den Baum klein genug für die rekursiven Funktionen, die ihn lesen: SQL-Generierung, `diagnose`, Parameterbindung und Matching.
+
+| Limit | Standard | Go | Python | JavaScript | Fehler |
+|---|---|---|---|---|---|
+| Klammerebenen | 128 | `MaxDepth` | `max_depth` | `maxDepth` | errno 78, `ERR_MAX_DEPTH_EXCEEDED` |
+| Bedingungen in einer Abfrage | 512 | `MaxConditions` | `max_conditions` | `maxConditions` | errno 79, `ERR_MAX_CONDITIONS_EXCEEDED` |
+
+Eine Bedingung ist ein Vergleich, ein truthy Schlüssel oder ein Listenausdruck: `a=1 or b in [1, 2, 3] or not c` hat drei Bedingungen. Setze ein Limit an einer `Parser`-Instanz, bevor du `parse` aufrufst. Null oder weniger hebt das Limit auf; hebe es nicht für Eingaben von nicht vertrauenswürdigen Benutzern auf. Verwende für viele Werte eines Schlüssels eine Liste (`id in [1, 2, 3]`), die eine einzige Bedingung ist.
 
 ## Optionales Feld `error`
 

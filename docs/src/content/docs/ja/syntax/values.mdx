@@ -116,6 +116,8 @@ AST: `value_type: "null"`。値はネイティブ null です。
 
 **SQL 生成:** <FlyqlCode code={`field = null`} inline /> は `field IS NULL`、<FlyqlCode code={`field != null`} inline /> は `field IS NOT NULL` を生成します。全方言で共通です。
 
+**ネストした値:** ネストしたキー（JSON パス、Map のキー、配列インデックス、struct フィールド）では、<FlyqlCode code={`data.x = null`} inline /> は、値が null の場合と値が存在しない場合に true になります。<FlyqlCode code={`data.x != null`} inline /> は、値が存在し、かつ null でない場合にのみ true になります。generator は方言とカラム型に応じた null 判定を出力し（たとえば PostgreSQL では `"data"->>'x' IS NULL`）、メモリ上の matcher も同じ結果を返します。
+
 ### カラム参照
 
 数値、boolean、null、テンポラル関数のいずれでもないクォートなしの値は、**カラム参照**として扱われます。カラム参照は、カラム同士を比較するために別のカラムを指すものです。
@@ -188,7 +190,9 @@ falsy をチェックするには <FlyqlToken type="operator">not</FlyqlToken> �
 <FlyqlCode code={`not archived`} />
 <FlyqlCode code={`active and not debug`} />
 
-truthy/falsy チェックは null 比較とは異なります。<FlyqlCode code={`not field`} inline /> は、フィールドが null、空、または 0 の場合に一致します。<FlyqlCode code={`field = null`} inline /> は、フィールドが明示的に null の場合にのみ一致します。
+truthy/falsy チェックは null 比較とは異なります。<FlyqlCode code={`not field`} inline /> は、フィールドが null、空、または 0 の場合に一致します。<FlyqlCode code={`field = null`} inline /> は、フィールドが明示的に null の場合にのみ一致します（ネストしたキーでは、null の場合または存在しない場合）。
+
+[transformer](/ja/syntax/transformers/) を持つキーでは、チェックは最後の transformer の結果に適用されます。<FlyqlCode code={`message|len`} inline /> は、長さが 0 でない場合に truthy です。
 
 ## 空白
 
@@ -255,6 +259,10 @@ AST: `value_type: "function"`、`value` は `FunctionCall` オブジェクトで
 - `ago(1h1h)` — 単位の重複
 - `ago(3h1w)` — 小さい単位の後に大きい単位
 - `ago(1H)` — 単位の文字は小文字でなければなりません
+- `ago(1000000000s)` — 999,999,999 を超える数値
+- `ago(1654w)` — 合計が 999,999,999 秒を超える期間
+
+期間は最大 999,999,999 秒（約 31 年）です。この上限は、1 回の `ago()` 呼び出しに含まれるすべての単位の合計に適用されます。[パラメータ](/ja/syntax/parameters/) としてバインドされる期間にも適用されます。この上限により、結果は ClickHouse、PostgreSQL、StarRocks の日付範囲に収まります。
 
 :::note[なぜ月/年がないのか？]
 月および年の単位は意図的に**サポートされていません**。これらの長さは一定ではなく（28〜31 日、365/366 日）、同じリテラルがコンテキストによって異なる秒数を意味することになるためです。カレンダー相対の時間ウィンドウは代わりに [`startOf('month')`](#startofunit) で表現します。

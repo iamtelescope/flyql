@@ -116,6 +116,8 @@ Großgeschriebene Varianten (`Null`, `NULL`) werden als Spaltenreferenzen behand
 
 **SQL-Generierung:** <FlyqlCode code={`field = null`} inline /> erzeugt `field IS NULL`, <FlyqlCode code={`field != null`} inline /> erzeugt `field IS NOT NULL` (in allen Dialekten).
 
+**Verschachtelte Werte:** Bei einem verschachtelten Schlüssel (einem JSON-Pfad, einem Map-Schlüssel, einem Array-Index, einem Struct-Feld) ist <FlyqlCode code={`data.x = null`} inline /> true, wenn der Wert null ist und wenn er fehlt. <FlyqlCode code={`data.x != null`} inline /> ist nur dann true, wenn der Wert vorhanden und nicht null ist. Die Generatoren erzeugen eine Null-Prüfung passend zum Dialekt und zum Spaltentyp, zum Beispiel `"data"->>'x' IS NULL` in PostgreSQL, und der In-Memory-Matcher liefert dasselbe Ergebnis.
+
 ### Spaltenreferenz
 
 Jeder Wert ohne Anführungszeichen, der keine Zahl, kein Boolean, kein null und keine temporale Funktion ist, wird als **Spaltenreferenz** behandelt — ein Verweis auf eine andere Spalte für Spalte-zu-Spalte-Vergleiche:
@@ -188,7 +190,9 @@ Verwende <FlyqlToken type="operator">not</FlyqlToken>, um auf falsy Werte zu pr�
 <FlyqlCode code={`not archived`} />
 <FlyqlCode code={`active and not debug`} />
 
-Truthy/Falsy-Prüfungen unterscheiden sich von Null-Vergleichen: <FlyqlCode code={`not field`} inline /> trifft zu, wenn das Feld null, leer oder die Zahl Null ist. <FlyqlCode code={`field = null`} inline /> trifft nur dann zu, wenn das Feld explizit null ist.
+Truthy/Falsy-Prüfungen unterscheiden sich von Null-Vergleichen: <FlyqlCode code={`not field`} inline /> trifft zu, wenn das Feld null, leer oder die Zahl Null ist. <FlyqlCode code={`field = null`} inline /> trifft nur dann zu, wenn das Feld explizit null ist (bei einem verschachtelten Schlüssel: null oder fehlend).
+
+Bei einem Schlüssel mit [Transformers](/de/syntax/transformers/) gilt die Prüfung für das Ergebnis des letzten Transformers: <FlyqlCode code={`message|len`} inline /> ist truthy, wenn die Länge nicht Null ist.
 
 ## Leerzeichen
 
@@ -255,6 +259,10 @@ Beim Parsen abgelehnt:
 - `ago(1h1h)` — Einheit wiederholt
 - `ago(3h1w)` — größere Einheit nach kleinerer
 - `ago(1H)` — Einheitsbuchstaben müssen kleingeschrieben sein
+- `ago(1000000000s)` — eine Zahl über 999,999,999
+- `ago(1654w)` — insgesamt mehr als 999,999,999 Sekunden
+
+Eine Dauer kann höchstens 999,999,999 Sekunden betragen (ungefähr 31 Jahre). Das Limit gilt für die Summe aller Einheiten eines `ago()`-Aufrufs. Es gilt auch für Dauern, die als [Parameter](/de/syntax/parameters/) gebunden werden. Mit diesem Limit liegt das Ergebnis im Datumsbereich von ClickHouse, PostgreSQL und StarRocks.
 
 :::note[Warum kein Monat/Jahr?]
 Monats- und Jahreseinheiten werden absichtlich **nicht** unterstützt: Ihre Länge variiert (28–31 Tage, 365/366 Tage), sodass dasselbe Literal je nach Kontext eine unterschiedliche Anzahl von Sekunden bedeuten würde. Kalenderbezogene Zeitfenster werden stattdessen über [`startOf('month')`](#startofunit) ausgedrückt.

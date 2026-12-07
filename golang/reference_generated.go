@@ -5,12 +5,12 @@ package flyql
 
 import "strings"
 
-const referenceVersion = "2.0.0"
+const referenceVersion = "2.1.0"
 
 const referenceTransformersToken = "@@TRANSFORMERS@@"
 
 var referenceHeader = strings.Join([]string{
-	"# FlyQL 2.0.0 reference",
+	"# FlyQL 2.1.0 reference",
 	"",
 	"FlyQL is a small query language. It is not SQL, LogQL or Lucene. A filter selects rows; a columns expression selects the columns to return. Write only what this reference shows.",
 }, "\n")

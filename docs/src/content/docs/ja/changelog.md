@@ -2,6 +2,58 @@
 title: 変更履歴
 ---
 
+## 2026.12.06
+バージョン: **2.1.0**
+
+AI エージェント向けのリファレンス、キービルダー、カラムリストでのクォート付きカラム名、カラムリスト parser のエラー範囲、3 つの実装のセキュリティ監査による修正を含みます。2 つの修正は、以前は受け入れられていたクエリを拒否する可能性のある上限を追加します。1 つのクエリ内の条件は最大 512 個、期間は最大 999,999,999 秒です。下記の「動作の変更」を参照してください。
+
+セキュリティ修正:
+
+- **Go: `|` で始まるクエリがプロセスを停止させていました。** `Parse("|n")`、`|n=1`、`|n in [1]` は、エラーを返さずにパニックを起こしていました。transformer の前に名前がないキーは、3 つの言語で parse error `empty key`（errno 60）になりました。`|n in [1]` のように、Python と JavaScript が以前は受け入れていた形式も同様です。
+- **`Duration` オブジェクトを経由した SQL インジェクション**（Python、JavaScript）。外部データから `Duration` を作るホスト、または `Duration` をパラメータとしてバインドするホストでは、SQL の interval にテキストを入れることができました。値 `0 SECOND) OR TRUE --` は、3 つの方言でフィルタを変えていました。`Duration` は、絶対値が 999,999,999 以下の整数と、単位 `s`、`m`、`h`、`d`、`w` のいずれかだけを受け入れるようになりました。コンストラクタ、パラメータのバインド、generator がそれぞれこのチェックを行うため、変更されたオブジェクトが SQL に入ることはありません。Go にも同じチェックがあります（`ValidateDuration`）。
+- **Python の generator: 変更されたツリーの演算子が、チェックなしで SQL に入っていました**（ClickHouse、StarRocks）。`now()` または `ago()` との比較では、演算子のテキストが検証の前に書き出されていたため、演算子 `IS NOT NULL OR TRUE --` を持つツリーは `ts IS NOT NULL OR TRUE -- now()` を生成していました。parser がそのようなツリーを作ることはありませんが、外部データからツリーを構築または変更するホストでは起こり得ました。3 つの Python generator は、JavaScript と Go がすでにそうしていたように、すべての分岐の前に演算子を検証するようになりました。
+- **長いフラットなクエリがスタックを使い切っていました。** `n=1 or n=1 or ...` には括弧がないため、深さの上限は適用されませんでしたが、そのツリーは条件ごとに 1 つの階層を持ちます。条件が 1,000 個あると、Python は SQL 生成、`diagnose`、パラメータのバインド、マッチングで `RecursionError` を送出していました。JavaScript はより多くの条件で同じように失敗し、Go の SQL 生成は条件の数の 2 乗に比例するメモリを割り当てていました。クエリ parser は、1 つのクエリ内の条件を最大 512 個まで受け入れるようになりました（errno 79、`maximum number of conditions exceeded`）。下記の「動作の変更」を参照してください。
+- **JavaScript エディタ: 候補がクエリを変える可能性がありました。** エディタは、見つかったキーの名前やカラムの名前を、そのままクエリに入れていました。`x="x" or active` のようなデータ由来の名前や、カラムエディタでの `x, name as stolen` は、ユーザーが候補を確定するとクエリの構文になっていました。エディタは、そのような名前をクォートで囲むようになりました。ユーザーに表示されるラベルは変わりません。
+- **JavaScript: `Object.prototype` の名前がスキーマチェックを通過し、レコードにマッチしていました。** `diagnose` は `constructor` や、`data.constructor` のようなネストされた名前に対して `unknown column` エラーを返さず、`match('constructor', {})` と `match('data.constructor', {data: {}})` は true でした。スキーマと matcher は、自身のプロパティだけを読み取るようになりました。そのような名前を持つ実際のフィールドは、以前と同じように動作します。
+- **`SELECT` のエイリアスを経由した ClickHouse インジェクション**（Python、JavaScript、Go）。エイリアスはバッククォートで囲まれ、含まれるバッククォートだけが二重化されていました。ClickHouse はバッククォート識別子の中のバックスラッシュエスケープも解釈するため、閉じバッククォートの前のバックスラッシュが識別子を開いたままにし、その後ろのテキストが SQL になっていました。`` m.k as x\, m.'`, (SELECT 1) AS z -- ' `` はサブクエリを実行していました。バックスラッシュは、エイリアスでもホストに由来するカラム名でも、二重化されるようになりました。信頼できないユーザーがカラムリストを書ける環境で ClickHouse の SQL を生成している場合は、アップグレードしてください。
+
+新機能:
+
+- **AI エージェント向けのリファレンス**（Python、JavaScript、Go）。FlyQL の構文とエラーコードを説明する短いテキストで、parser と同じソースから作られ、プロンプトで使うためのものです。ドキュメントサイトは、これを `llms.txt` と `llms-full.txt` としても配信します。
+- **キービルダー: `format_key(segments)` と `format_key_segment(segment)`**（Python）、**`formatKey` / `formatKeySegment`**（JavaScript）、**`FormatKey` / `FormatKeySegment`**（Go）。セグメントからキーのテキストを構築し、parser が必要とする箇所にだけクォートとエスケープを追加するため、`parse_key(format_key(segments))` は同じセグメントを返します。[セグメントからキーを構築する](/ja/syntax/nested-keys/#セグメントからキーを構築する) を参照してください。
+- **カラムリストでのクォート付きセグメント**（Python、JavaScript、Go）。カラム名は、フィルタのキーと同じクォートを受け入れます: `labels."my key"`、`data.'a.b'.c as x`。閉じられていないクォートは、新しい errno 19、`invalid column name` になります。
+- **カラムリストの `ParserError` の範囲**（Python と JavaScript では `range`、Go では `Range`）。エラーの位置をコードポイント単位で示します。クエリの parse error の範囲と同じ単位です。
+- **パース済みカラムのセグメント範囲**（`segment_ranges`、`segmentRanges`、`SegmentRanges`）。validator がこれを使うため、カラム名の 1 つのセグメントに対する診断は、名前にクォートや非 ASCII 文字がある場合でも、そのセグメントを指します。
+- **Go: `transformers.NewRegistry()`** は空のレジストリを返します。transformer をまったく許可しないホスト、または独自の transformer だけを許可するホストのためのものです。ゼロ値の `Registry` は、安全に使えるようになりました。[カスタム Transformers](/ja/advanced/custom-transformers/#空のレジストリ) を参照してください。
+
+バグ修正:
+
+- **クォート付きキーセグメントの中の `|` が transformer を開始していました。** `'a|b' = 1` と `parse_key("'a|b'")` は失敗していました。`|` はセグメントの一部になりました。
+- **エスケープされたバックスラッシュの後ろのクォートが、クォート付きキーを閉じていませんでした。** parser が `\'` をエスケープされたクォートとして読み取っていたため、`'a\\' = 1` は失敗していました。JavaScript エディタにも同じ不具合がありました。
+- **デフォルトの `SELECT` エイリアスが、クォート付きセグメントの中の `|` で切られていました**（ClickHouse、PostgreSQL、StarRocks）。そのため、`m.'a|b'` と `m.'a|c'` は同じエイリアスになっていました。
+- **SQL generator が、数値でないテキストを配列インデックスとして受け入れていました。** 結果は言語ごとに異なっていました。JavaScript は `tags.'1; DROP'` と `tags.1e3` をインデックス 1 として読み取り、非常に長い数値は無効な SQL を生成していました。Python は `1_0` とほかの文字体系の数字を受け入れていました。3 つの言語すべてが `tags.-1` を負のインデックスとして読み取っていました。配列インデックスは、3 つの言語で、`WHERE` でも `SELECT` でも、1 ～ 9 桁の ASCII 数字になりました。それ以外のテキストはすべてエラーです。
+- **JavaScript の generator が、`constructor`、`toString`、その他の `Object.prototype` の名前をカラムとして読み取っていました。** `SELECT` は `Object` のような SQL を生成していました。これらの名前は、Python と Go と同じく、`SELECT` でもフィルタでも `unknown column` になりました。
+- **PostgreSQL と StarRocks: 文字列値の中の BEL 文字と VT 文字が変わっていました。** generator はこれらを `\a` と `\v` として書き出していました。PostgreSQL にはそのようなエスケープがなく、文字 `a` と `v` として読み取ります。これらの文字は、そのままリテラルに入るようになりました。StarRocks のフォームフィードも同様です。`sql_string_literal` にも同じ修正があります。
+- **StarRocks: JSON 文字列パスのクォート付きセグメントの中の `"` がパスを変えていました。** `js.'a"."b'` は、キー `a`、次にキー `b` を読み取っていました。StarRocks の JSON パスのクォート付き形式にはダブルクォートのエスケープがないため、そのようなセグメントはエラーになりました。
+- **Python: 末尾に改行がある JSON キーがキーのチェックを通過していました**（ClickHouse、StarRocks）。JavaScript と Go と同じく、エラーになりました。
+- **Go、PostgreSQL: `j.007` が JSON インデックス 7 として読み取られていました。** JavaScript と Python と同じく、エラーになりました。JSON インデックスに先頭のゼロはありません。
+- **truthy 判定が、transformer の返す型を無視していました**（Python、JavaScript、Go。ClickHouse、PostgreSQL、StarRocks）。`name|len` は、数値と文字列の比較である `length(name) != ''` を生成し、`message|split('.')` は配列を `''` と比較していました。判定は、最後の transformer の出力型を使うようになりました。数値では `!= 0`、配列では `IS NOT NULL` です。`not name|len` にも同じ修正があります。
+- **PostgreSQL: 変換された JSON 値の比較が、誤った型ガードを使っていました。** `data.x|len > 1` は `jsonb_typeof("data"->'x') = 'number' AND (LENGTH(...))::numeric > 1` を生成していました。ガードが右辺の数値から決まっていたため、条件はどの文字列に対しても false になり、`not (data.x|len > 1)` はどの行に対しても true になっていました。ガードは最初の transformer の入力型（`len` では `'string'`）から決まるようになり、変換された値にキャストは付きません。
+- **ネストした値と `null` の比較が `= NULL` を生成していました**（Python、JavaScript、Go。ClickHouse、PostgreSQL、StarRocks）。これはどの行に対しても true になりません。`data.x = null`、`tags.k != null`、および配列インデックスや struct フィールドに対する同じ比較は、null 判定を生成するようになりました。たとえば、PostgreSQL では `"data"->>'x' IS NULL`、ClickHouse では `(NOT mapContains(tags, 'k') OR tags['k'] IS NULL)` です。matcher と同じく、`= null` は null の値と存在しない値に対して true です。
+- **matcher が、transformer の前に、存在しない値からテキストを作っていました**（Python、JavaScript、Go）。`field` を持たないレコードに対して、Python では `field|upper = 'NONE'` が、JavaScript では `field|upper = 'NULL'` が true になり、`field|len` は truthy でした。null の値や存在しない値に対する transformer は、SQL と同じく null を返すようになりました。`field|len` は false で、`field|upper = null` は true です。カスタム transformer が null の値を受け取ることはありません。
+- **Go の matcher: ネイティブ配列の中へのパスが、存在しない値として読み取られていました。** レコード `{"arr": ["public", "secret"]}` に対して、`arr.0="public"` は false で、`not (arr.0="public")` は true でした。Python、JavaScript、SQL は逆の結果を返していました。JSON 文字列に由来する配列は動作していました。ネイティブの `[]any` も動作するようになりました。
+- **matcher が、数値でないテキストを配列インデックスとして受け入れていました。** JavaScript は `arr.1junk` と `arr.1e0` をインデックス 1 として読み取っていました。Python は符号、スペース、`_` を受け入れ、Go は符号を受け入れていました。matcher は SQL generator のルールを使うようになりました。1 ～ 9 桁の ASCII 数字です。それ以外のテキストはすべて、存在しない値として読み取られます。
+- **非常に大きい期間が、誤った interval を生成していました。** Go では、`ago(2635249153387078803w)` が秒への変換でオーバーフローし、別の数値になっていました。Python と JavaScript はその数値を SQL に書き出し、データベースが失敗していました。999,999,999 を超える期間の数値は、3 つの言語で parse error `invalid duration value`（errno 73）になりました。`ago(999999999w)` のように合計が 999,999,999 秒を超える期間も parse error（errno 73）になりました。PostgreSQL はこれに対して範囲エラーを返していました。
+- **JavaScript エディタ: スキーマチェックの失敗が「問題なし」として表示されていました。** エディタは例外を捕捉し、診断を表示していませんでした。コード `invalid_ast` のエラー診断を 1 つ表示するようになりました。
+
+動作の変更:
+
+- **1 つのクエリに指定できる条件は最大 512 個です。** それより多い条件を持つクエリは errno 79 になります。ホストは `Parser` インスタンスで上限を変更できます（`max_conditions`、`maxConditions`、`MaxConditions`）。0 以下を指定すると上限がなくなります。1 つのキーに多くの値を指定するには、リスト（`id in [1, 2, 3]`）を使ってください。リストは 1 つの条件です。[parser の上限](/ja/advanced/errors/#parser-の上限) を参照してください。
+- **期間は最大 999,999,999 秒です**（約 31 年）。これは 1 回の `ago()` 呼び出しの合計に対する上限です。各単位の数値も最大 999,999,999 です。 Python と JavaScript の `Duration` は、整数でない値、それより大きい値、未知の単位に対してエラーを送出します。
+- **名前がないキーは parse error です**: `|upper = 1`、`|n in [1]`。
+- **JavaScript のカラムリスト parser の位置**がコードポイントオフセットになりました。Python や Go と同じ単位です。絵文字のような基本多言語面の外にある文字を含まない入力では、何も変わりません。
+- **パース済みカラムの `name` はソーステキストです。** クォートやエスケープを含む名前では、それらが保持されます（`labels."my key"`）。`segments` はデコードされた値を持ちます。クォートのない名前は変わりません。
+
 ## 2026.11.27
 バージョン: **2.0.0**
 

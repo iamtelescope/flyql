@@ -1,6 +1,6 @@
 # FlyQL
 
-> FlyQL is a small, injection-proof query language for filters and column lists. Parsers for Go, Python and JavaScript turn a query into an AST. Generators turn the AST into SQL for ClickHouse, PostgreSQL and StarRocks, and a matcher evaluates it in memory. This file describes FlyQL 2.0.0.
+> FlyQL is a small, injection-proof query language for filters and column lists. Parsers for Go, Python and JavaScript turn a query into an AST. Generators turn the AST into SQL for ClickHouse, PostgreSQL and StarRocks, and a matcher evaluates it in memory. This file describes FlyQL 2.1.0.
 
 FlyQL is not SQL. Keywords are lowercase, strings are always quoted, lists use square brackets, and equality is `=`.
 

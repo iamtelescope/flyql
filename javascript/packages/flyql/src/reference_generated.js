@@ -1,12 +1,12 @@
 // Code generated from reference/reference.md.tmpl — DO NOT EDIT.
 // Run `make generate-reference` at the repo root to regenerate.
 
-export const REFERENCE_VERSION = '2.0.0'
+export const REFERENCE_VERSION = '2.1.0'
 
 export const TRANSFORMERS_TOKEN = '@@TRANSFORMERS@@'
 
 export const REFERENCE_HEADER = [
-    '# FlyQL 2.0.0 reference',
+    '# FlyQL 2.1.0 reference',
     '',
     'FlyQL is a small query language. It is not SQL, LogQL or Lucene. A filter selects rows; a columns expression selects the columns to return. Write only what this reference shows.',
 ].join('\n')

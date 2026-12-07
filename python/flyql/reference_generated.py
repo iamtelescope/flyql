@@ -3,12 +3,12 @@ Run `make generate-reference` at the repo root to regenerate."""
 
 from __future__ import annotations
 
-REFERENCE_VERSION = "2.0.0"
+REFERENCE_VERSION = "2.1.0"
 
 TRANSFORMERS_TOKEN = "@@TRANSFORMERS@@"
 
 REFERENCE_HEADER = (
-    "# FlyQL 2.0.0 reference\n"
+    "# FlyQL 2.1.0 reference\n"
     "\n"
     "FlyQL is a small query language. It is not SQL, LogQL or Lucene. A filter selects rows; a columns expression selects the columns to return. Write only what this reference shows."
 )

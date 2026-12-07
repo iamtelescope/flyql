@@ -2,6 +2,58 @@
 title: Changelog
 ---
 
+## 2026.12.06
+Version: **2.1.0**
+
+A reference for AI agents, a key builder, quoted column names in a column list, error ranges for the column-list parser, and the fixes from a security audit of the three implementations. Two fixes add limits that can reject a query that was accepted before: a maximum of 512 conditions in one query, and a maximum duration of 999,999,999 seconds. See the changes in behaviour below.
+
+Security fixes:
+
+- **Go: a query that starts with `|` stopped the process.** `Parse("|n")`, `|n=1` and `|n in [1]` gave a panic and no error. A key with no name before a transformer now gives the parse error `empty key` (errno 60) in the three languages, also in forms that Python and JavaScript accepted before, such as `|n in [1]`.
+- **SQL injection through a `Duration` object** (Python, JavaScript). A host that made a `Duration` from external data, or bound one as a parameter, could put text into the SQL interval: the value `0 SECOND) OR TRUE --` changed the filter in the three dialects. A `Duration` now accepts only an integer with a magnitude of 999,999,999 or less and one of the units `s`, `m`, `h`, `d`, `w`. The constructor, parameter binding and the generators each do this check, so a changed object cannot go into SQL. Go has the same check (`ValidateDuration`).
+- **Python generators: the operator of a changed tree went into SQL without a check** (ClickHouse, StarRocks). For a comparison with `now()` or `ago()`, the operator text was written before its validation, so a tree with the operator `IS NOT NULL OR TRUE --` gave `ts IS NOT NULL OR TRUE -- now()`. The parser does not make such a tree; a host that builds or changes a tree from external data could. The three Python generators now validate the operator before all branches, as JavaScript and Go did.
+- **A long flat query used all of the stack.** `n=1 or n=1 or ...` has no parentheses, so the depth limit did not apply, but its tree has one level for each condition. With 1,000 conditions Python raised `RecursionError` in SQL generation, `diagnose`, parameter binding and matching; JavaScript failed in the same way with more conditions, and Go SQL generation allocated memory in proportion to the square of the count. The query parser now accepts a maximum of 512 conditions in one query (errno 79, `maximum number of conditions exceeded`). See the changes in behaviour below.
+- **JavaScript editor: a suggestion could change the query.** The editor put the name of a discovered key or of a column into the query as it was. A name from data such as `x="x" or active`, or `x, name as stolen` in the columns editor, became query syntax when the user accepted the suggestion. The editor now puts such a name in quotes. The label that the user sees does not change.
+- **JavaScript: names of `Object.prototype` passed the schema check and matched records.** `diagnose` gave no `unknown column` error for `constructor` or for a nested name such as `data.constructor`, and `match('constructor', {})` and `match('data.constructor', {data: {}})` were true. The schema and the matcher now read own properties only. A real field with such a name works as before.
+- **ClickHouse injection through a `SELECT` alias** (Python, JavaScript, Go). The alias was put in backticks and only an embedded backtick was doubled. ClickHouse also reads a backslash escape inside a backtick identifier, so a backslash before the closing backtick kept the identifier open and the text after it became SQL: `` m.k as x\, m.'`, (SELECT 1) AS z -- ' `` ran the subquery. A backslash is now doubled, in an alias and in a column name from the host. If untrusted users can write the column list and you generate ClickHouse SQL, upgrade.
+
+New features:
+
+- **Reference for AI agents** (Python, JavaScript, Go). A short text that describes the FlyQL syntax and the error codes, made from the same sources as the parsers, for use in a prompt. The documentation site also serves it as `llms.txt` and `llms-full.txt`.
+- **Key builder: `format_key(segments)` and `format_key_segment(segment)`** (Python), **`formatKey` / `formatKeySegment`** (JavaScript), **`FormatKey` / `FormatKeySegment`** (Go). They build the text of a key from its segments and add quotes and escapes only where the parser needs them, so `parse_key(format_key(segments))` gives the same segments. See [Build a key from segments](/syntax/nested-keys/#build-a-key-from-segments).
+- **Quoted segments in a column list** (Python, JavaScript, Go). A column name accepts the same quotes as a key in a filter: `labels."my key"`, `data.'a.b'.c as x`. A quote that is not closed gives the new errno 19, `invalid column name`.
+- **Range on the column-list `ParserError`** (`range` in Python and JavaScript, `Range` in Go). It gives the position of the error in code points, the same unit as the range of a query parse error.
+- **Segment ranges on a parsed column** (`segment_ranges`, `segmentRanges`, `SegmentRanges`). The validators use them, so a diagnostic for one segment of a column name points to that segment also when the name has quotes or non-ASCII characters.
+- **Go: `transformers.NewRegistry()`** gives an empty registry, for a host that permits no transformers or only its own. A zero-value `Registry` is now safe to use. See [Custom Transformers](/advanced/custom-transformers/#empty-registry).
+
+Bug fixes:
+
+- **A `|` inside a quoted key segment started a transformer.** `'a|b' = 1` and `parse_key("'a|b'")` failed. The `|` is now part of the segment.
+- **A quote after an escaped backslash did not close a quoted key.** `'a\\' = 1` failed, because the parser read `\'` as an escaped quote. The JavaScript editor had the same fault.
+- **The default `SELECT` alias was cut at a `|` inside a quoted segment** (ClickHouse, PostgreSQL, StarRocks), so `m.'a|b'` and `m.'a|c'` got the same alias.
+- **The SQL generators accepted text that is not a number as an array index**, with different results in each language. JavaScript read `tags.'1; DROP'` and `tags.1e3` as index 1, and a very long number gave invalid SQL; Python accepted `1_0` and digits of other scripts; all three read `tags.-1` as a negative index. An array index is now 1 to 9 ASCII digits in the three languages, in `WHERE` and in `SELECT`. All other text is an error.
+- **JavaScript generators read `constructor`, `toString` and other names of `Object.prototype` as columns.** `SELECT` gave SQL such as `Object`. These names now give `unknown column`, in `SELECT` and in a filter, as in Python and Go.
+- **PostgreSQL and StarRocks: the BEL and VT characters changed in a string value.** The generators wrote them as `\a` and `\v`. PostgreSQL has no such escapes and reads the letters `a` and `v`. The characters now go into the literal as they are, also the form feed for StarRocks. `sql_string_literal` has the same fix.
+- **StarRocks: a `"` in a quoted segment of a JSON-string path changed the path.** `js.'a"."b'` read the key `a`, then the key `b`. Such a segment is now an error, because the quoted form of a StarRocks JSON path has no escape for a double quote.
+- **Python: a JSON key with a newline at its end passed the key check** (ClickHouse, StarRocks). It is now an error, as in JavaScript and Go.
+- **Go, PostgreSQL: `j.007` was read as the JSON index 7.** It is now an error, as in JavaScript and Python: a JSON index has no leading zeros.
+- **The truthy test ignored the type that a transformer returns** (Python, JavaScript, Go; ClickHouse, PostgreSQL, StarRocks). `name|len` gave `length(name) != ''`, a comparison of a number with a string, and `message|split('.')` compared an array with `''`. The test now uses the output type of the last transformer: `!= 0` for a number, `IS NOT NULL` for an array. `not name|len` has the same fix.
+- **PostgreSQL: a comparison of a transformed JSON value used the wrong type guard.** `data.x|len > 1` gave `jsonb_typeof("data"->'x') = 'number' AND (LENGTH(...))::numeric > 1`: the guard came from the number on the right side, so the condition was false for each string, and `not (data.x|len > 1)` was true for each row. The guard now comes from the input type of the first transformer (`'string'` for `len`), and the transformed value has no cast.
+- **A comparison of a nested value with `null` gave `= NULL`** (Python, JavaScript, Go; ClickHouse, PostgreSQL, StarRocks), which is not true for any row. `data.x = null`, `tags.k != null` and the same for an array index or a struct field now give a null test, for example `"data"->>'x' IS NULL` in PostgreSQL and `(NOT mapContains(tags, 'k') OR tags['k'] IS NULL)` in ClickHouse. As in the matchers, `= null` is true for a null value and for a missing value.
+- **The matchers made text from a missing value before a transformer** (Python, JavaScript, Go). For a record with no `field`, `field|upper = 'NONE'` was true in Python and `field|upper = 'NULL'` in JavaScript, and `field|len` was truthy. A transformer of a null or missing value now gives null, as in SQL: `field|len` is false, and `field|upper = null` is true. A custom transformer does not get a null value.
+- **Go matcher: a path into a native array read as a missing value.** For the record `{"arr": ["public", "secret"]}`, `arr.0="public"` was false and `not (arr.0="public")` was true. Python, JavaScript and SQL gave the opposite. An array from a JSON string worked; a native `[]any` now works also.
+- **The matchers accepted text that is not a number as an array index.** JavaScript read `arr.1junk` and `arr.1e0` as index 1; Python accepted a sign, spaces and `_`; Go accepted a sign. The matchers now use the rule of the SQL generators: 1 to 9 ASCII digits. All other text reads as a missing value.
+- **A very large duration gave a wrong interval.** In Go, `ago(2635249153387078803w)` wrapped to a different number in the conversion to seconds. Python and JavaScript wrote the number into SQL and the database failed. A duration number above 999,999,999 is now the parse error `invalid duration value` (errno 73) in the three languages. A duration of more than 999,999,999 seconds in total, such as `ago(999999999w)`, is also a parse error (errno 73): PostgreSQL gave a range error for it.
+- **JavaScript editor: a failure of the schema check showed as "no problems".** The editor caught the exception and showed no diagnostics. It now shows one error diagnostic with the code `invalid_ast`.
+
+Changes in behaviour:
+
+- **A query can have a maximum of 512 conditions.** A query with more gives errno 79. A host can change the limit on a `Parser` instance (`max_conditions`, `maxConditions`, `MaxConditions`); zero or less removes it. For many values of one key, use a list (`id in [1, 2, 3]`), which is one condition. See [Parser limits](/advanced/errors/#parser-limits).
+- **A duration can be 999,999,999 seconds at most** (approximately 31 years), in total for one `ago()` call. The number of each unit can also be 999,999,999 at most. `Duration` in Python and JavaScript raises an error for a value that is not an integer, for a larger value, and for an unknown unit.
+- **A key with no name is a parse error**: `|upper = 1`, `|n in [1]`.
+- **JavaScript column-list parser positions** are now code-point offsets, the same unit as in Python and Go. Nothing changes for input without characters outside the Basic Multilingual Plane, such as an emoji.
+- **The `name` of a parsed column is the source text.** For a name with quotes or escapes it keeps them (`labels."my key"`); the `segments` hold the decoded values. Names without quotes do not change.
+
 ## 2026.11.27
 Version: **2.0.0**
 

@@ -1,12 +1,20 @@
 import { Operator, BoolOperator, VALID_KEY_VALUE_OPERATORS, VALID_BOOL_OPERATORS } from '../../core/constants.js'
 import { Type } from '../../flyql_type.js'
 import { LiteralKind } from '../../literal/literal_kind.js'
-import { FunctionCall, Parameter } from '../../core/expression.js'
+import { FunctionCall, Parameter, validateDurations } from '../../core/expression.js'
 import { FlyqlError } from '../../core/exceptions.js'
 import { parseKey } from '../../core/key.js'
 import { parse as parseColumns } from '../../columns/index.js'
 import { validateOperation, validateInListTypes } from './helpers.js'
-import { applyTransformerSQL, validateTransformerChain } from '../transformerHelpers.js'
+import {
+    applyTransformerSQL,
+    falsySQL,
+    falsyValueSQL,
+    getTransformerOutputType,
+    truthySQL,
+    truthyValueSQL,
+    validateTransformerChain,
+} from '../transformerHelpers.js'
 import { wrapChild } from '../paren.js'
 import { parseArrayIndex } from '../arrayIndex.js'
 import { assertNotGroup, expandColumns, getColumn, hasChildren, resolveNestedKey, toFlyQLColumn } from '../nested.js'
@@ -21,7 +29,8 @@ export { Column, newColumn, normalizeClickHouseType }
  * with the validator. See unify-column-type-system spec, Tech Decision #13.
  */
 export function toFlyQLSchema(cols) {
-    const m = {}
+    // No prototype: a column can have the name `__proto__`.
+    const m = Object.create(null)
     for (const c of cols) {
         if (c == null) continue
         if (hasChildren(c)) {
@@ -178,6 +187,8 @@ function functionCallToSQL(fc, tz) {
                 throw new Error('ago() requires at least one duration argument')
             }
             const intervals = []
+            // The objects can change after their construction.
+            validateDurations(fc.durationArgs)
             for (const dur of fc.durationArgs) {
                 let value = dur.value
                 let unit = dur.unit
@@ -307,6 +318,13 @@ function expressionToSQLSimple(expr, columns, registry = null, options = {}) {
     }
 }
 
+function isNullComparison(expr) {
+    return (
+        expr.valueType === LiteralKind.NULL &&
+        (expr.operator === Operator.EQUALS || expr.operator === Operator.NOT_EQUALS)
+    )
+}
+
 function expressionToSQLSegmented(expr, columns) {
     const reverseOperator = expr.operator === Operator.NOT_REGEX ? 'NOT ' : ''
     const funcName = operatorToClickHouseFunc[expr.operator]
@@ -332,6 +350,17 @@ function expressionToSQLSegmented(expr, columns) {
         const jsonPath = expr.key.segments.slice(1)
         const jsonPathParts = jsonPath.map((p) => escapeParam(p))
         const jsonPathStr = jsonPathParts.join(', ')
+
+        if (isNullComparison(expr)) {
+            // JSONExtractString gives '' for a missing key and for a JSON
+            // null, so the test uses the presence and the type of the
+            // value. The transformers are only validated.
+            applyTransformerSQL(colId, expr.key.transformers, 'clickhouse')
+            if (expr.operator === Operator.EQUALS) {
+                return `(NOT JSONHas(${colId}, ${jsonPathStr}) OR JSONType(${colId}, ${jsonPathStr}) = 'Null')`
+            }
+            return `(JSONHas(${colId}, ${jsonPathStr}) AND JSONType(${colId}, ${jsonPathStr}) != 'Null')`
+        }
 
         let rhsRef = null
         if (expr.valueType === LiteralKind.COLUMN) {
@@ -395,6 +424,9 @@ function expressionToSQLSegmented(expr, columns) {
         if (hasTransformers) {
             leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'clickhouse')
         }
+        if (isNullComparison(expr)) {
+            return expr.operator === Operator.EQUALS ? `${leafExpr} IS NULL` : `${leafExpr} IS NOT NULL`
+        }
         if (expr.operator === Operator.REGEX) {
             return `match(toString(${leafExpr}), ${value})`
         }
@@ -413,6 +445,14 @@ function expressionToSQLSegmented(expr, columns) {
         let leafExpr = `${colId}[${escapedMapKey}]`
         if (hasTransformers) {
             leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'clickhouse')
+        }
+        if (isNullComparison(expr)) {
+            // A map lookup gives the default value for a missing key, so
+            // the test also uses the presence of the key.
+            if (expr.operator === Operator.EQUALS) {
+                return `(NOT mapContains(${colId}, ${escapedMapKey}) OR ${leafExpr} IS NULL)`
+            }
+            return `(mapContains(${colId}, ${escapedMapKey}) AND ${leafExpr} IS NOT NULL)`
         }
         let text = `${reverseOperator}${funcName}(${leafExpr}, ${value})`
         if (expr.operator === Operator.NOT_EQUALS || expr.operator === Operator.NOT_REGEX) {
@@ -434,6 +474,14 @@ function expressionToSQLSegmented(expr, columns) {
         let leafExpr = `${colId}[${sqlIndex}]`
         if (hasTransformers) {
             leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'clickhouse')
+        }
+        if (isNullComparison(expr)) {
+            // An index after the end gives the default value, so the test
+            // also uses the length of the array.
+            if (expr.operator === Operator.EQUALS) {
+                return `(length(${colId}) < ${sqlIndex} OR ${leafExpr} IS NULL)`
+            }
+            return `(length(${colId}) >= ${sqlIndex} AND ${leafExpr} IS NOT NULL)`
         }
         let text = `${reverseOperator}${funcName}(${leafExpr}, ${value})`
         if (expr.operator === Operator.NOT_EQUALS || expr.operator === Operator.NOT_REGEX) {
@@ -620,7 +668,7 @@ function truthyExpressionToSQL(expr, columns) {
             if (hasTransformers) {
                 leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'clickhouse')
             }
-            return `(JSONHas(${colId}, ${jsonPathStr}) AND ${leafExpr} != '')`
+            return `(JSONHas(${colId}, ${jsonPathStr}) AND ${truthyValueSQL(leafExpr, getTransformerOutputType(expr.key.transformers))})`
         } else if (column.flyqlType() === Type.JSON) {
             const jsonPath = expr.key.segments.slice(1)
             for (const part of jsonPath) {
@@ -631,7 +679,7 @@ function truthyExpressionToSQL(expr, columns) {
             let leafExpr = `${colId}.${jsonPathStr}`
             if (hasTransformers) {
                 leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'clickhouse')
-                return `(${leafExpr} IS NOT NULL AND ${leafExpr} != '')`
+                return truthySQL(leafExpr, getTransformerOutputType(expr.key.transformers))
             }
             return `(${leafExpr} IS NOT NULL)`
         } else if (column.flyqlType() === Type.Map) {
@@ -641,7 +689,7 @@ function truthyExpressionToSQL(expr, columns) {
             if (hasTransformers) {
                 leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'clickhouse')
             }
-            return `(mapContains(${colId}, ${escapedMapKey}) AND ${leafExpr} != '')`
+            return `(mapContains(${colId}, ${escapedMapKey}) AND ${truthyValueSQL(leafExpr, getTransformerOutputType(expr.key.transformers))})`
         } else if (column.flyqlType() === Type.Array) {
             const arrayIndexStr = expr.key.segments.slice(1).join('.')
             const arrayIndex = parseArrayIndex(arrayIndexStr)
@@ -653,7 +701,7 @@ function truthyExpressionToSQL(expr, columns) {
             if (hasTransformers) {
                 leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'clickhouse')
             }
-            return `(length(${colId}) >= ${sqlIndex} AND ${leafExpr} != '')`
+            return `(length(${colId}) >= ${sqlIndex} AND ${truthyValueSQL(leafExpr, getTransformerOutputType(expr.key.transformers))})`
         } else {
             throw new Error('path search for unsupported column type')
         }
@@ -661,7 +709,8 @@ function truthyExpressionToSQL(expr, columns) {
 
     if (hasTransformers) {
         const colRef = applyTransformerSQL(colId, expr.key.transformers, 'clickhouse')
-        return `(${colRef} IS NOT NULL AND ${colRef} != '')`
+        // The transformer chain sets the type of the value.
+        return truthySQL(colRef, getTransformerOutputType(expr.key.transformers))
     }
 
     if (column.flyqlType() === Type.JSONString) {
@@ -706,7 +755,7 @@ function falsyExpressionToSQL(sourceExpr, columns) {
             if (hasTransformers) {
                 leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'clickhouse')
             }
-            return `(NOT JSONHas(${colId}, ${jsonPathStr}) OR ${leafExpr} = '')`
+            return `(NOT JSONHas(${colId}, ${jsonPathStr}) OR ${falsyValueSQL(leafExpr, getTransformerOutputType(expr.key.transformers))})`
         } else if (column.flyqlType() === Type.JSON) {
             const jsonPath = expr.key.segments.slice(1)
             for (const part of jsonPath) {
@@ -717,7 +766,7 @@ function falsyExpressionToSQL(sourceExpr, columns) {
             let leafExpr = `${colId}.${jsonPathStr}`
             if (hasTransformers) {
                 leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'clickhouse')
-                return `(${leafExpr} IS NULL OR ${leafExpr} = '')`
+                return falsySQL(leafExpr, getTransformerOutputType(expr.key.transformers))
             }
             return `(${leafExpr} IS NULL)`
         } else if (column.flyqlType() === Type.Map) {
@@ -727,7 +776,7 @@ function falsyExpressionToSQL(sourceExpr, columns) {
             if (hasTransformers) {
                 leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'clickhouse')
             }
-            return `(NOT mapContains(${colId}, ${escapedMapKey}) OR ${leafExpr} = '')`
+            return `(NOT mapContains(${colId}, ${escapedMapKey}) OR ${falsyValueSQL(leafExpr, getTransformerOutputType(expr.key.transformers))})`
         } else if (column.flyqlType() === Type.Array) {
             const arrayIndexStr = expr.key.segments.slice(1).join('.')
             const arrayIndex = parseArrayIndex(arrayIndexStr)
@@ -739,7 +788,7 @@ function falsyExpressionToSQL(sourceExpr, columns) {
             if (hasTransformers) {
                 leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'clickhouse')
             }
-            return `(length(${colId}) < ${sqlIndex} OR ${leafExpr} = '')`
+            return `(length(${colId}) < ${sqlIndex} OR ${falsyValueSQL(leafExpr, getTransformerOutputType(expr.key.transformers))})`
         } else {
             throw new Error('path search for unsupported column type')
         }
@@ -747,7 +796,7 @@ function falsyExpressionToSQL(sourceExpr, columns) {
 
     if (hasTransformers) {
         const colRef = applyTransformerSQL(colId, expr.key.transformers, 'clickhouse')
-        return `(${colRef} IS NULL OR ${colRef} = '')`
+        return falsySQL(colRef, getTransformerOutputType(expr.key.transformers))
     }
 
     if (column.flyqlType() === Type.JSONString) {

@@ -3,6 +3,7 @@ import { parse, Parser, ParserError, ErrorEntry } from '../../src/index.js'
 import {
     CORE_PARSER_REGISTRY,
     ERR_EMPTY_INPUT,
+    ERR_MAX_CONDITIONS_EXCEEDED,
     ERR_MAX_DEPTH_EXCEEDED,
     ERR_UNCLOSED_STRING,
     ERR_UNEXPECTED_EOF,
@@ -338,6 +339,57 @@ describe('max_depth fixture', () => {
                 expect(parser.root).not.toBeNull()
             }
         })
+    })
+})
+
+describe('max_conditions fixture', () => {
+    const testData = loadTestData('max_conditions.json')
+
+    testData.tests.forEach((testCase) => {
+        it(testCase.name, () => {
+            const query =
+                'literal_query' in testCase
+                    ? testCase.literal_query
+                    : Array(testCase.count)
+                          .fill('a=1')
+                          .join(testCase.separator || ' or ')
+
+            const parser = new Parser()
+            if (testCase.parser_config && 'max_conditions' in testCase.parser_config) {
+                parser.maxConditions = testCase.parser_config.max_conditions
+            }
+
+            parser.parse(query, false)
+
+            if (testCase.expected_result === 'error') {
+                expect(parser.errno).toBe(testCase.expected_error.errno)
+                expect(parser.errorText).toBe(testCase.expected_error.message_equals)
+            } else {
+                expect(parser.errno).toBe(0)
+                expect(parser.root).not.toBeNull()
+            }
+        })
+    })
+
+    it('the error is thrown with its registry entry', () => {
+        let caught = null
+        try {
+            parse(Array(513).fill('a=1').join(' or '))
+        } catch (error) {
+            caught = error
+        }
+        expect(caught).toBeInstanceOf(ParserError)
+        expect(caught.errno).toBe(ERR_MAX_CONDITIONS_EXCEEDED)
+        expect(caught.message).toBe('maximum number of conditions exceeded (512)')
+        expect(caught.error.name).toBe('ERR_MAX_CONDITIONS_EXCEEDED')
+    })
+
+    it('syntax error takes precedence over the condition limit', () => {
+        const parser = new Parser()
+        parser.maxConditions = 1
+        parser.parse('a== or b=1 or c=1', false)
+        expect(parser.errno).not.toBe(0)
+        expect(parser.errno).not.toBe(ERR_MAX_CONDITIONS_EXCEEDED)
     })
 })
 

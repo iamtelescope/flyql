@@ -5,7 +5,12 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from flyql.columns import parse as parse_columns
 from flyql.core.exceptions import FlyqlError
-from flyql.core.expression import Expression, FunctionCall, Parameter
+from flyql.core.expression import (
+    Expression,
+    FunctionCall,
+    Parameter,
+    validate_durations,
+)
 from flyql.core.range import Range
 from flyql.flyql_type import Type
 from flyql.literal import LiteralKind
@@ -32,7 +37,11 @@ from flyql.generators.starrocks.helpers import (
 )
 from flyql.generators.transformer_helpers import (
     apply_transformer_sql,
+    falsy_sql,
+    falsy_value_sql,
     get_transformer_output_type,
+    truthy_sql,
+    truthy_value_sql,
     validate_transformer_chain,
 )
 from flyql.transformers.registry import TransformerRegistry
@@ -123,6 +132,29 @@ def validate_bool_operator(op: str) -> None:
         raise FlyqlError(f"invalid bool operator: {op}")
 
 
+def _is_null_comparison(expression: Expression) -> bool:
+    return expression.value_type == LiteralKind.NULL and expression.operator in (
+        Operator.EQUALS.value,
+        Operator.NOT_EQUALS.value,
+    )
+
+
+def _null_test_sql(expression: Expression, leaf_expr: str) -> str:
+    """Return the null test for a map, array or struct value. StarRocks gives
+    NULL for a missing key and for an index after the end."""
+    if expression.operator == Operator.EQUALS.value:
+        return f"{leaf_expr} IS NULL"
+    return f"{leaf_expr} IS NOT NULL"
+
+
+def _json_null_test_sql(expression: Expression, leaf_expr: str) -> str:
+    """Return the null test for a JSON path. A missing path is an SQL NULL,
+    but a JSON null is a JSON value, so the test compares with the two."""
+    if expression.operator == Operator.EQUALS.value:
+        return f"({leaf_expr} IS NULL OR {leaf_expr} = parse_json('null'))"
+    return f"({leaf_expr} IS NOT NULL AND {leaf_expr} != parse_json('null'))"
+
+
 def _escape_like_param(value: str) -> str:
     s = str(value)
     like_escaped = ""
@@ -200,6 +232,10 @@ def truthy_expression_to_sql_where(
 
     col_id = get_identifier(column)
 
+    # The transformer chain sets the type of the value. With no transformer,
+    # out_type is None and the nested value is tested as a string.
+    out_type = get_transformer_output_type(expression.key.transformers)
+
     if expression.key.is_segmented:
         if column.flyql_type == Type.JSON:
             json_path = expression.key.segments[1:]
@@ -213,7 +249,7 @@ def truthy_expression_to_sql_where(
                     expression.key.transformers,
                     "starrocks",
                 )
-                return f"({leaf_expr} IS NOT NULL AND {leaf_expr} != '')"
+                return truthy_sql(leaf_expr, out_type)
             return f"({leaf_expr} IS NOT NULL)"
         elif column.flyql_type == Type.Map:
             map_key = ".".join(expression.key.segments[1:])
@@ -225,7 +261,7 @@ def truthy_expression_to_sql_where(
                 )
             return (
                 f"(element_at({col_id}, {escaped_map_key}) IS NOT NULL AND "
-                f"{leaf_expr} != '')"
+                f"{truthy_value_sql(leaf_expr, out_type)})"
             )
         elif column.flyql_type == Type.Array:
             array_index_str = ".".join(expression.key.segments[1:])
@@ -241,7 +277,10 @@ def truthy_expression_to_sql_where(
                 leaf_expr = apply_transformer_sql(
                     leaf_expr, expression.key.transformers, "starrocks"
                 )
-            return f"(array_length({col_id}) >= {sql_index} AND " f"{leaf_expr} != '')"
+            return (
+                f"(array_length({col_id}) >= {sql_index} AND "
+                f"{truthy_value_sql(leaf_expr, out_type)})"
+            )
         elif column.flyql_type == Type.Struct:
             struct_path = expression.key.segments[1:]
             struct_column = _quote_struct_path(struct_path)
@@ -250,7 +289,7 @@ def truthy_expression_to_sql_where(
                 leaf_expr = apply_transformer_sql(
                     leaf_expr, expression.key.transformers, "starrocks"
                 )
-            return f"({leaf_expr} IS NOT NULL AND " f"{leaf_expr} != '')"
+            return truthy_sql(leaf_expr, out_type)
         elif column.flyql_type == Type.JSONString:
             json_path = expression.key.segments[1:]
             json_path_str = "->".join(f"{quote_json_path_part(x)}" for x in json_path)
@@ -263,7 +302,7 @@ def truthy_expression_to_sql_where(
                 )
                 return (
                     f"(json_exists(parse_json({col_id}), {json_path_str}) AND "
-                    f"{leaf_expr} != '')"
+                    f"{truthy_value_sql(leaf_expr, out_type)})"
                 )
             return (
                 f"(json_exists(parse_json({col_id}), {json_path_str}) AND "
@@ -276,7 +315,7 @@ def truthy_expression_to_sql_where(
             col_ref = apply_transformer_sql(
                 col_id, expression.key.transformers, "starrocks"
             )
-            return f"({col_ref} IS NOT NULL AND {col_ref} != '')"
+            return truthy_sql(col_ref, out_type)
         elif column.flyql_type == Type.JSONString:
             return (
                 f"({col_id} IS NOT NULL AND {col_id} != '' AND "
@@ -323,6 +362,8 @@ def _falsy_expression_to_sql_where(
 
     col_id = get_identifier(column)
 
+    out_type = get_transformer_output_type(expression.key.transformers)
+
     if expression.key.is_segmented:
         if column.flyql_type == Type.JSON:
             json_path = expression.key.segments[1:]
@@ -336,7 +377,7 @@ def _falsy_expression_to_sql_where(
                     expression.key.transformers,
                     "starrocks",
                 )
-                return f"({leaf_expr} IS NULL OR {leaf_expr} = '')"
+                return falsy_sql(leaf_expr, out_type)
             return f"({leaf_expr} IS NULL)"
         elif column.flyql_type == Type.Map:
             map_key = ".".join(expression.key.segments[1:])
@@ -348,7 +389,7 @@ def _falsy_expression_to_sql_where(
                 )
             return (
                 f"(element_at({col_id}, {escaped_map_key}) IS NULL OR "
-                f"{leaf_expr} = '')"
+                f"{falsy_value_sql(leaf_expr, out_type)})"
             )
         elif column.flyql_type == Type.Array:
             array_index_str = ".".join(expression.key.segments[1:])
@@ -364,7 +405,10 @@ def _falsy_expression_to_sql_where(
                 leaf_expr = apply_transformer_sql(
                     leaf_expr, expression.key.transformers, "starrocks"
                 )
-            return f"(array_length({col_id}) < {sql_index} OR " f"{leaf_expr} = '')"
+            return (
+                f"(array_length({col_id}) < {sql_index} OR "
+                f"{falsy_value_sql(leaf_expr, out_type)})"
+            )
         elif column.flyql_type == Type.Struct:
             struct_path = expression.key.segments[1:]
             struct_column = _quote_struct_path(struct_path)
@@ -373,7 +417,7 @@ def _falsy_expression_to_sql_where(
                 leaf_expr = apply_transformer_sql(
                     leaf_expr, expression.key.transformers, "starrocks"
                 )
-            return f"({leaf_expr} IS NULL OR " f"{leaf_expr} = '')"
+            return falsy_sql(leaf_expr, out_type)
         elif column.flyql_type == Type.JSONString:
             json_path = expression.key.segments[1:]
             json_path_str = "->".join(f"{quote_json_path_part(x)}" for x in json_path)
@@ -387,7 +431,7 @@ def _falsy_expression_to_sql_where(
                 return (
                     f"({col_id} IS NULL OR "
                     f"NOT json_exists(parse_json({col_id}), {json_path_str}) OR "
-                    f"{leaf_expr} = '')"
+                    f"{falsy_value_sql(leaf_expr, out_type)})"
                 )
             return (
                 f"({col_id} IS NULL OR "
@@ -401,7 +445,7 @@ def _falsy_expression_to_sql_where(
             col_ref = apply_transformer_sql(
                 col_id, expression.key.transformers, "starrocks"
             )
-            return f"({col_ref} IS NULL OR {col_ref} = '')"
+            return falsy_sql(col_ref, out_type)
         elif column.flyql_type == Type.JSONString:
             return (
                 f"({col_id} IS NULL OR {col_id} = '' OR " f"json_length({col_id}) = 0)"
@@ -799,6 +843,8 @@ def _function_call_to_sql(fc: FunctionCall, default_tz: str) -> str:
 
     if fc.name == "ago":
         parts: list[str] = []
+        # The objects can change after their construction.
+        validate_durations(fc.duration_args)
         for d in fc.duration_args:
             val = d.value
             unit = d.unit
@@ -874,6 +920,10 @@ def _expression_to_sql_where(
             f"unbound parameter(s) in function {expression.value.name}() — call bind_params() before generating SQL"
         )
 
+    # Validate the operator before all branches: some branches put the
+    # operator text into the SQL.
+    validate_operator(expression.operator)
+
     if expression.operator == Operator.TRUTHY.value:
         return truthy_expression_to_sql_where(expression, columns)
 
@@ -918,7 +968,6 @@ def _expression_to_sql_where(
             )
         return f"{col_ref} {expression.operator} {value}"
 
-    validate_operator(expression.operator)
     text = ""
 
     # TODO: support arbitrary nesting for map, array, struct types
@@ -961,6 +1010,11 @@ def _expression_to_sql_where(
 
             column_exp = f"{col_id}->{json_path_str}"
 
+            if _is_null_comparison(expression):
+                # The transformers are only validated.
+                apply_transformer_sql(col_id, expression.key.transformers, "starrocks")
+                return _json_null_test_sql(expression, column_exp)
+
             if is_regex_op or expression.key.transformers:
                 column_exp = f"cast({column_exp} as string)"
             if expression.key.transformers:
@@ -981,6 +1035,8 @@ def _expression_to_sql_where(
                 column_exp = apply_transformer_sql(
                     column_exp, expression.key.transformers, "starrocks"
                 )
+            if _is_null_comparison(expression):
+                return _null_test_sql(expression, column_exp)
             text = f"{column_exp} {reverse_operator}{operator} {value}"
         elif column.flyql_type == Type.Array:
             array_index_str = ".".join(expression.key.segments[1:])
@@ -1000,6 +1056,8 @@ def _expression_to_sql_where(
                 column_exp = apply_transformer_sql(
                     column_exp, expression.key.transformers, "starrocks"
                 )
+            if _is_null_comparison(expression):
+                return _null_test_sql(expression, column_exp)
             text = f"{column_exp} {reverse_operator}{operator} {value}"
         elif column.flyql_type == Type.Struct:
             struct_path = expression.key.segments[1:]
@@ -1013,6 +1071,8 @@ def _expression_to_sql_where(
                 column_exp = apply_transformer_sql(
                     column_exp, expression.key.transformers, "starrocks"
                 )
+            if _is_null_comparison(expression):
+                return _null_test_sql(expression, column_exp)
             text = f"{column_exp} {reverse_operator}{operator} {value}"
         elif column.flyql_type == Type.JSONString:
             json_path = expression.key.segments[1:]
@@ -1027,6 +1087,11 @@ def _expression_to_sql_where(
             value = rhs_ref if rhs_ref is not None else escape_param(expression.value)
 
             column_exp = f"parse_json({col_id})->{json_path_str}"
+
+            if _is_null_comparison(expression):
+                # The transformers are only validated.
+                apply_transformer_sql(col_id, expression.key.transformers, "starrocks")
+                return _json_null_test_sql(expression, column_exp)
 
             if is_regex_op or expression.key.transformers:
                 column_exp = f"cast({column_exp} as string)"

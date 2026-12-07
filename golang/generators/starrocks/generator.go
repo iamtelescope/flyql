@@ -194,6 +194,9 @@ func functionCallToStarRocksSQL(fc *flyql.FunctionCall, defaultTz string) (strin
 	switch fc.Name {
 	case "ago":
 		var parts []string
+		if err := flyql.ValidateDurations(fc.DurationArgs); err != nil {
+			return "", err
+		}
 		for _, d := range fc.DurationArgs {
 			val := d.Value
 			unit := d.Unit
@@ -523,6 +526,28 @@ func expressionToSQLSimpleWithOptions(expr *flyql.Expression, columns map[string
 	}
 }
 
+func isNullComparison(expr *flyql.Expression) bool {
+	return expr.ValueType == literal.Null && (expr.Operator == flyql.OpEquals || expr.Operator == flyql.OpNotEquals)
+}
+
+// nullTestSQL returns the null test for a map, array or struct value.
+// StarRocks gives NULL for a missing key and for an index after the end.
+func nullTestSQL(expr *flyql.Expression, leafExpr string) string {
+	if expr.Operator == flyql.OpEquals {
+		return fmt.Sprintf("%s IS NULL", leafExpr)
+	}
+	return fmt.Sprintf("%s IS NOT NULL", leafExpr)
+}
+
+// jsonNullTestSQL returns the null test for a JSON path. A missing path is an
+// SQL NULL, but a JSON null is a JSON value, so the test compares with the two.
+func jsonNullTestSQL(expr *flyql.Expression, leafExpr string) string {
+	if expr.Operator == flyql.OpEquals {
+		return fmt.Sprintf("(%s IS NULL OR %s = parse_json('null'))", leafExpr, leafExpr)
+	}
+	return fmt.Sprintf("(%s IS NOT NULL AND %s != parse_json('null'))", leafExpr, leafExpr)
+}
+
 func expressionToSQLSegmented(expr *flyql.Expression, columns map[string]*Column) (string, error) {
 	if expr.ValueType == literal.Function {
 		return "", fmt.Errorf("temporal functions are not supported with segmented keys")
@@ -573,6 +598,13 @@ func expressionToSQLSegmented(expr *flyql.Expression, columns map[string]*Column
 		}
 
 		columnExp := fmt.Sprintf("%s->%s", getIdentifier(column), jsonPathStr)
+		if isNullComparison(expr) {
+			// The transformers are only validated.
+			if _, err := applyTransformerSQL(columnExp, expr.Key.Transformers, "starrocks", transformers.DefaultRegistry()); err != nil {
+				return "", err
+			}
+			return jsonNullTestSQL(expr, columnExp), nil
+		}
 		if isRegexOp || hasTransformers {
 			columnExp = fmt.Sprintf("cast(%s as string)", columnExp)
 		}
@@ -583,6 +615,9 @@ func expressionToSQLSegmented(expr *flyql.Expression, columns map[string]*Column
 			if err != nil {
 				return "", err
 			}
+		}
+		if isNullComparison(expr) {
+			return nullTestSQL(expr, columnExp), nil
 		}
 		return fmt.Sprintf("%s %s%s %s", columnExp, reverseOperator, operator, value), nil
 
@@ -617,6 +652,9 @@ func expressionToSQLSegmented(expr *flyql.Expression, columns map[string]*Column
 				return "", err
 			}
 		}
+		if isNullComparison(expr) {
+			return nullTestSQL(expr, columnExp), nil
+		}
 		return fmt.Sprintf("%s %s%s %s", columnExp, reverseOperator, operator, value), nil
 
 	} else if column.FlyQLType() == flyqltype.Array {
@@ -644,6 +682,9 @@ func expressionToSQLSegmented(expr *flyql.Expression, columns map[string]*Column
 				return "", err
 			}
 		}
+		if isNullComparison(expr) {
+			return nullTestSQL(expr, columnExp), nil
+		}
 		return fmt.Sprintf("%s %s%s %s", columnExp, reverseOperator, operator, value), nil
 
 	} else if column.FlyQLType() == flyqltype.Struct {
@@ -668,6 +709,9 @@ func expressionToSQLSegmented(expr *flyql.Expression, columns map[string]*Column
 			if err != nil {
 				return "", err
 			}
+		}
+		if isNullComparison(expr) {
+			return nullTestSQL(expr, columnExp), nil
 		}
 		return fmt.Sprintf("%s %s%s %s", columnExp, reverseOperator, operator, value), nil
 
@@ -696,6 +740,13 @@ func expressionToSQLSegmented(expr *flyql.Expression, columns map[string]*Column
 		}
 
 		columnExp := fmt.Sprintf("parse_json(%s)->%s", getIdentifier(column), jsonPathStr)
+		if isNullComparison(expr) {
+			// The transformers are only validated.
+			if _, err := applyTransformerSQL(columnExp, expr.Key.Transformers, "starrocks", transformers.DefaultRegistry()); err != nil {
+				return "", err
+			}
+			return jsonNullTestSQL(expr, columnExp), nil
+		}
 		if isRegexOp || hasTransformers {
 			columnExp = fmt.Sprintf("cast(%s as string)", columnExp)
 		}
@@ -706,6 +757,9 @@ func expressionToSQLSegmented(expr *flyql.Expression, columns map[string]*Column
 			if err != nil {
 				return "", err
 			}
+		}
+		if isNullComparison(expr) {
+			return nullTestSQL(expr, columnExp), nil
 		}
 		return fmt.Sprintf("%s %s%s %s", columnExp, reverseOperator, operator, value), nil
 
@@ -1298,7 +1352,7 @@ func truthyExpressionToSQL(expr *flyql.Expression, columns map[string]*Column) (
 				if err != nil {
 					return "", err
 				}
-				return fmt.Sprintf("(%s IS NOT NULL AND %s != '')", leafExpr, leafExpr), nil
+				return common.TruthySQL(leafExpr, common.TransformerOutputType(expr.Key.Transformers, nil)), nil
 			}
 			return fmt.Sprintf("(%s IS NOT NULL)", leafExpr), nil
 		} else if column.FlyQLType() == flyqltype.Map {
@@ -1315,8 +1369,8 @@ func truthyExpressionToSQL(expr *flyql.Expression, columns map[string]*Column) (
 					return "", err
 				}
 			}
-			return fmt.Sprintf("(element_at(%s, %s) IS NOT NULL AND %s != '')",
-				getIdentifier(column), escapedMapKey, leafExpr), nil
+			return fmt.Sprintf("(element_at(%s, %s) IS NOT NULL AND %s)",
+				getIdentifier(column), escapedMapKey, common.TruthyValueSQL(leafExpr, common.TransformerOutputType(expr.Key.Transformers, nil))), nil
 		} else if column.FlyQLType() == flyqltype.Array {
 			arrayIndexStr := strings.Join(expr.Key.Segments[1:], ".")
 			arrayIndex, err := common.ParseArrayIndex(arrayIndexStr)
@@ -1332,8 +1386,8 @@ func truthyExpressionToSQL(expr *flyql.Expression, columns map[string]*Column) (
 					return "", err
 				}
 			}
-			return fmt.Sprintf("(array_length(%s) >= %d AND %s != '')",
-				getIdentifier(column), sqlIndex, leafExpr), nil
+			return fmt.Sprintf("(array_length(%s) >= %d AND %s)",
+				getIdentifier(column), sqlIndex, common.TruthyValueSQL(leafExpr, common.TransformerOutputType(expr.Key.Transformers, nil))), nil
 		} else if column.FlyQLType() == flyqltype.Struct {
 			structPath := expr.Key.Segments[1:]
 			structColumn := quoteStructPath(structPath)
@@ -1346,7 +1400,7 @@ func truthyExpressionToSQL(expr *flyql.Expression, columns map[string]*Column) (
 					return "", err
 				}
 			}
-			return fmt.Sprintf("(%s IS NOT NULL AND %s != '')", leafExpr, leafExpr), nil
+			return common.TruthySQL(leafExpr, common.TransformerOutputType(expr.Key.Transformers, nil)), nil
 		} else if column.FlyQLType() == flyqltype.JSONString {
 			jsonPath := expr.Key.Segments[1:]
 			pathParts, err := quoteJSONPathParts(jsonPath)
@@ -1362,8 +1416,8 @@ func truthyExpressionToSQL(expr *flyql.Expression, columns map[string]*Column) (
 				if err != nil {
 					return "", err
 				}
-				return fmt.Sprintf("(json_exists(parse_json(%s), %s) AND %s != '')",
-					getIdentifier(column), jsonPathStr, leafExpr), nil
+				return fmt.Sprintf("(json_exists(parse_json(%s), %s) AND %s)",
+					getIdentifier(column), jsonPathStr, common.TruthyValueSQL(leafExpr, common.TransformerOutputType(expr.Key.Transformers, registry))), nil
 			}
 			return fmt.Sprintf("(json_exists(parse_json(%s), %s) AND %s != '')",
 				getIdentifier(column), jsonPathStr, leafExpr), nil
@@ -1381,7 +1435,8 @@ func truthyExpressionToSQL(expr *flyql.Expression, columns map[string]*Column) (
 		if err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("(%s IS NOT NULL AND %s != '')", colRef, colRef), nil
+		// The transformer chain sets the type of the value.
+		return common.TruthySQL(colRef, common.TransformerOutputType(expr.Key.Transformers, registry)), nil
 	}
 
 	if column.FlyQLType() == flyqltype.JSONString {
@@ -1437,7 +1492,7 @@ func falsyExpressionToSQL(expr *flyql.Expression, columns map[string]*Column) (s
 				if err != nil {
 					return "", err
 				}
-				return fmt.Sprintf("(%s IS NULL OR %s = '')", leafExpr, leafExpr), nil
+				return common.FalsySQL(leafExpr, common.TransformerOutputType(expr.Key.Transformers, nil)), nil
 			}
 			return fmt.Sprintf("(%s IS NULL)", leafExpr), nil
 		} else if column.FlyQLType() == flyqltype.Map {
@@ -1454,8 +1509,8 @@ func falsyExpressionToSQL(expr *flyql.Expression, columns map[string]*Column) (s
 					return "", err
 				}
 			}
-			return fmt.Sprintf("(element_at(%s, %s) IS NULL OR %s = '')",
-				getIdentifier(column), escapedMapKey, leafExpr), nil
+			return fmt.Sprintf("(element_at(%s, %s) IS NULL OR %s)",
+				getIdentifier(column), escapedMapKey, common.FalsyValueSQL(leafExpr, common.TransformerOutputType(expr.Key.Transformers, nil))), nil
 		} else if column.FlyQLType() == flyqltype.Array {
 			arrayIndexStr := strings.Join(expr.Key.Segments[1:], ".")
 			arrayIndex, err := common.ParseArrayIndex(arrayIndexStr)
@@ -1471,8 +1526,8 @@ func falsyExpressionToSQL(expr *flyql.Expression, columns map[string]*Column) (s
 					return "", err
 				}
 			}
-			return fmt.Sprintf("(array_length(%s) < %d OR %s = '')",
-				getIdentifier(column), sqlIndex, leafExpr), nil
+			return fmt.Sprintf("(array_length(%s) < %d OR %s)",
+				getIdentifier(column), sqlIndex, common.FalsyValueSQL(leafExpr, common.TransformerOutputType(expr.Key.Transformers, nil))), nil
 		} else if column.FlyQLType() == flyqltype.Struct {
 			structPath := expr.Key.Segments[1:]
 			structColumn := quoteStructPath(structPath)
@@ -1485,7 +1540,7 @@ func falsyExpressionToSQL(expr *flyql.Expression, columns map[string]*Column) (s
 					return "", err
 				}
 			}
-			return fmt.Sprintf("(%s IS NULL OR %s = '')", leafExpr, leafExpr), nil
+			return common.FalsySQL(leafExpr, common.TransformerOutputType(expr.Key.Transformers, nil)), nil
 		} else if column.FlyQLType() == flyqltype.JSONString {
 			jsonPath := expr.Key.Segments[1:]
 			pathParts, err := quoteJSONPathParts(jsonPath)
@@ -1501,8 +1556,8 @@ func falsyExpressionToSQL(expr *flyql.Expression, columns map[string]*Column) (s
 				if err != nil {
 					return "", err
 				}
-				return fmt.Sprintf("(%s IS NULL OR NOT json_exists(parse_json(%s), %s) OR %s = '')",
-					getIdentifier(column), getIdentifier(column), jsonPathStr, leafExpr), nil
+				return fmt.Sprintf("(%s IS NULL OR NOT json_exists(parse_json(%s), %s) OR %s)",
+					getIdentifier(column), getIdentifier(column), jsonPathStr, common.FalsyValueSQL(leafExpr, common.TransformerOutputType(expr.Key.Transformers, registry))), nil
 			}
 			return fmt.Sprintf("(%s IS NULL OR NOT json_exists(parse_json(%s), %s) OR %s = '')",
 				getIdentifier(column), getIdentifier(column), jsonPathStr, leafExpr), nil
@@ -1519,7 +1574,7 @@ func falsyExpressionToSQL(expr *flyql.Expression, columns map[string]*Column) (s
 		if err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("(%s IS NULL OR %s = '')", colRef, colRef), nil
+		return common.FalsySQL(colRef, common.TransformerOutputType(expr.Key.Transformers, registry)), nil
 	}
 
 	if column.FlyQLType() == flyqltype.JSONString {

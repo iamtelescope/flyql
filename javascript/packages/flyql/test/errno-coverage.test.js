@@ -24,6 +24,9 @@ function resolveInput(entry) {
     if (c.type === 'nested_parens') {
         return '('.repeat(c.depth) + 'a=1' + ')'.repeat(c.depth)
     }
+    if (c.type === 'flat_conditions') {
+        return Array(c.count).fill('a=1').join(c.separator)
+    }
     throw new Error(`unknown input_construction type: ${c.type}`)
 }
 

@@ -624,6 +624,120 @@
           "message_contains": "a b"
         }
       ]
+    },
+    {
+      "name": "unknown_nested_object_prototype_name_constructor",
+      "input": "data.constructor",
+      "capabilities": {
+        "transformers": true
+      },
+      "columns": [
+        {
+          "name": "data",
+          "type": "struct",
+          "children": {
+            "tier": {
+              "name": "tier",
+              "type": "string"
+            }
+          }
+        }
+      ],
+      "expected_diagnostics": [
+        {
+          "code": "unknown_column",
+          "severity": "error",
+          "range": [
+            5,
+            16
+          ],
+          "message_contains": "constructor"
+        }
+      ]
+    },
+    {
+      "name": "unknown_nested_object_prototype_name_proto",
+      "input": "data.__proto__",
+      "capabilities": {
+        "transformers": true
+      },
+      "columns": [
+        {
+          "name": "data",
+          "type": "struct",
+          "children": {
+            "tier": {
+              "name": "tier",
+              "type": "string"
+            }
+          }
+        }
+      ],
+      "expected_diagnostics": [
+        {
+          "code": "unknown_column",
+          "severity": "error",
+          "range": [
+            5,
+            14
+          ],
+          "message_contains": "__proto__"
+        }
+      ]
+    },
+    {
+      "name": "unknown_nested_object_prototype_name_with_transformer",
+      "input": "data.constructor|upper",
+      "capabilities": {
+        "transformers": true
+      },
+      "columns": [
+        {
+          "name": "data",
+          "type": "struct",
+          "children": {
+            "tier": {
+              "name": "tier",
+              "type": "string"
+            }
+          }
+        }
+      ],
+      "expected_diagnostics": [
+        {
+          "code": "unknown_column",
+          "severity": "error",
+          "range": [
+            5,
+            16
+          ],
+          "message_contains": "constructor"
+        }
+      ]
+    },
+    {
+      "name": "declared_nested_object_prototype_names",
+      "input": "data.constructor, data.__proto__",
+      "capabilities": {
+        "transformers": true
+      },
+      "columns": [
+        {
+          "name": "data",
+          "type": "struct",
+          "children": {
+            "constructor": {
+              "name": "constructor",
+              "type": "string"
+            },
+            "__proto__": {
+              "name": "__proto__",
+              "type": "string"
+            }
+          }
+        }
+      ],
+      "expected_diagnostics": []
     }
   ]
 }

@@ -1,0 +1,117 @@
+{
+  "version": "1.0",
+  "description": "Limit on the number of conditions in one query. Each test builds the query at runtime: 'a=1' repeated 'count' times and joined with 'separator' (default ' or '), unless 'literal_query' is given.",
+  "test_suite": "max_conditions",
+  "tests": [
+    {
+      "name": "default_allows_512_conditions",
+      "count": 512,
+      "expected_result": "success"
+    },
+    {
+      "name": "default_rejects_513_conditions",
+      "count": 513,
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 79,
+        "message_equals": "maximum number of conditions exceeded (512)"
+      }
+    },
+    {
+      "name": "default_rejects_513_conditions_with_and",
+      "count": 513,
+      "separator": " and ",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 79,
+        "message_equals": "maximum number of conditions exceeded (512)"
+      }
+    },
+    {
+      "name": "default_rejects_513_conditions_with_and_not",
+      "count": 513,
+      "separator": " and not ",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 79,
+        "message_equals": "maximum number of conditions exceeded (512)"
+      }
+    },
+    {
+      "name": "custom_limit_3_allows_3_conditions",
+      "count": 3,
+      "parser_config": {"max_conditions": 3},
+      "expected_result": "success"
+    },
+    {
+      "name": "custom_limit_3_rejects_4_conditions",
+      "count": 4,
+      "parser_config": {"max_conditions": 3},
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 79,
+        "message_equals": "maximum number of conditions exceeded (3)"
+      }
+    },
+    {
+      "name": "custom_limit_1_allows_one_condition",
+      "count": 1,
+      "parser_config": {"max_conditions": 1},
+      "expected_result": "success"
+    },
+    {
+      "name": "zero_disables_limit",
+      "count": 600,
+      "parser_config": {"max_conditions": 0},
+      "expected_result": "success"
+    },
+    {
+      "name": "negative_disables_limit",
+      "count": 600,
+      "parser_config": {"max_conditions": -1},
+      "expected_result": "success"
+    },
+    {
+      "name": "conditions_in_groups_count",
+      "literal_query": "(a=1 or b=2) and (c=3 or d=4)",
+      "parser_config": {"max_conditions": 3},
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 79,
+        "message_equals": "maximum number of conditions exceeded (3)"
+      }
+    },
+    {
+      "name": "conditions_in_groups_within_limit",
+      "literal_query": "(a=1 or b=2) and (c=3 or d=4)",
+      "parser_config": {"max_conditions": 4},
+      "expected_result": "success"
+    },
+    {
+      "name": "truthy_and_list_conditions_count_one_each",
+      "literal_query": "a and b in [1, 2, 3, 4, 5] and not c",
+      "parser_config": {"max_conditions": 3},
+      "expected_result": "success"
+    },
+    {
+      "name": "truthy_conditions_count",
+      "literal_query": "a and b and c and d",
+      "parser_config": {"max_conditions": 3},
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 79,
+        "message_equals": "maximum number of conditions exceeded (3)"
+      }
+    },
+    {
+      "name": "last_condition_at_end_of_input_counts",
+      "literal_query": "a=1 or b",
+      "parser_config": {"max_conditions": 1},
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 79,
+        "message_equals": "maximum number of conditions exceeded (1)"
+      }
+    }
+  ]
+}

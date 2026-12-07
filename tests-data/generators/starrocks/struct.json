@@ -218,6 +218,18 @@
       "input": "object.\"a`b\"|upper='VALUE'",
       "expected_result": "success",
       "expected_sql": "UPPER(`object`.`a``b`) = 'VALUE'"
+    },
+    {
+      "name": "struct_equals_null",
+      "input": "object.b = null",
+      "expected_result": "success",
+      "expected_sql": "`object`.`b` IS NULL"
+    },
+    {
+      "name": "struct_nested_not_equals_null",
+      "input": "object.c.x != null",
+      "expected_result": "success",
+      "expected_sql": "`object`.`c`.`x` IS NOT NULL"
     }
   ]
 }

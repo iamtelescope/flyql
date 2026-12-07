@@ -11,7 +11,7 @@
  * bindParams() mutates the AST in place and returns the same Node.
  */
 
-import { Parameter, FunctionCall, Duration } from './core/expression.js'
+import { Parameter, FunctionCall, Duration, validateDuration, validateDurations } from './core/expression.js'
 import { FlyqlError } from './core/exceptions.js'
 import { LiteralKind } from './literal/literal_kind.js'
 
@@ -50,7 +50,7 @@ function _parseDuration(value) {
         throw new FlyqlError(`invalid duration unit '${unit}' — expected one of ${DURATION_UNITS.join(',')}`)
     }
     const numStr = value.slice(0, -1)
-    if (!/^-?\d+$/.test(numStr)) {
+    if (!/^-?[0-9]{1,9}$/.test(numStr)) {
         throw new FlyqlError(`invalid duration value: ${JSON.stringify(value)}`)
     }
     const num = parseInt(numStr, 10)
@@ -82,11 +82,15 @@ function _bindFunctionCall(fc, params, consumed, maxPositional) {
             if (typeof value === 'string') {
                 fc.durationArgs.push(_parseDuration(value))
             } else if (value instanceof Duration) {
+                // The object can change after its construction.
+                validateDuration(value)
                 fc.durationArgs.push(value)
             } else {
                 throw new FlyqlError(`ago() parameter must be a duration string or Duration, got ${_typeName(value)}`)
             }
         }
+        // The limit also applies to the total of the durations.
+        validateDurations(fc.durationArgs)
     } else if (fc.name === 'today') {
         if (fc.parameterArgs.length > 1) {
             throw new FlyqlError('today() accepts at most one parameter (timezone)')

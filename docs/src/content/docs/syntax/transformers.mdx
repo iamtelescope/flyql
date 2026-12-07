@@ -81,6 +81,15 @@ If a chain has incompatible types, the editor shows an error:
 
 This fails because <FlyqlToken type="transformer">len</FlyqlToken> outputs `int`, but <FlyqlToken type="transformer">upper</FlyqlToken> requires `string` input. The editor displays: "len outputs int, upper requires string input".
 
+## Truthy Checks and Null Values
+
+A key with transformers and no operator is a truthy check on the result of the last transformer. The check follows the output type: a number is truthy when it is not zero, a string when it is not empty, an array when it is present.
+
+<FlyqlCode code={`message|len`} />
+<FlyqlCode code={`not message|len`} />
+
+A transformer of a null or missing value gives null, in SQL and in the in-memory matcher. So <FlyqlCode code={`message|len`} inline /> is false for a record with no `message`, and <FlyqlCode code={`message|upper = null`} inline /> is true.
+
 ## Examples
 
 <FlyqlCode code={`status|upper = "ERROR"`} />

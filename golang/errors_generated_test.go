@@ -43,6 +43,7 @@ var generatedCoreParserConstants = map[string]int{
 	"ERR_INVALID_PARAMETER_NAME":             errInvalidParameterName,
 	"ERR_PARAMETER_ZERO_INDEX":               errParameterZeroIndex,
 	"ERR_MAX_DEPTH_EXCEEDED":                 errMaxDepthExceeded,
+	"ERR_MAX_CONDITIONS_EXCEEDED":            errMaxConditionsExceeded,
 }
 
 var generatedCoreParserMessages = map[string]string{
@@ -84,6 +85,7 @@ var generatedCoreParserMessages = map[string]string{
 	"ERR_INVALID_PARAMETER_NAME":             "invalid parameter name",
 	"ERR_PARAMETER_ZERO_INDEX":               "positional parameters are 1-indexed",
 	"ERR_MAX_DEPTH_EXCEEDED":                 "maximum nesting depth exceeded",
+	"ERR_MAX_CONDITIONS_EXCEEDED":            "maximum number of conditions exceeded",
 }
 
 var generatedCoreParserRegistry = map[string]ErrorEntry{
@@ -125,6 +127,7 @@ var generatedCoreParserRegistry = map[string]ErrorEntry{
 	"ERR_INVALID_PARAMETER_NAME":             {Code: errInvalidParameterName, Name: "ERR_INVALID_PARAMETER_NAME", Message: "invalid parameter name", Description: "", DynamicMessage: false},
 	"ERR_PARAMETER_ZERO_INDEX":               {Code: errParameterZeroIndex, Name: "ERR_PARAMETER_ZERO_INDEX", Message: "positional parameters are 1-indexed", Description: "", DynamicMessage: false},
 	"ERR_MAX_DEPTH_EXCEEDED":                 {Code: errMaxDepthExceeded, Name: "ERR_MAX_DEPTH_EXCEEDED", Message: "maximum nesting depth exceeded", Description: "", DynamicMessage: true},
+	"ERR_MAX_CONDITIONS_EXCEEDED":            {Code: errMaxConditionsExceeded, Name: "ERR_MAX_CONDITIONS_EXCEEDED", Message: "maximum number of conditions exceeded", Description: "", DynamicMessage: true},
 }
 
 var generatedValidatorConstants = map[string]string{

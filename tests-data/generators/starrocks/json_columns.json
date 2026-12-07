@@ -278,6 +278,42 @@
       "input": "json_column.count <= 100",
       "expected_result": "success",
       "expected_sql": "parse_json(`json_column`)->'\"count\"' <= 100"
+    },
+    {
+      "name": "jsonstring_equals_null",
+      "input": "json_column.secret = null",
+      "expected_result": "success",
+      "expected_sql": "(parse_json(`json_column`)->'\"secret\"' IS NULL OR parse_json(`json_column`)->'\"secret\"' = parse_json('null'))"
+    },
+    {
+      "name": "jsonstring_not_equals_null",
+      "input": "json_column.secret != null",
+      "expected_result": "success",
+      "expected_sql": "(parse_json(`json_column`)->'\"secret\"' IS NOT NULL AND parse_json(`json_column`)->'\"secret\"' != parse_json('null'))"
+    },
+    {
+      "name": "jsonstring_negated_equals_null",
+      "input": "not json_column.secret = null",
+      "expected_result": "success",
+      "expected_sql": "NOT ((parse_json(`json_column`)->'\"secret\"' IS NULL OR parse_json(`json_column`)->'\"secret\"' = parse_json('null')))"
+    },
+    {
+      "name": "native_json_equals_null",
+      "input": "new_json.secret = null",
+      "expected_result": "success",
+      "expected_sql": "(`new_json`->'\"secret\"' IS NULL OR `new_json`->'\"secret\"' = parse_json('null'))"
+    },
+    {
+      "name": "native_json_not_equals_null",
+      "input": "new_json.secret != null",
+      "expected_result": "success",
+      "expected_sql": "(`new_json`->'\"secret\"' IS NOT NULL AND `new_json`->'\"secret\"' != parse_json('null'))"
+    },
+    {
+      "name": "native_json_nested_equals_null",
+      "input": "new_json.a.b = null",
+      "expected_result": "success",
+      "expected_sql": "(`new_json`->'\"a\"'->'\"b\"' IS NULL OR `new_json`->'\"a\"'->'\"b\"' = parse_json('null'))"
     }
   ]
 }

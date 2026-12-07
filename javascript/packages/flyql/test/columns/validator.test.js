@@ -33,7 +33,8 @@ function makeColumn(name, typeStr) {
 function buildColumnFromDef(d) {
     let children = null
     if (d.children && typeof d.children === 'object') {
-        children = {}
+        // No prototype: a child can have the name `__proto__`.
+        children = Object.create(null)
         for (const [childName, childDef] of Object.entries(d.children)) {
             children[childName] = buildColumnFromDef(childDef)
         }

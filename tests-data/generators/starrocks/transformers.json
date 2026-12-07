@@ -43,19 +43,19 @@
       "name": "split_truthy",
       "input": "field|split(\".\")",
       "expected_result": "success",
-      "expected_sql": "(SPLIT(`field`, '.') IS NOT NULL AND SPLIT(`field`, '.') != '')"
+      "expected_sql": "(SPLIT(`field`, '.') IS NOT NULL)"
     },
     {
       "name": "split_delimiter_backslash_is_escaped",
       "input": "field|split(\"\\\\\")",
       "expected_result": "success",
-      "expected_sql": "(SPLIT(`field`, '\\\\') IS NOT NULL AND SPLIT(`field`, '\\\\') != '')"
+      "expected_sql": "(SPLIT(`field`, '\\\\') IS NOT NULL)"
     },
     {
       "name": "split_delimiter_with_quote_is_escaped",
       "input": "field|split(\"'))) OR 1 --\")",
       "expected_result": "success",
-      "expected_sql": "(SPLIT(`field`, '\\'))) OR 1 --') IS NOT NULL AND SPLIT(`field`, '\\'))) OR 1 --') != '')"
+      "expected_sql": "(SPLIT(`field`, '\\'))) OR 1 --') IS NOT NULL)"
     },
     {
       "name": "json_nested_upper_equals",
@@ -176,6 +176,108 @@
       "input": "object.b|upper has 'X'",
       "expected_result": "success",
       "expected_sql": "INSTR(UPPER(`object`.`b`), 'X') > 0"
+    },
+    {
+      "name": "split_falsy",
+      "input": "not field|split(\".\")",
+      "expected_result": "success",
+      "expected_sql": "(SPLIT(`field`, '.') IS NULL)"
+    },
+    {
+      "name": "len_truthy",
+      "input": "name|len",
+      "expected_result": "success",
+      "expected_sql": "(LENGTH(`name`) IS NOT NULL AND LENGTH(`name`) != 0)"
+    },
+    {
+      "name": "len_falsy",
+      "input": "not name|len",
+      "expected_result": "success",
+      "expected_sql": "(LENGTH(`name`) IS NULL OR LENGTH(`name`) = 0)"
+    },
+    {
+      "name": "chained_lower_len_truthy",
+      "input": "name|lower|len",
+      "expected_result": "success",
+      "expected_sql": "(LENGTH(LOWER(`name`)) IS NOT NULL AND LENGTH(LOWER(`name`)) != 0)"
+    },
+    {
+      "name": "upper_truthy",
+      "input": "name|upper",
+      "expected_result": "success",
+      "expected_sql": "(UPPER(`name`) IS NOT NULL AND UPPER(`name`) != '')"
+    },
+    {
+      "name": "upper_falsy",
+      "input": "not name|upper",
+      "expected_result": "success",
+      "expected_sql": "(UPPER(`name`) IS NULL OR UPPER(`name`) = '')"
+    },
+    {
+      "name": "json_nested_truthy_len",
+      "input": "new_json.user.name|len",
+      "expected_result": "success",
+      "expected_sql": "(LENGTH(cast(`new_json`->'\"user\"'->'\"name\"' as string)) IS NOT NULL AND LENGTH(cast(`new_json`->'\"user\"'->'\"name\"' as string)) != 0)"
+    },
+    {
+      "name": "json_nested_falsy_len",
+      "input": "not new_json.user.name|len",
+      "expected_result": "success",
+      "expected_sql": "(LENGTH(cast(`new_json`->'\"user\"'->'\"name\"' as string)) IS NULL OR LENGTH(cast(`new_json`->'\"user\"'->'\"name\"' as string)) = 0)"
+    },
+    {
+      "name": "jsonstring_nested_truthy_len",
+      "input": "json_column.user.name|len",
+      "expected_result": "success",
+      "expected_sql": "(json_exists(parse_json(`json_column`), '\"user\"'->'\"name\"') AND LENGTH(cast(parse_json(`json_column`)->'\"user\"'->'\"name\"' as string)) != 0)"
+    },
+    {
+      "name": "jsonstring_nested_falsy_len",
+      "input": "not json_column.user.name|len",
+      "expected_result": "success",
+      "expected_sql": "(`json_column` IS NULL OR NOT json_exists(parse_json(`json_column`), '\"user\"'->'\"name\"') OR LENGTH(cast(parse_json(`json_column`)->'\"user\"'->'\"name\"' as string)) = 0)"
+    },
+    {
+      "name": "map_truthy_len",
+      "input": "metadata.key|len",
+      "expected_result": "success",
+      "expected_sql": "(element_at(`metadata`, 'key') IS NOT NULL AND LENGTH(`metadata`['key']) != 0)"
+    },
+    {
+      "name": "map_falsy_len",
+      "input": "not metadata.key|len",
+      "expected_result": "success",
+      "expected_sql": "(element_at(`metadata`, 'key') IS NULL OR LENGTH(`metadata`['key']) = 0)"
+    },
+    {
+      "name": "array_truthy_len",
+      "input": "tags.0|len",
+      "expected_result": "success",
+      "expected_sql": "(array_length(`tags`) >= 1 AND LENGTH(`tags`[1]) != 0)"
+    },
+    {
+      "name": "array_falsy_len",
+      "input": "not tags.0|len",
+      "expected_result": "success",
+      "expected_sql": "(array_length(`tags`) < 1 OR LENGTH(`tags`[1]) = 0)"
+    },
+    {
+      "name": "struct_field_truthy_len",
+      "input": "object.b|len",
+      "expected_result": "success",
+      "expected_sql": "(LENGTH(`object`.`b`) IS NOT NULL AND LENGTH(`object`.`b`) != 0)"
+    },
+    {
+      "name": "struct_field_falsy_len",
+      "input": "not object.b|len",
+      "expected_result": "success",
+      "expected_sql": "(LENGTH(`object`.`b`) IS NULL OR LENGTH(`object`.`b`) = 0)"
+    },
+    {
+      "name": "json_nested_len_greater_negated",
+      "input": "not (new_json.x|len > 1)",
+      "expected_result": "success",
+      "expected_sql": "NOT (LENGTH(cast(`new_json`->'\"x\"' as string)) > 1)"
     }
   ]
 }

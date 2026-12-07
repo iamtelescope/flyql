@@ -47,6 +47,8 @@ The following are considered in-scope:
 
 *Note on input length.* The parsers do work and allocate memory in proportion to the length of the input, and FlyQL sets no maximum length. A service that accepts queries from untrusted users should limit the length of the query text and of the column list before it calls a parser.
 
+*Note on query complexity.* The query parser has two limits, so that the recursive functions that read the tree (SQL generation, `diagnose`, parameter binding, matching) cannot use all of the stack: a maximum of 128 levels of parentheses (`max_depth` / `maxDepth` / `MaxDepth`, errno 78) and a maximum of 512 conditions in one query (`max_conditions` / `maxConditions` / `MaxConditions`, errno 79). A host can set each limit on a `Parser` instance; zero or less removes the limit. Do not remove a limit for input from untrusted users. A tree that the host builds in code does not go through the parser and has no such limit.
+
 Out of scope:
 
 - Bugs in third-party dependencies (report these upstream, but let us know if they affect FlyQL)

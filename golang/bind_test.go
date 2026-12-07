@@ -1,6 +1,7 @@
 package flyql
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/iamtelescope/flyql/golang/v2/literal"
@@ -146,5 +147,116 @@ func TestBindNilValue(t *testing.T) {
 	}
 	if firstExpression(res.Root).ValueType != literal.Null {
 		t.Errorf("type = %v, want Null", firstExpression(res.Root).ValueType)
+	}
+}
+
+// A Duration goes into SQL as text, so its value must be in a small range and
+// its unit one of the known units. See the security audit of 2026-12-06 (F02).
+func TestValidateDuration(t *testing.T) {
+	bad := []Duration{
+		{Value: 1_000_000_000, Unit: "s"},
+		{Value: -1_000_000_000, Unit: "s"},
+		{Value: 5, Unit: "x"},
+		{Value: 5, Unit: "SECOND) OR TRUE --"},
+		{Value: 5, Unit: ""},
+		// More than 999,999,999 seconds (security audit recheck of 2026-12-07, F10).
+		{Value: 999_999_999, Unit: "w"},
+		{Value: 1654, Unit: "w"},
+		{Value: -1654, Unit: "w"},
+		{Value: 11575, Unit: "d"},
+	}
+	for _, d := range bad {
+		if err := ValidateDuration(d); err == nil {
+			t.Errorf("ValidateDuration(%+v) = nil, want error", d)
+		}
+	}
+	good := []Duration{{Value: 999_999_999, Unit: "s"}, {Value: 1653, Unit: "w"}, {Value: -5, Unit: "m"}, {Value: 0, Unit: "s"}}
+	for _, d := range good {
+		if err := ValidateDuration(d); err != nil {
+			t.Errorf("ValidateDuration(%+v) = %v, want nil", d, err)
+		}
+	}
+}
+
+func TestBindRejectsUnsafeDuration(t *testing.T) {
+	values := []any{
+		"1000000000s", "-1000000000s", " 5s", "1_0s", "+5s", "5.0s", "\u0665s", "s",
+		Duration{Value: 1_000_000_000, Unit: "s"},
+		Duration{Value: 5, Unit: "x"},
+		// More than 999,999,999 seconds.
+		"1654w", "-1654w", "11575d", "277778h", "16666667m", "999999999w",
+		Duration{Value: 1654, Unit: "w"},
+	}
+	for _, value := range values {
+		res, err := Parse("created=ago($d)")
+		if err != nil {
+			t.Fatalf("parse: %v", err)
+		}
+		if err := BindParams(res.Root, map[string]any{"d": value}); err == nil {
+			t.Errorf("BindParams with %#v = nil, want error", value)
+		}
+	}
+}
+
+func TestBindAcceptsDurationStringAtTheLimit(t *testing.T) {
+	cases := map[string]int64{"999999999s": 999999999, "-5m": -5}
+	for text, want := range cases {
+		res, err := Parse("created=ago($d)")
+		if err != nil {
+			t.Fatalf("parse: %v", err)
+		}
+		if err := BindParams(res.Root, map[string]any{"d": text}); err != nil {
+			t.Fatalf("bind %q: %v", text, err)
+		}
+		fc := firstExpression(res.Root).Value.(*FunctionCall)
+		if got := fc.DurationArgs[0].Value; got != want {
+			t.Errorf("bind %q value = %d, want %d", text, got, want)
+		}
+	}
+}
+
+// The limit of 999,999,999 seconds also applies to the total of the
+// durations of one ago() call. See the security audit recheck of 2026-12-07
+// (F10).
+func TestValidateDurations(t *testing.T) {
+	good := [][]Duration{
+		nil,
+		{{Value: 999_999_999, Unit: "s"}},
+		{{Value: 1653, Unit: "w"}, {Value: 3, Unit: "d"}, {Value: 1, Unit: "h"}, {Value: 46, Unit: "m"}, {Value: 39, Unit: "s"}},
+	}
+	for _, durations := range good {
+		if err := ValidateDurations(durations); err != nil {
+			t.Errorf("ValidateDurations(%+v) = %v, want nil", durations, err)
+		}
+	}
+	bad := [][]Duration{
+		{{Value: 1653, Unit: "w"}, {Value: 4, Unit: "d"}},
+		{{Value: 1653, Unit: "w"}, {Value: -4, Unit: "d"}},
+		{{Value: 999_999_999, Unit: "s"}, {Value: 1, Unit: "s"}},
+		{{Value: 1, Unit: "s"}, {Value: 5, Unit: "x"}},
+	}
+	for _, durations := range bad {
+		if err := ValidateDurations(durations); err == nil {
+			t.Errorf("ValidateDurations(%+v) = nil, want error", durations)
+		}
+	}
+}
+
+func TestBindChecksTheTotalOfDurations(t *testing.T) {
+	res, err := Parse("created=ago($a, $b)")
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if err := BindParams(res.Root, map[string]any{"a": "1653w", "b": "3d"}); err != nil {
+		t.Fatalf("bind at the limit: %v", err)
+	}
+
+	res, err = Parse("created=ago($a, $b)")
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	err = BindParams(res.Root, map[string]any{"a": "1653w", "b": "4d"})
+	if err == nil || !strings.Contains(err.Error(), "too large") {
+		t.Fatalf("bind above the limit = %v, want a duration error", err)
 	}
 }

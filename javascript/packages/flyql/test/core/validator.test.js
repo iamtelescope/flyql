@@ -53,8 +53,20 @@ function parseAst(query) {
     return p.root
 }
 
+function columnFromSpec(c) {
+    const col = makeColumn(c.name, c.type, { values: c.values || [] })
+    if (c.children && typeof c.children === 'object') {
+        // No prototype: a child can have the name `__proto__`.
+        col.children = Object.create(null)
+        for (const [childName, childSpec] of Object.entries(c.children)) {
+            col.children[childName] = columnFromSpec(childSpec)
+        }
+    }
+    return col
+}
+
 function columnsFromSpec(colSpecs) {
-    return colSpecs.map((c) => makeColumn(c.name, c.type, { values: c.values || [] }))
+    return colSpecs.map(columnFromSpec)
 }
 
 // ---------------------------------------------------------------------------

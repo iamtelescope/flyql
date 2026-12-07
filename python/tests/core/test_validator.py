@@ -88,9 +88,17 @@ def _parse_ast(query: str) -> Node:
 
 
 def _columns_from_spec(col_specs: list) -> list[Column]:
-    return [
-        make_column(c["name"], c["type"], values=c.get("values")) for c in col_specs
-    ]
+    return [_column_from_spec(c) for c in col_specs]
+
+
+def _column_from_spec(spec: dict) -> Column:
+    col = make_column(spec["name"], spec["type"], values=spec.get("values"))
+    children = spec.get("children")
+    if isinstance(children, dict):
+        col.children = {
+            name: _column_from_spec(child) for name, child in children.items()
+        }
+    return col
 
 
 # ---------------------------------------------------------------------------

@@ -1,12 +1,21 @@
 import { Operator, BoolOperator, VALID_KEY_VALUE_OPERATORS, VALID_BOOL_OPERATORS } from '../../core/constants.js'
 import { Type } from '../../flyql_type.js'
 import { LiteralKind } from '../../literal/literal_kind.js'
-import { FunctionCall, Parameter } from '../../core/expression.js'
+import { FunctionCall, Parameter, validateDurations } from '../../core/expression.js'
 import { FlyqlError } from '../../core/exceptions.js'
 import { parseKey } from '../../core/key.js'
 import { parse as parseColumns } from '../../columns/index.js'
 import { validateOperation, validateInListTypes } from './helpers.js'
-import { applyTransformerSQL, validateTransformerChain } from '../transformerHelpers.js'
+import {
+    applyTransformerSQL,
+    falsySQL,
+    falsyValueSQL,
+    getTransformerInputType,
+    getTransformerOutputType,
+    truthySQL,
+    truthyValueSQL,
+    validateTransformerChain,
+} from '../transformerHelpers.js'
 import { wrapChild } from '../paren.js'
 import { parseArrayIndex, parseCanonicalIndex } from '../arrayIndex.js'
 import {
@@ -26,7 +35,8 @@ export { Column, newColumn, normalizePostgreSQLType }
 
 /** Bridge dialect Columns to canonical flyql.ColumnSchema. Tech Decision #13. */
 export function toFlyQLSchema(cols) {
-    const m = {}
+    // No prototype: a column can have the name `__proto__`.
+    const m = Object.create(null)
     for (const c of cols) {
         if (c == null) continue
         if (hasChildren(c)) {
@@ -147,6 +157,8 @@ function functionCallToSQL(fc, tz) {
                 throw new Error('ago() requires at least one duration argument')
             }
             const intervals = []
+            // The objects can change after their construction.
+            validateDurations(fc.durationArgs)
             for (const dur of fc.durationArgs) {
                 let value = dur.value
                 let unit = dur.unit
@@ -421,6 +433,26 @@ function expressionToSQLSimple(expr, columns, registry = null, options = {}) {
 
 const _LIKE_OPS_PG = new Set([Operator.LIKE, Operator.NOT_LIKE, Operator.ILIKE, Operator.NOT_ILIKE])
 
+const JSONB_TYPE_OF_INPUT = {
+    [Type.String]: 'string',
+    [Type.Int]: 'number',
+    [Type.Float]: 'number',
+    [Type.Bool]: 'boolean',
+}
+
+function isNullComparison(expr) {
+    return (
+        expr.valueType === LiteralKind.NULL &&
+        (expr.operator === Operator.EQUALS || expr.operator === Operator.NOT_EQUALS)
+    )
+}
+
+// Returns the null test for a nested value. PostgreSQL gives NULL for a
+// missing key, for an index after the end and for a JSON null.
+function nullTestSQL(expr, leafExpr) {
+    return expr.operator === Operator.EQUALS ? `${leafExpr} IS NULL` : `${leafExpr} IS NOT NULL`
+}
+
 function expressionToSQLSegmented(expr, columns) {
     const columnName = expr.key.segments[0]
     const column = getColumn(columns, columnName)
@@ -462,6 +494,10 @@ function expressionToSQLSegmented(expr, columns) {
             return `${pathExpr} ${expr.operator} ${rhsRef}`
         }
 
+        if (isNullComparison(expr)) {
+            return nullTestSQL(expr, pathExpr)
+        }
+
         const value = escapeValue(expr.value)
 
         switch (true) {
@@ -469,6 +505,17 @@ function expressionToSQLSegmented(expr, columns) {
                 return `${pathExpr} ~ ${value}`
             case expr.operator === Operator.NOT_REGEX:
                 return `${pathExpr} !~ ${value}`
+            case Boolean(hasTransformers): {
+                // The transformer reads the JSON value, so the type guard is
+                // for the input of the first transformer and not for the type
+                // of the right-hand value. The transformed expression has the
+                // output type of the transformer and needs no cast.
+                const comparison = `${pathExpr} ${expr.operator} ${value}`
+                const jsonbType = JSONB_TYPE_OF_INPUT[getTransformerInputType(expr.key.transformers)]
+                if (!jsonbType) return comparison
+                const jsonbRaw = buildJSONBPathRaw(castIdentifier, jsonPath, jsonPathQuoted)
+                return `(jsonb_typeof(${jsonbRaw}) = '${jsonbType}' AND ${comparison})`
+            }
             case typeof expr.value === 'number' || typeof expr.value === 'bigint': {
                 const jsonbRaw = buildJSONBPathRaw(castIdentifier, jsonPath, jsonPathQuoted)
                 return `(jsonb_typeof(${jsonbRaw}) = 'number' AND (${pathExpr})::numeric ${expr.operator} ${value})`
@@ -497,6 +544,9 @@ function expressionToSQLSegmented(expr, columns) {
             accessExpr = applyTransformerSQL(accessExpr, expr.key.transformers, 'postgresql')
         }
 
+        if (isNullComparison(expr)) {
+            return nullTestSQL(expr, accessExpr)
+        }
         switch (expr.operator) {
             case Operator.REGEX:
                 return `${accessExpr} ~ ${value}`
@@ -522,6 +572,9 @@ function expressionToSQLSegmented(expr, columns) {
             accessExpr = applyTransformerSQL(accessExpr, expr.key.transformers, 'postgresql')
         }
 
+        if (isNullComparison(expr)) {
+            return nullTestSQL(expr, accessExpr)
+        }
         switch (expr.operator) {
             case Operator.REGEX:
                 return `${accessExpr} ~ ${value}`
@@ -662,7 +715,7 @@ function truthyExpressionToSQL(expr, columns) {
             if (hasTransformers) {
                 pathExpr = applyTransformerSQL(pathExpr, expr.key.transformers, 'postgresql')
             }
-            return `(${pathExpr} IS NOT NULL AND ${pathExpr} != '')`
+            return truthySQL(pathExpr, getTransformerOutputType(expr.key.transformers))
         } else if (column.flyqlType() === Type.Map) {
             const mapKey = expr.key.segments.slice(1).join('.')
             const escapedMapKey = escapeParam(mapKey)
@@ -670,7 +723,7 @@ function truthyExpressionToSQL(expr, columns) {
             if (hasTransformers) {
                 leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'postgresql')
             }
-            return `(${identifier} ? ${escapedMapKey} AND ${leafExpr} != '')`
+            return `(${identifier} ? ${escapedMapKey} AND ${truthyValueSQL(leafExpr, getTransformerOutputType(expr.key.transformers))})`
         } else if (column.flyqlType() === Type.Array) {
             const arrayIndexStr = expr.key.segments.slice(1).join('.')
             const arrayIndex = parseArrayIndex(arrayIndexStr)
@@ -682,7 +735,7 @@ function truthyExpressionToSQL(expr, columns) {
             if (hasTransformers) {
                 leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'postgresql')
             }
-            return `(array_length(${identifier}, 1) >= ${pgIndex} AND ${leafExpr} != '')`
+            return `(array_length(${identifier}, 1) >= ${pgIndex} AND ${truthyValueSQL(leafExpr, getTransformerOutputType(expr.key.transformers))})`
         } else {
             throw new Error('path search for unsupported column type')
         }
@@ -690,7 +743,8 @@ function truthyExpressionToSQL(expr, columns) {
 
     if (hasTransformers) {
         const colRef = applyTransformerSQL(identifier, expr.key.transformers, 'postgresql')
-        return `(${colRef} IS NOT NULL AND ${colRef} != '')`
+        // The transformer chain sets the type of the value.
+        return truthySQL(colRef, getTransformerOutputType(expr.key.transformers))
     }
 
     if (column.flyqlType() === Type.JSONString) {
@@ -739,7 +793,7 @@ function falsyExpressionToSQL(sourceExpr, columns) {
             if (hasTransformers) {
                 pathExpr = applyTransformerSQL(pathExpr, expr.key.transformers, 'postgresql')
             }
-            return `(${pathExpr} IS NULL OR ${pathExpr} = '')`
+            return falsySQL(pathExpr, getTransformerOutputType(expr.key.transformers))
         } else if (column.flyqlType() === Type.Map) {
             const mapKey = expr.key.segments.slice(1).join('.')
             const escapedMapKey = escapeParam(mapKey)
@@ -747,7 +801,7 @@ function falsyExpressionToSQL(sourceExpr, columns) {
             if (hasTransformers) {
                 leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'postgresql')
             }
-            return `(NOT (${identifier} ? ${escapedMapKey}) OR ${leafExpr} = '')`
+            return `(NOT (${identifier} ? ${escapedMapKey}) OR ${falsyValueSQL(leafExpr, getTransformerOutputType(expr.key.transformers))})`
         } else if (column.flyqlType() === Type.Array) {
             const arrayIndexStr = expr.key.segments.slice(1).join('.')
             const arrayIndex = parseArrayIndex(arrayIndexStr)
@@ -759,7 +813,7 @@ function falsyExpressionToSQL(sourceExpr, columns) {
             if (hasTransformers) {
                 leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'postgresql')
             }
-            return `(array_length(${identifier}, 1) < ${pgIndex} OR ${leafExpr} = '')`
+            return `(array_length(${identifier}, 1) < ${pgIndex} OR ${falsyValueSQL(leafExpr, getTransformerOutputType(expr.key.transformers))})`
         } else {
             throw new Error('path search for unsupported column type')
         }
@@ -767,7 +821,7 @@ function falsyExpressionToSQL(sourceExpr, columns) {
 
     if (hasTransformers) {
         const colRef = applyTransformerSQL(identifier, expr.key.transformers, 'postgresql')
-        return `(${colRef} IS NULL OR ${colRef} = '')`
+        return falsySQL(colRef, getTransformerOutputType(expr.key.transformers))
     }
 
     if (column.flyqlType() === Type.JSONString) {

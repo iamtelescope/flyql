@@ -216,6 +216,12 @@
           "message": "maximum nesting depth exceeded",
           "description": "",
           "dynamic_message": true
+        },
+        "79": {
+          "name": "ERR_MAX_CONDITIONS_EXCEEDED",
+          "message": "maximum number of conditions exceeded",
+          "description": "",
+          "dynamic_message": true
         }
       }
     },

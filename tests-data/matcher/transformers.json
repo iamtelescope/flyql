@@ -68,6 +68,78 @@
       "query": "host|split(\".\")",
       "data": {"host": "192.168.1.1"},
       "expected": true
+    },
+    {
+      "name": "missing_value_len_truthy",
+      "query": "field|len",
+      "data": {},
+      "expected": false
+    },
+    {
+      "name": "missing_value_len_not_truthy",
+      "query": "not field|len",
+      "data": {},
+      "expected": true
+    },
+    {
+      "name": "null_value_len_truthy",
+      "query": "field|len",
+      "data": {"field": null},
+      "expected": false
+    },
+    {
+      "name": "missing_nested_value_len_truthy",
+      "query": "data.x|len",
+      "data": {"data": {}},
+      "expected": false
+    },
+    {
+      "name": "missing_nested_value_len_comparison",
+      "query": "data.x|len > 1",
+      "data": {"data": {}},
+      "expected": false
+    },
+    {
+      "name": "missing_value_upper_is_not_text",
+      "query": "field|upper = 'NONE' or field|upper = 'NULL' or field|upper = '<NIL>' or field|upper = 'UNDEFINED'",
+      "data": {},
+      "expected": false
+    },
+    {
+      "name": "missing_value_lower_is_not_text",
+      "query": "field|lower = 'none' or field|lower = 'null' or field|lower = '<nil>' or field|lower = 'undefined'",
+      "data": {},
+      "expected": false
+    },
+    {
+      "name": "missing_value_upper_equals_null",
+      "query": "field|upper = null",
+      "data": {},
+      "expected": true
+    },
+    {
+      "name": "missing_value_split_truthy",
+      "query": "host|split(\".\")",
+      "data": {},
+      "expected": false
+    },
+    {
+      "name": "missing_value_split_has",
+      "query": "host|split(\".\") has 'none'",
+      "data": {},
+      "expected": false
+    },
+    {
+      "name": "missing_value_chained_lower_len",
+      "query": "field|lower|len = 4",
+      "data": {},
+      "expected": false
+    },
+    {
+      "name": "present_nested_value_len_comparison",
+      "query": "data.x|len > 1",
+      "data": {"data": {"x": "public"}},
+      "expected": true
     }
   ]
 }

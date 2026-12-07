@@ -21,7 +21,7 @@ Every transformer implements 7 members:
 | `sql(dialect, columnRef, args)` | string | Generate dialect-specific SQL wrapping the column reference |
 | `apply(value, args)` | any | Transform a runtime value in-memory |
 
-The `sql()` method receives the SQL dialect name (`"clickhouse"`, `"postgresql"`, `"starrocks"`), a column reference string, and the parsed argument list. It returns a SQL expression wrapping that reference. The `apply()` method receives a runtime value and the argument list, and returns the transformed value.
+The `sql()` method receives the SQL dialect name (`"clickhouse"`, `"postgresql"`, `"starrocks"`), a column reference string, and the parsed argument list. It returns a SQL expression wrapping that reference. The `apply()` method receives a runtime value and the argument list, and returns the transformed value. The in-memory matcher does not call `apply()` for a null or missing value: the result is null, as in SQL.
 
 ### ArgSpec
 

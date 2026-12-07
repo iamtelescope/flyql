@@ -224,7 +224,8 @@ export function toFlyQLColumn(column) {
             displayName: column.displayName,
         })
     }
-    const children = {}
+    // No prototype: a child can have the name `__proto__`.
+    const children = Object.create(null)
     for (const child of column.children) {
         if (child != null) {
             children[child.matchName] = toFlyQLColumn(child)

@@ -116,6 +116,8 @@ Capitalized variants (`Null`, `NULL`) are treated as column references, not null
 
 **SQL generation:** <FlyqlCode code={`field = null`} inline /> emits `field IS NULL`, <FlyqlCode code={`field != null`} inline /> emits `field IS NOT NULL` (all dialects).
 
+**Nested values:** for a nested key (a JSON path, a map key, an array index, a struct field), <FlyqlCode code={`data.x = null`} inline /> is true when the value is null and when it is missing. <FlyqlCode code={`data.x != null`} inline /> is true only when the value is present and not null. The generators emit a null test for the dialect and the column type, for example `"data"->>'x' IS NULL` in PostgreSQL, and the in-memory matcher gives the same result.
+
 ### Column Reference
 
 Any unquoted value that is not a number, boolean, null, or temporal function is treated as a **column reference** — a pointer to another column for column-to-column comparisons:
@@ -188,7 +190,9 @@ Use <FlyqlToken type="operator">not</FlyqlToken> to check for falsy values:
 <FlyqlCode code={`not archived`} />
 <FlyqlCode code={`active and not debug`} />
 
-Truthy/falsy checks are distinct from null comparisons: <FlyqlCode code={`not field`} inline /> matches when the field is null, empty, or zero. <FlyqlCode code={`field = null`} inline /> matches only when the field is specifically null.
+Truthy/falsy checks are distinct from null comparisons: <FlyqlCode code={`not field`} inline /> matches when the field is null, empty, or zero. <FlyqlCode code={`field = null`} inline /> matches only when the field is specifically null (for a nested key, null or missing).
+
+For a key with [transformers](/syntax/transformers/), the check applies to the result of the last transformer: <FlyqlCode code={`message|len`} inline /> is truthy when the length is not zero.
 
 ## Whitespace
 
@@ -255,6 +259,10 @@ Rejected at parse time:
 - `ago(1h1h)` — repeated unit
 - `ago(3h1w)` — larger unit after smaller
 - `ago(1H)` — unit letters must be lowercase
+- `ago(1000000000s)` — a number above 999,999,999
+- `ago(1654w)` — a total of more than 999,999,999 seconds
+
+A duration can be 999,999,999 seconds at most (approximately 31 years). The limit applies to the total of all units of one `ago()` call. It also applies to durations that are bound as [parameters](/syntax/parameters/). With this limit, the result is in the date range of ClickHouse, PostgreSQL and StarRocks.
 
 :::note[Why no month/year?]
 Month and year units are intentionally **not** supported: their length varies (28–31 days, 365/366 days), so the same literal would mean different numbers of seconds depending on context. Calendar-relative time windows are expressed via [`startOf('month')`](#startofunit) instead.

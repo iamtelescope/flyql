@@ -53,6 +53,7 @@ export const ERR_EMPTY_PARAMETER_NAME = 74
 export const ERR_INVALID_PARAMETER_NAME = 75
 export const ERR_PARAMETER_ZERO_INDEX = 76
 export const ERR_MAX_DEPTH_EXCEEDED = 78
+export const ERR_MAX_CONDITIONS_EXCEEDED = 79
 
 export const CORE_PARSER_MESSAGES = Object.freeze({
     [ERR_INVALID_CHAR_INITIAL]: 'invalid character',
@@ -93,6 +94,7 @@ export const CORE_PARSER_MESSAGES = Object.freeze({
     [ERR_INVALID_PARAMETER_NAME]: 'invalid parameter name',
     [ERR_PARAMETER_ZERO_INDEX]: 'positional parameters are 1-indexed',
     [ERR_MAX_DEPTH_EXCEEDED]: 'maximum nesting depth exceeded',
+    [ERR_MAX_CONDITIONS_EXCEEDED]: 'maximum number of conditions exceeded',
 })
 
 export const CORE_PARSER_REGISTRY = Object.freeze({
@@ -335,6 +337,13 @@ export const CORE_PARSER_REGISTRY = Object.freeze({
         ERR_MAX_DEPTH_EXCEEDED,
         'ERR_MAX_DEPTH_EXCEEDED',
         'maximum nesting depth exceeded',
+        '',
+        true,
+    ),
+    [ERR_MAX_CONDITIONS_EXCEEDED]: new ErrorEntry(
+        ERR_MAX_CONDITIONS_EXCEEDED,
+        'ERR_MAX_CONDITIONS_EXCEEDED',
+        'maximum number of conditions exceeded',
         '',
         true,
     ),

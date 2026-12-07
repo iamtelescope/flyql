@@ -39,6 +39,8 @@ def _resolve_input(entry: Dict[str, Any]) -> str:
     if c["type"] == "nested_parens":
         depth = c["depth"]
         return "(" * depth + "a=1" + ")" * depth
+    if c["type"] == "flat_conditions":
+        return c["separator"].join(["a=1"] * c["count"])
     raise AssertionError(f"unknown input_construction type: {c['type']!r}")
 
 

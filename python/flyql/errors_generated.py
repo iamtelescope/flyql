@@ -57,6 +57,7 @@ ERR_EMPTY_PARAMETER_NAME = 74
 ERR_INVALID_PARAMETER_NAME = 75
 ERR_PARAMETER_ZERO_INDEX = 76
 ERR_MAX_DEPTH_EXCEEDED = 78
+ERR_MAX_CONDITIONS_EXCEEDED = 79
 
 CORE_PARSER_MESSAGES: dict[int, str] = {
     ERR_INVALID_CHAR_INITIAL: "invalid character",
@@ -97,6 +98,7 @@ CORE_PARSER_MESSAGES: dict[int, str] = {
     ERR_INVALID_PARAMETER_NAME: "invalid parameter name",
     ERR_PARAMETER_ZERO_INDEX: "positional parameters are 1-indexed",
     ERR_MAX_DEPTH_EXCEEDED: "maximum nesting depth exceeded",
+    ERR_MAX_CONDITIONS_EXCEEDED: "maximum number of conditions exceeded",
 }
 
 CORE_PARSER_REGISTRY: dict[int, ErrorEntry] = {
@@ -363,6 +365,13 @@ CORE_PARSER_REGISTRY: dict[int, ErrorEntry] = {
         code=ERR_MAX_DEPTH_EXCEEDED,
         name="ERR_MAX_DEPTH_EXCEEDED",
         message="maximum nesting depth exceeded",
+        description="",
+        dynamic_message=True,
+    ),
+    ERR_MAX_CONDITIONS_EXCEEDED: ErrorEntry(
+        code=ERR_MAX_CONDITIONS_EXCEEDED,
+        name="ERR_MAX_CONDITIONS_EXCEEDED",
+        message="maximum number of conditions exceeded",
         description="",
         dynamic_message=True,
     ),

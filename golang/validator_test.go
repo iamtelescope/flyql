@@ -139,6 +139,21 @@ type validatorFixtureColumn struct {
 	Name   string   `json:"name"`
 	Type   string   `json:"type"`
 	Values []string `json:"values,omitempty"`
+	// Children is the map of nested columns, by name.
+	Children map[string]validatorFixtureColumn `json:"children,omitempty"`
+}
+
+func (c validatorFixtureColumn) build() Column {
+	col := makeColumn(c.Name, c.Type)
+	col.Values = c.Values
+	if len(c.Children) > 0 {
+		col.Children = make(map[string]*Column, len(c.Children))
+		for name, def := range c.Children {
+			child := def.build()
+			col.Children[name] = &child
+		}
+	}
+	return col
 }
 
 type validatorExpectedDiag struct {
@@ -205,9 +220,7 @@ func TestValidatorShared(t *testing.T) {
 		t.Run(tc.Name, func(t *testing.T) {
 			var cols []Column
 			for _, c := range tc.Columns {
-				col := makeColumn(c.Name, c.Type)
-				col.Values = c.Values
-				cols = append(cols, col)
+				cols = append(cols, c.build())
 			}
 
 			var registry *transformers.TransformerRegistry

@@ -1,6 +1,7 @@
 import { LiteralKind } from '../literal/literal_kind.js'
 import { Type, typePermitsUnknownChildren } from '../flyql_type.js'
 import { Range } from './range.js'
+import { ownValue } from './column.js'
 import { Operator } from './constants.js'
 import { defaultRegistry } from '../transformers/registry.js'
 
@@ -141,7 +142,7 @@ export function _walkAndCheckPermissive(schema, segments) {
         if (col.children == null) {
             return { resolved: false, parentPermissive: typePermitsUnknownChildren(col.type) }
         }
-        const child = col.children[segments[i].toLowerCase()] || null
+        const child = ownValue(col.children, segments[i].toLowerCase()) || null
         if (child == null) {
             return { resolved: false, parentPermissive: typePermitsUnknownChildren(col.type) }
         }
@@ -198,7 +199,7 @@ function _diagnoseExpression(expression, schema, registry) {
                 col = null
                 break
             }
-            const child = col.children[seg.toLowerCase()] || null
+            const child = ownValue(col.children, seg.toLowerCase()) || null
             if (child == null) {
                 if (typePermitsUnknownChildren(col.type)) {
                     col = null

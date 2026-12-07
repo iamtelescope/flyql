@@ -1,4 +1,12 @@
 import { parseKey } from '../core/key.js'
+import { parseArrayIndex } from '../core/arrayIndex.js'
+
+// A key from the query must find only the data of the record. A plain
+// object also answers for `constructor`, `toString` and the other names of
+// Object.prototype, and such a function is a truthy value.
+function hasOwn(object, key) {
+    return Object.prototype.hasOwnProperty.call(object, key)
+}
 
 function isProbablyJSONString(value) {
     if (typeof value !== 'string') return false
@@ -12,11 +20,13 @@ function extractPath(value, path) {
     for (const key of path) {
         if (current === null || current === undefined || typeof current !== 'object') return null
         if (Array.isArray(current)) {
-            const idx = parseInt(key, 10)
-            if (isNaN(idx) || idx < 0 || idx >= current.length) return null
+            // The same strict index rule as in the SQL generators: `1junk`
+            // and `0x1` are not indexes.
+            const idx = parseArrayIndex(key)
+            if (isNaN(idx) || idx >= current.length) return null
             current = current[idx]
         } else {
-            if (!(key in current)) return null
+            if (!hasOwn(current, key)) return null
             current = current[key]
         }
     }
@@ -33,6 +43,7 @@ export class Record {
         const rootKey = key.segments[0]
         const path = key.segments.slice(1)
 
+        if (this.data == null || !hasOwn(this.data, rootKey)) return null
         const value = this.data[rootKey]
         if (value === undefined) return null
 

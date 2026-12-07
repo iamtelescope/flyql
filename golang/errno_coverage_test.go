@@ -15,8 +15,10 @@ type errnoCoverageExpected struct {
 }
 
 type errnoCoverageInputConstruction struct {
-	Type  string `json:"type"`
-	Depth int    `json:"depth,omitempty"`
+	Type      string `json:"type"`
+	Depth     int    `json:"depth,omitempty"`
+	Count     int    `json:"count,omitempty"`
+	Separator string `json:"separator,omitempty"`
 }
 
 type errnoCoverageTest struct {
@@ -56,6 +58,8 @@ func resolveCoverageInput(t *testing.T, entry errnoCoverageTest) string {
 	switch c.Type {
 	case "nested_parens":
 		return strings.Repeat("(", c.Depth) + "a=1" + strings.Repeat(")", c.Depth)
+	case "flat_conditions":
+		return strings.TrimSuffix(strings.Repeat("a=1"+c.Separator, c.Count), c.Separator)
 	default:
 		t.Fatalf("unknown input_construction type %q for %q", c.Type, entry.Name)
 		return ""

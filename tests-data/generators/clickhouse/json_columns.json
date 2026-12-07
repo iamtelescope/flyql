@@ -264,6 +264,48 @@
       "input": "new_json.region!~'eu.*'",
       "expected_result": "success",
       "expected_sql": "(new_json.`region` IS NOT NULL AND NOT match(toString(new_json.`region`), 'eu.*'))"
+    },
+    {
+      "name": "jsonstring_equals_null",
+      "input": "json_column.secret = null",
+      "expected_result": "success",
+      "expected_sql": "(NOT JSONHas(json_column, 'secret') OR JSONType(json_column, 'secret') = 'Null')"
+    },
+    {
+      "name": "jsonstring_not_equals_null",
+      "input": "json_column.secret != null",
+      "expected_result": "success",
+      "expected_sql": "(JSONHas(json_column, 'secret') AND JSONType(json_column, 'secret') != 'Null')"
+    },
+    {
+      "name": "jsonstring_negated_equals_null",
+      "input": "not json_column.secret = null",
+      "expected_result": "success",
+      "expected_sql": "NOT ((NOT JSONHas(json_column, 'secret') OR JSONType(json_column, 'secret') = 'Null'))"
+    },
+    {
+      "name": "jsonstring_nested_equals_null",
+      "input": "json_column.a.b = null",
+      "expected_result": "success",
+      "expected_sql": "(NOT JSONHas(json_column, 'a', 'b') OR JSONType(json_column, 'a', 'b') = 'Null')"
+    },
+    {
+      "name": "native_json_equals_null",
+      "input": "new_json.secret = null",
+      "expected_result": "success",
+      "expected_sql": "new_json.`secret` IS NULL"
+    },
+    {
+      "name": "native_json_not_equals_null",
+      "input": "new_json.secret != null",
+      "expected_result": "success",
+      "expected_sql": "new_json.`secret` IS NOT NULL"
+    },
+    {
+      "name": "native_json_negated_nested_equals_null",
+      "input": "not new_json.user.name = null",
+      "expected_result": "success",
+      "expected_sql": "NOT (new_json.`user`.`name` IS NULL)"
     }
   ]
 }

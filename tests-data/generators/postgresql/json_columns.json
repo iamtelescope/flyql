@@ -362,6 +362,42 @@
       "input": "jsonb_column.user.active=true",
       "expected_result": "success",
       "expected_sql": "(jsonb_typeof(\"jsonb_column\"->'user'->'active') = 'boolean' AND (\"jsonb_column\"->'user'->>'active')::boolean = true)"
+    },
+    {
+      "name": "jsonb_equals_null",
+      "input": "jsonb_column.secret = null",
+      "expected_result": "success",
+      "expected_sql": "\"jsonb_column\"->>'secret' IS NULL"
+    },
+    {
+      "name": "jsonb_not_equals_null",
+      "input": "jsonb_column.secret != null",
+      "expected_result": "success",
+      "expected_sql": "\"jsonb_column\"->>'secret' IS NOT NULL"
+    },
+    {
+      "name": "jsonb_negated_equals_null",
+      "input": "not jsonb_column.secret = null",
+      "expected_result": "success",
+      "expected_sql": "NOT (\"jsonb_column\"->>'secret' IS NULL)"
+    },
+    {
+      "name": "jsonb_nested_equals_null",
+      "input": "jsonb_column.a.b = null",
+      "expected_result": "success",
+      "expected_sql": "\"jsonb_column\"->'a'->>'b' IS NULL"
+    },
+    {
+      "name": "jsonstring_equals_null",
+      "input": "json_meta.secret = null",
+      "expected_result": "success",
+      "expected_sql": "(\"json_meta\"::jsonb)->>'secret' IS NULL"
+    },
+    {
+      "name": "jsonstring_not_equals_null",
+      "input": "json_meta.secret != null",
+      "expected_result": "success",
+      "expected_sql": "(\"json_meta\"::jsonb)->>'secret' IS NOT NULL"
     }
   ]
 }

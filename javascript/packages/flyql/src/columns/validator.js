@@ -14,6 +14,7 @@ import {
     _walkAndCheckPermissive,
 } from '../core/validator.js'
 import { Range } from '../core/range.js'
+import { ownValue } from '../core/column.js'
 import { Type, typePermitsUnknownChildren } from '../flyql_type.js'
 import { defaultRegistry } from '../transformers/registry.js'
 import { defaultRegistry as defaultRendererRegistry } from '../renderers/registry.js'
@@ -285,7 +286,7 @@ function _findFailingSegment(col, schema, segments) {
         if (i === 0) {
             current = schema.get(segments[i])
         } else if (current != null && current.children != null) {
-            current = current.children[segments[i].toLowerCase()] || null
+            current = ownValue(current.children, segments[i].toLowerCase()) || null
         } else {
             current = null
         }

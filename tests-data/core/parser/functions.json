@@ -731,6 +731,74 @@
         "errno": 73,
         "message_contains": "accepts at most one argument"
       }
+    },
+    {
+      "name": "ago_total_at_limit_seconds",
+      "input": "timestamp>ago(999999999s)",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "expression": {
+          "key": "timestamp",
+          "operator": ">",
+          "value": {
+            "name": "ago",
+            "duration_args": [
+              {
+                "value": 999999999,
+                "unit": "s"
+              }
+            ],
+            "unit": "",
+            "timezone": ""
+          },
+          "value_type": "function"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "ago_total_at_limit_of_five_units",
+      "input": "timestamp>ago(1653w3d1h46m39s)",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "expression": {
+          "key": "timestamp",
+          "operator": ">",
+          "value": {
+            "name": "ago",
+            "duration_args": [
+              {
+                "value": 1653,
+                "unit": "w"
+              },
+              {
+                "value": 3,
+                "unit": "d"
+              },
+              {
+                "value": 1,
+                "unit": "h"
+              },
+              {
+                "value": 46,
+                "unit": "m"
+              },
+              {
+                "value": 39,
+                "unit": "s"
+              }
+            ],
+            "unit": "",
+            "timezone": ""
+          },
+          "value_type": "function"
+        },
+        "left": null,
+        "right": null
+      }
     }
   ]
 }

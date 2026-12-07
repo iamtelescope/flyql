@@ -1,6 +1,7 @@
 import json
 from typing import Any, Dict, Tuple
 
+from flyql.core.array_index import parse_array_index
 from flyql.matcher.key import Key
 
 
@@ -30,11 +31,13 @@ class Record:
     ) -> Any:
         for key in path:
             if isinstance(value, list):
+                # The same strict index rule as in the SQL generators: int()
+                # also accepts a sign, spaces and underscores.
                 try:
-                    idx = int(key)
+                    idx = parse_array_index(key)
                 except (ValueError, TypeError):
                     return None
-                if idx < 0 or idx >= len(value):
+                if idx >= len(value):
                     return None
                 value = value[idx]
             elif isinstance(value, dict) and key in value:

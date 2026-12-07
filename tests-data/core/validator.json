@@ -62,6 +62,32 @@
       ]
     },
     {
+      "name": "unknown_column_object_prototype_name",
+      "query": "constructor='X'",
+      "columns": [{ "name": "host", "type": "string" }],
+      "expected_diagnostics": [
+        {
+          "code": "unknown_column",
+          "severity": "error",
+          "range": [0, 11],
+          "message_contains": "constructor"
+        }
+      ]
+    },
+    {
+      "name": "unknown_column_object_prototype_name_truthy",
+      "query": "constructor",
+      "columns": [],
+      "expected_diagnostics": [
+        {
+          "code": "unknown_column",
+          "severity": "error",
+          "range": [0, 11],
+          "message_contains": "constructor"
+        }
+      ]
+    },
+    {
       "name": "unknown_column_case_insensitive_match",
       "query": "Host='X'",
       "columns": [{ "name": "host", "type": "string" }],
@@ -905,6 +931,162 @@
         { "code": "unknown_column", "severity": "error", "range": [0, 7] },
         { "code": "unknown_transformer", "severity": "error", "range": [8, 13] }
       ]
+    },
+    {
+      "name": "unknown_nested_object_prototype_name_constructor",
+      "query": "data.constructor='X'",
+      "columns": [
+        {
+          "name": "data",
+          "type": "struct",
+          "children": {
+            "tier": {
+              "name": "tier",
+              "type": "string"
+            }
+          }
+        }
+      ],
+      "expected_diagnostics": [
+        {
+          "code": "unknown_column",
+          "severity": "error",
+          "range": [
+            5,
+            16
+          ],
+          "message_contains": "constructor"
+        }
+      ]
+    },
+    {
+      "name": "unknown_nested_object_prototype_name_proto",
+      "query": "data.__proto__='X'",
+      "columns": [
+        {
+          "name": "data",
+          "type": "struct",
+          "children": {
+            "tier": {
+              "name": "tier",
+              "type": "string"
+            }
+          }
+        }
+      ],
+      "expected_diagnostics": [
+        {
+          "code": "unknown_column",
+          "severity": "error",
+          "range": [
+            5,
+            14
+          ],
+          "message_contains": "__proto__"
+        }
+      ]
+    },
+    {
+      "name": "unknown_nested_object_prototype_name_truthy",
+      "query": "data.constructor",
+      "columns": [
+        {
+          "name": "data",
+          "type": "struct",
+          "children": {
+            "tier": {
+              "name": "tier",
+              "type": "string"
+            }
+          }
+        }
+      ],
+      "expected_diagnostics": [
+        {
+          "code": "unknown_column",
+          "severity": "error",
+          "range": [
+            5,
+            16
+          ],
+          "message_contains": "constructor"
+        }
+      ]
+    },
+    {
+      "name": "unknown_nested_object_prototype_name_to_string",
+      "query": "data.toString='X'",
+      "columns": [
+        {
+          "name": "data",
+          "type": "struct",
+          "children": {
+            "tier": {
+              "name": "tier",
+              "type": "string"
+            }
+          }
+        }
+      ],
+      "expected_diagnostics": [
+        {
+          "code": "unknown_column",
+          "severity": "error",
+          "range": [
+            5,
+            13
+          ],
+          "message_contains": "toString"
+        }
+      ]
+    },
+    {
+      "name": "unknown_nested_object_prototype_name_value_side",
+      "query": "data.tier=data.constructor",
+      "columns": [
+        {
+          "name": "data",
+          "type": "struct",
+          "children": {
+            "tier": {
+              "name": "tier",
+              "type": "string"
+            }
+          }
+        }
+      ],
+      "expected_diagnostics": [
+        {
+          "code": "unknown_column_value",
+          "severity": "error",
+          "range": [
+            10,
+            26
+          ],
+          "message_contains": "data.constructor"
+        }
+      ]
+    },
+    {
+      "name": "declared_nested_object_prototype_names",
+      "query": "data.constructor='X' and data.__proto__='Y'",
+      "columns": [
+        {
+          "name": "data",
+          "type": "struct",
+          "children": {
+            "constructor": {
+              "name": "constructor",
+              "type": "string"
+            },
+            "__proto__": {
+              "name": "__proto__",
+              "type": "string"
+            }
+          }
+        }
+      ],
+      "expected_diagnostics": []
     }
   ]
 }

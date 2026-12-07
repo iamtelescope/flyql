@@ -21,7 +21,7 @@ Jeder Transformer implementiert 7 Elemente:
 | `sql(dialect, columnRef, args)` | string | Erzeugt dialektspezifisches SQL, das die Spaltenreferenz umschließt |
 | `apply(value, args)` | any | Transformiert einen Laufzeitwert im Speicher |
 
-Die Methode `sql()` erhält den SQL-Dialektnamen (`"clickhouse"`, `"postgresql"`, `"starrocks"`), einen String mit der Spaltenreferenz und die geparste Argumentliste. Sie gibt einen SQL-Ausdruck zurück, der diese Referenz umschließt. Die Methode `apply()` erhält einen Laufzeitwert und die Argumentliste und gibt den transformierten Wert zurück.
+Die Methode `sql()` erhält den SQL-Dialektnamen (`"clickhouse"`, `"postgresql"`, `"starrocks"`), einen String mit der Spaltenreferenz und die geparste Argumentliste. Sie gibt einen SQL-Ausdruck zurück, der diese Referenz umschließt. Die Methode `apply()` erhält einen Laufzeitwert und die Argumentliste und gibt den transformierten Wert zurück. Der In-Memory-Matcher ruft `apply()` für einen Wert, der null ist oder fehlt, nicht auf: Das Ergebnis ist null, wie in SQL.
 
 ### ArgSpec
 
@@ -44,6 +44,18 @@ Die Arität ergibt sich aus der Länge des Schemas: Pflichtargumente müssen vor
 | `registry.names()` | Listet die Namen aller registrierten Transformers auf |
 
 Das Muster: Hole eine Standard-Registry, registriere deine benutzerdefinierten Transformers und übergib die Registry an Generatoren und Matcher.
+
+### Leere Registry
+
+Ein Host, der nur einige Transformers oder gar keine unterstützt, beginnt mit einer leeren Registry. Der Validator meldet dann jeden Transformer, den der Host nicht registriert hat, als `unknown_transformer`, auch die eingebauten Transformers.
+
+| Sprache | Leere Registry |
+|---------|----------------|
+| Go | `transformers.NewRegistry()` |
+| Python | `TransformerRegistry()` |
+| JavaScript | `new TransformerRegistry()` |
+
+Wenn du dem Validator keine Registry übergibst (`nil`, `None`, `null`), verwendet er die Standard-Registry. Um ganz ohne Transformers zu validieren, übergib eine leere Registry.
 
 ## Python
 

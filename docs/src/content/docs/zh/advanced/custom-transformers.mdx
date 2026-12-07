@@ -21,7 +21,7 @@ FlyQL 的转换器系统是可扩展的。你可以注册自定义转换器，�
 | `sql(dialect, columnRef, args)` | string | 生成特定方言的 SQL，包裹列引用 |
 | `apply(value, args)` | any | 在内存中转换运行时值 |
 
-`sql()` 方法接收 SQL 方言名（`"clickhouse"`、`"postgresql"`、`"starrocks"`）、列引用字符串和已解析的参数列表，返回包裹该引用的 SQL 表达式。`apply()` 方法接收运行时值和参数列表，返回转换后的值。
+`sql()` 方法接收 SQL 方言名（`"clickhouse"`、`"postgresql"`、`"starrocks"`）、列引用字符串和已解析的参数列表，返回包裹该引用的 SQL 表达式。`apply()` 方法接收运行时值和参数列表，返回转换后的值。对于 null 或缺失的值，内存匹配器不会调用 `apply()`：结果为 null，与 SQL 中相同。
 
 ### ArgSpec
 
@@ -44,6 +44,18 @@ FlyQL 的转换器系统是可扩展的。你可以注册自定义转换器，�
 | `registry.names()` | 列出所有已注册的转换器名称 |
 
 使用模式：获取默认注册器，注册你的自定义转换器，然后把注册器传给生成器和匹配器。
+
+### 空注册器
+
+如果宿主只支持部分转换器，或者不支持任何转换器，就从空注册器开始。这样，校验器会把宿主没有注册的每个转换器都报告为 `unknown_transformer`，内置转换器也不例外。
+
+| 语言 | 空注册器 |
+|----------|----------------|
+| Go | `transformers.NewRegistry()` |
+| Python | `TransformerRegistry()` |
+| JavaScript | `new TransformerRegistry()` |
+
+如果你没有向校验器传入注册器（`nil`、`None`、`null`），它会使用默认注册器。要在没有任何转换器的情况下进行校验，请传入空注册器。
 
 ## Python
 

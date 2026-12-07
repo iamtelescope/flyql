@@ -5,7 +5,13 @@ export class ParsedColumn {
         alias,
         key = null,
         displayName = '',
-        { nameRange = null, transformerRanges = null, renderers = null, rendererRanges = null } = {},
+        {
+            nameRange = null,
+            transformerRanges = null,
+            renderers = null,
+            rendererRanges = null,
+            segmentRanges = null,
+        } = {},
     ) {
         this.name = name
         this.transformers = transformers
@@ -16,6 +22,9 @@ export class ParsedColumn {
         this.transformerRanges = transformerRanges
         this.renderers = renderers || []
         this.rendererRanges = rendererRanges
+        // Source range of each segment of the name, quotes included. The
+        // parser sets it; it is null for a column that the host built.
+        this.segmentRanges = segmentRanges
     }
 
     get segments() {

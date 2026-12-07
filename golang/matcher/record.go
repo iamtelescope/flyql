@@ -28,13 +28,28 @@ func isProbablyJSONString(value any) bool {
 	return false
 }
 
+// parseArrayIndex applies the index rule of the SQL generators: 1 to 9 ASCII
+// digits, no sign. strconv.Atoi also accepts a "+" or "-" sign.
+func parseArrayIndex(text string) (int, bool) {
+	if len(text) == 0 || len(text) > 9 {
+		return 0, false
+	}
+	for i := 0; i < len(text); i++ {
+		if text[i] < '0' || text[i] > '9' {
+			return 0, false
+		}
+	}
+	idx, err := strconv.Atoi(text)
+	return idx, err == nil
+}
+
 func extractPath(value any, path []string) any {
 	current := value
 	for _, key := range path {
 		switch c := current.(type) {
 		case []any:
-			idx, err := strconv.Atoi(key)
-			if err != nil || idx < 0 || idx >= len(c) {
+			idx, ok := parseArrayIndex(key)
+			if !ok || idx >= len(c) {
 				return nil
 			}
 			current = c[idx]
@@ -69,9 +84,11 @@ func (r *Record) GetValue(key Key) any {
 		return extractPath(parsed, key.Path)
 	}
 
-	m, ok := value.(map[string]any)
-	if !ok {
-		return nil
+	// extractPath accepts an object and an array. A native array at the root
+	// of the path must not read as a missing value.
+	switch value.(type) {
+	case map[string]any, []any:
+		return extractPath(value, key.Path)
 	}
-	return extractPath(m, key.Path)
+	return nil
 }

@@ -21,7 +21,7 @@ FlyQL の transformer システムは拡張可能です。`upper`、`lower`、`l
 | `sql(dialect, columnRef, args)` | string | カラム参照をラップする方言別 SQL を生成 |
 | `apply(value, args)` | any | メモリ上で実行時値を変換 |
 
-`sql()` メソッドは SQL 方言名（`"clickhouse"`、`"postgresql"`、`"starrocks"`）、カラム参照文字列、およびパース済み引数リストを受け取ります。返り値は、その参照をラップする SQL 式です。`apply()` メソッドは実行時値と引数リストを受け取り、変換後の値を返します。
+`sql()` メソッドは SQL 方言名（`"clickhouse"`、`"postgresql"`、`"starrocks"`）、カラム参照文字列、およびパース済み引数リストを受け取ります。返り値は、その参照をラップする SQL 式です。`apply()` メソッドは実行時値と引数リストを受け取り、変換後の値を返します。メモリ上の matcher は、null の値や存在しない値に対して `apply()` を呼び出しません。結果は SQL と同じく null になります。
 
 ### ArgSpec
 
@@ -44,6 +44,18 @@ FlyQL の transformer システムは拡張可能です。`upper`、`lower`、`l
 | `registry.names()` | 登録済み transformer 名を列挙する |
 
 基本パターンは、デフォルトレジストリを取得し、カスタム transformer を登録し、そのレジストリを generator や matcher に渡す、という流れです。
+
+### 空のレジストリ
+
+一部の transformer だけをサポートするホスト、または transformer をまったくサポートしないホストは、空のレジストリから始めます。この場合 validator は、ホストが登録していない transformer を、組み込み transformer も含めてすべて `unknown_transformer` として報告します。
+
+| 言語 | 空のレジストリ |
+|------|----------------|
+| Go | `transformers.NewRegistry()` |
+| Python | `TransformerRegistry()` |
+| JavaScript | `new TransformerRegistry()` |
+
+validator にレジストリを渡さない場合（`nil`、`None`、`null`）、validator はデフォルトレジストリを使います。transformer が 1 つもない状態で検証するには、空のレジストリを渡してください。
 
 ## Python
 

@@ -160,6 +160,8 @@ async function onKeyDiscovery(columnName, segments) {
 
 사용자가 `request.`를 입력하면 콜백이 `('request', ['request'])`로 호출됩니다. 탐색된 키는 활성화 세션 단위로 캐시됩니다.
 
+에디터는 탐색된 키를 그대로 보여 줍니다. 사용자가 공백, 따옴표, 연산자, 또는 따옴표 없는 키 세그먼트에 쓸 수 없는 그 밖의 문자가 들어간 키를 수락하면, 에디터는 그 키를 따옴표로 감싸 삽입합니다. 예를 들어 키 `my key`는 `request.'my key'`가 됩니다. 스키마의 컬럼 이름에도 같은 규칙이 적용됩니다.
+
 한 컬럼에 `children`과 `onKeyDiscovery`가 모두 있으면 정적 `children`이 우선합니다.
 
 ## 전체 예제

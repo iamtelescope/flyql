@@ -194,7 +194,8 @@ export function normalizeClickHouseType(chType) {
 
 function escapeIdentifier(name) {
     if (/^[0-9]/.test(name) || /[^a-zA-Z0-9_]/.test(name)) {
-        const escaped = name.replace(/`/g, '``')
+        // ClickHouse reads backslash escapes in a backtick identifier.
+        const escaped = name.replace(/\\/g, '\\\\').replace(/`/g, '``')
         return `\`${escaped}\``
     }
     return name

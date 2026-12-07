@@ -108,6 +108,12 @@ type Parser struct {
 	// mid-parse mutation takes effect on the next '('.
 	MaxDepth int
 	depth    int
+	// MaxConditions is the maximum number of conditions in one query.
+	// The tree of a flat chain such as `a=1 or b=2 or ...` has one level
+	// for each condition, and the functions that read the tree are
+	// recursive. Values <= 0 disable the limit.
+	MaxConditions int
+	conditions    int
 }
 
 func NewParser(opts ...Capabilities) *Parser {
@@ -125,6 +131,16 @@ func NewParser(opts ...Capabilities) *Parser {
 		inListValueStart: -1,
 		inListValueEnd:   -1,
 		MaxDepth:         128,
+		MaxConditions:    512,
+	}
+}
+
+func (p *Parser) checkConditionLimit() {
+	if p.state == stateError {
+		return
+	}
+	if p.MaxConditions > 0 && p.conditions > p.MaxConditions {
+		p.setErrorState(fmt.Sprintf("maximum number of conditions exceeded (%d)", p.MaxConditions), errMaxConditionsExceeded)
 	}
 }
 
@@ -359,6 +375,14 @@ func (p *Parser) parseKeyWithRange(keyRange Range) (Key, bool) {
 		}
 		return Key{Segments: []string{""}, Range: keyRange, SegmentRanges: []Range{keyRange}}, false
 	}
+	if len(parsed.Segments) == 0 {
+		// A key such as "|upper" has a transformer and no name.
+		p.state = stateError
+		p.errorText = "empty key"
+		p.errno = errKeyParseFailed
+		p.errorRange = keyRange
+		return Key{Segments: []string{""}, Range: keyRange, SegmentRanges: []Range{keyRange}}, false
+	}
 	return parsed, true
 }
 
@@ -431,6 +455,18 @@ func (p *Parser) newTruthyExpression() *Expression {
 	}
 	expr.Range = exprRange
 	return expr
+}
+
+// finishInExpression adds the IN expression to the tree. An error from the
+// key of the expression must stay: the next state is set only without it.
+func (p *Parser) finishInExpression() {
+	p.extendTreeWithExpression(p.newInExpression())
+	if p.state == stateError {
+		return
+	}
+	p.resetData()
+	p.resetBoolOperator()
+	p.state = stateExpectBoolOp
 }
 
 func (p *Parser) newInExpression() *Expression {
@@ -513,6 +549,7 @@ func (p *Parser) foldWithPrecedence(current *Node, op string, atom *Node) *Node 
 }
 
 func (p *Parser) extendTreeWithExpression(expression *Expression) {
+	p.conditions++
 	negated := p.consumePendingNegation()
 	exprRange := Range{}
 	if expression != nil {
@@ -1137,6 +1174,7 @@ func (p *Parser) parseDurationBuf() bool {
 	numBuf := ""
 	numStart := 0
 	prevMagnitude := maxDurationMagnitudeSentinel
+	var totalSeconds int64
 	for i, c := range buf {
 		if c >= '0' && c <= '9' {
 			// The digits are ASCII, thus numBuf is a slice of buf.
@@ -1165,8 +1203,15 @@ func (p *Parser) parseDurationBuf() bool {
 		}
 		prevMagnitude = magnitude
 		val, err := strconv.ParseInt(numBuf, 10, 64)
-		if err != nil {
+		if err != nil || val > MaxDurationValue {
 			p.setErrorState(fmt.Sprintf("invalid duration value '%s'", numBuf), errInvalidDuration)
+			return false
+		}
+		// No overflow: val is at most MaxDurationValue, and the total
+		// before it is at most MaxDurationSeconds.
+		totalSeconds += val * durationUnitSeconds[string(c)]
+		if totalSeconds > MaxDurationSeconds {
+			p.setErrorState(durationTooLargeMessage("'"+buf+"'"), errInvalidDuration)
 			return false
 		}
 		p.functionDurations = append(p.functionDurations, Duration{Value: val, Unit: string(c)})
@@ -1527,6 +1572,16 @@ func (p *Parser) inStateDoubleQuotedValue() {
 	}
 }
 
+// isEscaped reports if the character at pos has an odd number of backslashes
+// before it. An even number is a sequence of escaped backslashes.
+func (p *Parser) isEscaped(pos int) bool {
+	count := 0
+	for prevPos := pos - 1; prevPos >= 0 && p.text[prevPos] == '\\'; prevPos-- {
+		count++
+	}
+	return count%2 == 1
+}
+
 func (p *Parser) inStateSingleQuotedKey() {
 	if p.char == nil {
 		return
@@ -1537,11 +1592,8 @@ func (p *Parser) inStateSingleQuotedKey() {
 		p.storeTypedChar(CharTypeKey)
 	} else {
 		p.storeTypedChar(CharTypeKey)
-		prevPos := p.char.pos - 1
-		if prevPos >= 0 && p.text[prevPos] == '\\' {
-			p.extendKey()
-		} else {
-			p.extendKey()
+		p.extendKey()
+		if !p.isEscaped(p.char.pos) {
 			p.state = stateKey
 		}
 	}
@@ -1557,11 +1609,8 @@ func (p *Parser) inStateDoubleQuotedKey() {
 		p.storeTypedChar(CharTypeKey)
 	} else {
 		p.storeTypedChar(CharTypeKey)
-		prevPos := p.char.pos - 1
-		if prevPos >= 0 && p.text[prevPos] == '\\' {
-			p.extendKey()
-		} else {
-			p.extendKey()
+		p.extendKey()
+		if !p.isEscaped(p.char.pos) {
 			p.state = stateKey
 		}
 	}
@@ -1994,10 +2043,7 @@ func (p *Parser) inStateExpectListValue() {
 		return
 	} else if p.char.value == ']' {
 		p.storeTypedChar(CharTypeOperator)
-		p.extendTreeWithExpression(p.newInExpression())
-		p.resetData()
-		p.resetBoolOperator()
-		p.state = stateExpectBoolOp
+		p.finishInExpression()
 	} else if p.char.isSingleQuote() {
 		p.setInListCurrentValueIsString()
 		p.state = stateInListSingleQuotedValue
@@ -2044,10 +2090,7 @@ func (p *Parser) inStateInListValue() {
 			return
 		}
 		p.storeTypedChar(CharTypeOperator)
-		p.extendTreeWithExpression(p.newInExpression())
-		p.resetData()
-		p.resetBoolOperator()
-		p.state = stateExpectBoolOp
+		p.finishInExpression()
 	} else {
 		p.setErrorState("unexpected character in list value", errUnexpectedCharInListValue)
 	}
@@ -2112,10 +2155,7 @@ func (p *Parser) inStateInListParameter() {
 			return
 		}
 		p.storeTypedChar(CharTypeOperator)
-		p.extendTreeWithExpression(p.newInExpression())
-		p.resetData()
-		p.resetBoolOperator()
-		p.state = stateExpectBoolOp
+		p.finishInExpression()
 	} else {
 		p.setErrorState("invalid character in parameter name", errInvalidCharInParameterName)
 	}
@@ -2178,10 +2218,7 @@ func (p *Parser) inStateExpectListCommaOrEnd() {
 		p.state = stateExpectListValue
 	} else if p.char.value == ']' {
 		p.storeTypedChar(CharTypeOperator)
-		p.extendTreeWithExpression(p.newInExpression())
-		p.resetData()
-		p.resetBoolOperator()
-		p.state = stateExpectBoolOp
+		p.finishInExpression()
 	} else {
 		p.setErrorState("expected ',' or ']'", errExpectedCommaOrListEnd)
 	}
@@ -2324,6 +2361,7 @@ func (p *Parser) inStateLastChar() {
 func (p *Parser) Parse(text string, opts ...Capabilities) error {
 	_ = opts
 	p.depth = 0
+	p.conditions = 0
 	p.text = []rune(text)
 	p.pos = 0
 	p.line = 0
@@ -2421,6 +2459,7 @@ func (p *Parser) Parse(text string, opts ...Capabilities) error {
 			panic(fmt.Sprintf("unreachable: unexpected parser state %v", p.state))
 		}
 
+		p.checkConditionLimit()
 		if p.state == stateError {
 			break
 		}
@@ -2439,6 +2478,7 @@ func (p *Parser) Parse(text string, opts ...Capabilities) error {
 	}
 
 	p.inStateLastChar()
+	p.checkConditionLimit()
 
 	if p.state == stateError {
 		return &ParseError{

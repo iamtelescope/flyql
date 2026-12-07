@@ -13,10 +13,18 @@ concrete values. Parameters can appear in:
 bind_params() mutates the AST in place and returns the same Node.
 """
 
+import re
 from typing import Any, Dict, Set, Union
 
 from flyql.core.exceptions import FlyqlError
-from flyql.core.expression import Expression, FunctionCall, Parameter, Duration
+from flyql.core.expression import (
+    Duration,
+    Expression,
+    FunctionCall,
+    Parameter,
+    validate_duration,
+    validate_durations,
+)
 from flyql.core.tree import Node
 from flyql.literal import LiteralKind
 
@@ -24,6 +32,7 @@ INT64_MIN = -(2**63)
 INT64_MAX = 2**63 - 1
 
 _DURATION_UNITS = ("s", "m", "h", "d", "w")
+_DURATION_NUMBER_RE = re.compile(r"-?[0-9]{1,9}")
 
 
 def _value_type_for(value: Any) -> LiteralKind:
@@ -52,11 +61,14 @@ def _parse_duration(value: str) -> Duration:
         raise FlyqlError(
             f"invalid duration unit '{unit}' — expected one of {_DURATION_UNITS}"
         )
+    # Only an optional minus sign and ASCII digits: int() also accepts
+    # spaces, underscores and digits of other scripts.
+    if _DURATION_NUMBER_RE.fullmatch(value[:-1]) is None:
+        raise FlyqlError(f"invalid duration value: {value!r}")
     try:
-        num = int(value[:-1])
-    except ValueError as e:
+        return Duration(value=int(value[:-1]), unit=unit)
+    except (ValueError, FlyqlError) as e:
         raise FlyqlError(f"invalid duration value: {value!r}") from e
-    return Duration(value=num, unit=unit)
 
 
 def _resolve_param(
@@ -95,12 +107,16 @@ def _bind_function_call(
             if isinstance(value, str):
                 fc.duration_args.append(_parse_duration(value))
             elif isinstance(value, Duration):
+                # The object can change after its construction.
+                validate_duration(value)
                 fc.duration_args.append(value)
             else:
                 raise FlyqlError(
                     f"ago() parameter must be a duration string or Duration, "
                     f"got {type(value).__name__}"
                 )
+        # The limit also applies to the total of the durations.
+        validate_durations(fc.duration_args)
     elif fc.name == "today":
         # today(timezone)
         if len(fc.parameter_args) > 1:

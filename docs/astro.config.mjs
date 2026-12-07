@@ -219,6 +219,7 @@ export default defineConfig({
             "advanced/custom-transformers",
             "advanced/custom-renderers",
             "advanced/errors",
+            "advanced/agent-reference",
             "advanced/tokenize",
             "advanced/api-matrix",
           ],

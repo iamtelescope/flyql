@@ -62,6 +62,26 @@ export function buildChildren(children, ColumnClass) {
  * path. It returns the input map if no column has children. A key that is
  * already in the map is kept: an explicit entry wins.
  */
+/**
+ * Finds a column in the column map of a generator. A name such as
+ * `constructor` or `toString` must not find a property of Object.prototype:
+ * the generator would read that function as a column. A map with its own
+ * prototype keeps its usual lookup.
+ */
+export function getColumn(columns, name) {
+    if (columns == null) {
+        return undefined
+    }
+    if (hasOwn(columns, name)) {
+        return columns[name]
+    }
+    const proto = Object.getPrototypeOf(columns)
+    if (proto === null || proto === Object.prototype) {
+        return undefined
+    }
+    return columns[name]
+}
+
 export function expandColumns(columns) {
     if (columns == null) {
         return columns
@@ -204,7 +224,8 @@ export function toFlyQLColumn(column) {
             displayName: column.displayName,
         })
     }
-    const children = {}
+    // No prototype: a child can have the name `__proto__`.
+    const children = Object.create(null)
     for (const child of column.children) {
         if (child != null) {
             children[child.matchName] = toFlyQLColumn(child)

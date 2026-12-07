@@ -21,7 +21,7 @@ Every transformer implements 7 members:
 | `sql(dialect, columnRef, args)` | string | Generate dialect-specific SQL wrapping the column reference |
 | `apply(value, args)` | any | Transform a runtime value in-memory |
 
-The `sql()` method receives the SQL dialect name (`"clickhouse"`, `"postgresql"`, `"starrocks"`), a column reference string, and the parsed argument list. It returns a SQL expression wrapping that reference. The `apply()` method receives a runtime value and the argument list, and returns the transformed value.
+The `sql()` method receives the SQL dialect name (`"clickhouse"`, `"postgresql"`, `"starrocks"`), a column reference string, and the parsed argument list. It returns a SQL expression wrapping that reference. The `apply()` method receives a runtime value and the argument list, and returns the transformed value. The in-memory matcher does not call `apply()` for a null or missing value: the result is null, as in SQL.
 
 ### ArgSpec
 
@@ -44,6 +44,18 @@ Arity is derived from the schema length: required args must be present, trailing
 | `registry.names()` | List all registered transformer names |
 
 The pattern: get a default registry, register your custom transformers, pass the registry to generators and matcher.
+
+### Empty registry
+
+A host that supports only some transformers, or none, starts from an empty registry. Then the validator reports each transformer that the host did not register as `unknown_transformer`, built-in transformers included.
+
+| Language | Empty registry |
+|----------|----------------|
+| Go | `transformers.NewRegistry()` |
+| Python | `TransformerRegistry()` |
+| JavaScript | `new TransformerRegistry()` |
+
+When you pass no registry (`nil`, `None`, `null`) to the validator, it uses the default registry. To validate against no transformers, pass an empty registry.
 
 ## Python
 

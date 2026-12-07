@@ -5,7 +5,12 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from flyql.columns import parse as parse_columns
 from flyql.core.exceptions import FlyqlError
-from flyql.core.expression import Expression, FunctionCall, Parameter
+from flyql.core.expression import (
+    Expression,
+    FunctionCall,
+    Parameter,
+    validate_durations,
+)
 from flyql.core.range import Range
 from flyql.flyql_type import Type
 from flyql.literal import LiteralKind
@@ -24,6 +29,10 @@ from flyql.generators._nested import (
     resolve_nested_key,
 )
 from flyql.generators._paren import wrap_child
+from flyql.generators._array_index import (
+    parse_array_index,
+    parse_canonical_index,
+)
 from flyql.generators.postgresql.column import Column
 from flyql.generators.postgresql.helpers import (
     validate_operation,
@@ -31,7 +40,12 @@ from flyql.generators.postgresql.helpers import (
 )
 from flyql.generators.transformer_helpers import (
     apply_transformer_sql,
+    falsy_sql,
+    falsy_value_sql,
+    get_transformer_input_type,
     get_transformer_output_type,
+    truthy_sql,
+    truthy_value_sql,
     validate_transformer_chain,
 )
 from flyql.transformers.registry import TransformerRegistry
@@ -55,6 +69,8 @@ class GeneratorOptions:
 
 JSON_KEY_PATTERN = re.compile(r"^[a-zA-Z_][.a-zA-Z0-9_-]*$")
 
+# BEL and VT have no entry: PostgreSQL has no \a or \v escape and would
+# read them as the letters a and v. These characters go into the literal as is.
 ESCAPE_CHARS_MAP = {
     "\b": "\\b",
     "\f": "\\f",
@@ -62,8 +78,6 @@ ESCAPE_CHARS_MAP = {
     "\n": "\\n",
     "\t": "\\t",
     "\0": "\\0",
-    "\a": "\\a",
-    "\v": "\\v",
     "\\": "\\\\",
     "'": "\\'",
 }
@@ -75,12 +89,11 @@ def validate_json_path_part(part: str, quoted: bool) -> None:
     if not part:
         raise FlyqlError("invalid JSON path part")
     try:
-        idx = int(part)
-        if idx >= 0 and str(idx) == part:
-            return
+        parse_canonical_index(part)
+        return
     except ValueError:
         pass
-    if not JSON_KEY_PATTERN.match(part):
+    if not JSON_KEY_PATTERN.fullmatch(part):
         raise FlyqlError("invalid JSON path part")
 
 
@@ -92,6 +105,29 @@ def validate_operator(op: str) -> None:
 def validate_bool_operator(op: str) -> None:
     if op not in VALID_BOOL_OPERATORS:
         raise FlyqlError(f"invalid bool operator: {op}")
+
+
+def _is_null_comparison(expression: Expression) -> bool:
+    return expression.value_type == LiteralKind.NULL and expression.operator in (
+        Operator.EQUALS.value,
+        Operator.NOT_EQUALS.value,
+    )
+
+
+def _null_test_sql(expression: Expression, leaf_expr: str) -> str:
+    """Return the null test for a nested value. PostgreSQL gives NULL for a
+    missing key, for an index after the end and for a JSON null."""
+    if expression.operator == Operator.EQUALS.value:
+        return f"{leaf_expr} IS NULL"
+    return f"{leaf_expr} IS NOT NULL"
+
+
+_JSONB_TYPE_OF_INPUT = {
+    Type.String: "string",
+    Type.Int: "number",
+    Type.Float: "number",
+    Type.Bool: "boolean",
+}
 
 
 DURATION_UNIT_TO_PG = {
@@ -110,6 +146,8 @@ def _function_call_to_sql(fc: FunctionCall, default_timezone: str = "UTC") -> st
 
     if fc.name == "ago":
         parts = []
+        # The objects can change after their construction.
+        validate_durations(fc.duration_args)
         for d in fc.duration_args:
             val = d.value
             unit = d.unit
@@ -208,10 +246,9 @@ def _build_jsonb_path(
         is_last = i == len(path_parts) - 1
         if not is_quoted:
             try:
-                idx = int(part)
-                if idx >= 0 and str(idx) == part:
-                    result += f"->>{idx}" if is_last else f"->{idx}"
-                    continue
+                idx = parse_canonical_index(part)
+                result += f"->>{idx}" if is_last else f"->{idx}"
+                continue
             except ValueError:
                 pass
         escaped = escape_param(part)
@@ -229,10 +266,9 @@ def _build_jsonb_path_raw(
         is_quoted = i < len(quoted) and quoted[i]
         if not is_quoted:
             try:
-                idx = int(part)
-                if idx >= 0 and str(idx) == part:
-                    result += f"->{idx}"
-                    continue
+                idx = parse_canonical_index(part)
+                result += f"->{idx}"
+                continue
             except ValueError:
                 pass
         escaped = escape_param(part)
@@ -422,12 +458,31 @@ def expression_to_sql_segmented(
             else:
                 return f"{path_expr} {expression.operator} {rhs_ref}"
 
+        if _is_null_comparison(expression):
+            return _null_test_sql(expression, path_expr)
+
         value = _escape_value(expression.value)
 
         if expression.operator == Operator.REGEX.value:
             return f"{path_expr} ~ {value}"
         elif expression.operator == Operator.NOT_REGEX.value:
             return f"{path_expr} !~ {value}"
+        elif expression.key.transformers:
+            # The transformer reads the JSON value, so the type guard is for
+            # the input of the first transformer and not for the type of
+            # the right-hand value. The transformed expression has the
+            # output type of the transformer and needs no cast.
+            comparison = f"{path_expr} {expression.operator} {value}"
+            input_type = get_transformer_input_type(expression.key.transformers)
+            jsonb_type = (
+                _JSONB_TYPE_OF_INPUT.get(input_type) if input_type is not None else None
+            )
+            if jsonb_type is None:
+                return comparison
+            jsonb_raw = _build_jsonb_path_raw(
+                cast_identifier, json_path, json_path_quoted
+            )
+            return f"(jsonb_typeof({jsonb_raw}) = '{jsonb_type}' AND {comparison})"
         elif isinstance(expression.value, (int, float)) and not isinstance(
             expression.value, bool
         ):
@@ -470,6 +525,8 @@ def expression_to_sql_segmented(
                 access_expr, expression.key.transformers, "postgresql"
             )
 
+        if _is_null_comparison(expression):
+            return _null_test_sql(expression, access_expr)
         if expression.operator == Operator.REGEX.value:
             return f"{access_expr} ~ {value}"
         elif expression.operator == Operator.NOT_REGEX.value:
@@ -480,7 +537,7 @@ def expression_to_sql_segmented(
     elif column.flyql_type == Type.Array:
         array_index_str = ".".join(expression.key.segments[1:])
         try:
-            array_index = int(array_index_str)
+            array_index = parse_array_index(array_index_str)
         except ValueError as err:
             raise FlyqlError(
                 f"invalid array index, expected number: {array_index_str}"
@@ -496,6 +553,8 @@ def expression_to_sql_segmented(
                 access_expr, expression.key.transformers, "postgresql"
             )
 
+        if _is_null_comparison(expression):
+            return _null_test_sql(expression, access_expr)
         if expression.operator == Operator.REGEX.value:
             return f"{access_expr} ~ {value}"
         elif expression.operator == Operator.NOT_REGEX.value:
@@ -600,7 +659,7 @@ def in_expression_to_sql_where(
         elif column.flyql_type == Type.Array:
             array_index_str = ".".join(expression.key.segments[1:])
             try:
-                array_index = int(array_index_str)
+                array_index = parse_array_index(array_index_str)
             except ValueError as err:
                 raise FlyqlError(
                     f"invalid array index, expected number: {array_index_str}"
@@ -631,6 +690,10 @@ def truthy_expression_to_sql_where(
     column = columns[column_name]
     identifier = get_identifier(column)
 
+    # The transformer chain sets the type of the value. With no transformer,
+    # out_type is None and the nested value is tested as a string.
+    out_type = get_transformer_output_type(expression.key.transformers)
+
     if expression.key.is_segmented:
         if (column.flyql_type == Type.JSON) or column.flyql_type == Type.JSONString:
             cast_identifier = (
@@ -649,7 +712,7 @@ def truthy_expression_to_sql_where(
                 path_expr = apply_transformer_sql(
                     path_expr, expression.key.transformers, "postgresql"
                 )
-            return f"({path_expr} IS NOT NULL AND {path_expr} != '')"
+            return truthy_sql(path_expr, out_type)
         elif column.flyql_type == Type.Map:
             map_key = ".".join(expression.key.segments[1:])
             escaped_map_key = escape_param(map_key)
@@ -658,11 +721,14 @@ def truthy_expression_to_sql_where(
                 leaf_expr = apply_transformer_sql(
                     leaf_expr, expression.key.transformers, "postgresql"
                 )
-            return f"({identifier} ? {escaped_map_key} AND " f"{leaf_expr} != '')"
+            return (
+                f"({identifier} ? {escaped_map_key} AND "
+                f"{truthy_value_sql(leaf_expr, out_type)})"
+            )
         elif column.flyql_type == Type.Array:
             array_index_str = ".".join(expression.key.segments[1:])
             try:
-                array_index = int(array_index_str)
+                array_index = parse_array_index(array_index_str)
             except ValueError as err:
                 raise FlyqlError(
                     f"invalid array index, expected number: {array_index_str}"
@@ -675,7 +741,7 @@ def truthy_expression_to_sql_where(
                 )
             return (
                 f"(array_length({identifier}, 1) >= {pg_index} AND "
-                f"{leaf_expr} != '')"
+                f"{truthy_value_sql(leaf_expr, out_type)})"
             )
         else:
             raise FlyqlError("path search for unsupported column type")
@@ -684,7 +750,7 @@ def truthy_expression_to_sql_where(
         col_ref = apply_transformer_sql(
             identifier, expression.key.transformers, "postgresql"
         )
-        return f"({col_ref} IS NOT NULL AND {col_ref} != '')"
+        return truthy_sql(col_ref, out_type)
 
     if column.flyql_type == Type.JSONString:
         empty_obj = "'{}'::jsonb"
@@ -728,6 +794,8 @@ def _falsy_expression_to_sql_where(
     column = columns[column_name]
     identifier = get_identifier(column)
 
+    out_type = get_transformer_output_type(expression.key.transformers)
+
     if expression.key.is_segmented:
         if (column.flyql_type == Type.JSON) or column.flyql_type == Type.JSONString:
             cast_identifier = (
@@ -746,7 +814,7 @@ def _falsy_expression_to_sql_where(
                 path_expr = apply_transformer_sql(
                     path_expr, expression.key.transformers, "postgresql"
                 )
-            return f"({path_expr} IS NULL OR {path_expr} = '')"
+            return falsy_sql(path_expr, out_type)
         elif column.flyql_type == Type.Map:
             map_key = ".".join(expression.key.segments[1:])
             escaped_map_key = escape_param(map_key)
@@ -755,11 +823,14 @@ def _falsy_expression_to_sql_where(
                 leaf_expr = apply_transformer_sql(
                     leaf_expr, expression.key.transformers, "postgresql"
                 )
-            return f"(NOT ({identifier} ? {escaped_map_key}) OR " f"{leaf_expr} = '')"
+            return (
+                f"(NOT ({identifier} ? {escaped_map_key}) OR "
+                f"{falsy_value_sql(leaf_expr, out_type)})"
+            )
         elif column.flyql_type == Type.Array:
             array_index_str = ".".join(expression.key.segments[1:])
             try:
-                array_index = int(array_index_str)
+                array_index = parse_array_index(array_index_str)
             except ValueError as err:
                 raise FlyqlError(
                     f"invalid array index, expected number: {array_index_str}"
@@ -771,7 +842,8 @@ def _falsy_expression_to_sql_where(
                     leaf_expr, expression.key.transformers, "postgresql"
                 )
             return (
-                f"(array_length({identifier}, 1) < {pg_index} OR " f"{leaf_expr} = '')"
+                f"(array_length({identifier}, 1) < {pg_index} OR "
+                f"{falsy_value_sql(leaf_expr, out_type)})"
             )
         else:
             raise FlyqlError("path search for unsupported column type")
@@ -780,7 +852,7 @@ def _falsy_expression_to_sql_where(
         col_ref = apply_transformer_sql(
             identifier, expression.key.transformers, "postgresql"
         )
-        return f"({col_ref} IS NULL OR {col_ref} = '')"
+        return falsy_sql(col_ref, out_type)
 
     if column.flyql_type == Type.JSONString:
         empty_obj = "'{}'::jsonb"
@@ -854,7 +926,7 @@ def has_expression_to_sql_where(
         elif column.flyql_type == Type.Array:
             array_index_str = ".".join(expression.key.segments[1:])
             try:
-                array_index = int(array_index_str)
+                array_index = parse_array_index(array_index_str)
             except ValueError as err:
                 raise FlyqlError(
                     f"invalid array index, expected number: {array_index_str}"
@@ -950,13 +1022,15 @@ def _expression_to_sql_where(
             f"unbound parameter(s) in function {expression.value.name}() — call bind_params() before generating SQL"
         )
 
+    # Validate the operator before all branches: some branches put the
+    # operator text into the SQL.
+    validate_operator(expression.operator)
     if expression.operator == Operator.TRUTHY.value:
         return truthy_expression_to_sql_where(expression, columns)
     if expression.operator in (Operator.IN.value, Operator.NOT_IN.value):
         return in_expression_to_sql_where(expression, columns)
     if expression.operator in (Operator.HAS.value, Operator.NOT_HAS.value):
         return has_expression_to_sql_where(expression, columns)
-    validate_operator(expression.operator)
     if expression.key.is_segmented:
         return expression_to_sql_segmented(expression, columns)
     return expression_to_sql_simple(
@@ -1206,7 +1280,7 @@ def _build_select_expr(
     if column.flyql_type == Type.Array:
         index_str = ".".join(path)
         try:
-            index = int(index_str)
+            index = parse_array_index(index_str)
         except ValueError as err:
             raise FlyqlError(
                 f"invalid array index, expected number: {index_str}"
@@ -1263,7 +1337,9 @@ def to_sql_select_with_options(
         if alias:
             sql_expr = f"{sql_expr} AS {escape_identifier(alias)}"
         elif path:
-            alias = key.raw.split("|")[0]
+            # The name has no transformer part, so a "|" here is in a
+            # quoted segment and belongs to the name.
+            alias = key.raw
             sql_expr = f"{sql_expr} AS {escape_identifier(alias)}"
 
         select_columns.append(

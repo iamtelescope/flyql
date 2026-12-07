@@ -93,7 +93,7 @@ async function srQuery(sql) {
 }
 
 async function pgQuery(sql) {
-    const { execSync } = await import('child_process')
+    const { execFileSync } = await import('child_process')
     const env = {
         ...process.env,
         PGHOST: PG_HOST,
@@ -102,7 +102,7 @@ async function pgQuery(sql) {
         PGPASSWORD: PG_PASS,
         PGDATABASE: PG_DB,
     }
-    const result = execSync(`psql -t -A -F '\t' -c ${JSON.stringify(sql)}`, {
+    const result = execFileSync('psql', ['-t', '-A', '-F', '\t', '-c', sql], {
         env,
         encoding: 'utf-8',
         timeout: 10000,

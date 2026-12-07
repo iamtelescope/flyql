@@ -6,7 +6,11 @@ from flyql.core.expression import (
     FunctionCall,
     Parameter,
     Duration,
+    DURATION_UNIT_SECONDS,
+    MAX_DURATION_SECONDS,
+    MAX_DURATION_VALUE,
     convert_unquoted_value,
+    duration_too_large_message,
 )
 from flyql.core.char import Char
 from flyql.core._token_buffer import TokenBuffer
@@ -47,6 +51,7 @@ from flyql.errors_generated import (
     ERR_INVALID_FUNCTION_ARGS,
     ERR_INVALID_PARAMETER_NAME,
     ERR_KEY_PARSE_FAILED,
+    ERR_MAX_CONDITIONS_EXCEEDED,
     ERR_MAX_DEPTH_EXCEEDED,
     ERR_NULL_NOT_ALLOWED_WITH_OPERATOR,
     ERR_PARAMETER_ZERO_INDEX,
@@ -187,6 +192,12 @@ class Parser:
         # takes effect on the next `(`.
         self.max_depth: int = 128
         self._depth: int = 0
+        # Maximum number of conditions in one query. The tree of a flat
+        # chain such as `a=1 or b=2 or ...` has one level for each
+        # condition, and the functions that read the tree are recursive.
+        # Values `<= 0` disable the limit.
+        self.max_conditions: int = 512
+        self._conditions: int = 0
 
     def set_state(self, state: State) -> None:
         self.state = state
@@ -224,6 +235,15 @@ class Parser:
             self._error_range = Range(self.char.pos, self.char.pos + 1)
         else:
             self._error_range = None
+
+    def _check_condition_limit(self) -> None:
+        if self.state == State.ERROR:
+            return
+        if 0 < self.max_conditions < self._conditions:
+            self.set_error_state(
+                f"maximum number of conditions exceeded ({self.max_conditions})",
+                ERR_MAX_CONDITIONS_EXCEEDED,
+            )
 
     def reset_pos(self) -> None:
         self.pos = 0
@@ -409,6 +429,10 @@ class Parser:
             # Return an empty Key sentinel; extend_tree won't be called
             # because new_expression checks state afterwards.
             return Key([""], range=key_range, segment_ranges=[key_range])
+        if not parsed.segments:
+            # A key such as "|upper" has a transformer and no name.
+            self.set_error_state("empty key", ERR_KEY_PARSE_FAILED, range=key_range)
+            return Key([""], range=key_range, segment_ranges=[key_range])
         return parsed
 
     def new_expression(self) -> Expression:
@@ -516,6 +540,16 @@ class Parser:
             ),
         )
 
+    def finish_in_expression(self) -> None:
+        # An error from the key of the expression must stay: the next state
+        # is set only without it.
+        self.extend_tree(self.new_in_expression())
+        if self.state == State.ERROR:
+            return
+        self.reset_data()
+        self.reset_bool_operator()
+        self.set_state(State.EXPECT_BOOL_OP)
+
     def toggle_pending_negation(self) -> None:
         """Toggle the pending negation flag (handles double negation)"""
         self.pending_negation = not self.pending_negation
@@ -566,6 +600,7 @@ class Parser:
         """Extend the AST with an expression. If expression is None, creates one from current state."""
         if expression is None:
             expression = self.new_expression()
+        self._conditions += 1
         negated = self.consume_pending_negation()
 
         if self.current_node and self.current_node.left is None:
@@ -1293,6 +1328,16 @@ class Parser:
                 "unreachable: is_double_quoted_value() is true for every non-quote char"
             )
 
+    def _is_escaped(self, pos: int) -> bool:
+        """Report if the character at `pos` has an odd number of backslashes
+        before it. An even number is a sequence of escaped backslashes."""
+        count = 0
+        prev_pos = pos - 1
+        while prev_pos >= 0 and self.text[prev_pos] == "\\":
+            count += 1
+            prev_pos -= 1
+        return count % 2 == 1
+
     def in_state_single_quoted_key(self) -> None:
         if not self.char:
             return
@@ -1302,11 +1347,8 @@ class Parser:
             self.store_typed_char(CharType.KEY)
         elif self.char.is_single_quote():
             self.store_typed_char(CharType.KEY)
-            prev_pos = self.char.pos - 1
-            if prev_pos >= 0 and self.text[prev_pos] == "\\":
-                self.extend_key()
-            else:
-                self.extend_key()
+            self.extend_key()
+            if not self._is_escaped(self.char.pos):
                 self.set_state(State.KEY)
         else:
             raise AssertionError(
@@ -1322,11 +1364,8 @@ class Parser:
             self.store_typed_char(CharType.KEY)
         elif self.char.is_double_quote():
             self.store_typed_char(CharType.KEY)
-            prev_pos = self.char.pos - 1
-            if prev_pos >= 0 and self.text[prev_pos] == "\\":
-                self.extend_key()
-            else:
-                self.extend_key()
+            self.extend_key()
+            if not self._is_escaped(self.char.pos):
                 self.set_state(State.KEY)
         else:
             raise AssertionError(
@@ -1749,10 +1788,7 @@ class Parser:
             return
         elif self.char.value == "]":
             self.store_typed_char(CharType.OPERATOR)
-            self.extend_tree(self.new_in_expression())
-            self.reset_data()
-            self.reset_bool_operator()
-            self.set_state(State.EXPECT_BOOL_OP)
+            self.finish_in_expression()
         elif self.char.is_single_quote():
             self.in_list_current_value_is_string = True
             self.in_list_quote_char = self.char.value
@@ -1800,10 +1836,7 @@ class Parser:
             if not self.finalize_in_list_value():
                 return
             self.store_typed_char(CharType.OPERATOR)
-            self.extend_tree(self.new_in_expression())
-            self.reset_data()
-            self.reset_bool_operator()
-            self.set_state(State.EXPECT_BOOL_OP)
+            self.finish_in_expression()
         else:
             self.set_error_state(
                 "unexpected character in list value", ERR_UNEXPECTED_CHAR_IN_LIST_VALUE
@@ -1863,10 +1896,7 @@ class Parser:
             if not self._finalize_in_list_parameter():
                 return
             self.store_typed_char(CharType.OPERATOR)
-            self.extend_tree(self.new_in_expression())
-            self.reset_data()
-            self.reset_bool_operator()
-            self.set_state(State.EXPECT_BOOL_OP)
+            self.finish_in_expression()
         else:
             self.set_error_state(
                 "invalid character in parameter name",
@@ -1932,10 +1962,7 @@ class Parser:
             self.set_state(State.EXPECT_LIST_VALUE)
         elif self.char.value == "]":
             self.store_typed_char(CharType.OPERATOR)
-            self.extend_tree(self.new_in_expression())
-            self.reset_data()
-            self.reset_bool_operator()
-            self.set_state(State.EXPECT_BOOL_OP)
+            self.finish_in_expression()
         else:
             self.set_error_state("expected ',' or ']'", ERR_EXPECTED_COMMA_OR_LIST_END)
 
@@ -1958,6 +1985,7 @@ class Parser:
         # so the first unit is always accepted; each subsequent unit must
         # have strictly lower magnitude.
         prev_magnitude = float("inf")
+        total_seconds = 0
         for c in buf:
             if c.isdigit():
                 num_buf += c
@@ -1983,10 +2011,19 @@ class Parser:
                 prev_magnitude = magnitude
                 try:
                     duration_value = int(num_buf)
+                    if duration_value > MAX_DURATION_VALUE:
+                        raise ValueError(num_buf)
                 except ValueError:
-                    # CPython refuses to convert a very long run of digits.
+                    # The number is above the limit, or CPython refuses to
+                    # convert a very long run of digits.
                     self.set_error_state(
                         f"invalid duration value '{num_buf}'", ERR_INVALID_DURATION
+                    )
+                    return False
+                total_seconds += duration_value * DURATION_UNIT_SECONDS[c]
+                if total_seconds > MAX_DURATION_SECONDS:
+                    self.set_error_state(
+                        duration_too_large_message(f"'{buf}'"), ERR_INVALID_DURATION
                     )
                     return False
                 self._function_durations.append(Duration(value=duration_value, unit=c))
@@ -2350,6 +2387,7 @@ class Parser:
         """
         del capabilities
         self._depth = 0
+        self._conditions = 0
         self.set_text(text)
         for c in text:
             if self.state == State.ERROR:
@@ -2429,6 +2467,7 @@ class Parser:
                         f"unreachable: unexpected parser state {self.state!r}"
                     )
 
+            self._check_condition_limit()
             if self.state == State.ERROR:  # type: ignore[comparison-overlap]
                 break  # type: ignore[unreachable]
 
@@ -2448,6 +2487,7 @@ class Parser:
 
         if not ignore_last_char:
             self.in_state_last_char()
+            self._check_condition_limit()
 
         if self.state == State.ERROR:  # type: ignore[comparison-overlap]
             if raise_error:  # type: ignore[unreachable]

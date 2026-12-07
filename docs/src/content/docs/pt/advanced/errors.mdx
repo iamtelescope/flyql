@@ -61,7 +61,7 @@ A forma do `ErrorEntry` aninhado:
 |---|---|---|
 | `errno` (Py/JS) / `Code` (Go) | `int` | código de erro numérico |
 | `message` (Py/JS) / `Message` (Go) | `string` | mensagem rica em tempo de execução |
-| `range` (Py/JS) / `Range` (Go) | `Range?` | intervalo do texto de origem (apenas no parser do núcleo — o parser de colunas não reporta um intervalo) |
+| `range` (Py/JS) / `Range` (Go) | `Range?` | intervalo do texto de origem, em pontos de código. O parser de consultas e o parser de colunas reportam-no. Para um erro no fim da entrada, o intervalo é o último carácter |
 | `error` (Py/JS) / `Entry` (Go) | `ErrorEntry` (`?` em Py/JS) | entrada do registo, preenchida no local final de lançamento/retorno |
 
 ## Exemplos de consumo
@@ -167,6 +167,17 @@ Contrato do consumidor:
 - **Tooltips e apresentação para humanos**: prefira a `message` em tempo de execução. Utilize `error.description` (quando não estiver vazia) como contexto suplementar.
 - **Agregação, agrupamento, registo estruturado de eventos**: utilize `error.code` como chave. Utilize `error.message` apenas quando precisar do modelo canónico para as impressões digitais dos logs.
 - **Análise estática ou ligações diretas para a documentação**: utilize `error.name` (simbólico) — o identificador mais estável entre versões.
+
+## Limites do parser
+
+O parser de consultas tem dois limites. Estes mantêm a árvore suficientemente pequena para as funções recursivas que a leem: a geração de SQL, `diagnose`, a associação de parâmetros e a correspondência.
+
+| Limite | Predefinição | Go | Python | JavaScript | Erro |
+|---|---|---|---|---|---|
+| Níveis de parênteses | 128 | `MaxDepth` | `max_depth` | `maxDepth` | errno 78, `ERR_MAX_DEPTH_EXCEEDED` |
+| Condições numa consulta | 512 | `MaxConditions` | `max_conditions` | `maxConditions` | errno 79, `ERR_MAX_CONDITIONS_EXCEEDED` |
+
+Uma condição é uma comparação, uma chave truthy ou uma expressão de lista: `a=1 or b in [1, 2, 3] or not c` tem três condições. Defina um limite numa instância de `Parser` antes de chamar `parse`. Zero ou menos remove o limite; não o remova para entrada de utilizadores não fiáveis. Para muitos valores de uma chave, utilize uma lista (`id in [1, 2, 3]`), que é uma única condição.
 
 ## Campo `error` opcional
 

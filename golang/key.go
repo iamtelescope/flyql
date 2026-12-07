@@ -402,8 +402,102 @@ func parseTransformerSpec(spec string, baseOffset int) (Transformer, error) {
 	}, nil
 }
 
+// splitPipeline splits a key at each "|" that is not in quotes and not
+// escaped. All the delimiters are ASCII, thus it is safe to read bytes.
+func splitPipeline(keyString string) []string {
+	if !strings.Contains(keyString, "|") {
+		return []string{keyString}
+	}
+	var parts []string
+	start := 0
+	var quote byte
+	for i := 0; i < len(keyString); i++ {
+		ch := keyString[i]
+		switch {
+		case ch == '\\':
+			i++
+		case quote != 0:
+			if ch == quote {
+				quote = 0
+			}
+		case ch == '\'' || ch == '"':
+			quote = ch
+		case ch == '|':
+			parts = append(parts, keyString[start:i])
+			start = i + 1
+		}
+	}
+	if start > len(keyString) {
+		start = len(keyString)
+	}
+	return append(parts, keyString[start:])
+}
+
+var reservedSegments = map[string]struct{}{
+	"and": {}, "or": {}, "not": {}, "in": {}, "has": {}, "like": {}, "ilike": {},
+}
+
+func isUnquotedSegmentByte(ch byte) bool {
+	switch {
+	case ch >= 'a' && ch <= 'z', ch >= 'A' && ch <= 'Z', ch >= '0' && ch <= '9':
+		return true
+	case ch == '_', ch == '-', ch == '/', ch == ':', ch == '@':
+		return true
+	}
+	return false
+}
+
+// FormatKeySegment returns one key segment as FlyQL text, in quotes when it
+// needs them.
+//
+// A segment stays as it is when it has only ASCII letters, digits and
+// "_ - / : @", and it is not a reserved word. Each other segment is put in
+// single quotes with backslash, single quote, newline and tab escaped. The
+// result is the same in each FlyQL implementation.
+func FormatKeySegment(segment string) string {
+	plain := segment != ""
+	for i := 0; plain && i < len(segment); i++ {
+		plain = isUnquotedSegmentByte(segment[i])
+	}
+	if plain {
+		if _, reserved := reservedSegments[strings.ToLower(segment)]; !reserved {
+			return segment
+		}
+	}
+	var b strings.Builder
+	b.Grow(len(segment) + 2)
+	b.WriteByte('\'')
+	for i := 0; i < len(segment); i++ {
+		switch ch := segment[i]; ch {
+		case '\\':
+			b.WriteString(`\\`)
+		case '\'':
+			b.WriteString(`\'`)
+		case '\n':
+			b.WriteString(`\n`)
+		case '\t':
+			b.WriteString(`\t`)
+		default:
+			b.WriteByte(ch)
+		}
+	}
+	b.WriteByte('\'')
+	return b.String()
+}
+
+// FormatKey builds a key from its segments. It is the inverse of key
+// parsing: the result parses back to the same segments in a filter and in a
+// columns expression.
+func FormatKey(segments []string) string {
+	parts := make([]string, len(segments))
+	for i, segment := range segments {
+		parts[i] = FormatKeySegment(segment)
+	}
+	return strings.Join(parts, ".")
+}
+
 func ParseKey(keyString string, baseOffset int) (Key, error) {
-	parts := strings.Split(keyString, "|")
+	parts := splitPipeline(keyString)
 	baseKeyString := parts[0]
 	transformerSpecs := parts[1:]
 

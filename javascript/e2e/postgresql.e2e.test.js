@@ -25,7 +25,7 @@ async function pgQuery(sql) {
     // Use pg-native or simple HTTP isn't available for PG, so we use a raw TCP approach.
     // Since we want zero deps, use the simple query protocol via node's net module.
     // However, for pragmatic e2e tests, we'll shell out to psql.
-    const { execSync } = await import('child_process')
+    const { execFileSync } = await import('child_process')
     const env = {
         ...process.env,
         PGHOST: PG_HOST,
@@ -34,7 +34,7 @@ async function pgQuery(sql) {
         PGPASSWORD: PG_PASS,
         PGDATABASE: PG_DB,
     }
-    const result = execSync(`psql -t -A -F '\t' -c ${JSON.stringify(sql)}`, {
+    const result = execFileSync('psql', ['-t', '-A', '-F', '\t', '-c', sql], {
         env,
         encoding: 'utf-8',
         timeout: 10000,

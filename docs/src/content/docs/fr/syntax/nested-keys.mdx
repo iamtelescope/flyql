@@ -41,6 +41,45 @@ Seuls les segments contenant des points doivent être entre guillemets :
 
 Les identifiants entre guillemets permettent également d'utiliser des [mots réservés](/fr/syntax/reserved-words/) comme noms de colonnes — par exemple, <FlyqlCode code={`"not" = 1`} inline />.
 
+Un segment entre guillemets peut contenir n'importe quel caractère : une espace, une virgule, un pipe, un opérateur, un emoji. À l'intérieur des guillemets, une barre oblique inverse échappe le caractère suivant :
+
+| Échappement | Signification |
+|-------------|---------------|
+| `\'` et `\"` | le caractère guillemet |
+| `\\` | une barre oblique inverse |
+| `\n` | saut de ligne |
+| `\t` | tabulation |
+
+<FlyqlCode code={`labels.'it\\'s here' = 1`} />
+
+Les règles sont les mêmes dans un filtre et dans une [liste de colonnes](/fr/syntax/renderers/) : `labels.'a,b'|upper as x` sélectionne la clé `a,b` de `labels`.
+
+### Construire une clé à partir de segments
+
+Lorsqu'un programme dispose des segments d'une clé (par exemple, le chemin d'un champ JSON), ne les joignez pas à la main avec des points. `format_key` ajoute les guillemets et les échappements, et le résultat, une fois analysé, redonne les mêmes segments dans un filtre et dans une liste de colonnes.
+
+```python
+from flyql import format_key, format_key_segment
+
+format_key(["labels", "app.kubernetes.io/name"])  # labels.'app.kubernetes.io/name'
+format_key(["body", "http", "status"])            # body.http.status
+format_key_segment("my label")                    # 'my label'
+```
+
+```javascript
+import { formatKey, formatKeySegment } from 'flyql'
+
+formatKey(['labels', 'app.kubernetes.io/name']) // labels.'app.kubernetes.io/name'
+formatKeySegment('my label') // 'my label'
+```
+
+```go
+flyql.FormatKey([]string{"labels", "app.kubernetes.io/name"}) // labels.'app.kubernetes.io/name'
+flyql.FormatKeySegment("my label")                            // 'my label'
+```
+
+Un segment reste sans guillemets lorsqu'il ne contient que des lettres ASCII, des chiffres et `_`, `-`, `/`, `:`, `@`, et qu'il n'est pas l'un des mots `and`, `or`, `not`, `in`, `has`, `like`, `ilike`. Tout autre segment (y compris un segment vide et un segment contenant une lettre non ASCII) est mis entre guillemets simples. Les trois langages donnent le même texte pour les mêmes segments.
+
 ## Caractères dans les noms de clés
 
 Un segment de clé sans guillemets peut contenir :
@@ -91,6 +130,8 @@ Pour les colonnes typées en tant que tableaux, utilisez des segments de chemin 
 <FlyqlCode code={`tags.1 = 'second'`} />
 
 L'indexation des tableaux dans FlyQL est **basée sur 0 dans tous les dialectes SQL et dans le matcher en mémoire**. Les générateurs convertissent l'index flyql vers la convention SQL native de chaque cible — les tableaux dans ClickHouse, StarRocks et PostgreSQL sont indexés à partir de 1 au niveau SQL, donc flyql `tags.0` produit `tags[1]` dans chaque dialecte (avec la mise entre guillemets des identifiants et la forme de fonction propres au dialecte). Cela signifie que la même expression flyql génère des chaînes SQL différentes selon le dialecte mais **renvoie le même résultat** pour les mêmes données sous-jacentes.
+
+Un index de tableau est composé de 1 à 9 chiffres ASCII. Un signe, une espace ou tout autre texte (`tags.-1`, `tags.1e3`, `tags.'1 '`) n'est pas un index : les générateurs SQL renvoient une erreur, et le matcher en mémoire lit la valeur comme absente.
 
 ## Exemples
 

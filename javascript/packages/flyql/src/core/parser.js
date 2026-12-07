@@ -1,5 +1,13 @@
 import { Char } from './char.js'
-import { Expression, FunctionCall, Duration, Parameter } from './expression.js'
+import {
+    Expression,
+    FunctionCall,
+    Duration,
+    Parameter,
+    DURATION_UNIT_SECONDS,
+    MAX_DURATION_SECONDS,
+    durationTooLargeMessage,
+} from './expression.js'
 import { Node } from './tree.js'
 import { ParserError, KeyParseError } from './exceptions.js'
 import { parseKey, Key } from './key.js'
@@ -48,6 +56,7 @@ import {
     ERR_INVALID_FUNCTION_ARGS,
     ERR_INVALID_PARAMETER_NAME,
     ERR_KEY_PARSE_FAILED,
+    ERR_MAX_CONDITIONS_EXCEEDED,
     ERR_MAX_DEPTH_EXCEEDED,
     ERR_NULL_NOT_ALLOWED_WITH_OPERATOR,
     ERR_PARAMETER_ZERO_INDEX,
@@ -134,6 +143,22 @@ export class Parser {
         // takes effect on the next `(`.
         this.maxDepth = 128
         this._depth = 0
+        // Maximum number of conditions in one query. The tree of a flat
+        // chain such as `a=1 or b=2 or ...` has one level for each
+        // condition, and the functions that read the tree are recursive.
+        // Values `<= 0` disable the limit.
+        this.maxConditions = 512
+        this._conditions = 0
+    }
+
+    _checkConditionLimit() {
+        if (this.state === State.ERROR) return
+        if (this.maxConditions > 0 && this._conditions > this.maxConditions) {
+            this.setErrorState(
+                `maximum number of conditions exceeded (${this.maxConditions})`,
+                ERR_MAX_CONDITIONS_EXCEEDED,
+            )
+        }
     }
 
     setState(state) {
@@ -359,7 +384,13 @@ export class Parser {
 
     _parseKeyWithRange(keyRange) {
         try {
-            return parseKey(this.key, keyRange.start)
+            const parsed = parseKey(this.key, keyRange.start)
+            if (parsed.segments.length === 0) {
+                // A key such as "|upper" has a transformer and no name.
+                this.setErrorState('empty key', ERR_KEY_PARSE_FAILED, keyRange)
+                return new Key([''], '', [], [false], keyRange, [keyRange])
+            }
+            return parsed
         } catch (e) {
             if (e instanceof KeyParseError) {
                 this.setErrorState(e.message, ERR_KEY_PARSE_FAILED, e.range)
@@ -450,6 +481,18 @@ export class Parser {
         return new Expression(key, Operator.TRUTHY, '', true, null, null, null, undefined, exprRange, null, null, null)
     }
 
+    // An error from the key of the expression must stay: the next state is
+    // set only without it.
+    finishInExpression() {
+        this.extendTreeWithExpression(this.newInExpression())
+        if (this.state === State.ERROR) {
+            return
+        }
+        this.resetData()
+        this.resetBoolOperator()
+        this.setState(State.EXPECT_BOOL_OP)
+    }
+
     newInExpression() {
         const exprEnd = this.char ? this.char.pos + 1 : this._keyEnd
         const { exprRange, keyRange } = this._buildExprRanges(exprEnd)
@@ -514,6 +557,7 @@ export class Parser {
     }
 
     _attachExpr(expression) {
+        this._conditions += 1
         const negated = this.consumePendingNegation()
         const exprRange = expression ? expression.range : null
         if (this.currentNode && this.currentNode.left === null) {
@@ -1255,6 +1299,7 @@ export class Parser {
         // first unit is always accepted; each subsequent unit must have
         // strictly lower magnitude.
         let prevMagnitude = Infinity
+        let totalSeconds = 0
         for (let i = 0; i < buf.length; i++) {
             const c = buf[i]
             if (c >= '0' && c <= '9') {
@@ -1277,7 +1322,17 @@ export class Parser {
                     return false
                 }
                 prevMagnitude = magnitude
-                this._functionDurations.push(new Duration(parseInt(numBuf, ERR_UNKNOWN_OPERATOR), c))
+                // 9 digits at most: a longer number is above MAX_DURATION_VALUE.
+                if (!/^[0-9]{1,9}$/.test(numBuf)) {
+                    this.setErrorState(`invalid duration value '${numBuf}'`, ERR_INVALID_DURATION)
+                    return false
+                }
+                totalSeconds += Number(numBuf) * DURATION_UNIT_SECONDS[c]
+                if (totalSeconds > MAX_DURATION_SECONDS) {
+                    this.setErrorState(durationTooLargeMessage(`'${buf}'`), ERR_INVALID_DURATION)
+                    return false
+                }
+                this._functionDurations.push(new Duration(Number(numBuf), c))
                 numBuf = ''
             }
         }
@@ -1623,6 +1678,18 @@ export class Parser {
         }
     }
 
+    /**
+     * Report if the character at `pos` has an odd number of backslashes before
+     * it. An even number is a sequence of escaped backslashes.
+     */
+    isEscaped(pos) {
+        let count = 0
+        for (let prevPos = pos - 1; prevPos >= 0 && this.text[prevPos] === '\\'; prevPos--) {
+            count++
+        }
+        return count % 2 === 1
+    }
+
     inStateSingleQuotedKey() {
         if (!this.char) {
             return
@@ -1633,11 +1700,8 @@ export class Parser {
             this.storeTypedChar(CharType.KEY)
         } else if (this.char.isSingleQuote()) {
             this.storeTypedChar(CharType.KEY)
-            const prevPos = this.char.pos - 1
-            if (prevPos >= 0 && this.text[prevPos] === '\\') {
-                this.extendKey()
-            } else {
-                this.extendKey()
+            this.extendKey()
+            if (!this.isEscaped(this.char.pos)) {
                 this.setState(State.KEY)
             }
         } else {
@@ -1655,11 +1719,8 @@ export class Parser {
             this.storeTypedChar(CharType.KEY)
         } else if (this.char.isDoubleQuote()) {
             this.storeTypedChar(CharType.KEY)
-            const prevPos = this.char.pos - 1
-            if (prevPos >= 0 && this.text[prevPos] === '\\') {
-                this.extendKey()
-            } else {
-                this.extendKey()
+            this.extendKey()
+            if (!this.isEscaped(this.char.pos)) {
                 this.setState(State.KEY)
             }
         } else {
@@ -1994,10 +2055,7 @@ export class Parser {
             return
         } else if (this.char.value === ']') {
             this.storeTypedChar(CharType.OPERATOR)
-            this.extendTreeWithExpression(this.newInExpression())
-            this.resetData()
-            this.resetBoolOperator()
-            this.setState(State.EXPECT_BOOL_OP)
+            this.finishInExpression()
         } else if (this.char.isSingleQuote()) {
             this.inListCurrentValueIsString = true
             this.inListQuoteChar = this.char.value
@@ -2046,10 +2104,7 @@ export class Parser {
                 return
             }
             this.storeTypedChar(CharType.OPERATOR)
-            this.extendTreeWithExpression(this.newInExpression())
-            this.resetData()
-            this.resetBoolOperator()
-            this.setState(State.EXPECT_BOOL_OP)
+            this.finishInExpression()
         } else {
             this.setErrorState('unexpected character in list value', ERR_UNEXPECTED_CHAR_IN_LIST_VALUE)
         }
@@ -2111,10 +2166,7 @@ export class Parser {
                 return
             }
             this.storeTypedChar(CharType.OPERATOR)
-            this.extendTreeWithExpression(this.newInExpression())
-            this.resetData()
-            this.resetBoolOperator()
-            this.setState(State.EXPECT_BOOL_OP)
+            this.finishInExpression()
         } else {
             this.setErrorState('invalid character in parameter name', ERR_INVALID_CHAR_IN_PARAMETER_NAME)
         }
@@ -2181,10 +2233,7 @@ export class Parser {
             this.setState(State.EXPECT_LIST_VALUE)
         } else if (this.char.value === ']') {
             this.storeTypedChar(CharType.OPERATOR)
-            this.extendTreeWithExpression(this.newInExpression())
-            this.resetData()
-            this.resetBoolOperator()
-            this.setState(State.EXPECT_BOOL_OP)
+            this.finishInExpression()
         } else {
             this.setErrorState("expected ',' or ']'", ERR_EXPECTED_COMMA_OR_LIST_END)
         }
@@ -2327,6 +2376,7 @@ export class Parser {
     // eslint-disable-next-line no-unused-vars
     parse(text, raiseError = true, ignoreLastChar = false, capabilities = {}) {
         this._depth = 0
+        this._conditions = 0
         this.setText(text)
 
         for (let c of this.text) {
@@ -2441,6 +2491,7 @@ export class Parser {
                     throw new Error(`unreachable: unexpected parser state ${this.state}`)
             }
 
+            this._checkConditionLimit()
             if (this.state === State.ERROR) {
                 break
             }
@@ -2460,6 +2511,7 @@ export class Parser {
 
         if (!ignoreLastChar) {
             this.inStateLastChar()
+            this._checkConditionLimit()
         }
 
         if (this.state === State.ERROR) {

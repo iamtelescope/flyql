@@ -216,7 +216,9 @@ func escapeIdentifier(name string) string {
 	if !needsQuoting {
 		return name
 	}
-	escaped := strings.ReplaceAll(name, "`", "``")
+	// ClickHouse reads backslash escapes in a backtick identifier.
+	escaped := strings.ReplaceAll(name, `\`, `\\`)
+	escaped = strings.ReplaceAll(escaped, "`", "``")
 	return fmt.Sprintf("`%s`", escaped)
 }
 

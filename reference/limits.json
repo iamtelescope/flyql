@@ -1,0 +1,10 @@
+{
+  "description": "Size limits of the agent reference, in UTF-8 bytes. `total` is for the full text; `sections` is for the text that one section call returns (header included). The generator and the tests of the three languages read this file. Increase a number only on purpose: the text goes into the context of a model.",
+  "total": 10240,
+  "sections": {
+    "filter": 4096,
+    "columns": 2048,
+    "dates": 2048,
+    "errors": 3584
+  }
+}

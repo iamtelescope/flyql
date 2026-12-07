@@ -1,6 +1,6 @@
 {
     "name": "flyql-vue",
-    "version": "2.0.0",
+    "version": "2.1.0",
     "description": "Vue 3 editor components for FlyQL query language",
     "type": "module",
     "main": "./src/index.js",
@@ -47,10 +47,10 @@
         "vue": "^3.0.0"
     },
     "devDependencies": {
-        "@vitest/coverage-v8": "^3.2.4",
-        "@vue/compiler-sfc": "^3.5.0",
-        "prettier": "^3.0.0",
-        "vitest": "^3.2.4",
-        "vue": "^3.5.0"
+        "@vitest/coverage-v8": "^5.1.2",
+        "@vue/compiler-sfc": "^3.5.47",
+        "prettier": "^3.10.2",
+        "vitest": "^5.1.2",
+        "vue": "^3.5.47"
     }
 }

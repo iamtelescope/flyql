@@ -650,7 +650,10 @@ class Evaluator:
                 transformer = self._registry.get(t_dict.name)
                 if transformer is None:
                     raise FlyqlError(f"unknown transformer: {t_dict.name}")
-                value = transformer.apply(value, t_dict.arguments)
+                # As in SQL, a transformer of a null or missing value gives
+                # null. Without this, `upper` makes the text "NONE" from it.
+                if value is not None:
+                    value = transformer.apply(value, t_dict.arguments)
 
         # Handle truthy operator (standalone key check)
         if expression.operator == Operator.TRUTHY.value:

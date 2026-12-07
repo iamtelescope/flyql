@@ -21,7 +21,7 @@ Cada transformador implementa 7 membros:
 | `sql(dialect, columnRef, args)` | string | Gera SQL específico do dialeto que envolve a referência da coluna |
 | `apply(value, args)` | any | Transforma em memória um valor em tempo de execução |
 
-O método `sql()` recebe o nome do dialeto SQL (`"clickhouse"`, `"postgresql"`, `"starrocks"`), uma string de referência de coluna e a lista de argumentos analisados. Devolve uma expressão SQL que envolve essa referência. O método `apply()` recebe um valor em tempo de execução e a lista de argumentos, e devolve o valor transformado.
+O método `sql()` recebe o nome do dialeto SQL (`"clickhouse"`, `"postgresql"`, `"starrocks"`), uma string de referência de coluna e a lista de argumentos analisados. Devolve uma expressão SQL que envolve essa referência. O método `apply()` recebe um valor em tempo de execução e a lista de argumentos, e devolve o valor transformado. O matcher em memória não chama `apply()` para um valor null ou em falta: o resultado é null, como em SQL.
 
 ### ArgSpec
 
@@ -44,6 +44,18 @@ A aridade é derivada do comprimento do esquema: os argumentos obrigatórios tê
 | `registry.names()` | Lista todos os nomes de transformadores registados |
 
 O procedimento: obter um registo predefinido, registar os seus transformadores personalizados e passar o registo aos geradores e ao matcher.
+
+### Registo Vazio
+
+Um anfitrião que suporta apenas alguns transformadores, ou nenhum, parte de um registo vazio. Nesse caso, o validador reporta como `unknown_transformer` cada transformador que o anfitrião não registou, incluindo os transformadores integrados.
+
+| Linguagem | Registo vazio |
+|----------|----------------|
+| Go | `transformers.NewRegistry()` |
+| Python | `TransformerRegistry()` |
+| JavaScript | `new TransformerRegistry()` |
+
+Quando não passa nenhum registo (`nil`, `None`, `null`) ao validador, este utiliza o registo predefinido. Para validar sem nenhum transformador, passe um registo vazio.
 
 ## Python
 

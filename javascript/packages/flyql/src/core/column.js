@@ -66,7 +66,9 @@ export class Column {
         if (this.matchName && this.matchName !== this.name) result.match_name = this.matchName
         if (this.suggest === false) result.suggest = this.suggest
         if (this.children != null) {
-            const childDict = {}
+            // No prototype: a child with the name `__proto__` must be an
+            // entry of the map, or JSON.stringify drops it.
+            const childDict = Object.create(null)
             for (const [k, child] of Object.entries(this.children)) {
                 if (child != null) childDict[k] = child.asPlainObject()
             }
@@ -78,10 +80,17 @@ export class Column {
     }
 }
 
+// A lookup by a name from the query must see only the entries of the map.
+// A plain object also answers for `constructor`, `toString` and the other
+// names of Object.prototype.
+export function ownValue(map, key) {
+    return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined
+}
+
 export class ColumnSchema {
     constructor(columns) {
         this._columns = columns
-        this._byLowerName = {}
+        this._byLowerName = Object.create(null)
         for (const [k, v] of Object.entries(columns)) {
             this._byLowerName[k.toLowerCase()] = v
             if (v != null && v.children != null) {
@@ -95,16 +104,16 @@ export class ColumnSchema {
     }
 
     get(name) {
-        return this._byLowerName[name.toLowerCase()] || null
+        return ownValue(this._byLowerName, name.toLowerCase()) || null
     }
 
     resolve(segments) {
         if (!segments || segments.length === 0) return null
-        let col = this._byLowerName[segments[0].toLowerCase()]
+        let col = ownValue(this._byLowerName, segments[0].toLowerCase())
         if (col == null) return null
         for (let i = 1; i < segments.length; i++) {
             if (col.children == null) return null
-            col = col.children[segments[i].toLowerCase()]
+            col = ownValue(col.children, segments[i].toLowerCase())
             if (col == null) return null
         }
         return col
@@ -117,15 +126,17 @@ export class ColumnSchema {
         let col = this._columns[rootKey]
         if (col == null) return null
         let parentPath = rootKey
+        const pathSegments = [rootKey]
 
         for (let i = 1; i < segments.length; i++) {
             if (col.children == null) return null
-            const childCol = col.children[segments[i].toLowerCase()]
+            const childCol = ownValue(col.children, segments[i].toLowerCase())
             if (childCol == null) return null
             parentPath += '.' + (childCol.name || segments[i])
+            pathSegments.push(childCol.name || segments[i])
             col = childCol
         }
-        return { column: col, parentPath }
+        return { column: col, parentPath, pathSegments }
     }
 
     /**
@@ -135,7 +146,7 @@ export class ColumnSchema {
      * migration error.
      */
     static fromPlainObject(obj) {
-        const columns = {}
+        const columns = Object.create(null)
         for (const [name, raw] of Object.entries(obj)) {
             const col = _columnFromPlainObject(name, raw)
             if (col != null) columns[name] = col
@@ -144,7 +155,7 @@ export class ColumnSchema {
     }
 
     static fromColumns(columns) {
-        const m = {}
+        const m = Object.create(null)
         for (const col of columns) {
             if (!(col.matchName in m)) {
                 m[col.matchName] = col
@@ -164,7 +175,9 @@ function _findOriginalKey(obj, target) {
 
 function _lowercaseChildren(col) {
     if (col.children == null) return
-    const lowered = {}
+    // No prototype: a child with the name `__proto__` must be an entry of
+    // the map, not the prototype of the map.
+    const lowered = Object.create(null)
     for (const [k, child] of Object.entries(col.children)) {
         lowered[k.toLowerCase()] = child
         if (child != null && child.children != null) {
@@ -192,7 +205,7 @@ function _columnFromPlainObject(name, raw) {
     }
     let children = null
     if (raw.children != null && typeof raw.children === 'object') {
-        children = {}
+        children = Object.create(null)
         for (const [childName, childRaw] of Object.entries(raw.children)) {
             const child = _columnFromPlainObject(childName, childRaw)
             if (child != null) children[childName] = child

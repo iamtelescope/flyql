@@ -21,6 +21,8 @@ FlyQL fournit des fonctionnalités identiques en Go, Python et JavaScript. Cette
 |-----------|------|--------|------------|
 | Analyser une requête | `Parse(query)` | `parse(query)` | `parse(query)` |
 | Analyser une clé | `ParseKey(key)` | `parse_key(key)` | `parseKey(key)` |
+| Construire une clé à partir de segments | `FormatKey(segments)` | `format_key(segments)` | `formatKey(segments)` |
+| Construire un segment de clé | `FormatKeySegment(segment)` | `format_key_segment(segment)` | `formatKeySegment(segment)` |
 | Lier les paramètres | `BindParams(node, params)` | `bind_params(node, params)` | `bindParams(node, params)` |
 | **Types** | | | |
 | Nœud d'AST | `Node` | `Node` | `Node` |
@@ -100,7 +102,8 @@ Le mode columns est réservé à JavaScript. Python lève `ValueError` et Go ren
 
 | Opération | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Registre | `DefaultRegistry()` | `default_registry()` | `defaultRegistry()` |
+| Registre avec les transformateurs intégrés | `DefaultRegistry()` | `default_registry()` | `defaultRegistry()` |
+| Registre vide | `NewRegistry()` | `TransformerRegistry()` | `new TransformerRegistry()` |
 | Encoder un argument de type chaîne en littéral SQL | `SQLStringLiteral(dialect, value)` | `sql_string_literal(dialect, value)` | `sqlStringLiteral(dialect, value)` |
 | **Types** | | | |
 | Interface de transformateur | `Transformer` (interface) | `Transformer` (ABC) | `Transformer` (classe) |

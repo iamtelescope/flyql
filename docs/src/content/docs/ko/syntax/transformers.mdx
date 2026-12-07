@@ -81,6 +81,15 @@ Transformer는 방언별 SQL 함수 호출을 생성합니다. 체인으로 연�
 
 이는 <FlyqlToken type="transformer">len</FlyqlToken>이 `int`를 출력하지만, <FlyqlToken type="transformer">upper</FlyqlToken>는 `string` 입력을 요구하므로 실패합니다. 에디터에는 "len outputs int, upper requires string input"이 표시됩니다.
 
+## Truthy 검사와 null 값
+
+transformer가 있고 연산자가 없는 키는 마지막 transformer의 결과에 대한 truthy 검사입니다. 검사는 출력 타입을 따릅니다. 숫자는 0이 아닐 때, 문자열은 비어 있지 않을 때, 배열은 값이 있을 때 truthy입니다.
+
+<FlyqlCode code={`message|len`} />
+<FlyqlCode code={`not message|len`} />
+
+null이거나 누락된 값에 transformer를 적용하면 SQL과 메모리 내 매처 모두에서 null이 됩니다. 따라서 <FlyqlCode code={`message|len`} inline />은 `message`가 없는 레코드에서 거짓이고, <FlyqlCode code={`message|upper = null`} inline />은 참입니다.
+
 ## 예제
 
 <FlyqlCode code={`status|upper = "ERROR"`} />

@@ -2,6 +2,58 @@
 title: 更新日志
 ---
 
+## 2026.12.06
+版本：**2.1.0**
+
+面向 AI 智能体的参考文档、键构建器、列列表中带引号的列名、列列表解析器的错误范围，以及对三种实现进行安全审计后做出的修复。其中两项修复新增了限制，可能拒绝此前被接受的查询：一条查询最多 512 个条件，时长最大为 999,999,999 秒。参见下文的行为变更。
+
+安全修复：
+
+- **Go：以 `|` 开头的查询会使进程终止。** `Parse("|n")`、`|n=1` 和 `|n in [1]` 会引发 panic，而不返回错误。现在，转换器之前没有名称的键在三种语言中都会得到解析错误 `empty key`（errno 60），Python 和 JavaScript 此前接受的形式（例如 `|n in [1]`）也是如此。
+- **通过 `Duration` 对象进行的 SQL 注入**（Python、JavaScript）。如果宿主用外部数据创建 `Duration`，或者把它作为参数绑定，就可能把文本放入 SQL 的时间间隔中：值 `0 SECOND) OR TRUE --` 会在三种方言中改变过滤条件。现在 `Duration` 只接受绝对值不超过 999,999,999 的整数，以及 `s`、`m`、`h`、`d`、`w` 中的一个单位。构造函数、参数绑定和生成器各自都执行这项检查，因此被修改过的对象无法进入 SQL。Go 有同样的检查（`ValidateDuration`）。
+- **Python 生成器：被修改过的树中的操作符未经检查就进入了 SQL**（ClickHouse、StarRocks）。对于与 `now()` 或 `ago()` 的比较，操作符文本在校验之前就被写入，因此操作符为 `IS NOT NULL OR TRUE --` 的树会得到 `ts IS NOT NULL OR TRUE -- now()`。解析器不会生成这样的树；但根据外部数据构建或修改树的宿主可能生成。现在三个 Python 生成器都会在所有分支之前校验操作符，与 JavaScript 和 Go 原有的行为一致。
+- **较长的扁平查询会耗尽栈空间。** `n=1 or n=1 or ...` 没有括号，因此深度限制不起作用，但它的树中每个条件都占一层。条件达到 1,000 个时，Python 会在 SQL 生成、`diagnose`、参数绑定和匹配中抛出 `RecursionError`；JavaScript 在条件更多时以同样的方式失败，而 Go 的 SQL 生成所分配的内存与条件数量的平方成正比。现在查询解析器在一条查询中最多接受 512 个条件（errno 79，`maximum number of conditions exceeded`）。参见下文的行为变更。
+- **JavaScript 编辑器：建议可能改变查询。** 编辑器此前把发现的键或列的名称原样放入查询。来自数据的名称，例如 `x="x" or active`，或者列编辑器中的 `x, name as stolen`，在用户接受建议时会变成查询语法。现在编辑器会给这样的名称加上引号。用户看到的标签不变。
+- **JavaScript：`Object.prototype` 上的名称能通过 schema 检查并匹配记录。** `diagnose` 对 `constructor` 或 `data.constructor` 这样的嵌套名称不报告 `unknown column` 错误，`match('constructor', {})` 和 `match('data.constructor', {data: {}})` 的结果为 true。现在 schema 和匹配器只读取自有属性。确实以此为名的字段和以前一样工作。
+- **通过 `SELECT` 别名进行的 ClickHouse 注入**（Python、JavaScript、Go）。别名此前被放在反引号内，并且只把其中的反引号写成两个。ClickHouse 在反引号标识符内还会识别反斜杠转义，因此结束反引号之前的反斜杠会使标识符保持未结束状态，其后的文本变成了 SQL：`` m.k as x\, m.'`, (SELECT 1) AS z -- ' `` 会执行其中的子查询。现在，别名以及来自宿主的列名中的反斜杠都会被写成两个。如果不可信的用户可以编写列列表，并且你生成 ClickHouse SQL，请升级。
+
+新功能：
+
+- **面向 AI 智能体的参考文档**（Python、JavaScript、Go）。一段简短的文本，描述 FlyQL 语法和错误代码，与解析器出自相同的来源，可用于提示词中。文档站点也以 `llms.txt` 和 `llms-full.txt` 的形式提供它。
+- **键构建器：`format_key(segments)` 和 `format_key_segment(segment)`**（Python）、**`formatKey` / `formatKeySegment`**（JavaScript）、**`FormatKey` / `FormatKeySegment`**（Go）。它们根据键的各个片段构建键的文本，并且只在解析器需要的地方添加引号和转义，因此 `parse_key(format_key(segments))` 会得到相同的片段。参见[由片段构建键](/zh/syntax/nested-keys/#由片段构建键)。
+- **列列表中带引号的片段**（Python、JavaScript、Go）。列名接受的引号与过滤条件中的键相同：`labels."my key"`、`data.'a.b'.c as x`。未闭合的引号会得到新增的 errno 19，`invalid column name`。
+- **列列表 `ParserError` 上的范围**（Python 和 JavaScript 中为 `range`，Go 中为 `Range`）。它以码点为单位给出错误的位置，与查询解析错误的范围单位相同。
+- **已解析列上的片段范围**（`segment_ranges`、`segmentRanges`、`SegmentRanges`）。校验器会使用它们，因此针对列名中某一个片段的诊断会指向该片段，即使名称带有引号或非 ASCII 字符也是如此。
+- **Go：`transformers.NewRegistry()`** 返回一个空注册器，供不允许任何转换器或只允许自有转换器的宿主使用。零值的 `Registry` 现在可以安全使用。参见[自定义转换器](/zh/advanced/custom-transformers/#空注册器)。
+
+Bug 修复：
+
+- **带引号的键片段内的 `|` 会开始一个转换器。** `'a|b' = 1` 和 `parse_key("'a|b'")` 会失败。现在 `|` 是该片段的一部分。
+- **转义反斜杠之后的引号不会结束带引号的键。** `'a\\' = 1` 会失败，因为解析器把 `\'` 读成了转义的引号。JavaScript 编辑器存在同样的缺陷。
+- **默认的 `SELECT` 别名在带引号片段内的 `|` 处被截断**（ClickHouse、PostgreSQL、StarRocks），因此 `m.'a|b'` 和 `m.'a|c'` 得到相同的别名。
+- **SQL 生成器把不是数字的文本接受为数组索引**，并且各语言的结果不同。JavaScript 把 `tags.'1; DROP'` 和 `tags.1e3` 读成索引 1，非常长的数字则会得到无效的 SQL；Python 接受 `1_0` 和其他文字的数字；三种语言都把 `tags.-1` 读成负数索引。现在在三种语言中，无论是 `WHERE` 还是 `SELECT`，数组索引都是 1 到 9 位 ASCII 数字。其他所有文本都是错误。
+- **JavaScript 生成器把 `constructor`、`toString` 以及 `Object.prototype` 上的其他名称读成了列。** `SELECT` 会得到 `Object` 这样的 SQL。现在这些名称在 `SELECT` 和过滤条件中都会得到 `unknown column`，与 Python 和 Go 一致。
+- **PostgreSQL 和 StarRocks：字符串值中的 BEL 和 VT 字符会被改变。** 生成器此前把它们写成 `\a` 和 `\v`。PostgreSQL 没有这样的转义，会把它们读成字母 `a` 和 `v`。现在这些字符会原样进入字面量，StarRocks 的换页符也是如此。`sql_string_literal` 采用了同样的修复。
+- **StarRocks：JSON 字符串路径的带引号片段中的 `"` 会改变路径。** `js.'a"."b'` 会先读取键 `a`，再读取键 `b`。现在这样的片段是错误，因为 StarRocks JSON 路径的带引号形式没有双引号的转义。
+- **Python：末尾带有换行符的 JSON 键能通过键检查**（ClickHouse、StarRocks）。现在它是错误，与 JavaScript 和 Go 一致。
+- **Go、PostgreSQL：`j.007` 被读成 JSON 索引 7。** 现在它是错误，与 JavaScript 和 Python 一致：JSON 索引没有前导零。
+- **真值检查忽略了转换器返回的类型**（Python、JavaScript、Go；ClickHouse、PostgreSQL、StarRocks）。`name|len` 会得到 `length(name) != ''`，即数字与字符串的比较，而 `message|split('.')` 会把数组与 `''` 比较。现在该检查使用最后一个转换器的输出类型：数字为 `!= 0`，数组为 `IS NOT NULL`。`not name|len` 采用了同样的修复。
+- **PostgreSQL：对经过转换的 JSON 值进行比较时使用了错误的类型守卫。** `data.x|len > 1` 会得到 `jsonb_typeof("data"->'x') = 'number' AND (LENGTH(...))::numeric > 1`：守卫来自右侧的数字，因此该条件对每个字符串都为 false，而 `not (data.x|len > 1)` 对每一行都为 true。现在守卫来自第一个转换器的输入类型（`len` 为 `'string'`），并且经过转换的值不带类型转换。
+- **嵌套值与 `null` 的比较会得到 `= NULL`**（Python、JavaScript、Go；ClickHouse、PostgreSQL、StarRocks），它对任何行都不为 true。现在 `data.x = null`、`tags.k != null` 以及对数组索引或 struct 字段的同类比较都会得到 null 检查，例如 PostgreSQL 中的 `"data"->>'x' IS NULL` 和 ClickHouse 中的 `(NOT mapContains(tags, 'k') OR tags['k'] IS NULL)`。与匹配器中一样，`= null` 对 null 值和缺失的值都为 true。
+- **匹配器在应用转换器之前把缺失的值变成了文本**（Python、JavaScript、Go）。对于没有 `field` 的记录，`field|upper = 'NONE'` 在 Python 中为 true，`field|upper = 'NULL'` 在 JavaScript 中为 true，并且 `field|len` 为真值。现在对 null 或缺失的值应用转换器会得到 null，与 SQL 中相同：`field|len` 为 false，`field|upper = null` 为 true。自定义转换器不会收到 null 值。
+- **Go 匹配器：进入原生数组的路径被读成缺失的值。** 对于记录 `{"arr": ["public", "secret"]}`，`arr.0="public"` 为 false，`not (arr.0="public")` 为 true。Python、JavaScript 和 SQL 给出相反的结果。来自 JSON 字符串的数组此前可以正常工作；现在原生的 `[]any` 也可以。
+- **匹配器把不是数字的文本接受为数组索引。** JavaScript 把 `arr.1junk` 和 `arr.1e0` 读成索引 1；Python 接受符号、空格和 `_`；Go 接受符号。现在匹配器使用 SQL 生成器的规则：1 到 9 位 ASCII 数字。其他所有文本都被读成缺失的值。
+- **非常大的时长会得到错误的时间间隔。** 在 Go 中，`ago(2635249153387078803w)` 在转换为秒时溢出并回绕成了另一个数字。Python 和 JavaScript 则把该数字写入 SQL，数据库执行失败。现在大于 999,999,999 的时长数字在三种语言中都是解析错误 `invalid duration value`（errno 73）。总计超过 999,999,999 秒的时长（例如 `ago(999999999w)`）同样是解析错误（errno 73）：此前 PostgreSQL 会对它报告范围错误。
+- **JavaScript 编辑器：schema 检查失败时显示为“没有问题”。** 编辑器此前捕获了异常，却不显示任何诊断。现在它会显示一条代码为 `invalid_ast` 的错误诊断。
+
+行为变更：
+
+- **一条查询最多可以有 512 个条件。** 条件更多的查询会得到 errno 79。宿主可以在 `Parser` 实例上修改该限制（`max_conditions`、`maxConditions`、`MaxConditions`）；零或更小的值会取消它。如果一个键有多个值，请使用列表（`id in [1, 2, 3]`），它只算一个条件。参见[解析器限制](/zh/advanced/errors/#解析器限制)。
+- **时长最大为 999,999,999 秒**（约 31 年），这是一次 `ago()` 调用的总计。每个单位的数字同样最大为 999,999,999。对于不是整数的值、更大的值以及未知的单位，Python 和 JavaScript 中的 `Duration` 会抛出错误。
+- **没有名称的键是解析错误**：`|upper = 1`、`|n in [1]`。
+- **JavaScript 列列表解析器的位置**现在是码点偏移量，与 Python 和 Go 中的单位相同。对于不含基本多文种平面之外字符（例如表情符号）的输入，没有任何变化。
+- **已解析列的 `name` 是源文本。** 对于带有引号或转义的名称，它会保留它们（`labels."my key"`）；`segments` 中保存的是解码后的值。不带引号的名称不变。
+
 ## 2026.11.27
 版本：**2.0.0**
 

@@ -3,6 +3,7 @@ from flyql.core.parser import parse, Parser, ParserError
 from flyql.errors_generated import (
     CORE_PARSER_REGISTRY,
     ERR_EMPTY_INPUT,
+    ERR_MAX_CONDITIONS_EXCEEDED,
     ERR_MAX_DEPTH_EXCEEDED,
     ERR_UNCLOSED_STRING,
     ERR_UNEXPECTED_EOF,
@@ -215,6 +216,48 @@ def test_max_depth_fixture(test_case):
             parser.errno == 0
         ), f"unexpected error for {test_case['name']}: {parser.error_text}"
         assert parser.root is not None
+
+
+@pytest.mark.parametrize("test_case", load_test_data("max_conditions.json")["tests"])
+def test_max_conditions_fixture(test_case):
+    if "literal_query" in test_case:
+        query = test_case["literal_query"]
+    else:
+        query = test_case.get("separator", " or ").join(["a=1"] * test_case["count"])
+
+    parser = Parser()
+    cfg = test_case.get("parser_config")
+    if cfg is not None and "max_conditions" in cfg:
+        parser.max_conditions = cfg["max_conditions"]
+
+    parser.parse(query, raise_error=False)
+
+    if test_case["expected_result"] == "error":
+        expected = test_case.get("expected_error", {})
+        assert parser.errno == expected["errno"]
+        assert parser.error_text == expected["message_equals"]
+    else:
+        assert (
+            parser.errno == 0
+        ), f"unexpected error for {test_case['name']}: {parser.error_text}"
+        assert parser.root is not None
+
+
+def test_max_conditions_error_is_raised():
+    with pytest.raises(ParserError) as exc_info:
+        parse(" or ".join(["a=1"] * 513))
+    assert exc_info.value.errno == ERR_MAX_CONDITIONS_EXCEEDED
+    assert str(exc_info.value) == "maximum number of conditions exceeded (512)"
+    assert exc_info.value.error is not None
+    assert exc_info.value.error.name == "ERR_MAX_CONDITIONS_EXCEEDED"
+
+
+def test_syntax_error_takes_precedence_over_condition_limit():
+    parser = Parser()
+    parser.max_conditions = 1
+    parser.parse("a== or b=1 or c=1", raise_error=False)
+    assert parser.errno != 0
+    assert parser.errno != ERR_MAX_CONDITIONS_EXCEEDED
 
 
 def test_default_max_depth_allows_128():

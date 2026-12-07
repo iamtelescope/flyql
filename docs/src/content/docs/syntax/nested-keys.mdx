@@ -41,6 +41,45 @@ Only the segments containing dots need to be quoted:
 
 Quoted identifiers also let you use [reserved words](/syntax/reserved-words/) as column names — for example, <FlyqlCode code={`"not" = 1`} inline />.
 
+A quoted segment can hold any character: a space, a comma, a pipe, an operator, an emoji. Inside the quotes, a backslash escapes the next character:
+
+| Escape | Meaning |
+|--------|---------|
+| `\'` and `\"` | the quote character |
+| `\\` | one backslash |
+| `\n` | newline |
+| `\t` | tab |
+
+<FlyqlCode code={`labels.'it\\'s here' = 1`} />
+
+The rules are the same in a filter and in a [column list](/syntax/renderers/): `labels.'a,b'|upper as x` selects the key `a,b` of `labels`.
+
+### Build a key from segments
+
+When a program has the segments of a key (for example, the path of a JSON field), do not join them with dots by hand. `format_key` adds the quotes and the escapes, and the result parses back to the same segments in a filter and in a column list.
+
+```python
+from flyql import format_key, format_key_segment
+
+format_key(["labels", "app.kubernetes.io/name"])  # labels.'app.kubernetes.io/name'
+format_key(["body", "http", "status"])            # body.http.status
+format_key_segment("my label")                    # 'my label'
+```
+
+```javascript
+import { formatKey, formatKeySegment } from 'flyql'
+
+formatKey(['labels', 'app.kubernetes.io/name']) // labels.'app.kubernetes.io/name'
+formatKeySegment('my label') // 'my label'
+```
+
+```go
+flyql.FormatKey([]string{"labels", "app.kubernetes.io/name"}) // labels.'app.kubernetes.io/name'
+flyql.FormatKeySegment("my label")                            // 'my label'
+```
+
+A segment stays without quotes when it has only ASCII letters, digits and `_`, `-`, `/`, `:`, `@`, and it is not one of the words `and`, `or`, `not`, `in`, `has`, `like`, `ilike`. Each other segment (also an empty segment and a segment with a letter that is not ASCII) is put in single quotes. The three languages give the same text for the same segments.
+
 ## Characters in Key Names
 
 An unquoted key segment can contain:
@@ -91,6 +130,8 @@ For columns typed as arrays, use zero-indexed numeric path segments to access el
 <FlyqlCode code={`tags.1 = 'second'`} />
 
 FlyQL array indexing is **0-based across all SQL dialects and the in-memory matcher**. The generators translate the flyql index into each target's native SQL convention — ClickHouse, StarRocks, and PostgreSQL arrays are all 1-indexed at the SQL layer, so flyql `tags.0` emits `tags[1]` (with dialect-specific identifier quoting and function shape) in every dialect. This means the same flyql expression produces different SQL strings per dialect but **evaluates to the same result** against the same underlying data.
+
+An array index is 1 to 9 ASCII digits. A sign, a space, or other text (`tags.-1`, `tags.1e3`, `tags.'1 '`) is not an index: the SQL generators give an error, and the in-memory matcher reads the value as missing.
 
 ## Examples
 

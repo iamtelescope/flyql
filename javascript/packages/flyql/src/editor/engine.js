@@ -14,6 +14,7 @@ import {
     ColumnSchema,
     Diagnostic,
     diagnose,
+    CODE_INVALID_AST,
     CODE_UNKNOWN_COLUMN,
     CODE_UNKNOWN_TRANSFORMER,
     ERR_INVALID_CHAR_IN_EXPECT_BOOL,
@@ -316,8 +317,18 @@ export class EditorEngine {
         const reg = this.registry
         try {
             this.diagnostics = diagnose(parser.root, columns, reg)
-        } catch {
-            this.diagnostics = []
+        } catch (e) {
+            // A failure of the check is not "no problems". Report it, so that
+            // the editor does not show an unchecked query as a good query.
+            this.diagnostics = [
+                new Diagnostic(
+                    new Range(0, normalized.length),
+                    'the query cannot be checked: ' + ((e && e.message) || 'internal error'),
+                    'error',
+                    CODE_INVALID_AST,
+                ),
+            ]
+            return this.diagnostics
         }
         // Suppress unknown_transformer/unknown_column at query end when name is a prefix of a known one
         if (this.diagnostics.length > 0) {

@@ -122,9 +122,8 @@ func TestToSQLSelect_AcceptsLeadingDigitAlias(t *testing.T) {
 	}
 }
 
-// The SELECT column parser rejects a backtick, so a SELECT text cannot bring a
-// backtick to the generator. These tests call the quoting code directly, to
-// keep the SELECT path safe if the column parser accepts more characters later.
+// A quoted segment of a column name can hold any character, so a SELECT text
+// can bring a backtick to the generator. These tests keep the SELECT path safe.
 func TestQuoteIdentifier(t *testing.T) {
 	tests := []struct {
 		name string

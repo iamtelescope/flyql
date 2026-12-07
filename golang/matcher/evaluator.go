@@ -281,7 +281,11 @@ func (e *Evaluator) evalExpression(expr *flyql.Expression, record *Record) (bool
 			if transformer == nil {
 				return false, fmt.Errorf("unknown transformer: %s", t.Name)
 			}
-			value = transformer.Apply(value, t.Arguments)
+			// As in SQL, a transformer of a null or missing value gives
+			// null. Without this, `upper` makes text from the nil value.
+			if value != nil {
+				value = transformer.Apply(value, t.Arguments)
+			}
 		}
 	}
 

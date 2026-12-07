@@ -160,6 +160,8 @@ async function onKeyDiscovery(columnName, segments) {
 
 When the user types `request.`, the callback is called with `('request', ['request'])`. Discovered keys are cached per activation session.
 
+The editor shows a discovered key as it is. When the user accepts a key that has a space, a quote, an operator, or other characters that are not valid in an unquoted key segment, the editor inserts it in quotes: the key `my key` becomes `request.'my key'`. The same applies to column names of the schema.
+
 If a column has both `children` and `onKeyDiscovery`, the static `children` take priority.
 
 ## Full Example

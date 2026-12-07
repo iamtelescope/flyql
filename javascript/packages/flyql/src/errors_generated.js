@@ -53,6 +53,7 @@ export const ERR_EMPTY_PARAMETER_NAME = 74
 export const ERR_INVALID_PARAMETER_NAME = 75
 export const ERR_PARAMETER_ZERO_INDEX = 76
 export const ERR_MAX_DEPTH_EXCEEDED = 78
+export const ERR_MAX_CONDITIONS_EXCEEDED = 79
 
 export const CORE_PARSER_MESSAGES = Object.freeze({
     [ERR_INVALID_CHAR_INITIAL]: 'invalid character',
@@ -93,6 +94,7 @@ export const CORE_PARSER_MESSAGES = Object.freeze({
     [ERR_INVALID_PARAMETER_NAME]: 'invalid parameter name',
     [ERR_PARAMETER_ZERO_INDEX]: 'positional parameters are 1-indexed',
     [ERR_MAX_DEPTH_EXCEEDED]: 'maximum nesting depth exceeded',
+    [ERR_MAX_CONDITIONS_EXCEEDED]: 'maximum number of conditions exceeded',
 })
 
 export const CORE_PARSER_REGISTRY = Object.freeze({
@@ -338,6 +340,13 @@ export const CORE_PARSER_REGISTRY = Object.freeze({
         '',
         true,
     ),
+    [ERR_MAX_CONDITIONS_EXCEEDED]: new ErrorEntry(
+        ERR_MAX_CONDITIONS_EXCEEDED,
+        'ERR_MAX_CONDITIONS_EXCEEDED',
+        'maximum number of conditions exceeded',
+        '',
+        true,
+    ),
 })
 
 // columns_parser errnos (int)
@@ -357,6 +366,7 @@ export const COLUMNS_ERR_UNEXPECTED_END_OF_ARGS_LIST = 15
 export const COLUMNS_ERR_EXPECTED_CLOSING_PAREN = 16
 export const COLUMNS_ERR_TRANSFORMERS_NOT_ENABLED = 17
 export const COLUMNS_ERR_RENDERER_REQUIRES_ALIAS = 18
+export const COLUMNS_ERR_INVALID_COLUMN_NAME = 19
 
 export const COLUMNS_PARSER_MESSAGES = Object.freeze({
     [COLUMNS_ERR_INVALID_CHAR_EXPECT_COLUMN]: 'invalid character',
@@ -375,6 +385,7 @@ export const COLUMNS_PARSER_MESSAGES = Object.freeze({
     [COLUMNS_ERR_EXPECTED_CLOSING_PAREN]: 'expected closing parenthesis',
     [COLUMNS_ERR_TRANSFORMERS_NOT_ENABLED]: 'transformers are not enabled',
     [COLUMNS_ERR_RENDERER_REQUIRES_ALIAS]: 'renderers require an alias',
+    [COLUMNS_ERR_INVALID_COLUMN_NAME]: 'invalid column name',
 })
 
 export const COLUMNS_PARSER_REGISTRY = Object.freeze({
@@ -489,6 +500,13 @@ export const COLUMNS_PARSER_REGISTRY = Object.freeze({
         'renderers require an alias',
         'A column used renderer syntax but no alias was declared. Split off from the former dual-purpose COLUMNS_ERR_RENDERERS_NOT_ENABLED_OR_NO_ALIAS (errno 11).',
         false,
+    ),
+    [COLUMNS_ERR_INVALID_COLUMN_NAME]: new ErrorEntry(
+        COLUMNS_ERR_INVALID_COLUMN_NAME,
+        'COLUMNS_ERR_INVALID_COLUMN_NAME',
+        'invalid column name',
+        "The column name does not parse as a key. Emitted at multiple sites: 'unexpected end of quoted column name' (a quote that is not closed) and the key parser messages (for example an incomplete escape sequence at the end of the name).",
+        true,
     ),
 })
 

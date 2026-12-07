@@ -2,6 +2,58 @@
 title: 변경 로그
 ---
 
+## 2026.12.06
+버전: **2.1.0**
+
+AI 에이전트를 위한 참조, 키 빌더, 컬럼 목록의 따옴표로 감싼 컬럼 이름, 컬럼 목록 파서의 오류 범위, 그리고 세 구현에 대한 보안 감사에서 나온 수정을 담았습니다. 수정 두 건은 이전에는 받아들이던 쿼리를 거부할 수 있는 제한을 추가합니다. 쿼리 하나의 조건은 최대 512개이고, 기간은 최대 999,999,999초입니다. 아래의 동작 변경을 참고하세요.
+
+보안 수정:
+
+- **Go: `|`로 시작하는 쿼리가 프로세스를 멈췄습니다.** `Parse("|n")`, `|n=1`, `|n in [1]`은 오류를 반환하지 않고 패닉을 일으켰습니다. 이제 transformer 앞에 이름이 없는 키는 세 언어 모두에서 파서 오류 `empty key`(errno 60)를 냅니다. `|n in [1]`처럼 Python과 JavaScript가 이전에 받아들이던 형태도 마찬가지입니다.
+- **`Duration` 객체를 통한 SQL 인젝션** (Python, JavaScript). 외부 데이터로 `Duration`을 만들거나 `Duration`을 파라미터로 바인딩하는 호스트에서는 SQL interval에 텍스트가 들어갈 수 있었습니다. 값 `0 SECOND) OR TRUE --`는 세 방언 모두에서 필터를 바꿨습니다. 이제 `Duration`은 절댓값이 999,999,999 이하인 정수와 `s`, `m`, `h`, `d`, `w` 중 하나의 단위만 받아들입니다. 생성자, 파라미터 바인딩, 생성기가 각각 이 검사를 하므로, 변경된 객체가 SQL에 들어갈 수 없습니다. Go에도 같은 검사(`ValidateDuration`)가 있습니다.
+- **Python 생성기: 변경된 트리의 연산자가 검사 없이 SQL에 들어갔습니다** (ClickHouse, StarRocks). `now()` 또는 `ago()`와의 비교에서 연산자 텍스트를 검증하기 전에 출력했기 때문에, 연산자가 `IS NOT NULL OR TRUE --`인 트리는 `ts IS NOT NULL OR TRUE -- now()`를 만들었습니다. 파서는 그런 트리를 만들지 않습니다. 외부 데이터로 트리를 만들거나 변경하는 호스트라면 만들 수 있었습니다. 이제 세 Python 생성기는 JavaScript와 Go가 이미 하던 것처럼 모든 분기 앞에서 연산자를 검증합니다.
+- **긴 평면 쿼리가 스택을 모두 사용했습니다.** `n=1 or n=1 or ...`에는 괄호가 없어서 깊이 제한이 적용되지 않았지만, 그 트리는 조건마다 한 단계씩 깊어집니다. 조건이 1,000개이면 Python은 SQL 생성, `diagnose`, 파라미터 바인딩, 매칭에서 `RecursionError`를 발생시켰습니다. JavaScript는 조건이 더 많을 때 같은 방식으로 실패했고, Go의 SQL 생성은 조건 수의 제곱에 비례하는 메모리를 할당했습니다. 이제 쿼리 파서는 쿼리 하나에 최대 512개의 조건을 받아들입니다(errno 79, `maximum number of conditions exceeded`). 아래의 동작 변경을 참고하세요.
+- **JavaScript 에디터: 제안이 쿼리를 바꿀 수 있었습니다.** 에디터는 탐색된 키나 컬럼의 이름을 그대로 쿼리에 넣었습니다. `x="x" or active` 같은 데이터에서 온 이름이나 컬럼 에디터의 `x, name as stolen` 같은 이름은 사용자가 제안을 수락하면 쿼리 구문이 되었습니다. 이제 에디터는 그런 이름을 따옴표로 감쌉니다. 사용자가 보는 라벨은 바뀌지 않습니다.
+- **JavaScript: `Object.prototype`의 이름이 스키마 검사를 통과하고 레코드와 일치했습니다.** `diagnose`는 `constructor`나 `data.constructor` 같은 중첩된 이름에 `unknown column` 오류를 내지 않았고, `match('constructor', {})`와 `match('data.constructor', {data: {}})`는 참이었습니다. 이제 스키마와 매처는 자체 속성만 읽습니다. 그런 이름을 가진 실제 필드는 이전처럼 동작합니다.
+- **`SELECT` 별칭을 통한 ClickHouse 인젝션** (Python, JavaScript, Go). 별칭을 백틱으로 감싸면서 안에 있는 백틱만 두 번 썼습니다. ClickHouse는 백틱 식별자 안의 백슬래시 이스케이프도 해석하므로, 닫는 백틱 앞의 백슬래시가 식별자를 열린 채로 두었고 그 뒤의 텍스트가 SQL이 되었습니다. `` m.k as x\, m.'`, (SELECT 1) AS z -- ' ``는 서브쿼리를 실행했습니다. 이제 별칭과 호스트가 준 컬럼 이름에서 백슬래시를 두 번 씁니다. 신뢰할 수 없는 사용자가 컬럼 목록을 작성할 수 있고 ClickHouse SQL을 생성한다면 업그레이드하세요.
+
+새로운 기능:
+
+- **AI 에이전트를 위한 참조** (Python, JavaScript, Go). FlyQL 구문과 오류 코드를 설명하는 짧은 텍스트로, 파서와 같은 소스에서 만들어지며 프롬프트에 넣어 쓸 수 있습니다. 문서 사이트도 이를 `llms.txt`와 `llms-full.txt`로 제공합니다.
+- **키 빌더: `format_key(segments)`와 `format_key_segment(segment)`** (Python), **`formatKey` / `formatKeySegment`** (JavaScript), **`FormatKey` / `FormatKeySegment`** (Go). 세그먼트로 키의 텍스트를 만들며, 파서에 필요한 곳에만 따옴표와 이스케이프를 추가하므로 `parse_key(format_key(segments))`는 같은 세그먼트를 돌려줍니다. [세그먼트로 키 만들기](/ko/syntax/nested-keys/#세그먼트로-키-만들기)를 참고하세요.
+- **컬럼 목록의 따옴표로 감싼 세그먼트** (Python, JavaScript, Go). 컬럼 이름에는 필터의 키와 같은 따옴표를 쓸 수 있습니다: `labels."my key"`, `data.'a.b'.c as x`. 닫히지 않은 따옴표는 새 errno 19, `invalid column name`을 냅니다.
+- **컬럼 목록 `ParserError`의 범위** (Python과 JavaScript에서는 `range`, Go에서는 `Range`). 오류의 위치를 코드 포인트 단위로 알려 주며, 쿼리 파서 오류의 범위와 같은 단위입니다.
+- **파싱된 컬럼의 세그먼트 범위** (`segment_ranges`, `segmentRanges`, `SegmentRanges`). 검증기가 이를 사용하므로, 컬럼 이름의 한 세그먼트에 대한 진단은 이름에 따옴표나 비ASCII 문자가 있어도 그 세그먼트를 가리킵니다.
+- **Go: `transformers.NewRegistry()`**는 빈 레지스트리를 반환합니다. transformer를 하나도 허용하지 않거나 자체 transformer만 허용하는 호스트를 위한 것입니다. 이제 제로 값 `Registry`도 안전하게 사용할 수 있습니다. [사용자 정의 Transformers](/ko/advanced/custom-transformers/#빈-레지스트리)를 참고하세요.
+
+버그 수정:
+
+- **따옴표로 감싼 키 세그먼트 안의 `|`가 transformer를 시작했습니다.** `'a|b' = 1`과 `parse_key("'a|b'")`가 실패했습니다. 이제 `|`는 세그먼트의 일부입니다.
+- **이스케이프된 백슬래시 뒤의 따옴표가 따옴표로 감싼 키를 닫지 못했습니다.** 파서가 `\'`를 이스케이프된 따옴표로 읽었기 때문에 `'a\\' = 1`이 실패했습니다. JavaScript 에디터에도 같은 결함이 있었습니다.
+- **기본 `SELECT` 별칭이 따옴표로 감싼 세그먼트 안의 `|`에서 잘렸습니다** (ClickHouse, PostgreSQL, StarRocks). 그래서 `m.'a|b'`와 `m.'a|c'`가 같은 별칭을 받았습니다.
+- **SQL 생성기가 숫자가 아닌 텍스트를 배열 인덱스로 받아들였고**, 결과가 언어마다 달랐습니다. JavaScript는 `tags.'1; DROP'`과 `tags.1e3`을 인덱스 1로 읽었고, 아주 긴 숫자는 잘못된 SQL을 만들었습니다. Python은 `1_0`과 다른 문자 체계의 숫자를 받아들였습니다. 세 언어 모두 `tags.-1`을 음수 인덱스로 읽었습니다. 이제 배열 인덱스는 세 언어 모두에서, `WHERE`와 `SELECT` 모두에서 1~9자리의 ASCII 숫자입니다. 그 밖의 텍스트는 모두 오류입니다.
+- **JavaScript 생성기가 `constructor`, `toString` 등 `Object.prototype`의 이름을 컬럼으로 읽었습니다.** `SELECT`는 `Object` 같은 SQL을 만들었습니다. 이제 이런 이름은 Python과 Go에서처럼 `SELECT`와 필터에서 `unknown column`을 냅니다.
+- **PostgreSQL과 StarRocks: 문자열 값 안의 BEL과 VT 문자가 바뀌었습니다.** 생성기가 이 문자들을 `\a`와 `\v`로 썼습니다. PostgreSQL에는 그런 이스케이프가 없어서 글자 `a`와 `v`로 읽습니다. 이제 이 문자들은 리터럴에 그대로 들어가며, StarRocks에서는 폼 피드도 그렇습니다. `sql_string_literal`에도 같은 수정을 적용했습니다.
+- **StarRocks: JSON 문자열 경로의 따옴표로 감싼 세그먼트 안에 있는 `"`가 경로를 바꿨습니다.** `js.'a"."b'`는 키 `a`를 읽은 다음 키 `b`를 읽었습니다. StarRocks JSON 경로의 따옴표 형식에는 큰따옴표를 위한 이스케이프가 없으므로, 이제 그런 세그먼트는 오류입니다.
+- **Python: 끝에 줄바꿈이 있는 JSON 키가 키 검사를 통과했습니다** (ClickHouse, StarRocks). 이제 JavaScript와 Go에서처럼 오류입니다.
+- **Go, PostgreSQL: `j.007`을 JSON 인덱스 7로 읽었습니다.** 이제 JavaScript와 Python에서처럼 오류입니다. JSON 인덱스는 0으로 시작하는 여러 자리 숫자일 수 없습니다.
+- **truthy 검사가 transformer가 반환하는 타입을 무시했습니다** (Python, JavaScript, Go; ClickHouse, PostgreSQL, StarRocks). `name|len`은 숫자를 문자열과 비교하는 `length(name) != ''`를 만들었고, `message|split('.')`는 배열을 `''`와 비교했습니다. 이제 검사는 마지막 transformer의 출력 타입을 사용합니다. 숫자에는 `!= 0`, 배열에는 `IS NOT NULL`입니다. `not name|len`에도 같은 수정을 적용했습니다.
+- **PostgreSQL: 변환된 JSON 값의 비교가 잘못된 타입 가드를 사용했습니다.** `data.x|len > 1`은 `jsonb_typeof("data"->'x') = 'number' AND (LENGTH(...))::numeric > 1`을 만들었습니다. 가드가 오른쪽의 숫자에서 나왔기 때문에 조건은 모든 문자열에 대해 거짓이었고, `not (data.x|len > 1)`은 모든 행에 대해 참이었습니다. 이제 가드는 첫 번째 transformer의 입력 타입에서 나오며(`len`은 `'string'`), 변환된 값에는 캐스트가 없습니다.
+- **중첩 값과 `null`의 비교가 `= NULL`을 만들었습니다** (Python, JavaScript, Go; ClickHouse, PostgreSQL, StarRocks). 이는 어떤 행에서도 참이 아닙니다. 이제 `data.x = null`, `tags.k != null`, 그리고 배열 인덱스나 struct 필드에 대한 같은 비교는 null 검사를 만듭니다. 예를 들어 PostgreSQL에서는 `"data"->>'x' IS NULL`, ClickHouse에서는 `(NOT mapContains(tags, 'k') OR tags['k'] IS NULL)`입니다. 매처에서처럼 `= null`은 null 값과 누락된 값에 대해 참입니다.
+- **매처가 transformer 앞에서 누락된 값을 텍스트로 만들었습니다** (Python, JavaScript, Go). `field`가 없는 레코드에서 Python은 `field|upper = 'NONE'`이 참이었고 JavaScript는 `field|upper = 'NULL'`이 참이었으며, `field|len`은 truthy였습니다. 이제 null이거나 누락된 값에 transformer를 적용하면 SQL에서처럼 null이 됩니다. `field|len`은 거짓이고 `field|upper = null`은 참입니다. 사용자 정의 transformer는 null 값을 받지 않습니다.
+- **Go 매처: 네이티브 배열 안으로 들어가는 경로를 누락된 값으로 읽었습니다.** 레코드 `{"arr": ["public", "secret"]}`에서 `arr.0="public"`은 거짓이었고 `not (arr.0="public")`은 참이었습니다. Python, JavaScript, SQL은 반대 결과를 냈습니다. JSON 문자열에서 온 배열은 동작했습니다. 이제 네이티브 `[]any`도 동작합니다.
+- **매처가 숫자가 아닌 텍스트를 배열 인덱스로 받아들였습니다.** JavaScript는 `arr.1junk`와 `arr.1e0`을 인덱스 1로 읽었습니다. Python은 부호, 공백, `_`를 받아들였고, Go는 부호를 받아들였습니다. 이제 매처는 SQL 생성기의 규칙인 1~9자리의 ASCII 숫자를 사용합니다. 그 밖의 텍스트는 모두 누락된 값으로 읽습니다.
+- **아주 큰 기간이 잘못된 interval을 만들었습니다.** Go에서는 `ago(2635249153387078803w)`가 초로 변환되는 과정에서 오버플로되어 다른 숫자가 되었습니다. Python과 JavaScript는 그 숫자를 SQL에 썼고 데이터베이스가 실패했습니다. 이제 999,999,999보다 큰 기간 숫자는 세 언어 모두에서 파서 오류 `invalid duration value`(errno 73)입니다. `ago(999999999w)`처럼 합계가 999,999,999초보다 큰 기간도 파서 오류(errno 73)입니다. PostgreSQL은 이런 기간에 범위 오류를 냈습니다.
+- **JavaScript 에디터: 스키마 검사의 실패가 "문제 없음"으로 표시되었습니다.** 에디터가 예외를 잡고 진단을 하나도 표시하지 않았습니다. 이제 코드 `invalid_ast`를 가진 오류 진단 하나를 표시합니다.
+
+동작 변경:
+
+- **쿼리 하나의 조건은 최대 512개입니다.** 그보다 많은 쿼리는 errno 79를 냅니다. 호스트는 `Parser` 인스턴스에서 제한을 바꿀 수 있습니다(`max_conditions`, `maxConditions`, `MaxConditions`). 0 이하의 값은 제한을 없앱니다. 한 키에 값이 많다면 리스트(`id in [1, 2, 3]`)를 사용하세요. 리스트는 조건 하나입니다. [파서 제한](/ko/advanced/errors/#파서-제한)을 참고하세요.
+- **기간은 최대 999,999,999초입니다**(약 31년). 이는 `ago()` 호출 하나의 합계에 대한 제한입니다. 각 단위의 숫자도 최대 999,999,999입니다. Python과 JavaScript의 `Duration`은 정수가 아닌 값, 그보다 큰 값, 알 수 없는 단위에 오류를 발생시킵니다.
+- **이름이 없는 키는 파서 오류입니다**: `|upper = 1`, `|n in [1]`.
+- **JavaScript 컬럼 목록 파서의 위치**가 이제 코드 포인트 오프셋입니다. Python, Go와 같은 단위입니다. 이모지처럼 기본 다국어 평면 밖에 있는 문자가 없는 입력에서는 달라지는 것이 없습니다.
+- **파싱된 컬럼의 `name`은 소스 텍스트입니다.** 따옴표나 이스케이프가 있는 이름은 이를 그대로 유지하며(`labels."my key"`), `segments`에는 디코딩된 값이 들어 있습니다. 따옴표 없는 이름은 바뀌지 않습니다.
+
 ## 2026.11.27
 버전: **2.0.0**
 

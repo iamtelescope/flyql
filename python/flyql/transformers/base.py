@@ -20,6 +20,14 @@ _SQL_ESCAPE_CHARS_MAP = {
     "'": "\\'",
 }
 
+# Characters that go into the literal as is for a dialect. PostgreSQL has no
+# \a or \v escape, and an escape that StarRocks does not know would lose its
+# backslash, so the value would change.
+_SQL_RAW_CHARS = {
+    "postgresql": "\a\v",
+    "starrocks": "\a\v\f",
+}
+
 
 def sql_string_literal(dialect: str, value: Any) -> str:
     """Encode ``value`` as a SQL string literal for ``dialect``.
@@ -34,7 +42,10 @@ def sql_string_literal(dialect: str, value: Any) -> str:
     (``E'...'``), so that prefix is added when the value needs an escape.
     """
     text = str(value)
-    escaped = "".join(_SQL_ESCAPE_CHARS_MAP.get(c, c) for c in text)
+    raw_chars = _SQL_RAW_CHARS.get(dialect, "")
+    escaped = "".join(
+        c if c in raw_chars else _SQL_ESCAPE_CHARS_MAP.get(c, c) for c in text
+    )
     if dialect == "postgresql" and escaped != text:
         return f"E'{escaped}'"
     return f"'{escaped}'"

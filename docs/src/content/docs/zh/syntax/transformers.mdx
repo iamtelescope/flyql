@@ -81,6 +81,15 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
 这会失败，因为 <FlyqlToken type="transformer">len</FlyqlToken> 输出 `int`，而 <FlyqlToken type="transformer">upper</FlyqlToken> 需要 `string` 输入。编辑器会显示：“len outputs int, upper requires string input”。
 
+## 真值检查与空值
+
+带有转换器而不带操作符的键，是对最后一个转换器的结果进行的真值检查。该检查取决于输出类型：数字不为零时为真值，字符串不为空时为真值，数组存在时为真值。
+
+<FlyqlCode code={`message|len`} />
+<FlyqlCode code={`not message|len`} />
+
+对 null 或缺失的值应用转换器，结果为 null，在 SQL 和内存匹配器中都是如此。因此，对于没有 `message` 的记录，<FlyqlCode code={`message|len`} inline /> 为 false，而 <FlyqlCode code={`message|upper = null`} inline /> 为 true。
+
 ## 示例
 
 <FlyqlCode code={`status|upper = "ERROR"`} />

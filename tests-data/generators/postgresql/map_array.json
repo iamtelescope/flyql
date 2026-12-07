@@ -116,6 +116,36 @@
       "input": "tags.0 not ilike 'W%'",
       "expected_result": "success",
       "expected_sql": "\"tags\"[1] not ilike 'W%'"
+    },
+    {
+      "name": "hstore_equals_null",
+      "input": "metadata.key = null",
+      "expected_result": "success",
+      "expected_sql": "\"metadata\"->'key' IS NULL"
+    },
+    {
+      "name": "hstore_not_equals_null",
+      "input": "metadata.key != null",
+      "expected_result": "success",
+      "expected_sql": "\"metadata\"->'key' IS NOT NULL"
+    },
+    {
+      "name": "hstore_negated_equals_null",
+      "input": "not metadata.key = null",
+      "expected_result": "success",
+      "expected_sql": "NOT (\"metadata\"->'key' IS NULL)"
+    },
+    {
+      "name": "array_equals_null",
+      "input": "tags.0 = null",
+      "expected_result": "success",
+      "expected_sql": "\"tags\"[1] IS NULL"
+    },
+    {
+      "name": "array_not_equals_null",
+      "input": "tags.0 != null",
+      "expected_result": "success",
+      "expected_sql": "\"tags\"[1] IS NOT NULL"
     }
   ]
 }

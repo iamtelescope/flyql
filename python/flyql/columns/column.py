@@ -16,6 +16,7 @@ class ParsedColumn:
         transformer_ranges: Optional[List[Dict[str, Any]]] = None,
         renderers: Optional[List[Dict[str, Any]]] = None,
         renderer_ranges: Optional[List[Dict[str, Any]]] = None,
+        segment_ranges: Optional[List[Range]] = None,
     ):
         self.name = name
         self.transformers = transformers
@@ -26,6 +27,9 @@ class ParsedColumn:
         self.transformer_ranges = transformer_ranges
         self.renderers = renderers or []
         self.renderer_ranges = renderer_ranges
+        # Source range of each segment of the name, quotes included. The
+        # parser sets it; it is None for a column that the host built.
+        self.segment_ranges = segment_ranges
 
     @property
     def segments(self) -> List[str]:

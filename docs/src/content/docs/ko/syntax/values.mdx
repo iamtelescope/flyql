@@ -116,6 +116,8 @@ AST: `value_type: "null"`, 값은 네이티브 null입니다.
 
 **SQL 생성:** <FlyqlCode code={`field = null`} inline />은 `field IS NULL`, <FlyqlCode code={`field != null`} inline />은 `field IS NOT NULL`을 생성합니다 (모든 방언 공통).
 
+**중첩 값:** 중첩 키(JSON 경로, Map 키, 배열 인덱스, struct 필드)에서 <FlyqlCode code={`data.x = null`} inline />은 값이 null일 때와 값이 누락되었을 때 참입니다. <FlyqlCode code={`data.x != null`} inline />은 값이 있고 null이 아닐 때만 참입니다. 생성기는 방언과 컬럼 타입에 맞는 null 검사를 출력하며(예: PostgreSQL에서는 `"data"->>'x' IS NULL`), 메모리 내 매처도 같은 결과를 냅니다.
+
 ### 컬럼 참조
 
 숫자, 불리언, null, 시간 함수가 아닌 따옴표 없는 값은 모두 **컬럼 참조**로 처리됩니다. 이는 컬럼과 컬럼을 비교할 때 사용하는, 다른 컬럼을 가리키는 포인터입니다.
@@ -188,7 +190,9 @@ falsy 값을 확인하려면 <FlyqlToken type="operator">not</FlyqlToken>을 사
 <FlyqlCode code={`not archived`} />
 <FlyqlCode code={`active and not debug`} />
 
-truthy/falsy 검사는 null 비교와 다릅니다. <FlyqlCode code={`not field`} inline />는 필드가 null, 빈 값 또는 0일 때 일치합니다. <FlyqlCode code={`field = null`} inline />은 필드가 정확히 null일 때만 일치합니다.
+truthy/falsy 검사는 null 비교와 다릅니다. <FlyqlCode code={`not field`} inline />는 필드가 null, 빈 값 또는 0일 때 일치합니다. <FlyqlCode code={`field = null`} inline />은 필드가 정확히 null일 때만 일치합니다(중첩 키에서는 null이거나 누락된 값일 때).
+
+[transformer](/ko/syntax/transformers/)가 있는 키에서는 마지막 transformer의 결과에 검사가 적용됩니다. <FlyqlCode code={`message|len`} inline />은 길이가 0이 아닐 때 truthy입니다.
 
 ## 공백
 
@@ -255,6 +259,10 @@ AST: `value_type: "function"`, `value`는 `FunctionCall` 객체입니다.
 - `ago(1h1h)` — 단위 반복
 - `ago(3h1w)` — 작은 단위 뒤에 큰 단위
 - `ago(1H)` — 단위 문자는 소문자여야 합니다
+- `ago(1000000000s)` — 999,999,999보다 큰 숫자
+- `ago(1654w)` — 합계가 999,999,999초보다 큰 기간
+
+기간은 최대 999,999,999초(약 31년)입니다. 이 제한은 `ago()` 호출 하나에 있는 모든 단위의 합계에 적용됩니다. [파라미터](/ko/syntax/parameters/)로 바인딩되는 기간에도 적용됩니다. 이 제한 덕분에 결과는 ClickHouse, PostgreSQL, StarRocks의 날짜 범위 안에 있습니다.
 
 :::note[왜 월/연 단위가 없나요?]
 월과 연 단위는 의도적으로 **지원하지 않습니다**. 길이가 달라지므로(28–31일, 365/366일) 같은 리터럴이 상황에 따라 서로 다른 초 수를 뜻하게 되기 때문입니다. 달력 기준 시간 범위는 대신 [`startOf('month')`](#startofunit)를 통해 표현됩니다.

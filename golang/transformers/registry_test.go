@@ -73,6 +73,60 @@ func TestRegistryRegisterNew(t *testing.T) {
 	}
 }
 
+func TestNewRegistryIsEmpty(t *testing.T) {
+	r := NewRegistry()
+	if names := r.Names(); len(names) != 0 {
+		t.Fatalf("NewRegistry().Names() = %v, want empty", names)
+	}
+	for _, name := range DefaultRegistry().Names() {
+		if r.Get(name) != nil {
+			t.Errorf("NewRegistry().Get(%q) is not nil", name)
+		}
+	}
+	if err := r.Register(Upper{}); err != nil {
+		t.Fatalf("Register(Upper{}) returned error: %v", err)
+	}
+	if names := r.Names(); len(names) != 1 || names[0] != "upper" {
+		t.Errorf("Names() = %v, want [upper]", names)
+	}
+}
+
+func TestNewRegistryReturnsFreshInstance(t *testing.T) {
+	r1 := NewRegistry()
+	if err := r1.Register(Upper{}); err != nil {
+		t.Fatalf("Register(Upper{}) returned error: %v", err)
+	}
+	if r2 := NewRegistry(); r2.Get("upper") != nil {
+		t.Error("NewRegistry() shares state between instances")
+	}
+}
+
+func TestZeroValueRegistryIsUsable(t *testing.T) {
+	r := &TransformerRegistry{}
+	if r.Get("upper") != nil {
+		t.Error("zero value Get(\"upper\") is not nil")
+	}
+	if names := r.Names(); len(names) != 0 {
+		t.Errorf("zero value Names() = %v, want empty", names)
+	}
+	if err := r.Register(Upper{}); err != nil {
+		t.Fatalf("zero value Register(Upper{}) returned error: %v", err)
+	}
+	if r.Get("upper") == nil {
+		t.Error("Get(\"upper\") returned nil after registration")
+	}
+}
+
+func TestNilRegistryReadsAreSafe(t *testing.T) {
+	var r *TransformerRegistry
+	if r.Get("upper") != nil {
+		t.Error("nil registry Get(\"upper\") is not nil")
+	}
+	if names := r.Names(); len(names) != 0 {
+		t.Errorf("nil registry Names() = %v, want empty", names)
+	}
+}
+
 func TestDefaultRegistryReturnsFreshInstance(t *testing.T) {
 	r1 := DefaultRegistry()
 	r2 := DefaultRegistry()

@@ -55,6 +55,7 @@ const (
 	errInvalidParameterName           = 75
 	errParameterZeroIndex             = 76
 	errMaxDepthExceeded               = 78
+	errMaxConditionsExceeded          = 79
 )
 
 // coreParserMessages maps core_parser errnos to canonical messages.
@@ -97,6 +98,7 @@ var coreParserMessages = map[int]string{
 	errInvalidParameterName:           "invalid parameter name",
 	errParameterZeroIndex:             "positional parameters are 1-indexed",
 	errMaxDepthExceeded:               "maximum nesting depth exceeded",
+	errMaxConditionsExceeded:          "maximum number of conditions exceeded",
 }
 
 // coreParserRegistry maps core_parser errnos to ErrorEntry records.
@@ -139,6 +141,7 @@ var coreParserRegistry = map[int]ErrorEntry{
 	errInvalidParameterName:           {Code: errInvalidParameterName, Name: "ERR_INVALID_PARAMETER_NAME", Message: "invalid parameter name", Description: "", DynamicMessage: false},
 	errParameterZeroIndex:             {Code: errParameterZeroIndex, Name: "ERR_PARAMETER_ZERO_INDEX", Message: "positional parameters are 1-indexed", Description: "", DynamicMessage: false},
 	errMaxDepthExceeded:               {Code: errMaxDepthExceeded, Name: "ERR_MAX_DEPTH_EXCEEDED", Message: "maximum nesting depth exceeded", Description: "", DynamicMessage: true},
+	errMaxConditionsExceeded:          {Code: errMaxConditionsExceeded, Name: "ERR_MAX_CONDITIONS_EXCEEDED", Message: "maximum number of conditions exceeded", Description: "", DynamicMessage: true},
 }
 
 // Validator diagnostic codes (excluding renderer codes which live in package columns).

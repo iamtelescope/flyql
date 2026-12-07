@@ -3,6 +3,7 @@ import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import { parse, bindParams } from '../src/index.js'
+import { Duration } from '../src/core/expression.js'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -60,5 +61,87 @@ describe('bind() — additional cases', () => {
         expect(fc.durationArgs.length).toBe(1)
         expect(fc.durationArgs[0].value).toBe(5)
         expect(fc.durationArgs[0].unit).toBe('m')
+    })
+})
+
+// A Duration goes into SQL as text, so its value must be a small integer and
+// its unit one of the known units. See the security audit of 2026-12-06 (F02).
+describe('Duration validation', () => {
+    it.each([
+        ["0 seconds') OR TRUE --", 's'],
+        ['5', 's'],
+        [true, 's'],
+        [1.5, 's'],
+        [Infinity, 's'],
+        [NaN, 's'],
+        [5n, 's'],
+        [1_000_000_000, 's'],
+        [-1_000_000_000, 's'],
+        [5, 'x'],
+        [5, 'SECOND) OR TRUE --'],
+        [5, undefined],
+    ])('rejects value %s with unit %s', (value, unit) => {
+        expect(() => new Duration(value, unit)).toThrow(/invalid duration/)
+    })
+
+    it('bind rejects a Duration changed after construction', () => {
+        const duration = new Duration(5, 's')
+        duration.value = "0 seconds') OR TRUE --"
+        const parser = parse('created=ago($d)')
+        expect(() => bindParams(parser.root, { d: duration })).toThrow(/invalid duration/)
+    })
+
+    it.each(['1000000000s', '-1000000000s', ' 5s', '1_0s', '+5s', '5.0s', '\u0665s', 's'])(
+        'bind rejects the duration string %j',
+        (text) => {
+            const parser = parse('created=ago($d)')
+            expect(() => bindParams(parser.root, { d: text })).toThrow(/invalid duration/)
+        },
+    )
+
+    it.each([
+        ['999999999s', 999999999],
+        ['-5m', -5],
+    ])('bind accepts the duration string %j', (text, value) => {
+        const parser = parse('created=ago($d)')
+        bindParams(parser.root, { d: text })
+        expect(parser.root.left.expression.value.durationArgs[0].value).toBe(value)
+    })
+
+    // A duration is at most 999,999,999 seconds. A longer one is outside the
+    // date range of a database. See the security audit recheck of 2026-12-07
+    // (F10).
+    it.each(['1654w', '-1654w', '11575d', '277778h', '16666667m', '999999999w'])(
+        'bind rejects the duration string %j above the seconds limit',
+        (text) => {
+            const parser = parse('created=ago($d)')
+            expect(() => bindParams(parser.root, { d: text })).toThrow(/duration/)
+        },
+    )
+
+    it('bind rejects a duration object above the seconds limit', () => {
+        const duration = new Duration(1, 'w')
+        duration.value = 1654
+        const parser = parse('created=ago($d)')
+        expect(() => bindParams(parser.root, { d: duration })).toThrow(/too large/)
+    })
+
+    it('bind rejects a total of durations above the seconds limit', () => {
+        const parser = parse('created=ago($a, $b)')
+        expect(() => bindParams(parser.root, { a: '1653w', b: '4d' })).toThrow(/too large/)
+    })
+
+    it('bind accepts a total of durations at the seconds limit', () => {
+        const parser = parse('created=ago($a, $b)')
+        bindParams(parser.root, { a: '1653w', b: '3d' })
+        expect(parser.root.left.expression.value.durationArgs).toHaveLength(2)
+    })
+
+    it.each([
+        [1654, 'w'],
+        [-1654, 'w'],
+        [11575, 'd'],
+    ])('Duration rejects %j%s above the seconds limit', (value, unit) => {
+        expect(() => new Duration(value, unit)).toThrow(/too large/)
     })
 })

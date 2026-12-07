@@ -123,7 +123,7 @@ FlyQL's parser and validator emit numeric errnos (`ERR_*` / `COLUMNS_ERR_*`) and
 
 To add, rename, or remove an error code:
 
-1. Edit `errors/registry.json`. Each entry has `name`, `message`, `description`, and optional `dynamic_message: true` for codes whose runtime message is interpolated.
+1. Edit `errors/registry.json`. Each entry has `name`, `message`, `description`, and optional `dynamic_message: true` for codes whose runtime message is interpolated. An optional `hint` puts the code into the agent reference (see [Changing the Agent Reference](#changing-the-agent-reference)); if you add or change one, also run `make generate-reference`.
 2. Run `make generate-errors` from the repo root. This rewrites the six generated files:
    - `python/flyql/errors_generated.py`
    - `javascript/packages/flyql/src/errors_generated.js`
@@ -136,6 +136,25 @@ To add, rename, or remove an error code:
 7. Run `make e2e-errno-parity` locally to verify all three parsers agree on the errno + error text for each fixture entry. Requires `jq` and local Python/Node/Go toolchains; no DB containers needed.
 
 The parity tests (`test_error_registry_parity.py` / `error-registry-parity.test.js` / `error_registry_parity_test.go`) run under the standard `make test` and catch any divergence between the registry and the generated modules. The cross-language errno-parity harness runs in a dedicated `errno-parity` CI job and surfaces any fixture mismatch.
+
+## Changing the Agent Reference
+
+`flyql.reference()` (Python), `reference()` (JavaScript) and `flyql.Reference()` (Go) return one compact Markdown text that teaches a language model to write FlyQL. The text is generated, and it is the same in the three languages. The docs site serves it as `llms-full.txt`.
+
+The sources:
+
+- `reference/reference.md.tmpl` — the text. `<!-- section: ID -->` starts a section; the ids (`filter`, `columns`, `dates`, `errors`) are public API.
+- `errors/registry.json` — the optional `hint` field of an entry. The `errors` section lists only the entries that have a hint. A hint tells the model what to change, in one sentence.
+- `reference/limits.json` — the size limits in bytes. The text goes into the context of a model, so add text only if it changes what a model writes.
+- `reference/llms.txt.tmpl` — the short index that the docs site serves as `llms.txt`.
+
+To change the text:
+
+1. Edit the sources. Each line of a fenced block is an example that the three parsers check: `flyql` and `flyql-columns` must parse; in `flyql-fix` and `flyql-columns-fix` the form before `=>` must fail and the form after it must parse; in `flyql-trap` both forms must parse.
+2. Run `make generate-reference` from the repo root (it needs the same formatters as `make generate-errors`). The generator stops if an example is wrong, if the text does not name an operator or a function of the parser, or if the text is larger than its limit.
+3. Commit the sources and the generated files in the same change: `python/flyql/reference_generated.py`, `javascript/packages/flyql/src/reference_generated.js`, `golang/reference_generated.go`, `docs/public/llms.txt`, `docs/public/llms-full.txt` and `tests-data/reference/examples.json`. CI rejects a change that has drift.
+
+The text states the FlyQL version, so a version bump must run `make generate-reference` too. A new operator, function or built-in transformer, and a change to the description of a transformer, also need a new run.
 
 ## Getting Help
 

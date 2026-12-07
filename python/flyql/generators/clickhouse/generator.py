@@ -5,7 +5,12 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from flyql.columns import parse as parse_columns
 from flyql.core.exceptions import FlyqlError
-from flyql.core.expression import Expression, FunctionCall, Parameter
+from flyql.core.expression import (
+    Expression,
+    FunctionCall,
+    Parameter,
+    validate_durations,
+)
 from flyql.core.range import Range
 from flyql.flyql_type import Type
 from flyql.literal import LiteralKind
@@ -24,6 +29,7 @@ from flyql.generators._nested import (
     resolve_nested_key,
 )
 from flyql.generators._paren import wrap_child
+from flyql.generators._array_index import parse_array_index
 from flyql.generators.clickhouse.column import Column
 from flyql.generators.clickhouse.helpers import (
     validate_operation,
@@ -31,6 +37,11 @@ from flyql.generators.clickhouse.helpers import (
 )
 from flyql.generators.transformer_helpers import (
     apply_transformer_sql,
+    falsy_sql,
+    falsy_value_sql,
+    get_transformer_output_type,
+    truthy_sql,
+    truthy_value_sql,
     validate_transformer_chain,
 )
 from flyql.transformers.registry import TransformerRegistry
@@ -68,7 +79,10 @@ def get_identifier(column: Column) -> str:
 
 
 def _quote_alias(alias: str) -> str:
-    escaped = alias.replace("`", "``")
+    # ClickHouse reads backslash escapes in a backtick identifier, so a
+    # backslash before the closing backtick would keep the identifier open.
+    # Double the backslash first, then the backtick.
+    escaped = alias.replace("\\", "\\\\").replace("`", "``")
     return f"`{escaped}`"
 
 
@@ -91,7 +105,7 @@ ESCAPE_CHARS_MAP = {
 def validate_json_path_part(part: str) -> None:
     if not part:
         raise FlyqlError("invalid JSON path part")
-    if not JSON_KEY_PATTERN.match(part):
+    if not JSON_KEY_PATTERN.fullmatch(part):
         raise FlyqlError("invalid JSON path part")
 
 
@@ -103,6 +117,13 @@ def validate_operator(op: str) -> None:
 def validate_bool_operator(op: str) -> None:
     if op not in VALID_BOOL_OPERATORS:
         raise FlyqlError(f"invalid bool operator: {op}")
+
+
+def _is_null_comparison(expression: Expression) -> bool:
+    return expression.value_type == LiteralKind.NULL and expression.operator in (
+        Operator.EQUALS.value,
+        Operator.NOT_EQUALS.value,
+    )
 
 
 def _escape_like_param(value: str) -> str:
@@ -174,6 +195,10 @@ def truthy_expression_to_sql_where(
 
     col_id = get_identifier(column)
 
+    # The transformer chain sets the type of the value. With no transformer,
+    # out_type is None and the nested value is tested as a string.
+    out_type = get_transformer_output_type(expression.key.transformers)
+
     if expression.key.is_segmented:
         if column.flyql_type == Type.JSONString:
             json_path = expression.key.segments[1:]
@@ -183,7 +208,10 @@ def truthy_expression_to_sql_where(
                 leaf_expr = apply_transformer_sql(
                     leaf_expr, expression.key.transformers, "clickhouse"
                 )
-            return f"(JSONHas({col_id}, {json_path_str}) AND " f"{leaf_expr} != '')"
+            return (
+                f"(JSONHas({col_id}, {json_path_str}) AND "
+                f"{truthy_value_sql(leaf_expr, out_type)})"
+            )
         elif column.flyql_type == Type.JSON:
             json_path = expression.key.segments[1:]
             for part in json_path:
@@ -194,7 +222,7 @@ def truthy_expression_to_sql_where(
                 leaf_expr = apply_transformer_sql(
                     leaf_expr, expression.key.transformers, "clickhouse"
                 )
-                return f"({leaf_expr} IS NOT NULL AND {leaf_expr} != '')"
+                return truthy_sql(leaf_expr, out_type)
             return f"({leaf_expr} IS NOT NULL)"
         elif column.flyql_type == Type.Map:
             map_key = ".".join(expression.key.segments[1:])
@@ -205,12 +233,13 @@ def truthy_expression_to_sql_where(
                     leaf_expr, expression.key.transformers, "clickhouse"
                 )
             return (
-                f"(mapContains({col_id}, {escaped_map_key}) AND " f"{leaf_expr} != '')"
+                f"(mapContains({col_id}, {escaped_map_key}) AND "
+                f"{truthy_value_sql(leaf_expr, out_type)})"
             )
         elif column.flyql_type == Type.Array:
             array_index_str = ".".join(expression.key.segments[1:])
             try:
-                array_index = int(array_index_str)
+                array_index = parse_array_index(array_index_str)
             except Exception as err:
                 raise FlyqlError(
                     f"invalid array index, expected number: {array_index_str}"
@@ -221,7 +250,10 @@ def truthy_expression_to_sql_where(
                 leaf_expr = apply_transformer_sql(
                     leaf_expr, expression.key.transformers, "clickhouse"
                 )
-            return f"(length({col_id}) >= {sql_index} AND " f"{leaf_expr} != '')"
+            return (
+                f"(length({col_id}) >= {sql_index} AND "
+                f"{truthy_value_sql(leaf_expr, out_type)})"
+            )
         else:
             raise FlyqlError("path search for unsupported column type")
     else:
@@ -229,7 +261,7 @@ def truthy_expression_to_sql_where(
             col_ref = apply_transformer_sql(
                 col_id, expression.key.transformers, "clickhouse"
             )
-            return f"({col_ref} IS NOT NULL AND {col_ref} != '')"
+            return truthy_sql(col_ref, out_type)
         elif column.flyql_type == Type.JSONString:
             return (
                 f"({col_id} IS NOT NULL AND {col_id} != '' AND "
@@ -276,6 +308,8 @@ def _falsy_expression_to_sql_where(
 
     col_id = get_identifier(column)
 
+    out_type = get_transformer_output_type(expression.key.transformers)
+
     if expression.key.is_segmented:
         if column.flyql_type == Type.JSONString:
             json_path = expression.key.segments[1:]
@@ -285,7 +319,10 @@ def _falsy_expression_to_sql_where(
                 leaf_expr = apply_transformer_sql(
                     leaf_expr, expression.key.transformers, "clickhouse"
                 )
-            return f"(NOT JSONHas({col_id}, {json_path_str}) OR " f"{leaf_expr} = '')"
+            return (
+                f"(NOT JSONHas({col_id}, {json_path_str}) OR "
+                f"{falsy_value_sql(leaf_expr, out_type)})"
+            )
         elif column.flyql_type == Type.JSON:
             json_path = expression.key.segments[1:]
             for part in json_path:
@@ -296,7 +333,7 @@ def _falsy_expression_to_sql_where(
                 leaf_expr = apply_transformer_sql(
                     leaf_expr, expression.key.transformers, "clickhouse"
                 )
-                return f"({leaf_expr} IS NULL OR {leaf_expr} = '')"
+                return falsy_sql(leaf_expr, out_type)
             return f"({leaf_expr} IS NULL)"
         elif column.flyql_type == Type.Map:
             map_key = ".".join(expression.key.segments[1:])
@@ -308,12 +345,12 @@ def _falsy_expression_to_sql_where(
                 )
             return (
                 f"(NOT mapContains({col_id}, {escaped_map_key}) OR "
-                f"{leaf_expr} = '')"
+                f"{falsy_value_sql(leaf_expr, out_type)})"
             )
         elif column.flyql_type == Type.Array:
             array_index_str = ".".join(expression.key.segments[1:])
             try:
-                array_index = int(array_index_str)
+                array_index = parse_array_index(array_index_str)
             except Exception as err:
                 raise FlyqlError(
                     f"invalid array index, expected number: {array_index_str}"
@@ -324,7 +361,10 @@ def _falsy_expression_to_sql_where(
                 leaf_expr = apply_transformer_sql(
                     leaf_expr, expression.key.transformers, "clickhouse"
                 )
-            return f"(length({col_id}) < {sql_index} OR " f"{leaf_expr} = '')"
+            return (
+                f"(length({col_id}) < {sql_index} OR "
+                f"{falsy_value_sql(leaf_expr, out_type)})"
+            )
         else:
             raise FlyqlError("path search for unsupported column type")
     else:
@@ -332,7 +372,7 @@ def _falsy_expression_to_sql_where(
             col_ref = apply_transformer_sql(
                 col_id, expression.key.transformers, "clickhouse"
             )
-            return f"({col_ref} IS NULL OR {col_ref} = '')"
+            return falsy_sql(col_ref, out_type)
         elif column.flyql_type == Type.JSONString:
             return (
                 f"({col_id} IS NULL OR {col_id} = '' OR " f"JSONLength({col_id}) = 0)"
@@ -478,7 +518,7 @@ def in_expression_to_sql_where(
         elif column.flyql_type == Type.Array:
             array_index_str = ".".join(expression.key.segments[1:])
             try:
-                array_index = int(array_index_str)
+                array_index = parse_array_index(array_index_str)
             except Exception as err:
                 raise FlyqlError(
                     f"invalid array index, expected number: {array_index_str}"
@@ -566,7 +606,7 @@ def has_expression_to_sql_where(
         elif column.flyql_type == Type.Array:
             array_index_str = ".".join(expression.key.segments[1:])
             try:
-                array_index = int(array_index_str)
+                array_index = parse_array_index(array_index_str)
             except Exception as err:
                 raise FlyqlError(
                     f"invalid array index, expected number: {array_index_str}"
@@ -589,8 +629,6 @@ def has_expression_to_sql_where(
         col_ref = apply_transformer_sql(
             col_ref, expression.key.transformers, "clickhouse"
         )
-        from flyql.generators.transformer_helpers import get_transformer_output_type
-
         out_type = get_transformer_output_type(expression.key.transformers)
         if out_type and out_type.value == "array":
             is_array_result = True
@@ -707,7 +745,7 @@ def like_expression_to_sql_where(
         elif column.flyql_type == Type.Array:
             array_index_str = ".".join(expression.key.segments[1:])
             try:
-                array_index = int(array_index_str)
+                array_index = parse_array_index(array_index_str)
             except Exception as err:
                 raise FlyqlError(
                     f"invalid array index, expected number: {array_index_str}"
@@ -771,6 +809,8 @@ def _function_call_to_sql(fc: FunctionCall, default_tz: str) -> str:
 
     if fc.name == "ago":
         parts: list[str] = []
+        # The objects can change after their construction.
+        validate_durations(fc.duration_args)
         for d in fc.duration_args:
             val = d.value
             unit = d.unit
@@ -846,6 +886,10 @@ def _expression_to_sql_where(
             f"unbound parameter(s) in function {expression.value.name}() — call bind_params() before generating SQL"
         )
 
+    # Validate the operator before all branches: some branches put the
+    # operator text into the SQL.
+    validate_operator(expression.operator)
+
     if expression.operator == Operator.TRUTHY.value:
         return truthy_expression_to_sql_where(expression, columns)
 
@@ -890,7 +934,6 @@ def _expression_to_sql_where(
             )
         return f"{col_ref} {expression.operator} {value}"
 
-    validate_operator(expression.operator)
     text = ""
 
     if expression.key.is_segmented:
@@ -911,6 +954,21 @@ def _expression_to_sql_where(
         if column.flyql_type == Type.JSONString:
             json_path = expression.key.segments[1:]
             json_path_str = ", ".join([escape_param(x) for x in json_path])
+
+            if _is_null_comparison(expression):
+                # JSONExtractString gives '' for a missing key and for a JSON
+                # null, so the test uses the presence and the type of the
+                # value. The transformers are only validated.
+                apply_transformer_sql(col_id, expression.key.transformers, "clickhouse")
+                if expression.operator == Operator.EQUALS.value:
+                    return (
+                        f"(NOT JSONHas({col_id}, {json_path_str}) OR "
+                        f"JSONType({col_id}, {json_path_str}) = 'Null')"
+                    )
+                return (
+                    f"(JSONHas({col_id}, {json_path_str}) AND "
+                    f"JSONType({col_id}, {json_path_str}) != 'Null')"
+                )
 
             rhs_ref = None
             if expression.value_type == LiteralKind.COLUMN:
@@ -977,7 +1035,13 @@ def _expression_to_sql_where(
                 leaf_expr = apply_transformer_sql(
                     leaf_expr, expression.key.transformers, "clickhouse"
                 )
-            if expression.operator == Operator.REGEX.value:
+            if _is_null_comparison(expression):
+                text = (
+                    f"{leaf_expr} IS NULL"
+                    if expression.operator == Operator.EQUALS.value
+                    else f"{leaf_expr} IS NOT NULL"
+                )
+            elif expression.operator == Operator.REGEX.value:
                 text = f"match(toString({leaf_expr}), {value})"
             elif expression.operator == Operator.NOT_REGEX.value:
                 text = f"({leaf_expr} IS NOT NULL AND NOT match(toString({leaf_expr}), {value}))"
@@ -995,6 +1059,18 @@ def _expression_to_sql_where(
                 leaf_expr = apply_transformer_sql(
                     leaf_expr, expression.key.transformers, "clickhouse"
                 )
+            if _is_null_comparison(expression):
+                # A map lookup gives the default value for a missing key, so
+                # the test also uses the presence of the key.
+                if expression.operator == Operator.EQUALS.value:
+                    return (
+                        f"(NOT mapContains({col_id}, {escaped_map_key}) OR "
+                        f"{leaf_expr} IS NULL)"
+                    )
+                return (
+                    f"(mapContains({col_id}, {escaped_map_key}) AND "
+                    f"{leaf_expr} IS NOT NULL)"
+                )
             text = f"{reverse_operator}{func}({leaf_expr}, {value})"
             if expression.operator in (
                 Operator.NOT_EQUALS.value,
@@ -1004,7 +1080,7 @@ def _expression_to_sql_where(
         elif column.flyql_type == Type.Array:
             array_index_str = ".".join(expression.key.segments[1:])
             try:
-                array_index = int(array_index_str)
+                array_index = parse_array_index(array_index_str)
             except Exception as err:
                 raise FlyqlError(
                     f"invalid array index, expected number: {array_index_str}"
@@ -1019,6 +1095,12 @@ def _expression_to_sql_where(
                 leaf_expr = apply_transformer_sql(
                     leaf_expr, expression.key.transformers, "clickhouse"
                 )
+            if _is_null_comparison(expression):
+                # An index after the end gives the default value, so the
+                # test also uses the length of the array.
+                if expression.operator == Operator.EQUALS.value:
+                    return f"(length({col_id}) < {sql_index} OR {leaf_expr} IS NULL)"
+                return f"(length({col_id}) >= {sql_index} AND {leaf_expr} IS NOT NULL)"
             text = f"{reverse_operator}{func}({leaf_expr}, {value})"
             if expression.operator in (
                 Operator.NOT_EQUALS.value,
@@ -1360,7 +1442,7 @@ def _build_select_expr(column: Column, path: List[str]) -> str:
     if column.flyql_type == Type.Array:
         index_str = ".".join(path)
         try:
-            index = int(index_str)
+            index = parse_array_index(index_str)
         except ValueError as err:
             raise FlyqlError(
                 f"invalid array index, expected number: {index_str}"
@@ -1413,7 +1495,9 @@ def to_sql_select_with_options(
         if alias:
             sql_expr = f"{sql_expr} AS {_quote_alias(alias)}"
         elif path:
-            alias = key.raw.split("|")[0]
+            # The name has no transformer part, so a "|" here is in a
+            # quoted segment and belongs to the name.
+            alias = key.raw
             sql_expr = f"{sql_expr} AS {_quote_alias(alias)}"
 
         select_columns.append(

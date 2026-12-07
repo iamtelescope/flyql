@@ -160,6 +160,8 @@ async function onKeyDiscovery(columnName, segments) {
 
 Quando o utilizador escreve `request.`, o callback é chamado com `('request', ['request'])`. As chaves descobertas são mantidas em cache por sessão de ativação.
 
+O editor mostra uma chave descoberta tal como ela é. Quando o utilizador aceita uma chave que tem um espaço, uma aspa, um operador ou outros caracteres que não são válidos num segmento de chave sem aspas, o editor insere-a entre aspas: a chave `my key` passa a `request.'my key'`. O mesmo se aplica aos nomes de colunas do esquema.
+
 Se uma coluna tiver tanto `children` como `onKeyDiscovery`, os `children` estáticos têm prioridade.
 
 ## Exemplo Completo

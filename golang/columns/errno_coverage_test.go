@@ -15,9 +15,10 @@ type errnoCoverageCapabilities struct {
 }
 
 type errnoCoverageExpected struct {
-	Errno           int    `json:"errno,omitempty"`
-	ErrnoOptions    []int  `json:"errno_options,omitempty"`
-	MessageContains string `json:"message_contains,omitempty"`
+	Errno           int     `json:"errno,omitempty"`
+	ErrnoOptions    []int   `json:"errno_options,omitempty"`
+	MessageContains string  `json:"message_contains,omitempty"`
+	Range           *[2]int `json:"range,omitempty"`
 }
 
 type errnoCoverageTest struct {
@@ -133,6 +134,14 @@ func TestColumnsErrnoCoverageFixture(t *testing.T) {
 				!strings.Contains(parseErr.Message, tc.ExpectedError.MessageContains) {
 				t.Errorf("message %q missing substring %q",
 					parseErr.Message, tc.ExpectedError.MessageContains)
+			}
+			if want := tc.ExpectedError.Range; want != nil &&
+				(parseErr.Range.Start != want[0] || parseErr.Range.End != want[1]) {
+				t.Errorf("range: got [%d, %d], want [%d, %d]",
+					parseErr.Range.Start, parseErr.Range.End, want[0], want[1])
+			}
+			if code, _ := parseErr.Entry.Code.(int); code != parseErr.Errno {
+				t.Errorf("Entry.Code = %v, want %d", parseErr.Entry.Code, parseErr.Errno)
 			}
 		})
 	}

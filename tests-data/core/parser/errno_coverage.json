@@ -274,6 +274,51 @@
       }
     },
     {
+      "name": "empty_key_truthy",
+      "input": "|n",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 60,
+        "message_contains": "empty key"
+      }
+    },
+    {
+      "name": "empty_key_comparison",
+      "input": "|n=1",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 60,
+        "message_contains": "empty key"
+      }
+    },
+    {
+      "name": "empty_key_null",
+      "input": "|n=null",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 60,
+        "message_contains": "empty key"
+      }
+    },
+    {
+      "name": "empty_key_in_list",
+      "input": "|n in [1]",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 60,
+        "message_contains": "empty key"
+      }
+    },
+    {
+      "name": "empty_key_after_bool_operator",
+      "input": "a and |n",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 60,
+        "message_contains": "empty key"
+      }
+    },
+    {
       "name": "ERR_UNKNOWN_FUNCTION",
       "input": "key=xyzfunc()",
       "expected_result": "error",
@@ -307,6 +352,96 @@
       "expected_error": {
         "errno": 73,
         "message_contains": "invalid duration"
+      }
+    },
+    {
+      "name": "duration_value_above_limit",
+      "input": "a>ago(1000000000s)",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 73,
+        "message_contains": "invalid duration value"
+      }
+    },
+    {
+      "name": "duration_value_overflows_week_conversion",
+      "input": "a>ago(2635249153387078803w)",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 73,
+        "message_contains": "invalid duration value"
+      }
+    },
+    {
+      "name": "duration_value_above_limit_in_second_unit",
+      "input": "a>ago(1h1000000000s)",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 73,
+        "message_contains": "invalid duration value"
+      }
+    },
+    {
+      "name": "duration_total_above_limit_weeks",
+      "input": "a>ago(1654w)",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 73,
+        "message_contains": "is too large"
+      }
+    },
+    {
+      "name": "duration_total_above_limit_days",
+      "input": "a>ago(11575d)",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 73,
+        "message_contains": "is too large"
+      }
+    },
+    {
+      "name": "duration_total_above_limit_hours",
+      "input": "a>ago(277778h)",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 73,
+        "message_contains": "is too large"
+      }
+    },
+    {
+      "name": "duration_total_above_limit_minutes",
+      "input": "a>ago(16666667m)",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 73,
+        "message_contains": "is too large"
+      }
+    },
+    {
+      "name": "duration_total_above_limit_of_two_units",
+      "input": "a>ago(1653w4d)",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 73,
+        "message_contains": "is too large"
+      }
+    },
+    {
+      "name": "duration_total_above_limit_max_weeks",
+      "input": "a>ago(999999999w)",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 73,
+        "message_contains": "is too large"
+      }
+    },
+    {
+      "name": "duration_total_above_limit_by_one_second",
+      "input": "a>ago(1653w3d1h46m40s)",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 73,
+        "message_contains": "is too large"
       }
     },
     {
@@ -346,6 +481,19 @@
       "expected_error": {
         "errno": 78,
         "message_contains": "maximum nesting depth exceeded"
+      }
+    },
+    {
+      "name": "ERR_MAX_CONDITIONS_EXCEEDED",
+      "input_construction": {
+        "type": "flat_conditions",
+        "count": 513,
+        "separator": " or "
+      },
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 79,
+        "message_contains": "maximum number of conditions exceeded"
       }
     }
   ]

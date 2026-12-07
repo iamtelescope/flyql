@@ -35,6 +35,48 @@ export function getTransformerOutputType(transformers, registry = null) {
     return last ? last.outputType : null
 }
 
+export function getTransformerInputType(transformers, registry = null) {
+    if (!transformers || transformers.length === 0) return null
+    if (!registry) registry = defaultRegistry()
+    const first = registry.get(transformers[0].name)
+    return first ? first.inputType : null
+}
+
+const SCALAR_TRUTHY_TYPES = [Type.String, Type.Int, Type.Float, Type.Bool]
+
+// Returns the value part of a truthy test for an expression of the given
+// type. The caller tests the presence of the value. With no type, the
+// expression is a string.
+export function truthyValueSQL(expr, valueType) {
+    if (valueType === Type.Int || valueType === Type.Float) return `${expr} != 0`
+    if (valueType === Type.Bool) return expr
+    if (!valueType || valueType === Type.String) return `${expr} != ''`
+    return `${expr} IS NOT NULL`
+}
+
+// Returns the negation of truthyValueSQL.
+export function falsyValueSQL(expr, valueType) {
+    if (valueType === Type.Int || valueType === Type.Float) return `${expr} = 0`
+    if (valueType === Type.Bool) return `NOT ${expr}`
+    if (!valueType || valueType === Type.String) return `${expr} = ''`
+    return `${expr} IS NULL`
+}
+
+// Returns the full truthy test for an expression of the given type. It is
+// the same test as the test for a column of that type.
+export function truthySQL(expr, valueType) {
+    if (valueType === Type.Bool) return expr
+    if (valueType && !SCALAR_TRUTHY_TYPES.includes(valueType)) return `(${expr} IS NOT NULL)`
+    return `(${expr} IS NOT NULL AND ${truthyValueSQL(expr, valueType)})`
+}
+
+// Returns the negation of truthySQL.
+export function falsySQL(expr, valueType) {
+    if (valueType === Type.Bool) return `NOT ${expr}`
+    if (valueType && !SCALAR_TRUTHY_TYPES.includes(valueType)) return `(${expr} IS NULL)`
+    return `(${expr} IS NULL OR ${falsyValueSQL(expr, valueType)})`
+}
+
 export function validateTransformerChain(transformers, registry = null, baseType = 'string') {
     if (!transformers || transformers.length === 0) return
     if (!registry) registry = defaultRegistry()

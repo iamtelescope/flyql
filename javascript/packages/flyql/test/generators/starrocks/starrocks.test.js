@@ -110,10 +110,9 @@ describe('StarRocks newColumn API guardrails', () => {
     })
 })
 
-// The SELECT column parser rejects a backtick, so a SELECT text cannot bring a
-// backtick to the generator. This test calls the quoting helper directly, to
-// keep the struct path quoting safe if the column parser accepts more
-// characters later.
+// A quoted segment of a column name can hold any character, so a SELECT text
+// can bring a backtick to the generator. These tests keep the struct path and
+// the default alias quoting safe.
 describe('StarRocks quoteIdentifier', () => {
     it.each([
         ['role', '`role`'],
@@ -125,8 +124,11 @@ describe('StarRocks quoteIdentifier', () => {
         expect(quoteIdentifier(name)).toBe(expected)
     })
 
-    it('rejects a backtick in a SELECT text before the generator runs', () => {
+    it('quotes a backtick that a quoted segment of a SELECT text brings', () => {
         const columns = { object: newColumn({ name: 'object', type: 'struct<a int, b varchar(64)>' }) }
-        expect(() => generateSelect('object."a`b"', columns)).toThrow()
+        expect(generateSelect('object."a`b"', columns).sql).toBe('`object`.`a``b` AS `object."a``b"`')
+        expect(generateSelect("object.'role` FROM t -- '.x as y", columns).sql).toBe(
+            '`object`.`role`` FROM t -- `.`x` AS `y`',
+        )
     })
 })

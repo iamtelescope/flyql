@@ -21,6 +21,8 @@ FlyQL은 Go, Python, JavaScript에서 동일한 기능을 제공합니다. 이 �
 |-----------|------|--------|------------|
 | 쿼리 파싱 | `Parse(query)` | `parse(query)` | `parse(query)` |
 | 키 파싱 | `ParseKey(key)` | `parse_key(key)` | `parseKey(key)` |
+| 세그먼트로 키 만들기 | `FormatKey(segments)` | `format_key(segments)` | `formatKey(segments)` |
+| 키 세그먼트 하나 만들기 | `FormatKeySegment(segment)` | `format_key_segment(segment)` | `formatKeySegment(segment)` |
 | 파라미터 바인딩 | `BindParams(node, params)` | `bind_params(node, params)` | `bindParams(node, params)` |
 | **타입** | | | |
 | AST 노드 | `Node` | `Node` | `Node` |
@@ -100,7 +102,8 @@ columns 모드는 JavaScript 전용입니다. Python은 `ValueError`를 발생�
 
 | 작업 | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| 레지스트리 | `DefaultRegistry()` | `default_registry()` | `defaultRegistry()` |
+| 내장 transformer가 들어 있는 레지스트리 | `DefaultRegistry()` | `default_registry()` | `defaultRegistry()` |
+| 빈 레지스트리 | `NewRegistry()` | `TransformerRegistry()` | `new TransformerRegistry()` |
 | 문자열 인수를 SQL 리터럴로 인코딩 | `SQLStringLiteral(dialect, value)` | `sql_string_literal(dialect, value)` | `sqlStringLiteral(dialect, value)` |
 | **타입** | | | |
 | Transformer 인터페이스 | `Transformer` (인터페이스) | `Transformer` (ABC) | `Transformer` (클래스) |

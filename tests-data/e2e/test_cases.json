@@ -2160,6 +2160,33 @@
       ]
     },
     {
+      "name": "function_ago_longest_duration_all_rows",
+      "flyql": "created_at>ago(1653w3d1h46m39s)",
+      "expected_ids": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "function_ago_longest_duration_in_seconds_no_rows",
+      "flyql": "created_at<ago(999999999s)",
+      "expected_ids": [],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
       "name": "function_startof_month_all_past",
       "flyql": "created_at<startOf('month')",
       "expected_ids": [
@@ -2299,6 +2326,390 @@
       ],
       "databases": [
         "postgresql"
+      ]
+    },
+    {
+      "name": "transformer_len_truthy",
+      "flyql": "message|len",
+      "expected_ids": [
+        1,
+        2,
+        3,
+        5,
+        6
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "transformer_len_not_truthy",
+      "flyql": "not message|len",
+      "expected_ids": [
+        4
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "transformer_split_truthy",
+      "flyql": "message|split(\" \")",
+      "expected_ids": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "transformer_upper_truthy",
+      "flyql": "message|upper",
+      "expected_ids": [
+        1,
+        2,
+        3,
+        5,
+        6
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "transformer_len_truthy_and_condition",
+      "flyql": "message|len and count > 10",
+      "expected_ids": [
+        1,
+        3,
+        6
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "json_transformer_len_equals",
+      "flyql": "meta_json.location.city|len = 3",
+      "expected_ids": [
+        1,
+        5
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "json_transformer_len_greater",
+      "flyql": "meta_json.region|len > 6",
+      "expected_ids": [
+        1,
+        2,
+        3,
+        5,
+        6
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "json_transformer_len_truthy",
+      "flyql": "meta_json.region|len",
+      "expected_ids": [
+        1,
+        2,
+        3,
+        5,
+        6
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "json_transformer_len_greater_negated",
+      "flyql": "not (meta_json.location.city|len > 3) and id != 4",
+      "expected_ids": [
+        1,
+        5
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "jsonstring_transformer_len_equals",
+      "flyql": "meta_str.location.city|len = 3",
+      "expected_ids": [
+        1,
+        5
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "map_transformer_len_truthy",
+      "flyql": "metadata.tier|len",
+      "expected_ids": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "json_path_equals_null",
+      "flyql": "meta_json.region = null",
+      "expected_ids": [
+        4
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "json_path_not_equals_null",
+      "flyql": "meta_json.region != null",
+      "expected_ids": [
+        1,
+        2,
+        3,
+        5,
+        6
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "json_missing_path_equals_null",
+      "flyql": "meta_json.nosuch = null",
+      "expected_ids": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "json_missing_path_not_equals_null",
+      "flyql": "meta_json.nosuch != null",
+      "expected_ids": [],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "json_path_equals_null_negated",
+      "flyql": "not (meta_json.region = null)",
+      "expected_ids": [
+        1,
+        2,
+        3,
+        5,
+        6
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "jsonstring_path_equals_null",
+      "flyql": "meta_str.region = null",
+      "expected_ids": [
+        4
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "jsonstring_path_not_equals_null",
+      "flyql": "meta_str.region != null",
+      "expected_ids": [
+        1,
+        2,
+        3,
+        5,
+        6
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "jsonstring_missing_path_equals_null",
+      "flyql": "meta_str.nosuch = null",
+      "expected_ids": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "map_key_equals_null",
+      "flyql": "metadata.tier = null",
+      "expected_ids": [],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "map_key_not_equals_null",
+      "flyql": "metadata.tier != null",
+      "expected_ids": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "map_missing_key_equals_null",
+      "flyql": "metadata.nosuch = null",
+      "expected_ids": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "map_missing_key_not_equals_null",
+      "flyql": "metadata.nosuch != null",
+      "expected_ids": [],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "array_index_equals_null",
+      "flyql": "tags.1 = null",
+      "expected_ids": [
+        4,
+        5
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "array_index_not_equals_null",
+      "flyql": "tags.1 != null",
+      "expected_ids": [
+        1,
+        2,
+        3,
+        6
+      ],
+      "databases": [
+        "clickhouse",
+        "postgresql",
+        "starrocks"
+      ]
+    },
+    {
+      "name": "struct_field_equals_null",
+      "flyql": "object.b = null",
+      "expected_ids": [],
+      "databases": [
+        "starrocks"
+      ]
+    },
+    {
+      "name": "struct_field_not_equals_null",
+      "flyql": "object.b != null",
+      "expected_ids": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "databases": [
+        "starrocks"
       ]
     }
   ]

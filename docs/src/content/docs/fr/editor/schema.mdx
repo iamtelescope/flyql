@@ -160,6 +160,8 @@ async function onKeyDiscovery(columnName, segments) {
 
 Quand l'utilisateur tape `request.`, le callback est appelé avec `('request', ['request'])`. Les clés découvertes sont mises en cache par session d'activation.
 
+L'éditeur affiche une clé découverte telle quelle. Lorsque l'utilisateur accepte une clé qui contient une espace, un guillemet, un opérateur ou d'autres caractères non valides dans un segment de clé sans guillemets, l'éditeur l'insère entre guillemets : la clé `my key` devient `request.'my key'`. Il en va de même pour les noms de colonnes du schéma.
+
 Si une colonne a à la fois `children` et `onKeyDiscovery`, les `children` statiques ont la priorité.
 
 ## Exemple complet

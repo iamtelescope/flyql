@@ -32,7 +32,8 @@
         "6": {
           "name": "ERR_UNCLOSED_STRING",
           "message": "unclosed string",
-          "description": "EOF reached inside a single- or double-quoted value. Split off from the former dual-purpose ERR_EXPECTED_OPERATOR_OR_UNCLOSED_STRING (errno 28)."
+          "description": "EOF reached inside a single- or double-quoted value. Split off from the former dual-purpose ERR_EXPECTED_OPERATOR_OR_UNCLOSED_STRING (errno 28).",
+          "hint": "Close the quote. Put `\\` before a quote of the same type inside the string."
         },
         "7": {
           "name": "ERR_EXPECTED_KEYWORD_AFTER_NOT",
@@ -48,7 +49,8 @@
         "10": {
           "name": "ERR_UNKNOWN_OPERATOR",
           "message": "unknown operator",
-          "description": "Unknown key-value operator. Emitted from 5 in_state_key_value_operator sites (==, !==, =!, =<, =>-style typos). Narrowed from the former dual-purpose ERR_INVALID_CHAR_OR_UNKNOWN_OPERATOR; invalid-character sites were split off to ERR_INVALID_CHAR_IN_VALUE (errno 2) and ERR_INVALID_CHAR_IN_PARAMETER_NAME (errno 5)."
+          "description": "Unknown key-value operator. Emitted from 5 in_state_key_value_operator sites (==, !==, =!, =<, =>-style typos). Narrowed from the former dual-purpose ERR_INVALID_CHAR_OR_UNKNOWN_OPERATOR; invalid-character sites were split off to ERR_INVALID_CHAR_IN_VALUE (errno 2) and ERR_INVALID_CHAR_IN_PARAMETER_NAME (errno 5).",
+          "hint": "Use `=` not `==`, `!=` not `<>`, `~` not `=~`, `= null` not `is null`."
         },
         "15": {
           "name": "ERR_UNMATCHED_PAREN_IN_BOOL_DELIM",
@@ -68,7 +70,8 @@
         "20": {
           "name": "ERR_INVALID_CHAR_IN_EXPECT_BOOL",
           "message": "invalid character",
-          "description": ""
+          "description": "",
+          "hint": "After a condition only lowercase `and`, `or` or `)` can follow. `AND`, `&&`, `||`, `,` and arithmetic are not valid."
         },
         "23": {
           "name": "ERR_EXPECTED_DELIM_AFTER_BOOL_OP",
@@ -84,6 +87,7 @@
           "name": "ERR_UNEXPECTED_EOF",
           "message": "unexpected EOF",
           "description": "EOF reached in a state that cannot terminate cleanly; the message may specify context (e.g. \"unexpected EOF after 'not'\").",
+          "hint": "Add the value after the operator, or the condition after `and` / `or` / `not`.",
           "dynamic_message": true
         },
         "26": {
@@ -104,7 +108,8 @@
         "32": {
           "name": "ERR_EXPECTED_OPERATOR_OR_BOOL_OP",
           "message": "expected operator or boolean operator",
-          "description": ""
+          "description": "",
+          "hint": "The word after the key is not an operator. Operators are lowercase; `is`, `between` and `contains` do not exist."
         },
         "33": {
           "name": "ERR_EXPECTED_KEY_OR_PAREN_AFTER_NOT",
@@ -120,7 +125,8 @@
         "42": {
           "name": "ERR_EXPECTED_LIST_START",
           "message": "expected '['",
-          "description": ""
+          "description": "",
+          "hint": "A list uses square brackets: `in [1, 2]`."
         },
         "43": {
           "name": "ERR_EXPECTED_VALUE_IN_LIST",
@@ -135,7 +141,8 @@
         "46": {
           "name": "ERR_EXPECTED_COMMA_OR_LIST_END",
           "message": "expected ',' or ']'",
-          "description": ""
+          "description": "",
+          "hint": "Separate list values with `,` and close the list with `]`."
         },
         "47": {
           "name": "ERR_EXPECTED_LIST_START_AFTER_IN",
@@ -152,6 +159,7 @@
           "name": "ERR_NULL_NOT_ALLOWED_WITH_OPERATOR",
           "message": "null value cannot be used with operator",
           "description": "",
+          "hint": "Use `null` only with `=` or `!=`.",
           "dynamic_message": true
         },
         "60": {
@@ -164,24 +172,28 @@
           "name": "ERR_UNKNOWN_FUNCTION",
           "message": "unknown function",
           "description": "",
+          "hint": "The functions are `ago`, `now`, `today` and `startOf` (case-sensitive).",
           "dynamic_message": true
         },
         "71": {
           "name": "ERR_INVALID_FUNCTION_ARGS",
           "message": "invalid function argument",
           "description": "Function-call argument syntax error. 4 remaining sites all share 'function call syntax error' semantics with contextual messages. The 'invalid character in parameter name' site was moved to ERR_INVALID_CHAR_IN_PARAMETER_NAME (errno 5) to eliminate a cross-errno message collision.",
+          "hint": "`startOf` takes a quoted unit: `'day'`, `'week'` or `'month'`. A timezone is a quoted string.",
           "dynamic_message": true
         },
         "72": {
           "name": "ERR_FUNCTION_NOT_ALLOWED_WITH_OPERATOR",
           "message": "function not allowed with operator",
           "description": "",
+          "hint": "Use a function only with `=` `!=` `>` `>=` `<` `<=`.",
           "dynamic_message": true
         },
         "73": {
           "name": "ERR_INVALID_DURATION",
           "message": "invalid duration",
           "description": "",
+          "hint": "A duration has no quotes and no spaces. Units `w` `d` `h` `m` `s`: lowercase, largest first, for example `1h30m`.",
           "dynamic_message": true
         },
         "74": {
@@ -204,6 +216,12 @@
           "message": "maximum nesting depth exceeded",
           "description": "",
           "dynamic_message": true
+        },
+        "79": {
+          "name": "ERR_MAX_CONDITIONS_EXCEEDED",
+          "message": "maximum number of conditions exceeded",
+          "description": "",
+          "dynamic_message": true
         }
       }
     },
@@ -223,7 +241,8 @@
         "4": {
           "name": "COLUMNS_ERR_INVALID_CHAR_EXPECTED_ALIAS_OPERATOR",
           "message": "invalid character, expected alias operator",
-          "description": ""
+          "description": "",
+          "hint": "Separate columns with `,`. Put `as` before an alias."
         },
         "5": {
           "name": "COLUMNS_ERR_INVALID_CHAR_EXPECTED_ALIAS_DELIMITER",
@@ -233,7 +252,8 @@
         "6": {
           "name": "COLUMNS_ERR_INVALID_CHAR_IN_COLUMN",
           "message": "invalid character",
-          "description": ""
+          "description": "",
+          "hint": "Functions and arithmetic do not exist. Use a transformer after `|`. Separate columns with `,`."
         },
         "7": {
           "name": "COLUMNS_ERR_INVALID_TRANSFORMER_OR_RENDERER",
@@ -255,7 +275,8 @@
         "11": {
           "name": "COLUMNS_ERR_RENDERERS_NOT_ENABLED",
           "message": "renderers are not enabled",
-          "description": "Renderer syntax encountered while the renderers capability is disabled. Narrowed from the former dual-purpose COLUMNS_ERR_RENDERERS_NOT_ENABLED_OR_NO_ALIAS; the 'renderers require an alias' site was split off to COLUMNS_ERR_RENDERER_REQUIRES_ALIAS (errno 18)."
+          "description": "Renderer syntax encountered while the renderers capability is disabled. Narrowed from the former dual-purpose COLUMNS_ERR_RENDERERS_NOT_ENABLED_OR_NO_ALIAS; the 'renderers require an alias' site was split off to COLUMNS_ERR_RENDERER_REQUIRES_ALIAS (errno 18).",
+          "hint": "The host does not permit renderers. Remove the `|...` part after the alias."
         },
         "12": {
           "name": "COLUMNS_ERR_UNEXPECTED_END_OF_QUOTED_ARG",
@@ -285,12 +306,21 @@
         "17": {
           "name": "COLUMNS_ERR_TRANSFORMERS_NOT_ENABLED",
           "message": "transformers are not enabled",
-          "description": ""
+          "description": "",
+          "hint": "The host does not permit transformers. Remove the `|...` part."
         },
         "18": {
           "name": "COLUMNS_ERR_RENDERER_REQUIRES_ALIAS",
           "message": "renderers require an alias",
-          "description": "A column used renderer syntax but no alias was declared. Split off from the former dual-purpose COLUMNS_ERR_RENDERERS_NOT_ENABLED_OR_NO_ALIAS (errno 11)."
+          "description": "A column used renderer syntax but no alias was declared. Split off from the former dual-purpose COLUMNS_ERR_RENDERERS_NOT_ENABLED_OR_NO_ALIAS (errno 11).",
+          "hint": "Add `as alias` before the renderer."
+        },
+        "19": {
+          "name": "COLUMNS_ERR_INVALID_COLUMN_NAME",
+          "message": "invalid column name",
+          "description": "The column name does not parse as a key. Emitted at multiple sites: 'unexpected end of quoted column name' (a quote that is not closed) and the key parser messages (for example an incomplete escape sequence at the end of the name).",
+          "dynamic_message": true,
+          "hint": "Close the quote of the column name."
         }
       }
     },
@@ -300,12 +330,14 @@
         "unknown_column": {
           "name": "CODE_UNKNOWN_COLUMN",
           "message": "unknown column",
-          "description": "The referenced column does not exist in the supplied schema. Check for typos or use a column registered on the schema."
+          "description": "The referenced column does not exist in the supplied schema. Check for typos or use a column registered on the schema.",
+          "hint": "Use a column name from the schema. Check each segment of a nested path."
         },
         "unknown_transformer": {
           "name": "CODE_UNKNOWN_TRANSFORMER",
           "message": "unknown transformer",
-          "description": ""
+          "description": "",
+          "hint": "Use a transformer from the list in section `columns`."
         },
         "unknown_transformer_arg_column": {
           "name": "CODE_UNKNOWN_TRANSFORMER_ARG_COLUMN",
@@ -321,12 +353,14 @@
         "arg_type": {
           "name": "CODE_ARG_TYPE",
           "message": "transformer argument type mismatch",
-          "description": ""
+          "description": "",
+          "hint": "Give the argument in the type that the transformer accepts."
         },
         "chain_type": {
           "name": "CODE_CHAIN_TYPE",
           "message": "transformer chain type mismatch",
-          "description": ""
+          "description": "",
+          "hint": "The transformer cannot take the type that the column or the step before it gives. Change the order or remove the step."
         },
         "invalid_ast": {
           "name": "CODE_INVALID_AST",
@@ -336,7 +370,8 @@
         "unknown_column_value": {
           "name": "CODE_UNKNOWN_COLUMN_VALUE",
           "message": "unknown column value",
-          "description": ""
+          "description": "",
+          "hint": "A value without quotes is a column reference. Quote it if you want a string."
         },
         "invalid_column_value": {
           "name": "CODE_INVALID_COLUMN_VALUE",
@@ -346,12 +381,14 @@
         "invalid_datetime_literal": {
           "name": "CODE_INVALID_DATETIME_LITERAL",
           "message": "invalid datetime literal",
-          "description": "Emitted when a string literal compared against a Date or DateTime column cannot be parsed as iso8601. Severity (warning) is decided at the validator emission site (see Decision 8); not a registry field."
+          "description": "Emitted when a string literal compared against a Date or DateTime column cannot be parsed as iso8601. Severity (warning) is decided at the validator emission site (see Decision 8); not a registry field.",
+          "hint": "Use a quoted ISO-8601 string, for example `'2026-01-31T12:00:00Z'`."
         },
         "value_not_allowed": {
           "name": "CODE_VALUE_NOT_ALLOWED",
           "message": "unknown value",
           "description": "The value compared against a column with a Values allowlist is not in that allowlist. Applies to =/!= equality values and in/not-in list elements; null literals, patterns (like/regex) and column references are not domain values and are never checked.",
+          "hint": "The column accepts only a fixed set of values. Use one of them.",
           "dynamic_message": true
         },
         "unknown_renderer": {

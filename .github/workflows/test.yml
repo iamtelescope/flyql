@@ -49,6 +49,19 @@ jobs:
             golang/columns/errors_generated.go \
             golang/columns/errors_generated_test.go \
             || { echo "::error::Error registry is out of date. Run \`make generate-errors\` and commit the result."; exit 1; }
+      - name: Regenerate agent reference
+        run: make generate-reference
+      - name: Verify checked-in agent reference matches its sources
+        run: |
+          git diff --exit-code -- \
+            reference/ \
+            python/flyql/reference_generated.py \
+            javascript/packages/flyql/src/reference_generated.js \
+            golang/reference_generated.go \
+            docs/public/llms.txt \
+            docs/public/llms-full.txt \
+            tests-data/reference/examples.json \
+            || { echo "::error::The agent reference is out of date. Run \`make generate-reference\` and commit the result."; exit 1; }
       - name: Check package metadata drift
         run: make check-package-metadata
 

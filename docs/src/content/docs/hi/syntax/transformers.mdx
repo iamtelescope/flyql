@@ -81,6 +81,15 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
 यह विफल होता है क्योंकि <FlyqlToken type="transformer">len</FlyqlToken> `int` आउटपुट करता है, लेकिन <FlyqlToken type="transformer">upper</FlyqlToken> को `string` इनपुट चाहिए। एडिटर यह दिखाता है: "len outputs int, upper requires string input"।
 
+## Truthy जाँच और null मान
+
+ट्रांसफ़ॉर्मर वाली और बिना ऑपरेटर वाली कुंजी अंतिम ट्रांसफ़ॉर्मर के परिणाम पर एक truthy जाँच है। जाँच आउटपुट प्रकार के अनुसार होती है: संख्या तब truthy है जब वह शून्य न हो, स्ट्रिंग तब जब वह खाली न हो, ऐरे तब जब वह मौजूद हो।
+
+<FlyqlCode code={`message|len`} />
+<FlyqlCode code={`not message|len`} />
+
+null या अनुपस्थित मान का ट्रांसफ़ॉर्मर null देता है, SQL में और इन-मेमोरी मैचर में। इसलिए बिना `message` वाले रिकॉर्ड के लिए <FlyqlCode code={`message|len`} inline /> false है, और <FlyqlCode code={`message|upper = null`} inline /> true है।
+
 ## उदाहरण
 
 <FlyqlCode code={`status|upper = "ERROR"`} />

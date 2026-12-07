@@ -21,7 +21,7 @@ Chaque transformateur implémente 7 membres :
 | `sql(dialect, columnRef, args)` | string | Génère du SQL spécifique au dialecte enveloppant la référence de colonne |
 | `apply(value, args)` | any | Transforme en mémoire une valeur à l'exécution |
 
-La méthode `sql()` reçoit le nom du dialecte SQL (`"clickhouse"`, `"postgresql"`, `"starrocks"`), une chaîne de référence de colonne et la liste des arguments analysés. Elle retourne une expression SQL enveloppant cette référence. La méthode `apply()` reçoit une valeur à l'exécution et la liste d'arguments, et retourne la valeur transformée.
+La méthode `sql()` reçoit le nom du dialecte SQL (`"clickhouse"`, `"postgresql"`, `"starrocks"`), une chaîne de référence de colonne et la liste des arguments analysés. Elle retourne une expression SQL enveloppant cette référence. La méthode `apply()` reçoit une valeur à l'exécution et la liste d'arguments, et retourne la valeur transformée. Le matcher en mémoire n'appelle pas `apply()` pour une valeur null ou absente : le résultat est null, comme en SQL.
 
 ### ArgSpec
 
@@ -44,6 +44,18 @@ L'arité est dérivée de la longueur du schéma : les arguments requis doivent 
 | `registry.names()` | Liste tous les noms de transformateurs enregistrés |
 
 Le principe : obtenir un registre par défaut, enregistrer vos transformateurs personnalisés, passer le registre aux générateurs et au matcher.
+
+### Registre vide
+
+Un hôte qui ne prend en charge que certains transformateurs, ou aucun, part d'un registre vide. Le validateur signale alors comme `unknown_transformer` chaque transformateur que l'hôte n'a pas enregistré, y compris les transformateurs intégrés.
+
+| Langage | Registre vide |
+|---------|---------------|
+| Go | `transformers.NewRegistry()` |
+| Python | `TransformerRegistry()` |
+| JavaScript | `new TransformerRegistry()` |
+
+Lorsque vous ne passez aucun registre (`nil`, `None`, `null`) au validateur, il utilise le registre par défaut. Pour valider sans aucun transformateur, passez un registre vide.
 
 ## Python
 

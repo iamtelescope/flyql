@@ -2,9 +2,10 @@
  * Suggestion generation from parser state + schema — pure JS, no framework dependencies.
  */
 
-import { Operator, VALID_KEY_VALUE_OPERATORS, isNumeric } from '../core/index.js'
+import { Operator, VALID_KEY_VALUE_OPERATORS, isNumeric, formatKeySegment } from '../core/index.js'
 import { Type, typePermitsUnknownChildren } from '../index.js'
 import { defaultRegistry } from '../transformers/index.js'
+import { ownValue } from '../core/column.js'
 
 const OPERATOR_NAMES = {
     [Operator.EQUALS]: 'equals',
@@ -105,6 +106,34 @@ export function getTransformerSuggestions(schema, ctx, registry = null) {
     return results
 }
 
+// The parser accepts these characters in an unquoted key segment.
+const UNQUOTED_SEGMENT = /^[\p{L}\p{Nd}_\-:/@]+$/u
+const NON_ASCII = /[\u0080-\u{10FFFF}]/u
+
+/**
+ * The text to insert for one key segment that comes from data or from the
+ * schema (a discovered key, a child name). A name such as `x="x" or active`
+ * must not become query syntax, so it gets quotes. A name that the parser
+ * reads as one unquoted segment stays as it is.
+ */
+export function formatSegmentInsertText(name) {
+    const text = String(name)
+    const formatted = formatKeySegment(text)
+    if (formatted === text) return text
+    // formatKeySegment quotes all non-ASCII text. The parser accepts letters
+    // and digits of any script, and a keyword is always ASCII.
+    if (NON_ASCII.test(text) && UNQUOTED_SEGMENT.test(text)) return text
+    return formatted
+}
+
+/**
+ * The text to insert for a column name of the schema. A column name can be
+ * a dotted path, so each part is one segment.
+ */
+export function formatColumnInsertText(name) {
+    return String(name).split('.').map(formatSegmentInsertText).join('.')
+}
+
 /**
  * Get nested column suggestions when prefix contains a dot.
  * Traverses children via ColumnSchema to suggest at the appropriate depth.
@@ -123,11 +152,13 @@ export function getNestedColumnSuggestions(schema, prefix) {
     if (!check || check.suggest === false) return []
     for (let i = 1; i < segments.length; i++) {
         if (!check.children) return []
-        check = check.children[segments[i].toLowerCase()]
+        check = ownValue(check.children, segments[i].toLowerCase())
         if (!check || check.suggest === false) return []
     }
 
     const parentPath = resolved.parentPath
+    const [rootName, ...childNames] = resolved.pathSegments
+    const insertParentPath = [formatColumnInsertText(rootName), ...childNames.map(formatSegmentInsertText)].join('.')
 
     const result = []
     for (const [lowerKey, def] of Object.entries(resolved.column.children)) {
@@ -135,11 +166,12 @@ export function getNestedColumnSuggestions(schema, prefix) {
         const displayName = def.name || lowerKey
         if (childPrefix && !displayName.toLowerCase().startsWith(childPrefix)) continue
         const fullPath = parentPath + '.' + displayName
+        const insertPath = insertParentPath + '.' + formatSegmentInsertText(displayName)
         const hasChildren = !!def.children
         result.push({
             label: fullPath,
             displayLabel: '\u2026' + displayName + (hasChildren ? '.' : ''),
-            insertText: hasChildren ? fullPath + '.' : fullPath,
+            insertText: hasChildren ? insertPath + '.' : insertPath,
             type: 'column',
             detail: def.rawType || def.type || '',
         })
@@ -186,7 +218,7 @@ export function getKeySuggestions(schema, prefix) {
         const hasChildren = !!col.children
         result.push({
             label: name,
-            insertText: hasChildren ? name + '.' : name,
+            insertText: formatColumnInsertText(name) + (hasChildren ? '.' : ''),
             type: 'column',
             detail: col.rawType || col.type || '',
         })
@@ -498,10 +530,12 @@ function filterDiscoveredKeys(keys, parentPath, childPrefix) {
         })
         .map((k) => {
             const fullPath = parentPath + '.' + k.name
+            // The parent path is the text of the user. The name is data.
+            const insertPath = parentPath + '.' + formatSegmentInsertText(k.name)
             return {
                 label: fullPath,
                 displayLabel: '\u2026' + k.name,
-                insertText: k.hasChildren ? fullPath + '.' : fullPath,
+                insertText: k.hasChildren ? insertPath + '.' : insertPath,
                 type: 'column',
                 detail: k.type || 'unknown',
             }

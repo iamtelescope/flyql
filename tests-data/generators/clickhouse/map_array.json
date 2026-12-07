@@ -242,6 +242,36 @@
       "input": "tags.0 <= 'z'",
       "expected_result": "success",
       "expected_sql": "lessOrEquals(tags[1], 'z')"
+    },
+    {
+      "name": "map_equals_null",
+      "input": "metadata.key = null",
+      "expected_result": "success",
+      "expected_sql": "(NOT mapContains(metadata, 'key') OR metadata['key'] IS NULL)"
+    },
+    {
+      "name": "map_not_equals_null",
+      "input": "metadata.key != null",
+      "expected_result": "success",
+      "expected_sql": "(mapContains(metadata, 'key') AND metadata['key'] IS NOT NULL)"
+    },
+    {
+      "name": "map_negated_equals_null",
+      "input": "not metadata.key = null",
+      "expected_result": "success",
+      "expected_sql": "NOT ((NOT mapContains(metadata, 'key') OR metadata['key'] IS NULL))"
+    },
+    {
+      "name": "array_equals_null",
+      "input": "tags.0 = null",
+      "expected_result": "success",
+      "expected_sql": "(length(tags) < 1 OR tags[1] IS NULL)"
+    },
+    {
+      "name": "array_not_equals_null",
+      "input": "tags.0 != null",
+      "expected_result": "success",
+      "expected_sql": "(length(tags) >= 1 AND tags[1] IS NOT NULL)"
     }
   ]
 }

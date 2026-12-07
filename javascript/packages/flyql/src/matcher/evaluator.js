@@ -401,7 +401,11 @@ export class Evaluator {
             for (const tDict of expr.key.transformers) {
                 const transformer = this._registry.get(tDict.name)
                 if (!transformer) throw new Error(`unknown transformer: ${tDict.name}`)
-                value = transformer.apply(value, tDict.arguments || [])
+                // As in SQL, a transformer of a null or missing value gives
+                // null. Without this, `upper` makes the text "NULL" from it.
+                if (value !== null && value !== undefined) {
+                    value = transformer.apply(value, tDict.arguments || [])
+                }
             }
         }
 

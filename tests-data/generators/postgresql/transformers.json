@@ -43,7 +43,7 @@
       "name": "split_truthy",
       "input": "field|split(\".\")",
       "expected_result": "success",
-      "expected_sql": "(STRING_TO_ARRAY(\"field\", '.') IS NOT NULL AND STRING_TO_ARRAY(\"field\", '.') != '')"
+      "expected_sql": "(STRING_TO_ARRAY(\"field\", '.') IS NOT NULL)"
     },
     {
       "name": "split_delimiter_with_quote_uses_escape_string",
@@ -61,7 +61,7 @@
       "name": "split_delimiter_with_quote_truthy_uses_escape_string",
       "input": "field|split(\"'\")",
       "expected_result": "success",
-      "expected_sql": "(STRING_TO_ARRAY(\"field\", E'\\'') IS NOT NULL AND STRING_TO_ARRAY(\"field\", E'\\'') != '')"
+      "expected_sql": "(STRING_TO_ARRAY(\"field\", E'\\'') IS NOT NULL)"
     },
     {
       "name": "jsonb_nested_upper_equals",
@@ -97,7 +97,7 @@
       "name": "jsonb_nested_len_greater",
       "input": "jsonb_column.name|len > 5",
       "expected_result": "success",
-      "expected_sql": "(jsonb_typeof(\"jsonb_column\"->'name') = 'number' AND (LENGTH(\"jsonb_column\"->>'name'))::numeric > 5)"
+      "expected_sql": "(jsonb_typeof(\"jsonb_column\"->'name') = 'string' AND LENGTH(\"jsonb_column\"->>'name') > 5)"
     },
     {
       "name": "jsonstring_nested_lower_equals",
@@ -182,6 +182,108 @@
       "input": "tags.0|upper has 'F'",
       "expected_result": "success",
       "expected_sql": "position('F' in UPPER(\"tags\"[1])) > 0"
+    },
+    {
+      "name": "split_falsy",
+      "input": "not field|split(\".\")",
+      "expected_result": "success",
+      "expected_sql": "(STRING_TO_ARRAY(\"field\", '.') IS NULL)"
+    },
+    {
+      "name": "len_truthy",
+      "input": "name|len",
+      "expected_result": "success",
+      "expected_sql": "(LENGTH(\"name\") IS NOT NULL AND LENGTH(\"name\") != 0)"
+    },
+    {
+      "name": "len_falsy",
+      "input": "not name|len",
+      "expected_result": "success",
+      "expected_sql": "(LENGTH(\"name\") IS NULL OR LENGTH(\"name\") = 0)"
+    },
+    {
+      "name": "chained_lower_len_truthy",
+      "input": "name|lower|len",
+      "expected_result": "success",
+      "expected_sql": "(LENGTH(LOWER(\"name\")) IS NOT NULL AND LENGTH(LOWER(\"name\")) != 0)"
+    },
+    {
+      "name": "upper_truthy",
+      "input": "name|upper",
+      "expected_result": "success",
+      "expected_sql": "(UPPER(\"name\") IS NOT NULL AND UPPER(\"name\") != '')"
+    },
+    {
+      "name": "upper_falsy",
+      "input": "not name|upper",
+      "expected_result": "success",
+      "expected_sql": "(UPPER(\"name\") IS NULL OR UPPER(\"name\") = '')"
+    },
+    {
+      "name": "jsonb_nested_truthy_len",
+      "input": "jsonb_column.user.name|len",
+      "expected_result": "success",
+      "expected_sql": "(LENGTH(\"jsonb_column\"->'user'->>'name') IS NOT NULL AND LENGTH(\"jsonb_column\"->'user'->>'name') != 0)"
+    },
+    {
+      "name": "jsonb_nested_falsy_len",
+      "input": "not jsonb_column.user.name|len",
+      "expected_result": "success",
+      "expected_sql": "(LENGTH(\"jsonb_column\"->'user'->>'name') IS NULL OR LENGTH(\"jsonb_column\"->'user'->>'name') = 0)"
+    },
+    {
+      "name": "hstore_truthy_len",
+      "input": "metadata.key|len",
+      "expected_result": "success",
+      "expected_sql": "(\"metadata\" ? 'key' AND LENGTH(\"metadata\"->'key') != 0)"
+    },
+    {
+      "name": "hstore_falsy_len",
+      "input": "not metadata.key|len",
+      "expected_result": "success",
+      "expected_sql": "(NOT (\"metadata\" ? 'key') OR LENGTH(\"metadata\"->'key') = 0)"
+    },
+    {
+      "name": "array_truthy_len",
+      "input": "tags.0|len",
+      "expected_result": "success",
+      "expected_sql": "(array_length(\"tags\", 1) >= 1 AND LENGTH(\"tags\"[1]) != 0)"
+    },
+    {
+      "name": "array_falsy_len",
+      "input": "not tags.0|len",
+      "expected_result": "success",
+      "expected_sql": "(array_length(\"tags\", 1) < 1 OR LENGTH(\"tags\"[1]) = 0)"
+    },
+    {
+      "name": "jsonb_nested_len_greater_negated",
+      "input": "not (jsonb_column.x|len > 1)",
+      "expected_result": "success",
+      "expected_sql": "NOT ((jsonb_typeof(\"jsonb_column\"->'x') = 'string' AND LENGTH(\"jsonb_column\"->>'x') > 1))"
+    },
+    {
+      "name": "jsonb_nested_len_equals",
+      "input": "jsonb_column.x|len = 6",
+      "expected_result": "success",
+      "expected_sql": "(jsonb_typeof(\"jsonb_column\"->'x') = 'string' AND LENGTH(\"jsonb_column\"->>'x') = 6)"
+    },
+    {
+      "name": "jsonstring_nested_len_greater_or_equals",
+      "input": "json_meta.x|len >= 2",
+      "expected_result": "success",
+      "expected_sql": "(jsonb_typeof((\"json_meta\"::jsonb)->'x') = 'string' AND LENGTH((\"json_meta\"::jsonb)->>'x') >= 2)"
+    },
+    {
+      "name": "jsonb_nested_upper_like",
+      "input": "jsonb_column.x|upper like 'A%'",
+      "expected_result": "success",
+      "expected_sql": "(jsonb_typeof(\"jsonb_column\"->'x') = 'string' AND UPPER(\"jsonb_column\"->>'x') like 'A%')"
+    },
+    {
+      "name": "jsonb_nested_len_in_list",
+      "input": "jsonb_column.x|len in [1, 2]",
+      "expected_result": "success",
+      "expected_sql": "LENGTH(\"jsonb_column\"->>'x') IN (1, 2)"
     }
   ]
 }

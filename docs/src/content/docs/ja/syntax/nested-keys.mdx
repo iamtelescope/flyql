@@ -41,6 +41,45 @@ JSON、Map、構造化データ内のネストしたフィールドへアクセ�
 
 クォート付き識別子を使えば、[予約語](/ja/syntax/reserved-words/)をカラム名として使うこともできます — 例: <FlyqlCode code={`"not" = 1`} inline />。
 
+クォート付きセグメントには、スペース、カンマ、パイプ、演算子、絵文字など、どの文字でも入れられます。クォートの中では、バックスラッシュが次の文字をエスケープします。
+
+| エスケープ | 意味 |
+|------------|------|
+| `\'` と `\"` | クォート文字 |
+| `\\` | 1 つのバックスラッシュ |
+| `\n` | 改行 |
+| `\t` | タブ |
+
+<FlyqlCode code={`labels.'it\\'s here' = 1`} />
+
+このルールは、フィルタでも[カラムリスト](/ja/syntax/renderers/)でも同じです。`labels.'a,b'|upper as x` は、`labels` のキー `a,b` を選択します。
+
+### セグメントからキーを構築する
+
+プログラムがキーのセグメント（たとえば JSON フィールドのパス）を持っている場合、手作業でドットを使って連結しないでください。`format_key` がクォートとエスケープを追加し、その結果は、フィルタでもカラムリストでも同じセグメントにパースされます。
+
+```python
+from flyql import format_key, format_key_segment
+
+format_key(["labels", "app.kubernetes.io/name"])  # labels.'app.kubernetes.io/name'
+format_key(["body", "http", "status"])            # body.http.status
+format_key_segment("my label")                    # 'my label'
+```
+
+```javascript
+import { formatKey, formatKeySegment } from 'flyql'
+
+formatKey(['labels', 'app.kubernetes.io/name']) // labels.'app.kubernetes.io/name'
+formatKeySegment('my label') // 'my label'
+```
+
+```go
+flyql.FormatKey([]string{"labels", "app.kubernetes.io/name"}) // labels.'app.kubernetes.io/name'
+flyql.FormatKeySegment("my label")                            // 'my label'
+```
+
+セグメントがクォートなしのままになるのは、ASCII の文字、数字、および `_`、`-`、`/`、`:`、`@` だけで構成され、かつ `and`、`or`、`not`、`in`、`has`、`like`、`ilike` のいずれの語でもない場合です。それ以外のセグメントは（空のセグメントや、ASCII でない文字を含むセグメントも）すべてシングルクォートで囲まれます。3 つの言語は、同じセグメントに対して同じテキストを返します。
+
 ## キー名に使える文字
 
 クォートなしのキーセグメントには、次の文字を使えます。
@@ -91,6 +130,8 @@ SQL 生成時やメモリ上の評価時には、各セグメントを順にた�
 <FlyqlCode code={`tags.1 = 'second'`} />
 
 FlyQL の配列インデックスは、**すべての SQL 方言およびメモリ上の matcher で 0 始まり** です。generator は flyql のインデックスを各ターゲットのネイティブな SQL 規約に変換します。ClickHouse、StarRocks、PostgreSQL の配列はいずれも SQL レイヤーで 1 始まりであるため、flyql の `tags.0` はどの方言でも `tags[1]`（方言ごとの識別子クォートおよび関数形式付き）として出力されます。つまり、同じ flyql 式が方言ごとに異なる SQL 文字列を生成しますが、同じ基底データに対して **同じ結果に評価されます**。
+
+配列インデックスは、1 ～ 9 桁の ASCII 数字です。符号、スペース、その他のテキスト（`tags.-1`、`tags.1e3`、`tags.'1 '`）はインデックスではありません。SQL generator はエラーを返し、メモリ上の matcher はその値を存在しないものとして読み取ります。
 
 ## 例
 

@@ -14,6 +14,7 @@ import {
     _walkAndCheckPermissive,
 } from '../core/validator.js'
 import { Range } from '../core/range.js'
+import { ownValue } from '../core/column.js'
 import { Type, typePermitsUnknownChildren } from '../flyql_type.js'
 import { defaultRegistry } from '../transformers/registry.js'
 import { defaultRegistry as defaultRendererRegistry } from '../renderers/registry.js'
@@ -285,11 +286,16 @@ function _findFailingSegment(col, schema, segments) {
         if (i === 0) {
             current = schema.get(segments[i])
         } else if (current != null && current.children != null) {
-            current = current.children[segments[i].toLowerCase()] || null
+            current = ownValue(current.children, segments[i].toLowerCase()) || null
         } else {
             current = null
         }
         if (current == null) {
+            if (col.segmentRanges && i < col.segmentRanges.length) {
+                return { segment: segments[i], range: col.segmentRanges[i], parent: previous }
+            }
+            // A column that the host built has no segment ranges. This
+            // estimate is correct only for segments without quotes.
             let offset = col.nameRange.start
             for (let j = 0; j < i; j++) {
                 offset += segments[j].length + 1

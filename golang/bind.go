@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math/big"
 	"strconv"
+	"strings"
 
 	"github.com/iamtelescope/flyql/golang/v2/literal"
 )
@@ -58,11 +59,20 @@ func parseDuration(value string) (Duration, error) {
 	if !durationUnits[unit] {
 		return Duration{}, fmt.Errorf("invalid duration unit '%s' - expected one of s, m, h, d, w", unit)
 	}
+	// Only an optional minus sign and ASCII digits: ParseInt also accepts "+".
+	digits := strings.TrimPrefix(value[:len(value)-1], "-")
+	if digits == "" || strings.Trim(digits, "0123456789") != "" {
+		return Duration{}, fmt.Errorf("invalid duration value: %q", value)
+	}
 	num, err := strconv.ParseInt(value[:len(value)-1], 10, 64)
 	if err != nil {
 		return Duration{}, fmt.Errorf("invalid duration value: %q", value)
 	}
-	return Duration{Value: num, Unit: unit}, nil
+	d := Duration{Value: num, Unit: unit}
+	if err := ValidateDuration(d); err != nil {
+		return Duration{}, fmt.Errorf("invalid duration value: %q", value)
+	}
+	return d, nil
 }
 
 type bindState struct {
@@ -107,10 +117,17 @@ func (s *bindState) bindFunctionCall(fc *FunctionCall) error {
 				}
 				fc.DurationArgs = append(fc.DurationArgs, d)
 			case Duration:
+				if err := ValidateDuration(val); err != nil {
+					return err
+				}
 				fc.DurationArgs = append(fc.DurationArgs, val)
 			default:
 				return fmt.Errorf("ago() parameter must be a duration string or Duration, got %T", v)
 			}
+		}
+		// The limit also applies to the total of the durations.
+		if err := ValidateDurations(fc.DurationArgs); err != nil {
+			return err
 		}
 	case "today":
 		if len(fc.ParameterArgs) > 1 {

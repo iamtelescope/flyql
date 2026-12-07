@@ -51,6 +51,64 @@ def get_transformer_output_type(
     return last.output_type if last else None
 
 
+def get_transformer_input_type(
+    transformers: List[KeyTransformer],
+    registry: Optional[TransformerRegistry] = None,
+) -> Optional[Type]:
+    if not transformers:
+        return None
+    if registry is None:
+        registry = default_registry()
+    first = registry.get(transformers[0].name)
+    return first.input_type if first else None
+
+
+_SCALAR_TRUTHY_TYPES = (Type.String, Type.Int, Type.Float, Type.Bool)
+
+
+def truthy_value_sql(expr: str, value_type: Optional[Type]) -> str:
+    """Return the value part of a truthy test for an expression of the given
+    type. The caller tests the presence of the value. With no type, the
+    expression is a string."""
+    if value_type in (Type.Int, Type.Float):
+        return f"{expr} != 0"
+    if value_type == Type.Bool:
+        return expr
+    if value_type is None or value_type == Type.String:
+        return f"{expr} != ''"
+    return f"{expr} IS NOT NULL"
+
+
+def falsy_value_sql(expr: str, value_type: Optional[Type]) -> str:
+    """Return the negation of truthy_value_sql."""
+    if value_type in (Type.Int, Type.Float):
+        return f"{expr} = 0"
+    if value_type == Type.Bool:
+        return f"NOT {expr}"
+    if value_type is None or value_type == Type.String:
+        return f"{expr} = ''"
+    return f"{expr} IS NULL"
+
+
+def truthy_sql(expr: str, value_type: Optional[Type]) -> str:
+    """Return the full truthy test for an expression of the given type. It is
+    the same test as the test for a column of that type."""
+    if value_type == Type.Bool:
+        return expr
+    if value_type is not None and value_type not in _SCALAR_TRUTHY_TYPES:
+        return f"({expr} IS NOT NULL)"
+    return f"({expr} IS NOT NULL AND {truthy_value_sql(expr, value_type)})"
+
+
+def falsy_sql(expr: str, value_type: Optional[Type]) -> str:
+    """Return the negation of truthy_sql."""
+    if value_type == Type.Bool:
+        return f"NOT {expr}"
+    if value_type is not None and value_type not in _SCALAR_TRUTHY_TYPES:
+        return f"({expr} IS NULL)"
+    return f"({expr} IS NULL OR {falsy_value_sql(expr, value_type)})"
+
+
 def validate_transformer_chain(
     transformers: List[KeyTransformer],
     registry: Optional[TransformerRegistry] = None,

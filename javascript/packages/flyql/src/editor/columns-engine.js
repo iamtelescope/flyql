@@ -23,7 +23,12 @@ const ALWAYS_REPORT_ERRNOS = new Set([COLUMNS_ERR_UNEXPECTED_END_OF_QUOTED_ARG])
 import { defaultRegistry } from '../transformers/index.js'
 import { defaultRegistry as defaultRendererRegistryFn } from '../renderers/index.js'
 import { EditorState } from './state.js'
-import { getNestedColumnSuggestions, resolveColumnDef, getKeyDiscoverySuggestions } from './suggestions.js'
+import {
+    getNestedColumnSuggestions,
+    resolveColumnDef,
+    getKeyDiscoverySuggestions,
+    formatColumnInsertText,
+} from './suggestions.js'
 import { computeOutsideQuoteMask, renderWithDotMask } from './path-dot.js'
 import {
     Column,
@@ -411,7 +416,7 @@ export class ColumnsEngine {
                 const hasChildren = !!def.children
                 columnSuggestions.push({
                     label: name,
-                    insertText: hasChildren ? name + '.' : name,
+                    insertText: formatColumnInsertText(name) + (hasChildren ? '.' : ''),
                     type: 'column',
                     detail: def.rawType || def.type || '',
                 })

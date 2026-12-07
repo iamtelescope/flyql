@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	flyql "github.com/iamtelescope/flyql/golang/v2"
@@ -36,6 +37,7 @@ type validatorTestCase struct {
 	Capabilities        *testCapabilities       `json:"capabilities,omitempty"`
 	Columns             []validatorColumnDef    `json:"columns"`
 	ExpectedDiagnostics []validatorExpectedDiag `json:"expected_diagnostics"`
+	EmptyRegistry       bool                    `json:"empty_registry,omitempty"`
 }
 
 type validatorTestSuite struct {
@@ -85,7 +87,11 @@ func TestSharedValidatorFixtures(t *testing.T) {
 				parsed = nil
 			}
 			schema := makeValidatorSchema(tc.Columns)
-			diags := Diagnose(parsed, schema, nil)
+			var registry *transformers.TransformerRegistry
+			if tc.EmptyRegistry {
+				registry = transformers.NewRegistry()
+			}
+			diags := Diagnose(parsed, schema, registry)
 			if diags == nil {
 				diags = []flyql.Diagnostic{}
 			}
@@ -102,6 +108,9 @@ func TestSharedValidatorFixtures(t *testing.T) {
 				if diags[i].Range.Start != expected.Range[0] || diags[i].Range.End != expected.Range[1] {
 					t.Errorf("diag[%d].Range = {%d, %d}, want {%d, %d}",
 						i, diags[i].Range.Start, diags[i].Range.End, expected.Range[0], expected.Range[1])
+				}
+				if expected.MessageContains != "" && !strings.Contains(diags[i].Message, expected.MessageContains) {
+					t.Errorf("diag[%d].Message = %q, want it to contain %q", i, diags[i].Message, expected.MessageContains)
 				}
 			}
 		})

@@ -61,7 +61,7 @@ flyql은 모든 진단 코드와 파서 errno를 담은 단일 레지스트리�
 |---|---|---|
 | `errno` (Py/JS) / `Code` (Go) | `int` | 숫자 오류 코드 |
 | `message` (Py/JS) / `Message` (Go) | `string` | 상세 런타임 메시지 |
-| `range` (Py/JS) / `Range` (Go) | `Range?` | 소스 구간 (코어 파서만 해당 — columns 파서는 범위를 보고하지 않음) |
+| `range` (Py/JS) / `Range` (Go) | `Range?` | 소스 구간 (코드 포인트 단위). 쿼리 파서와 columns 파서가 보고합니다. 입력 끝에서 난 오류의 범위는 마지막 문자입니다 |
 | `error` (Py/JS) / `Entry` (Go) | `ErrorEntry` (Py/JS에서는 `?`) | 레지스트리 항목. 최종 raise/return 지점에서 채워짐 |
 
 ## 소비자 예제
@@ -167,6 +167,17 @@ for _, d := range flyql.Diagnose(ast.Root, schema, nil) {
 - **툴팁과 사람에게 보여 주는 표시**: 런타임 `message`를 우선 사용하세요. `error.description`(비어 있지 않을 때)은 보조 설명으로 사용하세요.
 - **집계, 그룹화, 구조화된 로깅**: `error.code`를 키로 사용하세요. `error.message`는 로그 핑거프린트용 표준 템플릿이 필요할 때만 사용하세요.
 - **정적 분석이나 문서 딥 링크**: `error.name`(기호 이름)을 사용하세요. 릴리스가 바뀌어도 가장 안정적인 식별자입니다.
+
+## 파서 제한
+
+쿼리 파서에는 두 가지 제한이 있습니다. 이 제한은 트리를 읽는 재귀 함수, 즉 SQL 생성, `diagnose`, 파라미터 바인딩, 매칭이 처리할 수 있을 만큼 트리를 작게 유지합니다.
+
+| 제한 | 기본값 | Go | Python | JavaScript | 오류 |
+|---|---|---|---|---|---|
+| 괄호의 중첩 단계 수 | 128 | `MaxDepth` | `max_depth` | `maxDepth` | errno 78, `ERR_MAX_DEPTH_EXCEEDED` |
+| 쿼리 하나의 조건 수 | 512 | `MaxConditions` | `max_conditions` | `maxConditions` | errno 79, `ERR_MAX_CONDITIONS_EXCEEDED` |
+
+조건은 비교 하나, truthy 키 하나, 또는 리스트 표현식 하나입니다. `a=1 or b in [1, 2, 3] or not c`에는 조건이 세 개 있습니다. `parse`를 호출하기 전에 `Parser` 인스턴스에 제한을 설정하세요. 0 이하의 값은 제한을 없앱니다. 신뢰할 수 없는 사용자의 입력에는 제한을 없애지 마세요. 한 키에 값이 많다면 리스트(`id in [1, 2, 3]`)를 사용하세요. 리스트는 조건 하나입니다.
 
 ## 선택적 `error` 필드
 

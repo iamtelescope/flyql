@@ -61,7 +61,7 @@ The nested `ErrorEntry` shape:
 |---|---|---|
 | `errno` (Py/JS) / `Code` (Go) | `int` | numeric error code |
 | `message` (Py/JS) / `Message` (Go) | `string` | rich runtime message |
-| `range` (Py/JS) / `Range` (Go) | `Range?` | source span (core parser only — columns parser does not report a range) |
+| `range` (Py/JS) / `Range` (Go) | `Range?` | source span, in code points. The query parser and the columns parser report it. For an error at the end of the input, the range is the last character |
 | `error` (Py/JS) / `Entry` (Go) | `ErrorEntry` (`?` in Py/JS) | registry entry, populated at the terminal raise/return site |
 
 ## Consumer examples
@@ -167,6 +167,17 @@ Consumer contract:
 - **Tooltips and human-facing display**: prefer the runtime `message`. Use `error.description` (when non-empty) as supplementary context.
 - **Aggregation, grouping, structured logging**: use `error.code` as the key. Use `error.message` only when you need the canonical template for log fingerprints.
 - **Static analysis or doc deep-linking**: use `error.name` (symbolic) — the most stable identifier across releases.
+
+## Parser limits
+
+The query parser has two limits. They keep the tree small enough for the recursive functions that read it: SQL generation, `diagnose`, parameter binding, and matching.
+
+| Limit | Default | Go | Python | JavaScript | Error |
+|---|---|---|---|---|---|
+| Levels of parentheses | 128 | `MaxDepth` | `max_depth` | `maxDepth` | errno 78, `ERR_MAX_DEPTH_EXCEEDED` |
+| Conditions in one query | 512 | `MaxConditions` | `max_conditions` | `maxConditions` | errno 79, `ERR_MAX_CONDITIONS_EXCEEDED` |
+
+A condition is one comparison, one truthy key, or one list expression: `a=1 or b in [1, 2, 3] or not c` has three conditions. Set a limit on a `Parser` instance before you call `parse`. Zero or less removes the limit; do not remove it for input from untrusted users. For many values of one key, use a list (`id in [1, 2, 3]`), which is one condition.
 
 ## Optional `error` field
 

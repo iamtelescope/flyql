@@ -21,6 +21,8 @@ FlyQL предоставляет одинаковую функционально
 |-----------|------|--------|------------|
 | Разбор запроса | `Parse(query)` | `parse(query)` | `parse(query)` |
 | Разбор ключа | `ParseKey(key)` | `parse_key(key)` | `parseKey(key)` |
+| Построение ключа из сегментов | `FormatKey(segments)` | `format_key(segments)` | `formatKey(segments)` |
+| Построение одного сегмента ключа | `FormatKeySegment(segment)` | `format_key_segment(segment)` | `formatKeySegment(segment)` |
 | Привязка параметров | `BindParams(node, params)` | `bind_params(node, params)` | `bindParams(node, params)` |
 | **Типы** | | | |
 | Узел AST | `Node` | `Node` | `Node` |
@@ -100,7 +102,8 @@ FlyQL предоставляет одинаковую функционально
 
 | Операция | Go | Python | JavaScript |
 |-----------|------|--------|------------|
-| Реестр | `DefaultRegistry()` | `default_registry()` | `defaultRegistry()` |
+| Реестр со встроенными трансформерами | `DefaultRegistry()` | `default_registry()` | `defaultRegistry()` |
+| Пустой реестр | `NewRegistry()` | `TransformerRegistry()` | `new TransformerRegistry()` |
 | Кодирование строкового аргумента как SQL-литерала | `SQLStringLiteral(dialect, value)` | `sql_string_literal(dialect, value)` | `sqlStringLiteral(dialect, value)` |
 | **Типы** | | | |
 | Интерфейс трансформера | `Transformer` (интерфейс) | `Transformer` (ABC) | `Transformer` (класс) |

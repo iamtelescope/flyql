@@ -415,6 +415,94 @@
           "display_name": "msg_length"
         }
       ]
+    },
+    {
+      "name": "quoted_name_with_pipe_and_transformer",
+      "input": "'a|b'|upper",
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "'a|b'",
+          "transformers": [
+            {
+              "name": "upper",
+              "arguments": []
+            }
+          ],
+          "alias": null,
+          "segments": [
+            "a|b"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        }
+      ]
+    },
+    {
+      "name": "quoted_name_with_space_transformer_and_alias",
+      "input": "labels.'my key'|lower|len as size, 'x,y'|upper",
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "labels.'my key'",
+          "transformers": [
+            {
+              "name": "lower",
+              "arguments": []
+            },
+            {
+              "name": "len",
+              "arguments": []
+            }
+          ],
+          "alias": "size",
+          "segments": [
+            "labels",
+            "my key"
+          ],
+          "is_segmented": true,
+          "display_name": "size"
+        },
+        {
+          "name": "'x,y'",
+          "transformers": [
+            {
+              "name": "upper",
+              "arguments": []
+            }
+          ],
+          "alias": null,
+          "segments": [
+            "x,y"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        }
+      ]
+    },
+    {
+      "name": "quoted_name_with_parentheses_and_transformer_args",
+      "input": "'f(x)'|split(',') as parts",
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "'f(x)'",
+          "transformers": [
+            {
+              "name": "split",
+              "arguments": [
+                ","
+              ]
+            }
+          ],
+          "alias": "parts",
+          "segments": [
+            "f(x)"
+          ],
+          "is_segmented": false,
+          "display_name": "parts"
+        }
+      ]
     }
   ]
 }

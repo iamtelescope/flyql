@@ -1,0 +1,83 @@
+{
+  "filter": {
+    "valid": [
+      "level = 'error' and status >= 500",
+      "status = 200 and (env = 'prod' or env = 'staging') and not archived",
+      "message ~ \"(?i)timeout|refused\"",
+      "host like 'prod-%' and path not like '/health%'",
+      "status in [500, 502, 503] and method not in ['GET', 'HEAD']",
+      "tags has 'urgent' and message not has 'test'",
+      "user.email = null or not user.active",
+      "request.headers.\"content.type\" != \"text/html\"",
+      "message|lower has 'error' and message|len > 100",
+      "name = 'O\\'Brien' or name = \"O'Brien\"",
+      "a = 1 and b = 2",
+      "not a = 1",
+      "a = 1",
+      "a != 1",
+      "a ~ 'x.*'",
+      "a = null",
+      "a != null",
+      "a like 'x%'",
+      "a has 'x'",
+      "a in [1, 2]",
+      "a >= 1 and a <= 5",
+      "level = error",
+      "level = 'error'",
+      "a = NULL",
+      "a = True",
+      "a = true",
+      "day > 2026-01-31",
+      "day > '2026-01-31'",
+      "ts > now-15m",
+      "ts > ago(15m)",
+      "created_at >= '2026-01-31'",
+      "created_at >= '2026-01-31T12:00:00Z' and created_at < '2026-02-01 00:00:00'",
+      "ts >= ago(1h30m) and ts < now()",
+      "day = today('UTC')",
+      "ts >= startOf('week', 'Asia/Tokyo')",
+      "ts > ago(1h30m)",
+      "ts > ago(1h)",
+      "ts > startOf('day')"
+    ],
+    "invalid": [
+      "a = 1 AND b = 2",
+      "a = 1 && b = 2",
+      "a = 1, b = 2",
+      "NOT a = 1",
+      "a == 1",
+      "a <> 1",
+      "a =~ 'x.*'",
+      "a IS NULL",
+      "a is not null",
+      "a LIKE 'x%'",
+      "a contains 'x'",
+      "a in (1, 2)",
+      "a between 1 and 5",
+      "a > null",
+      "ts > ago(30m1h)",
+      "ts > ago(1H)",
+      "ts > ago('1h')",
+      "ts > ago(1 hour)",
+      "ts > now() - 1h",
+      "ts > startOf(day)"
+    ]
+  },
+  "columns": {
+    "valid": [
+      "timestamp, level, message",
+      "request.headers.host as host, status",
+      "message|upper as msg",
+      "message|lower|len as size",
+      "tags|split(\",\") as tag_list",
+      "message as msg",
+      "message|len as size",
+      "a, b"
+    ],
+    "invalid": [
+      "message msg",
+      "count(*)",
+      "a; b"
+    ]
+  }
+}

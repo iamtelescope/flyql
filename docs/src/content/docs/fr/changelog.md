@@ -2,6 +2,30 @@
 title: Journal des modifications
 ---
 
+## 2026.12.18
+Version : **2.2.0**
+
+Un correctif pour `ilike` sur StarRocks, un seul ensemble de règles `like` dans les matchers en mémoire et les générateurs SQL, un matcher `LIKE` public en JavaScript, et un nouveau diagnostic du validateur pour une chaîne qui n'est pas un nombre. Trois changements peuvent modifier le résultat d'une requête existante ou de `diagnose`. Voir les changements de comportement ci-dessous.
+
+Nouvelles fonctionnalités :
+
+- **Diagnostic du validateur `invalid_number_literal`** (Python, JavaScript, Go), de sévérité `error`. `diagnose` le donne pour un littéral de chaîne qui n'est pas un nombre lorsque le type de la colonne est `int` ou `float` : `status = 'abc'`, `ratio >= 'high'`, `status in [1, 'two']`. Une base de données ne peut pas convertir une telle valeur vers le type de la colonne, de sorte que la requête échouait auparavant dans la base de données. Une chaîne qui est un nombre, comme `'5'` ou `'-1.5'`, est valide. Les opérateurs sont `=`, `!=`, `>`, `>=`, `<`, `<=`, `in` et `not in`. Une clé avec un transformateur n'est pas vérifiée.
+- **`compileLike(pattern, ignoreCase)` et `matchLike(compiled, value, maxSteps)`** exportés depuis `flyql/matcher` (JavaScript). Un hôte peut faire correspondre un motif `LIKE` à une chaîne sans requête analysée, avec les mêmes règles et la même limite de travail que le matcher. Cela accepte aussi un motif qu'une chaîne FlyQL ne peut pas contenir, comme un motif qui se termine par une barre oblique inverse.
+- **Référence pour les agents IA : l'erreur d'analyse de colonnes errno 2** (`invalid character`, là où un nom de colonne doit commencer) figure désormais dans la liste des erreurs, avec l'indication que `*` n'existe pas.
+
+Corrections de bugs :
+
+- **StarRocks : `ilike` donnait du SQL que StarRocks refuse** (Python, JavaScript, Go). Le générateur écrivait `ILIKE`, que StarRocks n'a pas : `level ilike 'err%'` échouait avec une erreur de syntaxe. Le générateur écrit désormais `lower(level) LIKE lower('err%')`, la même forme que celle qu'avait déjà `not ilike`. Cela s'applique à une colonne simple, à un chemin JSON, à une clé de map, à un index de tableau, à un champ de struct et à une colonne imbriquée.
+- **Les matchers : `%` et `_` ne correspondaient pas à un saut de ligne** (Python, JavaScript, Go). Pour la valeur `two\nlines`, `message like '%line%'` était faux dans les matchers et vrai dans ClickHouse, PostgreSQL et StarRocks. Les jokers correspondent désormais à tous les caractères, comme en SQL. Un message de journal de plus d'une ligne, comme une trace de pile, est le cas habituel.
+- **Matchers Python et JavaScript : une barre oblique inverse placée avant un caractère qui n'est ni `%` ni `_` était retirée du motif.** `path like 'C:\dir%'` correspondait à `C:dir` et ne correspondait pas à `C:\dir\file`. Une telle barre oblique inverse est désormais une barre oblique inverse littérale, comme dans le matcher Go et dans les générateurs SQL. `\%` et `\_` sont un `%` et un `_` littéraux, comme auparavant.
+
+Changements de comportement :
+
+- **`like`, `not like`, `ilike` et `not ilike` dans les matchers peuvent donner un résultat différent pour une valeur avec un saut de ligne**, car `%` et `_` y correspondent désormais. Le résultat est désormais le même que celui du SQL généré.
+- **Dans les matchers Python et JavaScript, un motif avec une barre oblique inverse placée avant un caractère qui n'est ni `%` ni `_` exige désormais cette barre oblique inverse dans la valeur.**
+- **`diagnose` peut donner une erreur pour une requête qui ne donnait aucun diagnostic auparavant** : une comparaison d'une colonne `int` ou `float` avec une chaîne qui n'est pas un nombre. Un hôte qui s'arrête sur un diagnostic de sévérité `error` arrête désormais une telle requête avant la base de données.
+- **Le SQL de `ilike` pour StarRocks a une forme différente** (`lower(...) LIKE lower(...)`). Les lignes qu'il sélectionne sont celles que `ILIKE` devait sélectionner.
+
 ## 2026.12.06
 Version : **2.1.0**
 

@@ -641,9 +641,13 @@ func colUnit(col *flyql.Column) string {
 	return col.Unit
 }
 
+// likeToRegex converts a SQL LIKE pattern to an anchored regex. `%` and `_`
+// match all characters, a line break included, as in SQL: the `s` flag makes
+// `.` match `\n`. A backslash escapes only `%` and `_`; a backslash before a
+// different character is a literal backslash, as in the SQL generators.
 func likeToRegex(pattern string) string {
 	var result strings.Builder
-	result.WriteByte('^')
+	result.WriteString("(?s)^")
 	runes := []rune(pattern)
 	for i := 0; i < len(runes); i++ {
 		ch := runes[i]

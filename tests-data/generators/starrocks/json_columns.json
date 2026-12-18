@@ -115,7 +115,7 @@
       "name": "native_json_ilike",
       "input": "new_json.name ilike 'John%'",
       "expected_result": "success",
-      "expected_sql": "cast(`new_json`->'\"name\"' as string) ILIKE 'John%'"
+      "expected_sql": "lower(cast(`new_json`->'\"name\"' as string)) LIKE lower('John%')"
     },
     {
       "name": "native_json_not_ilike",
@@ -157,7 +157,7 @@
       "name": "jsonstring_ilike",
       "input": "json_column.name ilike 'John%'",
       "expected_result": "success",
-      "expected_sql": "cast(parse_json(`json_column`)->'\"name\"' as string) ILIKE 'John%'"
+      "expected_sql": "lower(cast(parse_json(`json_column`)->'\"name\"' as string)) LIKE lower('John%')"
     },
     {
       "name": "jsonstring_not_ilike",

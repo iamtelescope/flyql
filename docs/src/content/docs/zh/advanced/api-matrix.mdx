@@ -70,6 +70,7 @@ FlyQL 在 Go、Python 和 JavaScript 中提供完全相同的功能。本矩阵�
 | 便捷匹配 | `Match(query, data)` | _（使用 Evaluator）_ | `match(query, data)` |
 | `~` / `!~` 的正则引擎 | 标准库 `regexp` _（内置）_ | `google-re2` _（`[re2]` extra）_ | `regexEngine` 选项 _（必填，无默认值）_ |
 | `like` / `ilike` 的工作量上限 | — _（线性引擎）_ | — _（线性引擎）_ | `maxLikeSteps` 选项 _（默认值 `DEFAULT_MAX_LIKE_STEPS`）_ |
+| 不借助查询匹配单个 `LIKE` 模式 | — | — | `compileLike(pattern, ignoreCase)`、`matchLike(compiled, value)` |
 | **类型** | | | |
 | Evaluator | `NewEvaluator()` | `Evaluator()` | `Evaluator()` |
 | Record | `NewRecord(data)` | `Record(data=data)` | `Record(data)` |

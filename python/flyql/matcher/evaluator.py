@@ -142,7 +142,13 @@ _REGEX_META = frozenset(r".[{()*+?^$|\\")
 
 
 def _like_to_regex(pattern: str) -> str:
-    """Convert a SQL LIKE pattern to an anchored Python regex string."""
+    """Convert a SQL LIKE pattern to an anchored regex string.
+
+    ``%`` and ``_`` match all characters, a line break included, as in SQL:
+    the ``s`` flag makes ``.`` match ``\\n``. A backslash escapes only ``%``
+    and ``_``; a backslash before a different character is a literal
+    backslash, as in the SQL generators.
+    """
     if not _HAVE_RE2:
         raise FlyqlError(MATCHER_MESSAGES[ERR_RE2_MISSING])
     parts: list[str] = []
@@ -150,14 +156,8 @@ def _like_to_regex(pattern: str) -> str:
     n = len(pattern)
     while i < n:
         ch = pattern[i]
-        if ch == "\\" and i + 1 < n:
-            next_ch = pattern[i + 1]
-            if next_ch == "%":
-                parts.append(re2.escape("%"))
-            elif next_ch == "_":
-                parts.append(re2.escape("_"))
-            else:
-                parts.append(re2.escape(next_ch))
+        if ch == "\\" and i + 1 < n and pattern[i + 1] in "%_":
+            parts.append(re2.escape(pattern[i + 1]))
             i += 2
             continue
         if ch == "%":
@@ -167,7 +167,7 @@ def _like_to_regex(pattern: str) -> str:
         else:
             parts.append(re2.escape(ch))
         i += 1
-    return "^" + "".join(parts) + "$"
+    return "(?s)^" + "".join(parts) + "$"
 
 
 def is_falsy(value: Any) -> bool:

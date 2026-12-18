@@ -152,6 +152,7 @@ const (
 	CodeInvalidAST                  = "invalid_ast"
 	CodeInvalidColumnValue          = "invalid_column_value"
 	CodeInvalidDatetimeLiteral      = "invalid_datetime_literal"
+	CodeInvalidNumberLiteral        = "invalid_number_literal"
 	CodeUnknownColumn               = "unknown_column"
 	CodeUnknownColumnValue          = "unknown_column_value"
 	CodeUnknownTransformer          = "unknown_transformer"
@@ -167,6 +168,7 @@ var validatorMessages = map[string]string{
 	CodeInvalidAST:                  "invalid AST",
 	CodeInvalidColumnValue:          "invalid column value",
 	CodeInvalidDatetimeLiteral:      "invalid datetime literal",
+	CodeInvalidNumberLiteral:        "invalid number literal",
 	CodeUnknownColumn:               "unknown column",
 	CodeUnknownColumnValue:          "unknown column value",
 	CodeUnknownTransformer:          "unknown transformer",
@@ -182,6 +184,7 @@ var validatorRegistry = map[string]ErrorEntry{
 	CodeInvalidAST:                  {Code: CodeInvalidAST, Name: "CODE_INVALID_AST", Message: "invalid AST", Description: "", DynamicMessage: false},
 	CodeInvalidColumnValue:          {Code: CodeInvalidColumnValue, Name: "CODE_INVALID_COLUMN_VALUE", Message: "invalid column value", Description: "", DynamicMessage: false},
 	CodeInvalidDatetimeLiteral:      {Code: CodeInvalidDatetimeLiteral, Name: "CODE_INVALID_DATETIME_LITERAL", Message: "invalid datetime literal", Description: "Emitted when a string literal compared against a Date or DateTime column cannot be parsed as iso8601. Severity (warning) is decided at the validator emission site (see Decision 8); not a registry field.", DynamicMessage: false},
+	CodeInvalidNumberLiteral:        {Code: CodeInvalidNumberLiteral, Name: "CODE_INVALID_NUMBER_LITERAL", Message: "invalid number literal", Description: "Emitted when a string literal that is not a number is compared against an Int or Float column with =, !=, >, >=, <, <=, or is an element of an in/not-in list. The database cannot convert such a value to the type of the column. A key with a transformer is not checked. Severity is error.", DynamicMessage: true},
 	CodeUnknownColumn:               {Code: CodeUnknownColumn, Name: "CODE_UNKNOWN_COLUMN", Message: "unknown column", Description: "The referenced column does not exist in the supplied schema. Check for typos or use a column registered on the schema.", DynamicMessage: false},
 	CodeUnknownColumnValue:          {Code: CodeUnknownColumnValue, Name: "CODE_UNKNOWN_COLUMN_VALUE", Message: "unknown column value", Description: "", DynamicMessage: false},
 	CodeUnknownTransformer:          {Code: CodeUnknownTransformer, Name: "CODE_UNKNOWN_TRANSFORMER", Message: "unknown transformer", Description: "", DynamicMessage: false},

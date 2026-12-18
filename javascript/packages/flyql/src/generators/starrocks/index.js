@@ -809,18 +809,19 @@ function hasExpressionToSQL(expr, columns) {
     throw new Error(`has operator is not supported for column type: ${column.flyqlType()}`)
 }
 
-const likeOpToSQL = {
-    [Operator.LIKE]: 'LIKE',
-    [Operator.NOT_LIKE]: 'NOT LIKE',
-    [Operator.ILIKE]: 'ILIKE',
-    [Operator.NOT_ILIKE]: 'NOT ILIKE',
-}
-
+// StarRocks has no ILIKE operator. The case-insensitive operators compare the
+// lower-case form of the two sides with LIKE.
 function formatLikeSQL(leafExpr, operator, value) {
+    if (operator === Operator.ILIKE) {
+        return `lower(${leafExpr}) LIKE lower(${value})`
+    }
     if (operator === Operator.NOT_ILIKE) {
         return `lower(${leafExpr}) NOT LIKE lower(${value})`
     }
-    return `${leafExpr} ${likeOpToSQL[operator]} ${value}`
+    if (operator === Operator.NOT_LIKE) {
+        return `${leafExpr} NOT LIKE ${value}`
+    }
+    return `${leafExpr} LIKE ${value}`
 }
 
 function likeExpressionToSQL(expr, columns, registry = null) {

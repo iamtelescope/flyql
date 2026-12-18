@@ -102,6 +102,7 @@
       "CODE_INVALID_AST",
       "CODE_INVALID_COLUMN_VALUE",
       "CODE_INVALID_DATETIME_LITERAL",
+      "CODE_INVALID_NUMBER_LITERAL",
       "CODE_UNKNOWN_COLUMN",
       "CODE_UNKNOWN_COLUMN_VALUE",
       "CODE_UNKNOWN_TRANSFORMER",
@@ -169,6 +170,7 @@
       "CODE_INVALID_AST",
       "CODE_INVALID_COLUMN_VALUE",
       "CODE_INVALID_DATETIME_LITERAL",
+      "CODE_INVALID_NUMBER_LITERAL",
       "CODE_UNKNOWN_COLUMN",
       "CODE_UNKNOWN_COLUMN_VALUE",
       "CODE_UNKNOWN_TRANSFORMER",
@@ -212,7 +214,9 @@
       "DEFAULT_MAX_LIKE_STEPS",
       "Evaluator",
       "Record",
-      "match"
+      "compileLike",
+      "match",
+      "matchLike"
     ],
     "flyql/transformers": [
       "ArgSpec",

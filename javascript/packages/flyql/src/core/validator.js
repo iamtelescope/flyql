@@ -12,6 +12,7 @@ import {
     CODE_INVALID_AST,
     CODE_INVALID_COLUMN_VALUE,
     CODE_INVALID_DATETIME_LITERAL,
+    CODE_INVALID_NUMBER_LITERAL,
     CODE_RENDERER_ARG_COUNT,
     CODE_RENDERER_ARG_TYPE,
     CODE_UNKNOWN_COLUMN,
@@ -30,6 +31,7 @@ export {
     CODE_INVALID_AST,
     CODE_INVALID_COLUMN_VALUE,
     CODE_INVALID_DATETIME_LITERAL,
+    CODE_INVALID_NUMBER_LITERAL,
     CODE_RENDERER_ARG_COUNT,
     CODE_RENDERER_ARG_TYPE,
     CODE_UNKNOWN_COLUMN,
@@ -46,6 +48,19 @@ const VALID_COLUMN_NAME_RE = /^[\p{L}\p{Nd}_.:/@|-]+$/u
 // Lenient iso8601 matcher — parity with matcher's _parseIsoStringToMs.
 const ISO8601_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const ISO8601_FULL_RE = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:?\d{2})?$/
+
+// The text of a decimal number: an optional sign, digits with an optional
+// fraction, and an optional exponent. The same rule in the three languages.
+const NUMBER_LITERAL_RE = /^[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?$/
+
+const NUMBER_COMPARISON_OPERATORS = new Set([
+    Operator.EQUALS,
+    Operator.NOT_EQUALS,
+    Operator.GREATER_THAN,
+    Operator.LOWER_THAN,
+    Operator.GREATER_OR_EQUALS_THAN,
+    Operator.LOWER_OR_EQUALS_THAN,
+])
 
 /**
  * Shape AND calendar-validity check. Inputs that match the shape regex
@@ -404,6 +419,45 @@ function _diagnoseExpression(expression, schema, registry) {
                     )
                     emittedRanges.add(key)
                 }
+            }
+        }
+    }
+
+    // invalid_number_literal: a string literal that is not a number, compared
+    // with an Int or Float column. The database cannot convert such a value
+    // to the type of the column. A key with a transformer is not checked.
+    // Precedence: suppress when another diagnostic already fired for the range.
+    if (
+        col != null &&
+        (col.type === Type.Int || col.type === Type.Float) &&
+        (expression.key.transformers == null || expression.key.transformers.length === 0)
+    ) {
+        const check = (value, range) => {
+            if (typeof value !== 'string' || range == null) return
+            const key = rangeKey(range)
+            if (emittedRanges.has(key) || NUMBER_LITERAL_RE.test(value)) return
+            diags.push(
+                makeDiag(
+                    range,
+                    `invalid number literal '${value}' for ${col.type} column '${col.name}'`,
+                    'error',
+                    CODE_INVALID_NUMBER_LITERAL,
+                ),
+            )
+            emittedRanges.add(key)
+        }
+        if (NUMBER_COMPARISON_OPERATORS.has(expression.operator)) {
+            if (expression.valueType === LiteralKind.STRING) check(expression.value, expression.valueRange)
+        } else if (
+            (expression.operator === Operator.IN || expression.operator === Operator.NOT_IN) &&
+            expression.values != null &&
+            expression.valuesTypes != null &&
+            expression.valueRanges != null
+        ) {
+            for (let i = 0; i < expression.valuesTypes.length; i++) {
+                if (expression.valuesTypes[i] !== LiteralKind.STRING) continue
+                if (i >= expression.values.length || i >= expression.valueRanges.length) continue
+                check(expression.values[i], expression.valueRanges[i])
             }
         }
     }

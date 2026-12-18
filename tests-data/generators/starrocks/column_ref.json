@@ -43,7 +43,7 @@
       "name": "column_ilike",
       "input": "message ilike count",
       "expected_result": "success",
-      "expected_sql": "`message` ILIKE `count`"
+      "expected_sql": "lower(`message`) LIKE lower(`count`)"
     },
     {
       "name": "column_regex",

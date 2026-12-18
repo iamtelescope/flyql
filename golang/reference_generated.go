@@ -5,12 +5,12 @@ package flyql
 
 import "strings"
 
-const referenceVersion = "2.1.0"
+const referenceVersion = "2.2.0"
 
 const referenceTransformersToken = "@@TRANSFORMERS@@"
 
 var referenceHeader = strings.Join([]string{
-	"# FlyQL 2.1.0 reference",
+	"# FlyQL 2.2.0 reference",
 	"",
 	"FlyQL is a small query language. It is not SQL, LogQL or Lucene. A filter selects rows; a columns expression selects the columns to return. Write only what this reference shows.",
 }, "\n")
@@ -175,6 +175,7 @@ var referenceSections = map[string]string{
 		"- 73 \"invalid duration\": A duration has no quotes and no spaces. Units `w` `d` `h` `m` `s`: lowercase, largest first, for example `1h30m`.",
 		"",
 		"Columns parse errors (errno, message):",
+		"- 2 \"invalid character\": A column name must be here. `*` does not exist: name each column.",
 		"- 4 \"invalid character, expected alias operator\": Separate columns with `,`. Put `as` before an alias.",
 		"- 6 \"invalid character\": Functions and arithmetic do not exist. Use a transformer after `|`. Separate columns with `,`.",
 		"- 11 \"renderers are not enabled\": The host does not permit renderers. Remove the `|...` part after the alias.",
@@ -190,5 +191,6 @@ var referenceSections = map[string]string{
 		"- `unknown_column_value`: A value without quotes is a column reference. Quote it if you want a string.",
 		"- `invalid_datetime_literal`: Use a quoted ISO-8601 string, for example `'2026-01-31T12:00:00Z'`.",
 		"- `value_not_allowed`: The column accepts only a fixed set of values. Use one of them.",
+		"- `invalid_number_literal`: The column is a number. Give a number, for example `status = 500`.",
 	}, "\n"),
 }

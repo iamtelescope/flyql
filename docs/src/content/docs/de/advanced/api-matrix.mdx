@@ -70,6 +70,7 @@ Alle drei Dialekte (ClickHouse, PostgreSQL, StarRocks) stellen dieselben Funktio
 | Komfortfunktion zum Matchen | `Match(query, data)` | _(Evaluator verwenden)_ | `match(query, data)` |
 | Regex-Engine für `~` / `!~` | `regexp` der Standardbibliothek _(eingebaut)_ | `google-re2` _(das Extra `[re2]`)_ | Option `regexEngine` _(erforderlich, kein Standard)_ |
 | Arbeitslimit für `like` / `ilike` | — _(lineare Engine)_ | — _(lineare Engine)_ | Option `maxLikeSteps` _(Standard `DEFAULT_MAX_LIKE_STEPS`)_ |
+| Ein einzelnes `LIKE`-Muster ohne Abfrage matchen | — | — | `compileLike(pattern, ignoreCase)`, `matchLike(compiled, value)` |
 | **Typen** | | | |
 | Evaluator | `NewEvaluator()` | `Evaluator()` | `Evaluator()` |
 | Datensatz | `NewRecord(data)` | `Record(data=data)` | `Record(data)` |

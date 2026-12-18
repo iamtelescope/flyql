@@ -91,7 +91,7 @@
       "name": "map_ilike",
       "input": "metadata.region ilike 'US-%'",
       "expected_result": "success",
-      "expected_sql": "`metadata`['region'] ILIKE 'US-%'"
+      "expected_sql": "lower(`metadata`['region']) LIKE lower('US-%')"
     },
     {
       "name": "map_not_ilike",
@@ -115,7 +115,7 @@
       "name": "array_ilike",
       "input": "tags.0 ilike 'W%'",
       "expected_result": "success",
-      "expected_sql": "`tags`[1] ILIKE 'W%'"
+      "expected_sql": "lower(`tags`[1]) LIKE lower('W%')"
     },
     {
       "name": "array_not_ilike",

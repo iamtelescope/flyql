@@ -1087,6 +1087,102 @@
         }
       ],
       "expected_diagnostics": []
+    },
+    {
+      "name": "int_column_string_not_a_number",
+      "query": "severity = 'abc'",
+      "columns": [{ "name": "severity", "type": "int" }],
+      "expected_diagnostics": [
+        {
+          "code": "invalid_number_literal",
+          "severity": "error",
+          "range": [11, 16],
+          "message_contains": "abc"
+        }
+      ]
+    },
+    {
+      "name": "float_column_string_not_a_number_ordering",
+      "query": "ratio >= 'high'",
+      "columns": [{ "name": "ratio", "type": "float" }],
+      "expected_diagnostics": [
+        {
+          "code": "invalid_number_literal",
+          "severity": "error",
+          "message_contains": "high"
+        }
+      ]
+    },
+    {
+      "name": "int_column_empty_string",
+      "query": "severity != ''",
+      "columns": [{ "name": "severity", "type": "int" }],
+      "expected_diagnostics": [
+        {
+          "code": "invalid_number_literal",
+          "severity": "error"
+        }
+      ]
+    },
+    {
+      "name": "int_column_numeric_strings_are_valid",
+      "query": "severity = '5' or severity > '-1.5' or severity < '1e3' or severity != '+.5'",
+      "columns": [{ "name": "severity", "type": "int" }],
+      "expected_diagnostics": [],
+      "absent_codes": ["invalid_number_literal"]
+    },
+    {
+      "name": "int_column_number_literal_is_valid",
+      "query": "severity >= 500 and severity != null",
+      "columns": [{ "name": "severity", "type": "int" }],
+      "expected_diagnostics": [],
+      "absent_codes": ["invalid_number_literal"]
+    },
+    {
+      "name": "int_column_in_list_string_not_a_number",
+      "query": "severity in [1, 'two', '3']",
+      "columns": [{ "name": "severity", "type": "int" }],
+      "expected_diagnostics": [
+        {
+          "code": "invalid_number_literal",
+          "severity": "error",
+          "message_contains": "two"
+        }
+      ]
+    },
+    {
+      "name": "int_column_with_transformer_is_not_checked",
+      "query": "severity|accepts_any = 'abc'",
+      "columns": [{ "name": "severity", "type": "int" }],
+      "expected_diagnostics": [],
+      "absent_codes": ["invalid_number_literal"]
+    },
+    {
+      "name": "string_column_string_literal_no_number_check",
+      "query": "name = 'abc'",
+      "columns": [{ "name": "name", "type": "string" }],
+      "expected_diagnostics": [],
+      "absent_codes": ["invalid_number_literal"]
+    },
+    {
+      "name": "nested_int_column_string_not_a_number",
+      "query": "http.status = 'ok'",
+      "columns": [
+        {
+          "name": "http",
+          "type": "struct",
+          "children": {
+            "status": { "name": "status", "type": "int" }
+          }
+        }
+      ],
+      "expected_diagnostics": [
+        {
+          "code": "invalid_number_literal",
+          "severity": "error",
+          "message_contains": "ok"
+        }
+      ]
     }
   ]
 }

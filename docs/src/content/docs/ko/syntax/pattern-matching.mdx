@@ -152,6 +152,12 @@ const evaluator = new Evaluator({ regexEngine: RE2JS })
 
 `100\%`는 리터럴 문자열 "100%"와 일치하며, "100" 뒤에 아무거나 오는 것과는 일치하지 않습니다.
 
+백슬래시는 `%`와 `_`만 이스케이프합니다. 다른 문자 앞의 백슬래시는 리터럴 백슬래시입니다. `C:\dir%`는 `C:\dir\file`과 일치합니다. SQL 생성기와 메모리 내 매처는 같은 규칙을 사용합니다.
+
+### 줄바꿈
+
+`%`와 `_`는 SQL에서처럼 줄바꿈을 포함한 모든 문자와 일치합니다. <FlyqlCode code={`message like '%line%'`} inline />는 `two\nlines` 같은 두 줄짜리 값과 일치합니다. 메모리 내 매처와 SQL 백엔드는 같은 결과를 냅니다.
+
 ### 대소문자 구분 없는 매칭
 
 대소문자 구분 없는 패턴 매칭에는 <FlyqlToken type="operator">ilike</FlyqlToken>를 사용하세요.
@@ -171,11 +177,7 @@ const evaluator = new Evaluator({ regexEngine: RE2JS })
 
 ### 백엔드 지원
 
-모든 SQL 백엔드(ClickHouse, PostgreSQL, StarRocks)는 네이티브 `LIKE` / `ILIKE` / `NOT LIKE` / `NOT ILIKE` SQL 연산자를 생성합니다. 메모리 내 매처는 Python과 Go에서 패턴을 내부적으로 regex로 변환합니다(둘 다 RE2 엔진을 사용합니다). JavaScript 매처는 `LIKE`에 `RegExp`를 사용하지 않습니다. 백트래킹을 하지 않는 자체 매처를 갖고 있어, `%` 와일드카드가 많은 패턴도 이벤트 루프를 막을 수 없습니다. [JavaScript LIKE 작업량 제한](#javascript-like-작업량-제한)을 참고하세요. `LIKE`에는 regex 엔진이 필요하지 않습니다. JavaScript의 `~`, `!~` 연산자는 선택한 엔진을 사용합니다. [JavaScript Regex 엔진](#javascript-regex-엔진)을 참고하세요.
-
-:::note
-StarRocks `ILIKE`는 버전 2.5 이상이 필요합니다.
-:::
+ClickHouse와 PostgreSQL은 네이티브 `LIKE` / `ILIKE` / `NOT LIKE` / `NOT ILIKE` SQL 연산자를 생성합니다. StarRocks는 네이티브 `LIKE` / `NOT LIKE`를 생성합니다. StarRocks에는 `ILIKE` 연산자가 없으므로 `ilike`와 `not ilike`에는 `lower(column) LIKE lower(pattern)`과 `lower(column) NOT LIKE lower(pattern)`을 생성합니다. 메모리 내 매처는 Python과 Go에서 패턴을 내부적으로 regex로 변환합니다(둘 다 RE2 엔진을 사용합니다). JavaScript 매처는 `LIKE`에 `RegExp`를 사용하지 않습니다. 백트래킹을 하지 않는 자체 매처를 갖고 있어, `%` 와일드카드가 많은 패턴도 이벤트 루프를 막을 수 없습니다. [JavaScript LIKE 작업량 제한](#javascript-like-작업량-제한)을 참고하세요. `LIKE`에는 regex 엔진이 필요하지 않습니다. JavaScript의 `~`, `!~` 연산자는 선택한 엔진을 사용합니다. [JavaScript Regex 엔진](#javascript-regex-엔진)을 참고하세요.
 
 ### JavaScript LIKE 작업량 제한
 
@@ -194,6 +196,19 @@ match("message like '%a_b%'", data, null, { maxLikeSteps: 0 }) // no limit
 ```
 
 Python과 Go의 매처는 선형으로 동작하는 RE2 엔진으로 `LIKE`를 평가하므로 이런 옵션이 없습니다.
+
+### JavaScript LIKE 매처 함수
+
+`flyql/matcher`는 `LIKE` 매처 자체를 내보냅니다. 브라우저에서 값 목록을 검색하는 경우처럼, 패턴과 문자열은 있고 쿼리는 없는 호스트를 위한 것입니다. `compileLike(pattern, ignoreCase)`는 패턴을 한 번 컴파일합니다. `ignoreCase`는 `ilike`를 선택합니다. `matchLike(compiled, value, maxSteps)`는 값 하나를 비교하고 불리언을 반환합니다. 와일드카드, 이스케이프, 줄바꿈에 대한 규칙과 작업량 제한은 매처의 것과 같습니다. `maxSteps`는 선택 사항이며 기본값은 `DEFAULT_MAX_LIKE_STEPS`입니다.
+
+```javascript
+import { compileLike, matchLike } from 'flyql/matcher'
+
+const pattern = compileLike('%error%', true) // ilike
+const found = values.filter((value) => matchLike(pattern, value))
+```
+
+패턴은 FlyQL 문자열 리터럴이 아니라 일반 문자열이므로, 백슬래시로 끝나는 패턴처럼 따옴표로 감싼 FlyQL 값에 담을 수 없는 텍스트도 담을 수 있습니다.
 
 ## 예제
 

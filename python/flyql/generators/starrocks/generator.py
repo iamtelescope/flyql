@@ -712,18 +712,16 @@ def has_expression_to_sql_where(
         )
 
 
-_LIKE_OP_TO_SQL = {
-    Operator.LIKE.value: "LIKE",
-    Operator.NOT_LIKE.value: "NOT LIKE",
-    Operator.ILIKE.value: "ILIKE",
-    Operator.NOT_ILIKE.value: "NOT ILIKE",
-}
-
-
 def _format_like_sql(leaf_expr: str, operator: str, value: str) -> str:
+    # StarRocks has no ILIKE operator. The case-insensitive operators compare
+    # the lower-case form of the two sides with LIKE.
+    if operator == Operator.ILIKE.value:
+        return f"lower({leaf_expr}) LIKE lower({value})"
     if operator == Operator.NOT_ILIKE.value:
         return f"lower({leaf_expr}) NOT LIKE lower({value})"
-    return f"{leaf_expr} {_LIKE_OP_TO_SQL[operator]} {value}"
+    if operator == Operator.NOT_LIKE.value:
+        return f"{leaf_expr} NOT LIKE {value}"
+    return f"{leaf_expr} LIKE {value}"
 
 
 def like_expression_to_sql_where(

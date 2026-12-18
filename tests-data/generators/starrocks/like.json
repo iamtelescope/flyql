@@ -31,7 +31,7 @@
       "name": "ilike",
       "input": "message ilike 'Hello%'",
       "expected_result": "success",
-      "expected_sql": "`message` ILIKE 'Hello%'"
+      "expected_sql": "lower(`message`) LIKE lower('Hello%')"
     },
     {
       "name": "not_like",
@@ -79,7 +79,7 @@
       "name": "ilike_with_lower_transformer",
       "input": "message|lower ilike 'hello%'",
       "expected_result": "success",
-      "expected_sql": "LOWER(`message`) ILIKE 'hello%'"
+      "expected_sql": "lower(LOWER(`message`)) LIKE lower('hello%')"
     },
     {
       "name": "not_ilike_with_lower_transformer",
@@ -97,7 +97,7 @@
       "name": "enum_ilike_pattern_not_checked_against_values",
       "input": "enum_column ilike 'VAL%'",
       "expected_result": "success",
-      "expected_sql": "`enum_column` ILIKE 'VAL%'"
+      "expected_sql": "lower(`enum_column`) LIKE lower('VAL%')"
     }
   ]
 }

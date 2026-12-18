@@ -152,6 +152,12 @@ Um ein literales `%` oder `_` zu matchen, escape es mit einem Backslash:
 
 `100\%` passt auf den literalen String „100%“, nicht auf „100“ gefolgt von beliebigem Text.
 
+Ein Backslash escapt nur `%` und `_`. Ein Backslash vor einem anderen Zeichen ist ein literaler Backslash: `C:\dir%` passt auf `C:\dir\file`. Die SQL-Generatoren und die In-Memory-Matcher verwenden dieselbe Regel.
+
+### Zeilenumbrüche
+
+`%` und `_` passen auf alle Zeichen, einschließlich eines Zeilenumbruchs, wie in SQL. <FlyqlCode code={`message like '%line%'`} inline /> passt auf einen Wert mit zwei Zeilen wie `two\nlines`. Die In-Memory-Matcher und die SQL-Backends liefern dasselbe Ergebnis.
+
 ### Matching ohne Beachtung der Groß-/Kleinschreibung
 
 Verwende <FlyqlToken type="operator">ilike</FlyqlToken> für Musterabgleich ohne Beachtung der Groß-/Kleinschreibung:
@@ -171,11 +177,7 @@ Verwende <FlyqlToken type="operator">like</FlyqlToken> für einfaches Wildcard-M
 
 ### Backend-Unterstützung
 
-Alle SQL-Backends (ClickHouse, PostgreSQL, StarRocks) erzeugen die nativen SQL-Operatoren `LIKE` / `ILIKE` / `NOT LIKE` / `NOT ILIKE`. Der In-Memory-Matcher konvertiert das Muster in Python und Go intern in eine Regex (beide verwenden eine RE2-Engine). Der JavaScript-Matcher verwendet für `LIKE` kein `RegExp`: Er hat einen eigenen Matcher ohne Backtracking, sodass ein Muster mit vielen `%`-Wildcards die Event-Loop nicht blockieren kann, siehe [JavaScript-LIKE-Arbeitslimit](#javascript-like-arbeitslimit). `LIKE` benötigt keine Regex-Engine. Die Operatoren `~` und `!~` verwenden in JavaScript die Engine, die du auswählst, siehe [JavaScript-Regex-Engine](#javascript-regex-engine).
-
-:::note
-`ILIKE` in StarRocks erfordert Version 2.5 oder höher.
-:::
+ClickHouse und PostgreSQL erzeugen die nativen SQL-Operatoren `LIKE` / `ILIKE` / `NOT LIKE` / `NOT ILIKE`. StarRocks erzeugt natives `LIKE` / `NOT LIKE`; für `ilike` und `not ilike` erzeugt es `lower(column) LIKE lower(pattern)` und `lower(column) NOT LIKE lower(pattern)`, weil StarRocks keinen Operator `ILIKE` hat. Der In-Memory-Matcher konvertiert das Muster in Python und Go intern in eine Regex (beide verwenden eine RE2-Engine). Der JavaScript-Matcher verwendet für `LIKE` kein `RegExp`: Er hat einen eigenen Matcher ohne Backtracking, sodass ein Muster mit vielen `%`-Wildcards die Event-Loop nicht blockieren kann, siehe [JavaScript-LIKE-Arbeitslimit](#javascript-like-arbeitslimit). `LIKE` benötigt keine Regex-Engine. Die Operatoren `~` und `!~` verwenden in JavaScript die Engine, die du auswählst, siehe [JavaScript-Regex-Engine](#javascript-regex-engine).
 
 ### JavaScript-LIKE-Arbeitslimit
 
@@ -194,6 +196,19 @@ match("message like '%a_b%'", data, null, { maxLikeSteps: 0 }) // no limit
 ```
 
 Die Matcher in Python und Go werten `LIKE` mit einer RE2-Engine aus, die linear ist, und haben keine solche Option.
+
+### JavaScript-LIKE-Matcher-Funktionen
+
+`flyql/matcher` exportiert den `LIKE`-Matcher selbst, für einen Host, der ein Muster und einen String, aber keine Abfrage hat, etwa für eine Suche in einer Liste von Werten im Browser. `compileLike(pattern, ignoreCase)` kompiliert ein Muster einmal; `ignoreCase` wählt `ilike` aus. `matchLike(compiled, value, maxSteps)` vergleicht einen Wert und gibt einen Boolean zurück. Die Regeln für Wildcards, Escapes und Zeilenumbrüche sowie das Arbeitslimit sind die des Matchers. `maxSteps` ist optional und hat den Standard `DEFAULT_MAX_LIKE_STEPS`.
+
+```javascript
+import { compileLike, matchLike } from 'flyql/matcher'
+
+const pattern = compileLike('%error%', true) // ilike
+const found = values.filter((value) => matchLike(pattern, value))
+```
+
+Das Muster ist ein einfacher String, kein FlyQL-String-Literal, sodass es Text enthalten kann, den ein FlyQL-Wert in Anführungszeichen nicht enthalten kann, etwa ein Muster, das mit einem Backslash endet.
 
 ## Beispiele
 

@@ -70,6 +70,7 @@ FlyQL Go, Python, और JavaScript में समान कार्यक्
 | सुविधाजनक मैच | `Match(query, data)` | _(Evaluator का उपयोग करें)_ | `match(query, data)` |
 | `~` / `!~` के लिए रेगेक्स इंजन | stdlib `regexp` _(अंतर्निहित)_ | `google-re2` _(`[re2]` extra)_ | `regexEngine` विकल्प _(आवश्यक, कोई डिफ़ॉल्ट नहीं)_ |
 | `like` / `ilike` के लिए कार्य सीमा | — _(रैखिक इंजन)_ | — _(रैखिक इंजन)_ | `maxLikeSteps` विकल्प _(डिफ़ॉल्ट `DEFAULT_MAX_LIKE_STEPS`)_ |
+| बिना क्वेरी के एक `LIKE` पैटर्न मैच करना | — | — | `compileLike(pattern, ignoreCase)`, `matchLike(compiled, value)` |
 | **प्रकार** | | | |
 | Evaluator | `NewEvaluator()` | `Evaluator()` | `Evaluator()` |
 | Record | `NewRecord(data)` | `Record(data=data)` | `Record(data)` |

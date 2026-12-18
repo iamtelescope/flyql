@@ -46,6 +46,7 @@ from flyql.errors_generated import (
     CODE_INVALID_AST,
     CODE_INVALID_COLUMN_VALUE,
     CODE_INVALID_DATETIME_LITERAL,
+    CODE_INVALID_NUMBER_LITERAL,
     CODE_RENDERER_ARG_COUNT,
     CODE_RENDERER_ARG_TYPE,
     CODE_UNKNOWN_COLUMN,
@@ -67,6 +68,23 @@ _VALID_COLUMN_NAME_RE = re.compile(r"^[\w.:/@|\-]+$")
 _ISO8601_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _ISO8601_FULL_RE = re.compile(
     r"^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:?\d{2})?$"
+)
+
+# The text of a decimal number: an optional sign, digits with an optional
+# fraction, and an optional exponent. The same rule in the three languages.
+_NUMBER_LITERAL_RE = re.compile(
+    r"^[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?\Z"
+)
+
+_NUMBER_COMPARISON_OPERATORS = frozenset(
+    {
+        Operator.EQUALS.value,
+        Operator.NOT_EQUALS.value,
+        Operator.GREATER_THAN.value,
+        Operator.LOWER_THAN.value,
+        Operator.GREATER_OR_EQUALS_THAN.value,
+        Operator.LOWER_OR_EQUALS_THAN.value,
+    }
 )
 
 
@@ -138,6 +156,7 @@ __all__ = [
     "CODE_UNKNOWN_COLUMN_VALUE",
     "CODE_INVALID_COLUMN_VALUE",
     "CODE_INVALID_DATETIME_LITERAL",
+    "CODE_INVALID_NUMBER_LITERAL",
     "CODE_UNKNOWN_RENDERER",
     "CODE_RENDERER_ARG_COUNT",
     "CODE_RENDERER_ARG_TYPE",
@@ -446,6 +465,48 @@ def _diagnose_expression(
                         )
                     )
                     emitted_ranges.add(key)
+
+    # invalid_number_literal: a string literal that is not a number, compared
+    # with an Int or Float column. The database cannot convert such a value
+    # to the type of the column. A key with a transformer is not checked.
+    # Precedence: suppress when another diagnostic already fired for the range.
+    if (
+        col is not None
+        and col.type in (Type.Int, Type.Float)
+        and not expression.key.transformers
+    ):
+        candidates: List[Tuple[Any, Optional[Range]]] = []
+        if expression.operator in _NUMBER_COMPARISON_OPERATORS:
+            if expression.value_type == LiteralKind.STRING:
+                candidates.append((expression.value, expression.value_range))
+        elif (
+            expression.operator in (Operator.IN.value, Operator.NOT_IN.value)
+            and expression.values is not None
+            and expression.values_types is not None
+            and expression.value_ranges is not None
+        ):
+            for i, vt in enumerate(expression.values_types):
+                if vt != LiteralKind.STRING:
+                    continue
+                if i >= len(expression.values) or i >= len(expression.value_ranges):
+                    continue
+                candidates.append((expression.values[i], expression.value_ranges[i]))
+        for value, value_range in candidates:
+            if not isinstance(value, str) or value_range is None:
+                continue
+            key = (value_range.start, value_range.end)
+            if key in emitted_ranges or _NUMBER_LITERAL_RE.match(value):
+                continue
+            diags.append(
+                make_diag(
+                    range=value_range,
+                    code=CODE_INVALID_NUMBER_LITERAL,
+                    severity="error",
+                    message=f"invalid number literal '{value}' "
+                    f"for {col.type.value} column '{col.name}'",
+                )
+            )
+            emitted_ranges.add(key)
 
     # Values allowlist: applies to =/!= equality values and in/not-in list
     # elements on non-segmented keys, mirroring the generators. Null

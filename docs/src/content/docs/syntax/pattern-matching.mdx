@@ -152,6 +152,12 @@ To match a literal `%` or `_`, escape it with a backslash:
 
 `100\%` matches the literal string "100%", not "100" followed by anything.
 
+A backslash escapes only `%` and `_`. A backslash before a different character is a literal backslash: `C:\dir%` matches `C:\dir\file`. The SQL generators and the in-memory matchers use the same rule.
+
+### Line Breaks
+
+`%` and `_` match all characters, a line break included, as in SQL. <FlyqlCode code={`message like '%line%'`} inline /> matches a value of two lines such as `two\nlines`. The in-memory matchers and the SQL backends give the same result.
+
 ### Case-Insensitive Matching
 
 Use <FlyqlToken type="operator">ilike</FlyqlToken> for case-insensitive pattern matching:
@@ -171,11 +177,7 @@ Use <FlyqlToken type="operator">like</FlyqlToken> for simple wildcard matching. 
 
 ### Backend Support
 
-All SQL backends (ClickHouse, PostgreSQL, StarRocks) emit native `LIKE` / `ILIKE` / `NOT LIKE` / `NOT ILIKE` SQL operators. The in-memory matcher converts the pattern to a regex internally in Python and Go (both use an RE2 engine). The JavaScript matcher does not use `RegExp` for `LIKE`: it has its own matcher with no backtracking, so a pattern with many `%` wildcards cannot block the event loop, see [JavaScript LIKE Work Limit](#javascript-like-work-limit). `LIKE` does not need a regex engine. The `~` and `!~` operators in JavaScript use the engine that you select, see [JavaScript Regex Engine](#javascript-regex-engine).
-
-:::note
-StarRocks `ILIKE` requires version 2.5 or later.
-:::
+ClickHouse and PostgreSQL emit native `LIKE` / `ILIKE` / `NOT LIKE` / `NOT ILIKE` SQL operators. StarRocks emits native `LIKE` / `NOT LIKE`; for `ilike` and `not ilike` it emits `lower(column) LIKE lower(pattern)` and `lower(column) NOT LIKE lower(pattern)`, because StarRocks has no `ILIKE` operator. The in-memory matcher converts the pattern to a regex internally in Python and Go (both use an RE2 engine). The JavaScript matcher does not use `RegExp` for `LIKE`: it has its own matcher with no backtracking, so a pattern with many `%` wildcards cannot block the event loop, see [JavaScript LIKE Work Limit](#javascript-like-work-limit). `LIKE` does not need a regex engine. The `~` and `!~` operators in JavaScript use the engine that you select, see [JavaScript Regex Engine](#javascript-regex-engine).
 
 ### JavaScript LIKE Work Limit
 
@@ -194,6 +196,19 @@ match("message like '%a_b%'", data, null, { maxLikeSteps: 0 }) // no limit
 ```
 
 The Python and Go matchers evaluate `LIKE` with an RE2 engine, which is linear, and have no such option.
+
+### JavaScript LIKE Matcher Functions
+
+`flyql/matcher` exports the `LIKE` matcher itself, for a host that has a pattern and a string and no query, such as a search in a list of values in the browser. `compileLike(pattern, ignoreCase)` compiles a pattern one time; `ignoreCase` selects `ilike`. `matchLike(compiled, value, maxSteps)` compares one value and returns a boolean. The rules for wildcards, escapes and line breaks, and the work limit, are those of the matcher. `maxSteps` is optional and has the default `DEFAULT_MAX_LIKE_STEPS`.
+
+```javascript
+import { compileLike, matchLike } from 'flyql/matcher'
+
+const pattern = compileLike('%error%', true) // ilike
+const found = values.filter((value) => matchLike(pattern, value))
+```
+
+The pattern is a plain string, not a FlyQL string literal, so it can hold text that a quoted FlyQL value cannot, such as a pattern that ends with a backslash.
 
 ## Examples
 

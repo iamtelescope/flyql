@@ -55,7 +55,7 @@
       "name": "struct_ilike",
       "input": "object.b ilike 'Alice%'",
       "expected_result": "success",
-      "expected_sql": "`object`.`b` ILIKE 'Alice%'"
+      "expected_sql": "lower(`object`.`b`) LIKE lower('Alice%')"
     },
     {
       "name": "struct_not_ilike",
@@ -199,7 +199,7 @@
       "name": "struct_backtick_ilike_is_escaped",
       "input": "object.\"a`b\" ilike 'Alice%'",
       "expected_result": "success",
-      "expected_sql": "`object`.`a``b` ILIKE 'Alice%'"
+      "expected_sql": "lower(`object`.`a``b`) LIKE lower('Alice%')"
     },
     {
       "name": "struct_backtick_not_ilike_is_escaped",

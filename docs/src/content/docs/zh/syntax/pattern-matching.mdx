@@ -152,6 +152,12 @@ const evaluator = new Evaluator({ regexEngine: RE2JS })
 
 `100\%` 匹配字面字符串 "100%"，而不是 "100" 后面跟任意内容。
 
+反斜杠只转义 `%` 和 `_`。其他字符之前的反斜杠是字面的反斜杠：`C:\dir%` 匹配 `C:\dir\file`。SQL 生成器和内存匹配器使用相同的规则。
+
+### 换行符
+
+`%` 和 `_` 匹配所有字符，包括换行符，与 SQL 中相同。<FlyqlCode code={`message like '%line%'`} inline /> 匹配 `two\nlines` 这样的两行的值。内存匹配器和 SQL 后端给出相同的结果。
+
 ### 不区分大小写匹配
 
 使用 <FlyqlToken type="operator">ilike</FlyqlToken> 进行不区分大小写的模式匹配：
@@ -171,11 +177,7 @@ const evaluator = new Evaluator({ regexEngine: RE2JS })
 
 ### 后端支持
 
-所有 SQL 后端（ClickHouse、PostgreSQL、StarRocks）均生成原生的 `LIKE` / `ILIKE` / `NOT LIKE` / `NOT ILIKE` SQL 操作符。在 Python 和 Go 中，内存匹配器会在内部将模式转换为正则（两者都使用 RE2 引擎）。JavaScript 匹配器不使用 `RegExp` 处理 `LIKE`：它有自己的匹配器，不会回溯，因此含有大量 `%` 通配符的模式不会阻塞事件循环，参见 [JavaScript LIKE 工作量上限](#javascript-like-工作量上限)。`LIKE` 不需要正则引擎。JavaScript 中的 `~` 和 `!~` 操作符使用你选择的引擎，参见 [JavaScript 正则引擎](#javascript-正则引擎)。
-
-:::note
-StarRocks `ILIKE` 需要 2.5 或更高版本。
-:::
+ClickHouse 和 PostgreSQL 生成原生的 `LIKE` / `ILIKE` / `NOT LIKE` / `NOT ILIKE` SQL 操作符。StarRocks 生成原生的 `LIKE` / `NOT LIKE`；对于 `ilike` 和 `not ilike`，它生成 `lower(column) LIKE lower(pattern)` 和 `lower(column) NOT LIKE lower(pattern)`，因为 StarRocks 没有 `ILIKE` 操作符。在 Python 和 Go 中，内存匹配器会在内部将模式转换为正则（两者都使用 RE2 引擎）。JavaScript 匹配器不使用 `RegExp` 处理 `LIKE`：它有自己的匹配器，不会回溯，因此含有大量 `%` 通配符的模式不会阻塞事件循环，参见 [JavaScript LIKE 工作量上限](#javascript-like-工作量上限)。`LIKE` 不需要正则引擎。JavaScript 中的 `~` 和 `!~` 操作符使用你选择的引擎，参见 [JavaScript 正则引擎](#javascript-正则引擎)。
 
 ### JavaScript LIKE 工作量上限
 
@@ -194,6 +196,19 @@ match("message like '%a_b%'", data, null, { maxLikeSteps: 0 }) // no limit
 ```
 
 Python 和 Go 匹配器使用 RE2 引擎对 `LIKE` 求值，该引擎是线性的，因此没有这样的选项。
+
+### JavaScript LIKE 匹配器函数
+
+`flyql/matcher` 导出了 `LIKE` 匹配器本身，供只有模式和字符串而没有查询的宿主使用，例如在浏览器中搜索值列表。`compileLike(pattern, ignoreCase)` 把模式编译一次；`ignoreCase` 用于选择 `ilike`。`matchLike(compiled, value, maxSteps)` 比较一个值并返回布尔值。通配符、转义和换行符的规则以及工作量上限都与匹配器相同。`maxSteps` 是可选的，默认值为 `DEFAULT_MAX_LIKE_STEPS`。
+
+```javascript
+import { compileLike, matchLike } from 'flyql/matcher'
+
+const pattern = compileLike('%error%', true) // ilike
+const found = values.filter((value) => matchLike(pattern, value))
+```
+
+模式是普通字符串，而不是 FlyQL 字符串字面量，因此它可以容纳带引号的 FlyQL 值无法容纳的文本，例如以反斜杠结尾的模式。
 
 ## 示例
 

@@ -1,9 +1,9 @@
 import { parse } from '../core/parser.js'
 import { Evaluator } from './evaluator.js'
 import { Record } from './record.js'
-import { DEFAULT_MAX_LIKE_STEPS } from './like.js'
+import { DEFAULT_MAX_LIKE_STEPS, compileLike, matchLike } from './like.js'
 
-export { Evaluator, Record, DEFAULT_MAX_LIKE_STEPS }
+export { Evaluator, Record, DEFAULT_MAX_LIKE_STEPS, compileLike, matchLike }
 
 /**
  * Parse `query` and evaluate it against `data`.

@@ -545,6 +545,7 @@ CODE_CHAIN_TYPE = "chain_type"
 CODE_INVALID_AST = "invalid_ast"
 CODE_INVALID_COLUMN_VALUE = "invalid_column_value"
 CODE_INVALID_DATETIME_LITERAL = "invalid_datetime_literal"
+CODE_INVALID_NUMBER_LITERAL = "invalid_number_literal"
 CODE_RENDERER_ARG_COUNT = "renderer_arg_count"
 CODE_RENDERER_ARG_TYPE = "renderer_arg_type"
 CODE_UNKNOWN_COLUMN = "unknown_column"
@@ -561,6 +562,7 @@ VALIDATOR_MESSAGES: dict[str, str] = {
     CODE_INVALID_AST: "invalid AST",
     CODE_INVALID_COLUMN_VALUE: "invalid column value",
     CODE_INVALID_DATETIME_LITERAL: "invalid datetime literal",
+    CODE_INVALID_NUMBER_LITERAL: "invalid number literal",
     CODE_RENDERER_ARG_COUNT: "renderer argument count mismatch",
     CODE_RENDERER_ARG_TYPE: "renderer argument type mismatch",
     CODE_UNKNOWN_COLUMN: "unknown column",
@@ -613,6 +615,13 @@ VALIDATOR_REGISTRY: dict[str, ErrorEntry] = {
         message="invalid datetime literal",
         description="Emitted when a string literal compared against a Date or DateTime column cannot be parsed as iso8601. Severity (warning) is decided at the validator emission site (see Decision 8); not a registry field.",
         dynamic_message=False,
+    ),
+    CODE_INVALID_NUMBER_LITERAL: ErrorEntry(
+        code=CODE_INVALID_NUMBER_LITERAL,
+        name="CODE_INVALID_NUMBER_LITERAL",
+        message="invalid number literal",
+        description="Emitted when a string literal that is not a number is compared against an Int or Float column with =, !=, >, >=, <, <=, or is an element of an in/not-in list. The database cannot convert such a value to the type of the column. A key with a transformer is not checked. Severity is error.",
+        dynamic_message=True,
     ),
     CODE_RENDERER_ARG_COUNT: ErrorEntry(
         code=CODE_RENDERER_ARG_COUNT,

@@ -2,6 +2,30 @@
 title: 변경 로그
 ---
 
+## 2026.12.18
+버전: **2.2.0**
+
+StarRocks의 `ilike` 수정, 메모리 내 매처와 SQL 생성기에 공통으로 적용되는 하나의 `like` 규칙, JavaScript의 공개 `LIKE` 매처, 그리고 숫자가 아닌 문자열에 대한 새 검증기 진단을 담았습니다. 변경 세 건은 기존 쿼리의 결과나 `diagnose`의 결과를 바꿀 수 있습니다. 아래의 동작 변경을 참고하세요.
+
+새로운 기능:
+
+- **검증기 진단 `invalid_number_literal`** (Python, JavaScript, Go), 심각도 `error`. 컬럼 타입이 `int` 또는 `float`일 때 `diagnose`는 숫자가 아닌 문자열 리터럴에 이 진단을 냅니다: `status = 'abc'`, `ratio >= 'high'`, `status in [1, 'two']`. 데이터베이스는 그런 값을 컬럼의 타입으로 변환할 수 없으므로, 이전에는 쿼리가 데이터베이스에서 실패했습니다. `'5'`나 `'-1.5'`처럼 숫자인 문자열은 유효합니다. 대상 연산자는 `=`, `!=`, `>`, `>=`, `<`, `<=`, `in`, `not in`입니다. transformer가 있는 키는 검사하지 않습니다.
+- **`compileLike(pattern, ignoreCase)`와 `matchLike(compiled, value, maxSteps)`** (JavaScript). `flyql/matcher`에서 내보냅니다. 호스트는 파싱된 쿼리 없이, 매처와 같은 규칙과 같은 작업량 제한으로 `LIKE` 패턴을 문자열과 매칭할 수 있습니다. 백슬래시로 끝나는 패턴처럼 FlyQL 문자열에 담을 수 없는 패턴도 받아들입니다.
+- **AI 에이전트를 위한 참조: 컬럼 목록 파서 오류 errno 2**(`invalid character`, 컬럼 이름이 시작해야 하는 위치에서 발생)가 이제 오류 목록에 있으며, `*`는 존재하지 않는다는 힌트가 붙어 있습니다.
+
+버그 수정:
+
+- **StarRocks: `ilike`가 StarRocks가 거부하는 SQL을 만들었습니다** (Python, JavaScript, Go). 생성기가 StarRocks에 없는 `ILIKE`를 썼기 때문에 `level ilike 'err%'`는 구문 오류로 실패했습니다. 이제 생성기는 `lower(level) LIKE lower('err%')`를 씁니다. `not ilike`가 이미 쓰던 것과 같은 형태입니다. 이는 일반 컬럼, JSON 경로, map 키, 배열 인덱스, struct 필드, 중첩 컬럼에 적용됩니다.
+- **매처: `%`와 `_`가 줄바꿈과 일치하지 않았습니다** (Python, JavaScript, Go). 값 `two\nlines`에 대해 `message like '%line%'`는 매처에서는 거짓이었고 ClickHouse, PostgreSQL, StarRocks에서는 참이었습니다. 이제 와일드카드는 SQL에서처럼 모든 문자와 일치합니다. 스택 트레이스처럼 여러 줄로 된 로그 메시지가 흔한 경우입니다.
+- **Python과 JavaScript 매처: `%`나 `_`가 아닌 문자 앞의 백슬래시가 패턴에서 제거되었습니다.** `path like 'C:\dir%'`는 `C:dir`과 일치했고 `C:\dir\file`과는 일치하지 않았습니다. 이제 그런 백슬래시는 Go 매처와 SQL 생성기에서처럼 리터럴 백슬래시입니다. `\%`와 `\_`는 이전처럼 리터럴 `%`와 `_`입니다.
+
+동작 변경:
+
+- **매처의 `like`, `not like`, `ilike`, `not ilike`는 줄바꿈이 있는 값에 대해 다른 결과를 낼 수 있습니다.** 이제 `%`와 `_`가 줄바꿈과 일치하기 때문입니다. 결과는 이제 생성된 SQL의 결과와 같습니다.
+- **Python과 JavaScript 매처에서 `%`나 `_`가 아닌 문자 앞에 백슬래시가 있는 패턴은 이제 값에 그 백슬래시가 있어야 합니다.**
+- **`diagnose`는 이전에 진단을 내지 않던 쿼리에 오류를 낼 수 있습니다**: `int` 또는 `float` 컬럼을 숫자가 아닌 문자열과 비교하는 경우입니다. 심각도 `error`인 진단에서 멈추는 호스트는 이제 데이터베이스보다 먼저 그런 쿼리를 멈춥니다.
+- **StarRocks `ilike` SQL의 형태가 달라졌습니다** (`lower(...) LIKE lower(...)`). 이 SQL이 선택하는 행은 `ILIKE`가 선택하려던 행입니다.
+
 ## 2026.12.06
 버전: **2.1.0**
 

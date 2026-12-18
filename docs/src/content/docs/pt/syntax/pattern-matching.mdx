@@ -152,6 +152,12 @@ Para corresponder a um `%` ou `_` literal, escape-o com uma barra invertida:
 
 `100\%` corresponde à string literal "100%", não a "100" seguido de qualquer coisa.
 
+Uma barra invertida escapa apenas `%` e `_`. Uma barra invertida antes de um carácter diferente é uma barra invertida literal: `C:\dir%` corresponde a `C:\dir\file`. Os geradores SQL e os matchers em memória usam a mesma regra.
+
+### Quebras de Linha
+
+`%` e `_` correspondem a todos os caracteres, incluindo uma quebra de linha, como em SQL. <FlyqlCode code={`message like '%line%'`} inline /> corresponde a um valor de duas linhas como `two\nlines`. Os matchers em memória e os backends SQL dão o mesmo resultado.
+
 ### Correspondência Sem Distinção de Maiúsculas e Minúsculas
 
 Use <FlyqlToken type="operator">ilike</FlyqlToken> para a correspondência de padrões sem distinção de maiúsculas e minúsculas:
@@ -171,11 +177,7 @@ Use <FlyqlToken type="operator">like</FlyqlToken> para a correspondência simple
 
 ### Suporte por Backend
 
-Todos os backends SQL (ClickHouse, PostgreSQL, StarRocks) emitem operadores SQL nativos `LIKE` / `ILIKE` / `NOT LIKE` / `NOT ILIKE`. O matcher em memória converte internamente o padrão numa regex em Python e Go (ambos usam um motor RE2). O matcher JavaScript não usa `RegExp` para `LIKE`: tem o seu próprio matcher, sem backtracking, pelo que um padrão com muitos wildcards `%` não pode bloquear o event loop; consulte [Limite de Trabalho do LIKE em JavaScript](#limite-de-trabalho-do-like-em-javascript). `LIKE` não precisa de um motor de regex. Os operadores `~` e `!~` em JavaScript usam o motor que selecionar; consulte [Motor de Regex do JavaScript](#motor-de-regex-do-javascript).
-
-:::note
-O `ILIKE` do StarRocks requer a versão 2.5 ou posterior.
-:::
+O ClickHouse e o PostgreSQL emitem operadores SQL nativos `LIKE` / `ILIKE` / `NOT LIKE` / `NOT ILIKE`. O StarRocks emite `LIKE` / `NOT LIKE` nativos; para `ilike` e `not ilike` emite `lower(column) LIKE lower(pattern)` e `lower(column) NOT LIKE lower(pattern)`, porque o StarRocks não tem um operador `ILIKE`. O matcher em memória converte internamente o padrão numa regex em Python e Go (ambos usam um motor RE2). O matcher JavaScript não usa `RegExp` para `LIKE`: tem o seu próprio matcher, sem backtracking, pelo que um padrão com muitos wildcards `%` não pode bloquear o event loop; consulte [Limite de Trabalho do LIKE em JavaScript](#limite-de-trabalho-do-like-em-javascript). `LIKE` não precisa de um motor de regex. Os operadores `~` e `!~` em JavaScript usam o motor que selecionar; consulte [Motor de Regex do JavaScript](#motor-de-regex-do-javascript).
 
 ### Limite de Trabalho do LIKE em JavaScript
 
@@ -194,6 +196,19 @@ match("message like '%a_b%'", data, null, { maxLikeSteps: 0 }) // no limit
 ```
 
 Os matchers Python e Go avaliam `LIKE` com um motor RE2, que é linear, e não têm essa opção.
+
+### Funções do Matcher LIKE em JavaScript
+
+`flyql/matcher` exporta o próprio matcher `LIKE`, para um anfitrião que tem um padrão e uma string e nenhuma consulta, como uma pesquisa numa lista de valores no navegador. `compileLike(pattern, ignoreCase)` compila um padrão uma única vez; `ignoreCase` seleciona `ilike`. `matchLike(compiled, value, maxSteps)` compara um valor e devolve um booleano. As regras para wildcards, escapes e quebras de linha, e o limite de trabalho, são as do matcher. `maxSteps` é opcional e tem o valor predefinido `DEFAULT_MAX_LIKE_STEPS`.
+
+```javascript
+import { compileLike, matchLike } from 'flyql/matcher'
+
+const pattern = compileLike('%error%', true) // ilike
+const found = values.filter((value) => matchLike(pattern, value))
+```
+
+O padrão é uma string simples, não um literal de string FlyQL, pelo que pode conter texto que um valor FlyQL entre aspas não pode, como um padrão que termina com uma barra invertida.
 
 ## Exemplos
 

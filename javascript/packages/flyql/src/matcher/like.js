@@ -10,6 +10,8 @@ import { ERR_LIKE_WORK_LIMIT_EXCEEDED, MATCHER_MESSAGES } from '../errors_genera
  * used. No other position can give a match that the first position does not
  * give, so there is no backtracking between segments.
  *
+ * `%` and `_` match all characters, a line break included, as in SQL.
+ *
  * The work for one comparison is:
  *
  * - Linear in the text length plus the pattern length for a pattern in which
@@ -73,11 +75,6 @@ function foldText(text) {
     return parts.join('')
 }
 
-/** The wildcards do not match a line terminator (same as `.` in a RegExp). */
-function isLineTerminator(code) {
-    return code === 10 || code === 13 || code === 0x2028 || code === 0x2029
-}
-
 /**
  * A literal that is not longer than this is searched with the native
  * `indexOf`: its work is at most this many comparisons for each character of
@@ -138,8 +135,6 @@ class LiteralSearch {
     }
 }
 
-const LINE_TERMINATOR = /[\n\r\u2028\u2029]/g
-
 function codesToString(codes, start, end) {
     let out = ''
     for (let i = start; i < end; i += FOLD_CHUNK) {
@@ -194,31 +189,31 @@ function makeSegment(tokens) {
 }
 
 /**
- * Compile a SQL LIKE pattern. `%` matches zero or more characters, `_`
- * matches one character, and a backslash makes the next character a literal.
+ * Compile a SQL LIKE pattern for `matchLike`. `%` matches zero or more
+ * characters and `_` matches one character, a line break included. A
+ * backslash before `%` or `_` makes that character a literal. A backslash
+ * before a different character, or at the end, is a literal backslash. These
+ * are the rules of the SQL generators.
+ *
+ * `ignoreCase` selects ILIKE.
  */
-export function compileLike(pattern, ignoreCase) {
+export function compileLike(pattern, ignoreCase = false) {
     const tokens = []
-    let escaped = false
     for (let i = 0; i < pattern.length; i++) {
         const ch = pattern[i]
-        const code = pattern.charCodeAt(i)
-        if (escaped) {
-            escaped = false
-            tokens.push(ignoreCase ? foldCodeUnit(code) : code)
-        } else if (ch === '\\') {
-            escaped = true
+        let code = pattern.charCodeAt(i)
+        if (ch === '\\' && (pattern[i + 1] === '%' || pattern[i + 1] === '_')) {
+            i++
+            code = pattern.charCodeAt(i)
         } else if (ch === '%') {
             // Adjacent `%` tokens are equivalent to one.
             if (tokens[tokens.length - 1] !== ANY_MANY) tokens.push(ANY_MANY)
+            continue
         } else if (ch === '_') {
             tokens.push(ANY_ONE)
-        } else {
-            tokens.push(ignoreCase ? foldCodeUnit(code) : code)
+            continue
         }
-    }
-    if (escaped) {
-        tokens.push(92) // A backslash at the end is a literal backslash.
+        tokens.push(ignoreCase ? foldCodeUnit(code) : code)
     }
 
     const segments = []
@@ -242,9 +237,8 @@ export function compileLike(pattern, ignoreCase) {
 function segmentMismatch(segment, text, at) {
     const tokens = segment.tokens
     for (let i = 0; i < tokens.length; i++) {
-        const code = text.charCodeAt(at + i)
         const token = tokens[i]
-        if (token === ANY_ONE ? isLineTerminator(code) : token !== code) return i
+        if (token !== ANY_ONE && token !== text.charCodeAt(at + i)) return i
     }
     return -1
 }
@@ -264,9 +258,8 @@ function mismatchCostOutsideAnchor(segment, text, at) {
             continue
         }
         cost++
-        const code = text.charCodeAt(at + i)
         const token = tokens[i]
-        if (token === ANY_ONE ? isLineTerminator(code) : token !== code) return cost
+        if (token !== ANY_ONE && token !== text.charCodeAt(at + i)) return cost
     }
     return 0
 }
@@ -317,37 +310,22 @@ export function matchLike(compiled, value, maxSteps = DEFAULT_MAX_LIKE_STEPS) {
     const lastStart = size - last.length
     if (!segmentMatchesAt(last, text, lastStart)) return false
 
-    // `%` does not match a line terminator. `terminatorAt` is the position of
-    // the first line terminator at or after the position of the last query.
-    // The queries go from left to right, so the total scan is linear.
-    let terminatorAt = -1
-    const nextTerminator = (from) => {
-        if (terminatorAt < from) {
-            LINE_TERMINATOR.lastIndex = from
-            const found = LINE_TERMINATOR.exec(text)
-            terminatorAt = found === null ? size : found.index
-        }
-        return terminatorAt
-    }
-
     const limited = maxSteps > 0 && maxSteps !== Infinity
     let steps = 0
     let pos = first.length
 
     for (let index = 1; index < segments.length - 1; index++) {
         const segment = segments[index]
-        // The text that the `%` before this segment matches cannot have a
-        // line terminator, so the segment starts at or before the next one.
-        const gapEnd = nextTerminator(pos)
-        const maxStart = Math.min(gapEnd, lastStart - segment.length)
+        // The segment must end at or before the start of the last segment.
+        const maxStart = lastStart - segment.length
         if (maxStart < pos) return false
 
         let found = -1
         if (segment.literal !== null) {
             found = findLiteral(segment, text, pos)
         } else if (segment.anchor === '') {
-            // Only `_`: the segment fits at `pos` or at no position.
-            found = pos + segment.length <= gapEnd ? pos : -1
+            // Only `_`: the segment fits at `pos`.
+            found = pos
         } else {
             // Find each position of the anchor in one pass over the text,
             // and compare the other parts of the segment at each position.
@@ -377,7 +355,7 @@ export function matchLike(compiled, value, maxSteps = DEFAULT_MAX_LIKE_STEPS) {
     }
 
     // The last `%` matches the text between `pos` and the last segment.
-    return nextTerminator(pos) >= lastStart
+    return true
 }
 
 /** Read the `maxLikeSteps` option. */

@@ -200,6 +200,72 @@
       "query": "msg not ilike 'HELLO%'",
       "data": {"other": "value"},
       "expected": false
+    },
+    {
+      "name": "like_percent_matches_line_break",
+      "query": "msg like '%line%'",
+      "data": {"msg": "two\nlines"},
+      "expected": true
+    },
+    {
+      "name": "like_percent_matches_many_line_breaks",
+      "query": "msg like 'Traceback%ValueError%'",
+      "data": {"msg": "Traceback (most recent call last):\n  File \"a.py\", line 1\r\nValueError: x\n"},
+      "expected": true
+    },
+    {
+      "name": "ilike_percent_matches_line_break",
+      "query": "msg ilike '%LINE%'",
+      "data": {"msg": "two\nlines"},
+      "expected": true
+    },
+    {
+      "name": "like_underscore_matches_line_break",
+      "query": "msg like 'two_lines'",
+      "data": {"msg": "two\nlines"},
+      "expected": true
+    },
+    {
+      "name": "like_line_break_no_match",
+      "query": "msg like '%other%'",
+      "data": {"msg": "two\nlines"},
+      "expected": false
+    },
+    {
+      "name": "not_like_percent_matches_line_break",
+      "query": "msg not like '%line%'",
+      "data": {"msg": "two\nlines"},
+      "expected": false
+    },
+    {
+      "name": "not_ilike_percent_matches_line_break",
+      "query": "msg not ilike '%LINE%'",
+      "data": {"msg": "two\nlines"},
+      "expected": false
+    },
+    {
+      "name": "like_backslash_before_letter_is_literal",
+      "query": "msg like 'C:\\dir%'",
+      "data": {"msg": "C:\\dir\\file"},
+      "expected": true
+    },
+    {
+      "name": "like_backslash_before_letter_is_not_dropped",
+      "query": "msg like 'C:\\dir%'",
+      "data": {"msg": "C:dir"},
+      "expected": false
+    },
+    {
+      "name": "like_double_backslash_then_percent",
+      "query": "msg like 'a\\\\%'",
+      "data": {"msg": "a\\%"},
+      "expected": true
+    },
+    {
+      "name": "like_double_backslash_then_percent_no_wildcard",
+      "query": "msg like 'a\\\\%'",
+      "data": {"msg": "a\\bc"},
+      "expected": false
     }
   ]
 }

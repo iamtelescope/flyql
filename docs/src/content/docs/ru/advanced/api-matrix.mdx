@@ -70,6 +70,7 @@ FlyQL предоставляет одинаковую функционально
 | Упрощённое сопоставление | `Match(query, data)` | _(используйте Evaluator)_ | `match(query, data)` |
 | Движок регулярных выражений для `~` / `!~` | `regexp` из стандартной библиотеки _(встроен)_ | `google-re2` _(extra `[re2]`)_ | опция `regexEngine` _(обязательна, значения по умолчанию нет)_ |
 | Ограничение объёма работы для `like` / `ilike` | — _(линейный движок)_ | — _(линейный движок)_ | опция `maxLikeSteps` _(по умолчанию `DEFAULT_MAX_LIKE_STEPS`)_ |
+| Сопоставление одного шаблона `LIKE` без запроса | — | — | `compileLike(pattern, ignoreCase)`, `matchLike(compiled, value)` |
 | **Типы** | | | |
 | Вычислитель | `NewEvaluator()` | `Evaluator()` | `Evaluator()` |
 | Запись | `NewRecord(data)` | `Record(data=data)` | `Record(data)` |

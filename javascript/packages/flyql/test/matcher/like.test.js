@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { Evaluator } from '../../src/matcher/evaluator.js'
 import { Record } from '../../src/matcher/record.js'
 import { Operator } from '../../src/core/constants.js'
-import { match, DEFAULT_MAX_LIKE_STEPS } from '../../src/matcher/index.js'
+import { match, compileLike, matchLike, DEFAULT_MAX_LIKE_STEPS } from '../../src/matcher/index.js'
 import { FlyqlError } from '../../src/core/exceptions.js'
 
 function evalLike(operator, pattern, value, options = {}) {
@@ -15,30 +15,30 @@ function evalLike(operator, pattern, value, options = {}) {
     return evaluator.evalExpression(expr, new Record({ message: value }))
 }
 
-// The RegExp translation that LIKE used before the matcher got a bounded
-// algorithm. It is the reference for the behavior of the new matcher.
+// A RegExp translation of LIKE. It is the reference for the behavior of the
+// matcher: the `s` flag makes the wildcards match a line break, and a
+// backslash escapes only `%` and `_`.
 const REGEX_META = new Set('.[]{}()*+?^$|\\'.split(''))
 
 function referenceLike(pattern, value, ignoreCase) {
     let source = '^'
-    let escaped = false
-    for (const ch of pattern.split('')) {
-        if (escaped) {
-            escaped = false
-            source += REGEX_META.has(ch) ? '\\' + ch : ch
-        } else if (ch === '\\') {
-            escaped = true
+    const chars = pattern.split('')
+    for (let i = 0; i < chars.length; i++) {
+        let ch = chars[i]
+        if (ch === '\\' && (chars[i + 1] === '%' || chars[i + 1] === '_')) {
+            i++
+            ch = chars[i]
         } else if (ch === '%') {
             source += '.*'
+            continue
         } else if (ch === '_') {
             source += '.'
-        } else {
-            source += REGEX_META.has(ch) ? '\\' + ch : ch
+            continue
         }
+        source += REGEX_META.has(ch) ? '\\' + ch : ch
     }
-    if (escaped) source += '\\\\'
     source += '$'
-    return new RegExp(source, ignoreCase ? 'i' : '').test(value)
+    return new RegExp(source, ignoreCase ? 'is' : 's').test(value)
 }
 
 // Deterministic pseudo-random generator (mulberry32).
@@ -117,11 +117,12 @@ describe('LIKE matcher', () => {
     it('does linear work when the value has many line terminators', () => {
         const value = 'a\n'.repeat(50_000)
         const start = Date.now()
-        expect(evalLike(Operator.LIKE, '%a%a%', value)).toBe(false)
+        expect(evalLike(Operator.LIKE, '%a%a%', value)).toBe(true)
+        expect(evalLike(Operator.LIKE, '%a%a%b', value)).toBe(false)
         expect(evalLike(Operator.LIKE, 'a\n'.repeat(50_000), value)).toBe(true)
-        expect(evalLike(Operator.LIKE, '%' + 'a\n'.repeat(49_999) + '%', value)).toBe(false)
+        expect(evalLike(Operator.LIKE, '%' + 'a\n'.repeat(49_999) + '%', value)).toBe(true)
         expect(evalLike(Operator.LIKE, 'a%' + '\na'.repeat(49_999) + '\n', value)).toBe(true)
-        expect(evalLike(Operator.LIKE, 'a_'.repeat(50_000), value)).toBe(false)
+        expect(evalLike(Operator.LIKE, 'a_'.repeat(50_000), value)).toBe(true)
         expect(Date.now() - start).toBeLessThan(1000)
     })
 
@@ -304,6 +305,11 @@ describe('LIKE matcher', () => {
         expect(evalLike(Operator.LIKE, 'a\\_c', 'a_c')).toBe(true)
         expect(evalLike(Operator.LIKE, 'a\\_c', 'abc')).toBe(false)
         expect(evalLike(Operator.LIKE, 'a\\', 'a\\')).toBe(true)
+        // A backslash before a character that is not `%` or `_` is a literal.
+        expect(evalLike(Operator.LIKE, 'a\\b', 'a\\b')).toBe(true)
+        expect(evalLike(Operator.LIKE, 'a\\b', 'ab')).toBe(false)
+        expect(evalLike(Operator.LIKE, 'a\\\\%', 'a\\%')).toBe(true)
+        expect(evalLike(Operator.LIKE, 'a\\\\%', 'a\\bc')).toBe(false)
         expect(evalLike(Operator.LIKE, 'a.c', 'abc')).toBe(false)
         expect(evalLike(Operator.LIKE, '(a+)+$', '(a+)+$')).toBe(true)
     })
@@ -320,17 +326,32 @@ describe('LIKE matcher', () => {
         expect(evalLike(Operator.NOT_ILIKE, 'a%', null)).toBe(false)
     })
 
-    it('does not let a wildcard match a line terminator', () => {
-        expect(evalLike(Operator.LIKE, '%', 'a\nb')).toBe(false)
-        expect(evalLike(Operator.LIKE, 'a%b', 'a\nb')).toBe(false)
-        expect(evalLike(Operator.LIKE, 'a_b', 'a\nb')).toBe(false)
-        expect(evalLike(Operator.LIKE, 'a_b', 'a\u2028b')).toBe(false)
+    it('lets a wildcard match a line terminator, as in SQL', () => {
+        expect(evalLike(Operator.LIKE, '%', 'a\nb')).toBe(true)
+        expect(evalLike(Operator.LIKE, 'a%b', 'a\nb')).toBe(true)
+        expect(evalLike(Operator.LIKE, 'a_b', 'a\nb')).toBe(true)
+        expect(evalLike(Operator.LIKE, 'a_b', 'a\u2028b')).toBe(true)
+        expect(evalLike(Operator.LIKE, 'a_b', 'a\r\nb')).toBe(false)
         expect(evalLike(Operator.LIKE, 'a\nb', 'a\nb')).toBe(true)
-        expect(evalLike(Operator.LIKE, '%\n%', 'a\nb')).toBe(true)
-        expect(evalLike(Operator.LIKE, '%\n%b', 'a\nb')).toBe(true)
-        expect(evalLike(Operator.LIKE, '%\n%', 'a\nb\nc')).toBe(false)
-        expect(evalLike(Operator.LIKE, '%a\n_%', 'a\na\nb')).toBe(false)
-        expect(evalLike(Operator.LIKE, '%\n%\n%', 'a\nb\rc\nd')).toBe(false)
+        expect(evalLike(Operator.LIKE, '%\n%', 'a\nb\nc')).toBe(true)
+        expect(evalLike(Operator.LIKE, '%a\n_%', 'a\na\nb')).toBe(true)
+        expect(evalLike(Operator.LIKE, '%\n%\n%', 'a\nb\rc\nd')).toBe(true)
+        expect(evalLike(Operator.ILIKE, '%LINE%', 'two\nlines')).toBe(true)
+        expect(evalLike(Operator.NOT_LIKE, '%line%', 'two\nlines')).toBe(false)
+        expect(evalLike(Operator.LIKE, '%x%', 'two\nlines')).toBe(false)
+    })
+
+    it('exports compileLike and matchLike from flyql/matcher', () => {
+        const contains = compileLike('%line%', true)
+        expect(matchLike(contains, 'two\nLINES')).toBe(true)
+        expect(matchLike(contains, 'other')).toBe(false)
+        // A pattern that a FlyQL string cannot hold: it ends with a backslash.
+        expect(matchLike(compileLike('trail\\'), 'trail\\')).toBe(true)
+        expect(matchLike(compileLike('100\\%'), '100%')).toBe(true)
+        expect(matchLike(compileLike('100\\%'), '1000')).toBe(false)
+        const hard = compileLike('%' + 'a'.repeat(100) + 'b_' + 'a'.repeat(102) + '%')
+        expect(() => matchLike(hard, 'a'.repeat(1_000), 1_000)).toThrow(/exceeded the work limit/)
+        expect(matchLike(hard, 'a'.repeat(1_000), 0)).toBe(false)
     })
 
     it('gives the same results as the RegExp translation for values with many matches', () => {

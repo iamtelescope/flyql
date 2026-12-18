@@ -2,6 +2,30 @@
 title: 更新日志
 ---
 
+## 2026.12.18
+版本：**2.2.0**
+
+修复 StarRocks 上的 `ilike`，内存匹配器与 SQL 生成器采用同一套 `like` 规则，JavaScript 中公开的 `LIKE` 匹配器，以及针对不是数字的字符串新增的校验器诊断。其中三项变更可能改变现有查询的结果或 `diagnose` 的结果。参见下文的行为变更。
+
+新功能：
+
+- **校验器诊断 `invalid_number_literal`**（Python、JavaScript、Go），严重级别为 `error`。当列类型为 `int` 或 `float` 时，`diagnose` 会对不是数字的字符串字面量给出该诊断：`status = 'abc'`、`ratio >= 'high'`、`status in [1, 'two']`。数据库无法把这样的值转换为列的类型，因此此前查询会在数据库中失败。是数字的字符串（例如 `'5'` 或 `'-1.5'`）是有效的。涉及的操作符为 `=`、`!=`、`>`、`>=`、`<`、`<=`、`in` 和 `not in`。带有转换器的键不做检查。
+- **`compileLike(pattern, ignoreCase)` 和 `matchLike(compiled, value, maxSteps)`** 从 `flyql/matcher` 导出（JavaScript）。宿主无需已解析的查询，就可以用 `LIKE` 模式匹配字符串，规则和工作量上限都与匹配器相同。它们还接受 FlyQL 字符串无法容纳的模式，例如以反斜杠结尾的模式。
+- **面向 AI 智能体的参考文档：列列表解析错误 errno 2**（`invalid character`，出现在列名必须开始的位置）现在已列入错误列表，并附有 `*` 不存在的提示。
+
+Bug 修复：
+
+- **StarRocks：`ilike` 会得到 StarRocks 拒绝的 SQL**（Python、JavaScript、Go）。生成器此前写入 `ILIKE`，而 StarRocks 没有它：`level ilike 'err%'` 会因语法错误而失败。现在生成器写入 `lower(level) LIKE lower('err%')`，与 `not ilike` 原有的形式相同。这适用于普通列、JSON 路径、map 键、数组索引、struct 字段和嵌套列。
+- **匹配器：`%` 和 `_` 不匹配换行符**（Python、JavaScript、Go）。对于值 `two\nlines`，`message like '%line%'` 在匹配器中为 false，在 ClickHouse、PostgreSQL 和 StarRocks 中为 true。现在通配符匹配所有字符，与 SQL 中相同。常见的情况是多于一行的日志消息，例如堆栈跟踪。
+- **Python 和 JavaScript 匹配器：不是 `%` 或 `_` 的字符之前的反斜杠会从模式中被移除。** `path like 'C:\dir%'` 会匹配 `C:dir`，而不匹配 `C:\dir\file`。现在这样的反斜杠是字面的反斜杠，与 Go 匹配器和 SQL 生成器一致。`\%` 和 `\_` 仍是字面的 `%` 和 `_`，和以前一样。
+
+行为变更：
+
+- **匹配器中的 `like`、`not like`、`ilike` 和 `not ilike` 对带有换行符的值可能得到不同的结果**，因为 `%` 和 `_` 现在会匹配换行符。现在结果与所生成 SQL 的结果相同。
+- **在 Python 和 JavaScript 匹配器中，如果模式中不是 `%` 或 `_` 的字符之前带有反斜杠，现在值中也必须有该反斜杠。**
+- **`diagnose` 可能对此前没有任何诊断的查询给出错误**：把 `int` 或 `float` 列与不是数字的字符串进行比较。遇到严重级别为 `error` 的诊断就停止的宿主，现在会先于数据库拦下这样的查询。
+- **StarRocks 的 `ilike` SQL 采用了不同的形式**（`lower(...) LIKE lower(...)`）。它选出的行就是 `ILIKE` 原本要选出的行。
+
 ## 2026.12.06
 版本：**2.1.0**
 

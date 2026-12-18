@@ -70,6 +70,7 @@ FlyQL은 Go, Python, JavaScript에서 동일한 기능을 제공합니다. 이 �
 | 간편 매칭 | `Match(query, data)` | _(Evaluator 사용)_ | `match(query, data)` |
 | `~` / `!~`용 regex 엔진 | 표준 라이브러리 `regexp` _(내장)_ | `google-re2` _(`[re2]` extra)_ | `regexEngine` 옵션 _(필수, 기본값 없음)_ |
 | `like` / `ilike`용 작업량 제한 | — _(선형 엔진)_ | — _(선형 엔진)_ | `maxLikeSteps` 옵션 _(기본값 `DEFAULT_MAX_LIKE_STEPS`)_ |
+| 쿼리 없이 `LIKE` 패턴 하나 매칭 | — | — | `compileLike(pattern, ignoreCase)`, `matchLike(compiled, value)` |
 | **타입** | | | |
 | Evaluator | `NewEvaluator()` | `Evaluator()` | `Evaluator()` |
 | Record | `NewRecord(data)` | `Record(data=data)` | `Record(data)` |

@@ -1152,18 +1152,19 @@ func hasExpressionToSQL(expr *flyql.Expression, columns map[string]*Column) (str
 	}
 }
 
-var likeOpToSQL = map[string]string{
-	flyql.OpLike:     "LIKE",
-	flyql.OpNotLike:  "NOT LIKE",
-	flyql.OpILike:    "ILIKE",
-	flyql.OpNotILike: "NOT ILIKE",
-}
-
+// StarRocks has no ILIKE operator. The case-insensitive operators compare the
+// lower-case form of the two sides with LIKE.
 func formatLikeSQL(leafExpr, operator, value string) string {
-	if operator == flyql.OpNotILike {
+	switch operator {
+	case flyql.OpILike:
+		return fmt.Sprintf("lower(%s) LIKE lower(%s)", leafExpr, value)
+	case flyql.OpNotILike:
 		return fmt.Sprintf("lower(%s) NOT LIKE lower(%s)", leafExpr, value)
+	case flyql.OpNotLike:
+		return fmt.Sprintf("%s NOT LIKE %s", leafExpr, value)
+	default:
+		return fmt.Sprintf("%s LIKE %s", leafExpr, value)
 	}
-	return fmt.Sprintf("%s %s %s", leafExpr, likeOpToSQL[operator], value)
 }
 
 func likeExpressionToSQL(expr *flyql.Expression, columns map[string]*Column, registry *transformers.TransformerRegistry) (string, error) {

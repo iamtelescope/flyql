@@ -2,6 +2,30 @@
 title: 変更履歴
 ---
 
+## 2026.12.18
+バージョン: **2.2.0**
+
+StarRocks での `ilike` の修正、メモリ上の matcher と SQL generator で共通の `like` ルール、JavaScript の公開 `LIKE` matcher、数値でない文字列に対する validator の新しい診断を含みます。3 つの変更は、既存のクエリの結果、または `diagnose` の結果を変える可能性があります。下記の「動作の変更」を参照してください。
+
+新機能:
+
+- **validator の診断 `invalid_number_literal`**（Python、JavaScript、Go）。重大度は `error` です。カラムの型が `int` または `float` のとき、`diagnose` は数値でない文字列リテラルに対してこの診断を返します: `status = 'abc'`、`ratio >= 'high'`、`status in [1, 'two']`。データベースはそのような値をカラムの型に変換できないため、以前はクエリがデータベースで失敗していました。`'5'` や `'-1.5'` のように数値である文字列は有効です。対象の演算子は `=`、`!=`、`>`、`>=`、`<`、`<=`、`in`、`not in` です。transformer を持つキーはチェックされません。
+- **`compileLike(pattern, ignoreCase)` と `matchLike(compiled, value, maxSteps)`** を `flyql/matcher` からエクスポートしました（JavaScript）。ホストは、パース済みのクエリなしで、matcher と同じルールと同じ処理量の上限で、`LIKE` パターンを文字列にマッチさせることができます。バックスラッシュで終わるパターンのように、FlyQL の文字列では表せないパターンも受け入れます。
+- **AI エージェント向けのリファレンス: カラムリストの parse error errno 2**（`invalid character`、カラム名が始まるべき位置で発生）がエラーの一覧に入りました。`*` は存在しないというヒントが付いています。
+
+バグ修正:
+
+- **StarRocks: `ilike` が、StarRocks の拒否する SQL を生成していました**（Python、JavaScript、Go）。generator は `ILIKE` を書き出していましたが、StarRocks にこの演算子はありません。`level ilike 'err%'` は構文エラーで失敗していました。generator は `lower(level) LIKE lower('err%')` を書き出すようになりました。`not ilike` がすでに使っていたものと同じ形式です。これは、通常のカラム、JSON パス、map のキー、配列インデックス、struct フィールド、ネストしたカラムに適用されます。
+- **matcher: `%` と `_` が改行に一致していませんでした**（Python、JavaScript、Go）。値 `two\nlines` に対して、`message like '%line%'` は matcher では false、ClickHouse、PostgreSQL、StarRocks では true でした。ワイルドカードは、SQL と同じく、すべての文字に一致するようになりました。スタックトレースのような複数行のログメッセージが、よくあるケースです。
+- **Python と JavaScript の matcher: `%` でも `_` でもない文字の前にあるバックスラッシュが、パターンから取り除かれていました。** `path like 'C:\dir%'` は `C:dir` に一致し、`C:\dir\file` には一致していませんでした。そのようなバックスラッシュは、Go の matcher と SQL generator と同じく、リテラルのバックスラッシュになりました。`\%` と `\_` は、以前と同じく、リテラルの `%` と `_` です。
+
+動作の変更:
+
+- **matcher の `like`、`not like`、`ilike`、`not ilike` は、改行を含む値に対して異なる結果を返す可能性があります。** `%` と `_` が改行に一致するようになったためです。結果は、生成された SQL の結果と同じになりました。
+- **Python と JavaScript の matcher では、`%` でも `_` でもない文字の前にバックスラッシュがあるパターンは、値の中にそのバックスラッシュを必要とするようになりました。**
+- **`diagnose` は、以前は診断を返さなかったクエリに対してエラーを返す可能性があります**: `int` または `float` のカラムと、数値でない文字列との比較です。重大度 `error` の診断で停止するホストは、データベースより先に、そのようなクエリを停止するようになりました。
+- **StarRocks の `ilike` の SQL は、形式が変わりました**（`lower(...) LIKE lower(...)`）。この SQL が選択する行は、`ILIKE` が選択するはずだった行です。
+
 ## 2026.12.06
 バージョン: **2.1.0**
 

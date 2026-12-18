@@ -152,6 +152,12 @@ Pour faire correspondre un `%` ou un `_` littéral, échappez-le avec une barre 
 
 `100\%` correspond à la chaîne littérale « 100% », pas à « 100 » suivi de n'importe quoi.
 
+Une barre oblique inverse n'échappe que `%` et `_`. Une barre oblique inverse placée avant un autre caractère est une barre oblique inverse littérale : `C:\dir%` correspond à `C:\dir\file`. Les générateurs SQL et les matchers en mémoire utilisent la même règle.
+
+### Sauts de ligne
+
+`%` et `_` correspondent à tous les caractères, y compris un saut de ligne, comme en SQL. <FlyqlCode code={`message like '%line%'`} inline /> correspond à une valeur de deux lignes telle que `two\nlines`. Les matchers en mémoire et les backends SQL donnent le même résultat.
+
 ### Correspondance insensible à la casse
 
 Utilisez <FlyqlToken type="operator">ilike</FlyqlToken> pour une correspondance de motifs insensible à la casse :
@@ -171,11 +177,7 @@ Utilisez <FlyqlToken type="operator">like</FlyqlToken> pour une simple correspon
 
 ### Prise en charge par backend
 
-Tous les backends SQL (ClickHouse, PostgreSQL, StarRocks) émettent des opérateurs SQL natifs `LIKE` / `ILIKE` / `NOT LIKE` / `NOT ILIKE`. Le matcher en mémoire convertit le motif en regex en interne en Python et en Go (tous deux utilisent un moteur RE2). Le matcher JavaScript n'utilise pas `RegExp` pour `LIKE` : il a son propre algorithme de correspondance, sans retour sur trace, de sorte qu'un motif avec de nombreux jokers `%` ne peut pas bloquer la boucle d'événements, voir [Limite de travail de LIKE en JavaScript](#limite-de-travail-de-like-en-javascript). `LIKE` n'a pas besoin d'un moteur regex. Les opérateurs `~` et `!~` en JavaScript utilisent le moteur que vous sélectionnez, voir [Moteur regex JavaScript](#moteur-regex-javascript).
-
-:::note
-StarRocks `ILIKE` nécessite la version 2.5 ou ultérieure.
-:::
+ClickHouse et PostgreSQL émettent des opérateurs SQL natifs `LIKE` / `ILIKE` / `NOT LIKE` / `NOT ILIKE`. StarRocks émet des opérateurs natifs `LIKE` / `NOT LIKE` ; pour `ilike` et `not ilike`, il émet `lower(column) LIKE lower(pattern)` et `lower(column) NOT LIKE lower(pattern)`, car StarRocks n'a pas d'opérateur `ILIKE`. Le matcher en mémoire convertit le motif en regex en interne en Python et en Go (tous deux utilisent un moteur RE2). Le matcher JavaScript n'utilise pas `RegExp` pour `LIKE` : il a son propre algorithme de correspondance, sans retour sur trace, de sorte qu'un motif avec de nombreux jokers `%` ne peut pas bloquer la boucle d'événements, voir [Limite de travail de LIKE en JavaScript](#limite-de-travail-de-like-en-javascript). `LIKE` n'a pas besoin d'un moteur regex. Les opérateurs `~` et `!~` en JavaScript utilisent le moteur que vous sélectionnez, voir [Moteur regex JavaScript](#moteur-regex-javascript).
 
 ### Limite de travail de LIKE en JavaScript
 
@@ -194,6 +196,19 @@ match("message like '%a_b%'", data, null, { maxLikeSteps: 0 }) // no limit
 ```
 
 Les matchers Python et Go évaluent `LIKE` avec un moteur RE2, qui est linéaire, et n'ont pas d'option de ce type.
+
+### Fonctions du matcher LIKE en JavaScript
+
+`flyql/matcher` exporte le matcher `LIKE` lui-même, pour un hôte qui a un motif et une chaîne mais pas de requête, par exemple une recherche dans une liste de valeurs dans le navigateur. `compileLike(pattern, ignoreCase)` compile un motif une seule fois ; `ignoreCase` sélectionne `ilike`. `matchLike(compiled, value, maxSteps)` compare une valeur et renvoie un booléen. Les règles pour les jokers, les échappements et les sauts de ligne, ainsi que la limite de travail, sont celles du matcher. `maxSteps` est facultatif et a pour valeur par défaut `DEFAULT_MAX_LIKE_STEPS`.
+
+```javascript
+import { compileLike, matchLike } from 'flyql/matcher'
+
+const pattern = compileLike('%error%', true) // ilike
+const found = values.filter((value) => matchLike(pattern, value))
+```
+
+Le motif est une chaîne ordinaire, pas un littéral de chaîne FlyQL : il peut donc contenir du texte qu'une valeur FlyQL entre guillemets ne peut pas contenir, comme un motif qui se termine par une barre oblique inverse.
 
 ## Exemples
 

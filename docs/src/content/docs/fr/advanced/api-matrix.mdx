@@ -70,6 +70,7 @@ Les trois dialectes (ClickHouse, PostgreSQL, StarRocks) exposent les mêmes noms
 | Raccourci de matching | `Match(query, data)` | _(utiliser Evaluator)_ | `match(query, data)` |
 | Moteur regex pour `~` / `!~` | `regexp` de la bibliothèque standard _(intégré)_ | `google-re2` _(l'extra `[re2]`)_ | option `regexEngine` _(obligatoire, pas de valeur par défaut)_ |
 | Limite de travail pour `like` / `ilike` | — _(moteur linéaire)_ | — _(moteur linéaire)_ | option `maxLikeSteps` _(valeur par défaut `DEFAULT_MAX_LIKE_STEPS`)_ |
+| Faire correspondre un motif `LIKE` sans requête | — | — | `compileLike(pattern, ignoreCase)`, `matchLike(compiled, value)` |
 | **Types** | | | |
 | Évaluateur | `NewEvaluator()` | `Evaluator()` | `Evaluator()` |
 | Enregistrement | `NewRecord(data)` | `Record(data=data)` | `Record(data)` |

@@ -49,7 +49,7 @@
       "name": "child_ilike",
       "input": "subject.name ilike 'OPS%'",
       "expected_result": "success",
-      "expected_sql": "coalesce(u.username, g.slug) ILIKE 'OPS%'"
+      "expected_sql": "lower(coalesce(u.username, g.slug)) LIKE lower('OPS%')"
     },
     {
       "name": "child_without_raw_identifier",

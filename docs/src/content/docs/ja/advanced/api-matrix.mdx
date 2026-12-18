@@ -70,6 +70,7 @@ FlyQL は Go、Python、JavaScript で同一の機能を提供します。この
 | 簡易マッチ | `Match(query, data)` | _（Evaluator を使用）_ | `match(query, data)` |
 | `~` / `!~` 用の regex エンジン | 標準ライブラリの `regexp` _（組み込み）_ | `google-re2` _（`[re2]` extra）_ | `regexEngine` オプション _（必須、デフォルトなし）_ |
 | `like` / `ilike` の処理量の上限 | — _（線形エンジン）_ | — _（線形エンジン）_ | `maxLikeSteps` オプション _（デフォルトは `DEFAULT_MAX_LIKE_STEPS`）_ |
+| クエリなしで 1 つの `LIKE` パターンをマッチする | — | — | `compileLike(pattern, ignoreCase)`、`matchLike(compiled, value)` |
 | **型** | | | |
 | エバリュエータ | `NewEvaluator()` | `Evaluator()` | `Evaluator()` |
 | レコード | `NewRecord(data)` | `Record(data=data)` | `Record(data)` |

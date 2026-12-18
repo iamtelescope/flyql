@@ -2,6 +2,30 @@
 title: Changelog
 ---
 
+## 2026.12.18
+Version: **2.2.0**
+
+A fix for `ilike` on StarRocks, one set of `like` rules in the in-memory matchers and the SQL generators, a public `LIKE` matcher in JavaScript, and a new validator diagnostic for a string that is not a number. Three changes can change the result of an existing query or of `diagnose`. See the changes in behaviour below.
+
+New features:
+
+- **Validator diagnostic `invalid_number_literal`** (Python, JavaScript, Go), severity `error`. `diagnose` gives it for a string literal that is not a number when the column type is `int` or `float`: `status = 'abc'`, `ratio >= 'high'`, `status in [1, 'two']`. A database cannot convert such a value to the type of the column, so the query failed at the database before. A string that is a number, such as `'5'` or `'-1.5'`, is valid. The operators are `=`, `!=`, `>`, `>=`, `<`, `<=`, `in` and `not in`. A key with a transformer is not checked.
+- **`compileLike(pattern, ignoreCase)` and `matchLike(compiled, value, maxSteps)`** exported from `flyql/matcher` (JavaScript). A host can match a `LIKE` pattern against a string without a parsed query, with the same rules and the same work limit as the matcher. This also accepts a pattern that a FlyQL string cannot hold, such as a pattern that ends with a backslash.
+- **Reference for AI agents: the columns parse error errno 2** (`invalid character`, where a column name must start) is now in the error list, with the hint that `*` does not exist.
+
+Bug fixes:
+
+- **StarRocks: `ilike` gave SQL that StarRocks refuses** (Python, JavaScript, Go). The generator wrote `ILIKE`, which StarRocks does not have: `level ilike 'err%'` failed with a syntax error. The generator now writes `lower(level) LIKE lower('err%')`, the same form that `not ilike` already had. This applies to a plain column, a JSON path, a map key, an array index, a struct field and a nested column.
+- **The matchers: `%` and `_` did not match a line break** (Python, JavaScript, Go). For the value `two\nlines`, `message like '%line%'` was false in the matchers and true in ClickHouse, PostgreSQL and StarRocks. The wildcards now match all characters, as in SQL. A log message of more than one line, such as a stack trace, is the usual case.
+- **Python and JavaScript matchers: a backslash before a character that is not `%` or `_` was removed from the pattern.** `path like 'C:\dir%'` matched `C:dir` and did not match `C:\dir\file`. Such a backslash is now a literal backslash, as in the Go matcher and in the SQL generators. `\%` and `\_` are a literal `%` and `_`, as before.
+
+Changes in behaviour:
+
+- **`like`, `not like`, `ilike` and `not ilike` in the matchers can give a different result for a value with a line break**, because `%` and `_` now match it. The result is now the same as the result of the generated SQL.
+- **In the Python and JavaScript matchers, a pattern with a backslash before a character that is not `%` or `_` now needs that backslash in the value.**
+- **`diagnose` can give an error for a query that gave no diagnostic before**: a comparison of an `int` or `float` column with a string that is not a number. A host that stops on a diagnostic of severity `error` now stops such a query before the database does.
+- **StarRocks `ilike` SQL has a different form** (`lower(...) LIKE lower(...)`). The rows that it selects are the rows that `ILIKE` was intended to select.
+
 ## 2026.12.06
 Version: **2.1.0**
 

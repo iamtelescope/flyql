@@ -70,6 +70,7 @@ Los tres dialectos (ClickHouse, PostgreSQL, StarRocks) exponen los mismos nombre
 | Función de conveniencia de coincidencia | `Match(query, data)` | _(usa Evaluator)_ | `match(query, data)` |
 | Motor de regex para `~` / `!~` | `regexp` de la biblioteca estándar _(integrado)_ | `google-re2` _(el extra `[re2]`)_ | opción `regexEngine` _(obligatoria, sin valor por defecto)_ |
 | Límite de trabajo para `like` / `ilike` | — _(motor lineal)_ | — _(motor lineal)_ | opción `maxLikeSteps` _(por defecto `DEFAULT_MAX_LIKE_STEPS`)_ |
+| Comparar un patrón `LIKE` sin una consulta | — | — | `compileLike(pattern, ignoreCase)`, `matchLike(compiled, value)` |
 | **Tipos** | | | |
 | Evaluador | `NewEvaluator()` | `Evaluator()` | `Evaluator()` |
 | Registro de datos | `NewRecord(data)` | `Record(data=data)` | `Record(data)` |

@@ -2,6 +2,30 @@
 title: Registro de cambios
 ---
 
+## 2026.12.18
+Versión: **2.2.0**
+
+Una corrección para `ilike` en StarRocks, un único conjunto de reglas de `like` en los matchers en memoria y en los generadores SQL, un matcher de `LIKE` público en JavaScript y un nuevo diagnóstico del validador para un string que no es un número. Tres cambios pueden cambiar el resultado de una consulta existente o de `diagnose`. Consulta los cambios de comportamiento más abajo.
+
+Nuevas funcionalidades:
+
+- **Diagnóstico del validador `invalid_number_literal`** (Python, JavaScript, Go), severidad `error`. `diagnose` lo da para un literal de string que no es un número cuando el tipo de la columna es `int` o `float`: `status = 'abc'`, `ratio >= 'high'`, `status in [1, 'two']`. Una base de datos no puede convertir un valor así al tipo de la columna, así que antes la consulta fallaba en la base de datos. Un string que es un número, como `'5'` o `'-1.5'`, es válido. Los operadores son `=`, `!=`, `>`, `>=`, `<`, `<=`, `in` y `not in`. Una clave con un transformer no se comprueba.
+- **`compileLike(pattern, ignoreCase)` y `matchLike(compiled, value, maxSteps)`**, exportadas desde `flyql/matcher` (JavaScript). Un anfitrión puede comparar un patrón `LIKE` con un string sin una consulta parseada, con las mismas reglas y el mismo límite de trabajo que el matcher. Esto acepta también un patrón que un string de FlyQL no puede contener, como un patrón que termina con una barra invertida.
+- **Referencia para agentes de IA: el error de parseo errno 2 de las listas de columnas** (`invalid character`, donde debe empezar un nombre de columna) está ahora en la lista de errores, con la indicación de que `*` no existe.
+
+Correcciones de errores:
+
+- **StarRocks: `ilike` daba SQL que StarRocks rechaza** (Python, JavaScript, Go). El generador escribía `ILIKE`, que StarRocks no tiene: `level ilike 'err%'` fallaba con un error de sintaxis. El generador escribe ahora `lower(level) LIKE lower('err%')`, la misma forma que ya tenía `not ilike`. Esto se aplica a una columna simple, una ruta JSON, una clave de map, un índice de array, un campo struct y una columna anidada.
+- **Los matchers: `%` y `_` no coincidían con un salto de línea** (Python, JavaScript, Go). Para el valor `two\nlines`, `message like '%line%'` era falso en los matchers y verdadero en ClickHouse, PostgreSQL y StarRocks. Los comodines coinciden ahora con todos los caracteres, como en SQL. Un mensaje de log de más de una línea, como un stack trace, es el caso habitual.
+- **Matchers de Python y JavaScript: una barra invertida antes de un carácter que no es `%` ni `_` se eliminaba del patrón.** `path like 'C:\dir%'` coincidía con `C:dir` y no coincidía con `C:\dir\file`. Una barra invertida así es ahora una barra invertida literal, como en el matcher de Go y en los generadores SQL. `\%` y `\_` son un `%` y un `_` literales, como antes.
+
+Cambios de comportamiento:
+
+- **`like`, `not like`, `ilike` y `not ilike` en los matchers pueden dar un resultado distinto para un valor con un salto de línea**, porque `%` y `_` ahora coinciden con él. El resultado es ahora el mismo que el del SQL generado.
+- **En los matchers de Python y JavaScript, un patrón con una barra invertida antes de un carácter que no es `%` ni `_` necesita ahora esa barra invertida en el valor.**
+- **`diagnose` puede dar un error para una consulta que antes no daba ningún diagnóstico**: una comparación de una columna `int` o `float` con un string que no es un número. Un anfitrión que se detiene ante un diagnóstico de severidad `error` detiene ahora una consulta así antes de que lo haga la base de datos.
+- **El SQL de StarRocks para `ilike` tiene una forma distinta** (`lower(...) LIKE lower(...)`). Las filas que selecciona son las filas que `ILIKE` debía seleccionar.
+
 ## 2026.12.06
 Versión: **2.1.0**
 

@@ -70,6 +70,7 @@ Os três dialetos (ClickHouse, PostgreSQL, StarRocks) expõem os mesmos nomes de
 | Correspondência direta | `Match(query, data)` | _(utilize o Evaluator)_ | `match(query, data)` |
 | Motor de regex para `~` / `!~` | `regexp` da biblioteca padrão _(integrado)_ | `google-re2` _(o extra `[re2]`)_ | opção `regexEngine` _(obrigatória, sem valor predefinido)_ |
 | Limite de trabalho para `like` / `ilike` | — _(motor linear)_ | — _(motor linear)_ | opção `maxLikeSteps` _(valor predefinido `DEFAULT_MAX_LIKE_STEPS`)_ |
+| Corresponder a um padrão `LIKE` sem uma consulta | — | — | `compileLike(pattern, ignoreCase)`, `matchLike(compiled, value)` |
 | **Tipos** | | | |
 | Avaliador | `NewEvaluator()` | `Evaluator()` | `Evaluator()` |
 | Registo | `NewRecord(data)` | `Record(data=data)` | `Record(data)` |

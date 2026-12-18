@@ -21,6 +21,11 @@ var iso8601DateRE = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 // iso8601FullRE matches the lenient iso8601 family accepted by the matcher.
 var iso8601FullRE = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:?\d{2})?$`)
 
+// numberLiteralRE matches the text of a decimal number: an optional sign,
+// digits with an optional fraction, and an optional exponent. The same rule
+// in the three languages.
+var numberLiteralRE = regexp.MustCompile(`^[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?$`)
+
 // isValidISO8601 performs a shape AND calendar-validity check. A value
 // that matches the shape regex but represents an impossible calendar
 // date (e.g. "2026-13-45") is rejected — the matcher will reject it at
@@ -302,6 +307,38 @@ func diagnoseExpression(expr *Expression, schema *ColumnSchema, registry *transf
 			if !isValidISO8601(v) {
 				diags = append(diags, MakeDiag(r, CodeInvalidDatetimeLiteral, SeverityWarning, fmt.Sprintf("invalid iso8601 datetime literal '%s' for %s column '%s'", v, col.Type, col.Name)))
 				emittedRanges[key] = struct{}{}
+			}
+		}
+	}
+
+	// invalid_number_literal: a string literal that is not a number, compared
+	// with an Int or Float column. The database cannot convert such a value
+	// to the type of the column. A key with a transformer is not checked.
+	// Precedence: suppress when another diagnostic already fired for the range.
+	if col != nil && (col.Type == flyqltype.Int || col.Type == flyqltype.Float) && len(expr.Key.Transformers) == 0 {
+		check := func(value any, r Range) {
+			v, ok := value.(string)
+			if !ok {
+				return
+			}
+			key := rangeKey{r.Start, r.End}
+			if _, seen := emittedRanges[key]; seen || numberLiteralRE.MatchString(v) {
+				return
+			}
+			diags = append(diags, MakeDiag(r, CodeInvalidNumberLiteral, SeverityError, fmt.Sprintf("invalid number literal '%s' for %s column '%s'", v, col.Type, col.Name)))
+			emittedRanges[key] = struct{}{}
+		}
+		switch expr.Operator {
+		case OpEquals, OpNotEquals, OpGreater, OpLess, OpGreaterOrEquals, OpLessOrEquals:
+			if expr.ValueType == literal.String && expr.ValueRange != nil {
+				check(expr.Value, *expr.ValueRange)
+			}
+		case OpIn, OpNotIn:
+			for i, vt := range expr.ValuesTypes {
+				if vt != literal.String || i >= len(expr.Values) || i >= len(expr.ValueRanges) {
+					continue
+				}
+				check(expr.Values[i], expr.ValueRanges[i])
 			}
 		}
 	}

@@ -2,6 +2,30 @@
 title: Änderungsprotokoll
 ---
 
+## 2026.12.18
+Version: **2.2.0**
+
+Eine Korrektur für `ilike` in StarRocks, ein einziger Satz von `like`-Regeln in den In-Memory-Matchern und den SQL-Generatoren, ein öffentlicher `LIKE`-Matcher in JavaScript und eine neue Validator-Diagnose für einen String, der keine Zahl ist. Drei Änderungen können das Ergebnis einer bestehenden Abfrage oder von `diagnose` ändern. Siehe die Verhaltensänderungen weiter unten.
+
+Neue Funktionen:
+
+- **Validator-Diagnose `invalid_number_literal`** (Python, JavaScript, Go), Schweregrad `error`. `diagnose` meldet sie für ein String-Literal, das keine Zahl ist, wenn der Spaltentyp `int` oder `float` ist: `status = 'abc'`, `ratio >= 'high'`, `status in [1, 'two']`. Eine Datenbank kann einen solchen Wert nicht in den Typ der Spalte konvertieren, sodass die Abfrage bisher in der Datenbank fehlschlug. Ein String, der eine Zahl ist, etwa `'5'` oder `'-1.5'`, ist gültig. Die Operatoren sind `=`, `!=`, `>`, `>=`, `<`, `<=`, `in` und `not in`. Ein Schlüssel mit einem Transformer wird nicht geprüft.
+- **`compileLike(pattern, ignoreCase)` und `matchLike(compiled, value, maxSteps)`**, exportiert aus `flyql/matcher` (JavaScript). Ein Host kann ein `LIKE`-Muster ohne geparste Abfrage gegen einen String matchen, mit denselben Regeln und demselben Arbeitslimit wie der Matcher. Das akzeptiert auch ein Muster, das ein FlyQL-String nicht enthalten kann, etwa ein Muster, das mit einem Backslash endet.
+- **Referenz für KI-Agenten: Der Parser-Fehler errno 2 der Spaltenliste** (`invalid character`, dort, wo ein Spaltenname beginnen muss) steht jetzt in der Fehlerliste, mit dem Hinweis, dass es `*` nicht gibt.
+
+Fehlerbehebungen:
+
+- **StarRocks: `ilike` ergab SQL, das StarRocks ablehnt** (Python, JavaScript, Go). Der Generator schrieb `ILIKE`, das StarRocks nicht hat: `level ilike 'err%'` schlug mit einem Syntaxfehler fehl. Der Generator schreibt jetzt `lower(level) LIKE lower('err%')`, dieselbe Form, die `not ilike` bereits hatte. Das gilt für eine einfache Spalte, einen JSON-Pfad, einen Map-Schlüssel, einen Array-Index, ein Struct-Feld und eine verschachtelte Spalte.
+- **Die Matcher: `%` und `_` passten nicht auf einen Zeilenumbruch** (Python, JavaScript, Go). Für den Wert `two\nlines` war `message like '%line%'` in den Matchern false und in ClickHouse, PostgreSQL und StarRocks true. Die Wildcards passen jetzt auf alle Zeichen, wie in SQL. Eine Log-Nachricht mit mehr als einer Zeile, etwa ein Stack-Trace, ist der übliche Fall.
+- **Python- und JavaScript-Matcher: Ein Backslash vor einem Zeichen, das nicht `%` oder `_` ist, wurde aus dem Muster entfernt.** `path like 'C:\dir%'` passte auf `C:dir` und nicht auf `C:\dir\file`. Ein solcher Backslash ist jetzt ein literaler Backslash, wie im Go-Matcher und in den SQL-Generatoren. `\%` und `\_` sind wie bisher ein literales `%` und `_`.
+
+Verhaltensänderungen:
+
+- **`like`, `not like`, `ilike` und `not ilike` können in den Matchern für einen Wert mit einem Zeilenumbruch ein anderes Ergebnis liefern**, weil `%` und `_` jetzt darauf passen. Das Ergebnis ist jetzt dasselbe wie das Ergebnis des generierten SQL.
+- **In den Python- und JavaScript-Matchern benötigt ein Muster mit einem Backslash vor einem Zeichen, das nicht `%` oder `_` ist, diesen Backslash jetzt im Wert.**
+- **`diagnose` kann einen Fehler für eine Abfrage melden, die bisher keine Diagnose ergab**: ein Vergleich einer `int`- oder `float`-Spalte mit einem String, der keine Zahl ist. Ein Host, der bei einer Diagnose mit dem Schweregrad `error` abbricht, stoppt eine solche Abfrage jetzt, bevor die Datenbank es tut.
+- **Das StarRocks-SQL für `ilike` hat eine andere Form** (`lower(...) LIKE lower(...)`). Die Zeilen, die es auswählt, sind die Zeilen, die `ILIKE` auswählen sollte.
+
 ## 2026.12.06
 Version: **2.1.0**
 

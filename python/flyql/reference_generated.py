@@ -3,12 +3,12 @@ Run `make generate-reference` at the repo root to regenerate."""
 
 from __future__ import annotations
 
-REFERENCE_VERSION = "2.1.0"
+REFERENCE_VERSION = "2.2.0"
 
 TRANSFORMERS_TOKEN = "@@TRANSFORMERS@@"
 
 REFERENCE_HEADER = (
-    "# FlyQL 2.1.0 reference\n"
+    "# FlyQL 2.2.0 reference\n"
     "\n"
     "FlyQL is a small query language. It is not SQL, LogQL or Lucene. A filter selects rows; a columns expression selects the columns to return. Write only what this reference shows."
 )
@@ -171,6 +171,7 @@ REFERENCE_SECTIONS: dict[str, str] = {
         '- 73 "invalid duration": A duration has no quotes and no spaces. Units `w` `d` `h` `m` `s`: lowercase, largest first, for example `1h30m`.\n'
         "\n"
         "Columns parse errors (errno, message):\n"
+        '- 2 "invalid character": A column name must be here. `*` does not exist: name each column.\n'
         '- 4 "invalid character, expected alias operator": Separate columns with `,`. Put `as` before an alias.\n'
         '- 6 "invalid character": Functions and arithmetic do not exist. Use a transformer after `|`. Separate columns with `,`.\n'
         '- 11 "renderers are not enabled": The host does not permit renderers. Remove the `|...` part after the alias.\n'
@@ -185,6 +186,7 @@ REFERENCE_SECTIONS: dict[str, str] = {
         "- `chain_type`: The transformer cannot take the type that the column or the step before it gives. Change the order or remove the step.\n"
         "- `unknown_column_value`: A value without quotes is a column reference. Quote it if you want a string.\n"
         "- `invalid_datetime_literal`: Use a quoted ISO-8601 string, for example `'2026-01-31T12:00:00Z'`.\n"
-        "- `value_not_allowed`: The column accepts only a fixed set of values. Use one of them."
+        "- `value_not_allowed`: The column accepts only a fixed set of values. Use one of them.\n"
+        "- `invalid_number_literal`: The column is a number. Give a number, for example `status = 500`."
     ),
 }

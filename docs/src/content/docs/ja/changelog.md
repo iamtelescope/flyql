@@ -2,6 +2,31 @@
 title: 変更履歴
 ---
 
+## 2026.12.28
+バージョン: **2.3.0**
+
+テキストである値のための型キャスト、カラム式の serializer、validator の追加のチェックを含みます。2 つの変更は、既存のクエリに対して新しい診断を返す可能性があります。下記の「動作の変更」を参照してください。
+
+新機能:
+
+- **型キャスト `int` と `float`**（Python、JavaScript、Go）。別名は `toint` と `tofloat` です。`Map(String, String)` のような map カラムはテキストを保持するため、`log_attributes.status >= 500` はテキストを数値と比較していました。`log_attributes.status|int >= 500` は数値同士を比較するようになりました。数値でない値は null になり、クエリを止めません。`int` は丸めを行いません: `500.5` は null になります。`nan` と `inf` は null になります。比較は null に一致しません。これは `!=` と `not in` でも同じです。`status|int = null` は、存在しない値、または数値でない値に一致します。ルールは、ClickHouse、PostgreSQL、StarRocks、メモリ上の matcher で同じです。[Transformers](/ja/syntax/transformers/#型キャスト) を参照してください。
+- **map カラムの値の型と、validator の診断 `number_for_text_value`**（Python、JavaScript、Go）。重大度は `error` です。ホストは、`map` カラムの値の型を設定できます: Go では `ValueType`、Python では `value_type`、JavaScript では `valueType` です。それが `string` のとき、`diagnose` は、その map の値と数値との比較に対してこの診断を返し、メッセージはキャストの名前を示します: `the values of 'attributes' are text; write attributes.status|int to compare as a number`。設定されていない場合は、何も変わりません。
+- **validator の診断 `invalid_regex`**（Python、JavaScript、Go）。重大度は `error` です。RE2 の正規表現としてコンパイルできない `~` または `!~` のパターンが対象です。Go は、ホストが `SkipRegexCheck` を設定しない限り、このチェックを行います。Python は、`[re2]` extra がインストールされている場合に、ホストが `check_regex=False` を渡さない限り、このチェックを行います。JavaScript は、ホストが `diagnose` に `regexEngine` オプションを渡した場合に、このチェックを行います。
+- **`invalid_datetime_literal` をエラーにする `diagnose` のオプション**: Go では `StrictDatetimeLiterals`、Python では `strict_datetime_literals`、JavaScript では `strictDatetimeLiterals` です。デフォルトは、以前と同じく警告です。
+- **カラム式の serializer**（Python、JavaScript、Go）: Python と JavaScript では `serialize(columns)`、Go では `columns.Serialize(cols)` です。カラムリスト parser の逆の処理で、カラム式を組み立てたり変更したりするプログラムのためのものです。名前のセグメントは、必要な場合にクォートで囲まれ、文字列の引数はクォートで囲まれます。
+- **AI エージェント向けのリファレンス**: 例はホストの transformer レジストリに従うため、ホストにない transformer がテキストに現れることはありません。ホストは、カラムのセクション用に 2 つ目のレジストリを渡すことができます。
+- **エディタ**: transformer は、別の transformer の別名にできます（JavaScript では `aliasOf`）。エディタが別名を候補に出すのは、入力したテキストがその名前にしか当てはまらない場合だけです。
+
+バグ修正:
+
+- **generator が、transformer を持つキーに対する `in` リストを拒否していました**（Python、JavaScript、Go）。値の型がカラムの型と異なる場合です: `message|len in [1, 2]` はエラーになっていました。リストをカラムに対してチェックするのは、transformer を持たないキーの場合だけになりました。
+
+動作の変更:
+
+- **`diagnose` は、文字列リテラルを transformer チェーンの出力の型に対してチェックするようになりました。** `message|len = 'abc'` は `invalid_number_literal` を返します。以前は、transformer を持つキーはチェックされていませんでした。
+- **`diagnose` は、以前は診断を返さなかったクエリに対して `invalid_regex` を返す可能性があります。** Go ではデフォルトで、Python では `re2` がインストールされている場合です。重大度 `error` の診断で停止するホストは、データベースより先に、そのようなクエリを停止するようになりました。
+- **エディタは、すべてのキーに対して `int` と `float` を表示します。** これらは任意の型の入力を受け付けるためです。
+
 ## 2026.12.18
 バージョン: **2.2.0**
 

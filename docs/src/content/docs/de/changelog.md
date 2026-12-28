@@ -2,6 +2,31 @@
 title: Änderungsprotokoll
 ---
 
+## 2026.12.28
+Version: **2.3.0**
+
+Typumwandlungen für Werte, die Text sind, ein Serializer für Spaltenausdrücke und weitere Prüfungen im Validator. Zwei Änderungen können für eine bestehende Abfrage eine neue Diagnose ergeben. Siehe die Verhaltensänderungen weiter unten.
+
+Neue Funktionen:
+
+- **Typumwandlungen `int` und `float`** (Python, JavaScript, Go), mit den Zweitnamen `toint` und `tofloat`. Eine Map-Spalte wie `Map(String, String)` enthält Text, sodass `log_attributes.status >= 500` Text mit einer Zahl verglich. Jetzt vergleicht `log_attributes.status|int >= 500` Zahlen. Ein Wert, der keine Zahl ist, ergibt null und bricht die Abfrage nicht ab. `int` rundet nicht: `500.5` ergibt null. `nan` und `inf` ergeben null. Ein Vergleich findet null nicht, auch nicht bei `!=` und `not in`, und `status|int = null` findet einen Wert, der fehlt oder keine Zahl ist. Die Regeln sind in ClickHouse, PostgreSQL, StarRocks und im In-Memory-Matcher dieselben. Siehe [Transformers](/de/syntax/transformers/#typumwandlungen).
+- **Werttyp einer Map-Spalte und die Validator-Diagnose `number_for_text_value`** (Python, JavaScript, Go), Schweregrad `error`. Der Host kann den Typ der Werte einer `map`-Spalte setzen: `ValueType` in Go, `value_type` in Python, `valueType` in JavaScript. Wenn er `string` ist, meldet `diagnose` die Diagnose für eine Zahl gegen einen Wert der Map, und die Meldung nennt den Cast: `the values of 'attributes' are text; write attributes.status|int to compare as a number`. Wenn er nicht gesetzt ist, ändert sich nichts.
+- **Validator-Diagnose `invalid_regex`** (Python, JavaScript, Go), Schweregrad `error`, für ein Muster von `~` oder `!~`, das sich nicht als regulärer RE2-Ausdruck kompilieren lässt. Go führt die Prüfung aus, sofern der Host nicht `SkipRegexCheck` setzt. Python führt sie aus, wenn das Extra `[re2]` installiert ist, sofern der Host nicht `check_regex=False` übergibt. JavaScript führt sie aus, wenn der Host `diagnose` die Option `regexEngine` übergibt.
+- **Eine Option von `diagnose`, die `invalid_datetime_literal` zu einem Fehler macht**: `StrictDatetimeLiterals` in Go, `strict_datetime_literals` in Python, `strictDatetimeLiterals` in JavaScript. Der Standard ist wie bisher eine Warnung.
+- **Spalten-Serializer** (Python, JavaScript, Go): `serialize(columns)` in Python und JavaScript, `columns.Serialize(cols)` in Go. Er ist die Umkehrung des Spaltenlisten-Parsers, für ein Programm, das einen Spaltenausdruck erzeugt oder ändert. Ein Namenssegment erhält Anführungszeichen, wenn es sie benötigt, und ein String-Argument wird in Anführungszeichen gesetzt.
+- **Referenz für KI-Agenten**: Die Beispiele richten sich nach der Transformer-Registry des Hosts, sodass der Text keinen Transformer zeigt, den der Host nicht hat. Der Host kann eine zweite Registry für den Abschnitt über Spalten angeben.
+- **Editor**: Ein Transformer kann ein Zweitname für einen anderen sein (`aliasOf` in JavaScript). Der Editor schlägt einen Zweitnamen nur vor, wenn der eingegebene Text nur zu diesem Namen passt.
+
+Fehlerbehebungen:
+
+- **Die Generatoren lehnten eine `in`-Liste für einen Schlüssel mit einem Transformer ab** (Python, JavaScript, Go), wenn der Typ der Werte nicht der Typ der Spalte war: `message|len in [1, 2]` war ein Fehler. Die Liste wird jetzt nur für einen Schlüssel ohne Transformer gegen die Spalte geprüft.
+
+Verhaltensänderungen:
+
+- **`diagnose` prüft jetzt ein String-Literal gegen den Ausgabetyp einer Transformer-Kette.** `message|len = 'abc'` ergibt `invalid_number_literal`; bisher wurde ein Schlüssel mit einem Transformer nicht geprüft.
+- **`diagnose` kann `invalid_regex` für eine Abfrage melden, die bisher keine Diagnose ergab**, in Go standardmäßig und in Python, wenn `re2` installiert ist. Ein Host, der bei einer Diagnose mit dem Schweregrad `error` abbricht, stoppt eine solche Abfrage jetzt, bevor die Datenbank es tut.
+- **Der Editor zeigt `int` und `float` für jeden Schlüssel an**, weil sie Eingaben jedes Typs akzeptieren.
+
 ## 2026.12.18
 Version: **2.2.0**
 

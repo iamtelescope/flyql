@@ -2,6 +2,31 @@
 title: Changelog
 ---
 
+## 2026.12.28
+Version: **2.3.0**
+
+Type casts for values that are text, a serializer for columns expressions, and more checks in the validator. Two changes can give a new diagnostic for an existing query. See the changes in behaviour below.
+
+New features:
+
+- **Type casts `int` and `float`** (Python, JavaScript, Go), with the second names `toint` and `tofloat`. A map column such as `Map(String, String)` holds text, so `log_attributes.status >= 500` compared text with a number. Now `log_attributes.status|int >= 500` compares numbers. A value that is not a number gives null and does not stop the query. `int` does not round: `500.5` gives null. `nan` and `inf` give null. A comparison does not find null, also for `!=` and `not in`, and `status|int = null` finds a value that is missing or is not a number. The rules are the same in ClickHouse, PostgreSQL, StarRocks and the in-memory matcher. See [Transformers](/syntax/transformers/#type-casts).
+- **Value type of a map column and the validator diagnostic `number_for_text_value`** (Python, JavaScript, Go), severity `error`. The host can set the type of the values of a `map` column: `ValueType` in Go, `value_type` in Python, `valueType` in JavaScript. When it is `string`, `diagnose` gives the diagnostic for a number against a value of the map, and the message names the cast: `the values of 'attributes' are text; write attributes.status|int to compare as a number`. When it is not set, nothing changes.
+- **Validator diagnostic `invalid_regex`** (Python, JavaScript, Go), severity `error`, for a `~` or `!~` pattern that does not compile as an RE2 regular expression. Go does the check unless the host sets `SkipRegexCheck`. Python does it when the `[re2]` extra is installed, unless the host passes `check_regex=False`. JavaScript does it when the host gives a `regexEngine` option to `diagnose`.
+- **An option of `diagnose` that makes `invalid_datetime_literal` an error**: `StrictDatetimeLiterals` in Go, `strict_datetime_literals` in Python, `strictDatetimeLiterals` in JavaScript. The default is a warning, as before.
+- **Columns serializer** (Python, JavaScript, Go): `serialize(columns)` in Python and JavaScript, `columns.Serialize(cols)` in Go. It is the inverse of the columns parser, for a program that builds or changes a columns expression. A name segment gets quotes when it needs them, and a string argument is put in quotes.
+- **Reference for AI agents**: the examples follow the transformer registry of the host, so the text does not show a transformer that the host does not have. The host can give a second registry for the columns section.
+- **Editor**: a transformer can be a second name for another one (`aliasOf` in JavaScript). The editor suggests a second name only when the typed text fits only that name.
+
+Bug fixes:
+
+- **The generators refused an `in` list on a key with a transformer** (Python, JavaScript, Go) when the type of the values was not the type of the column: `message|len in [1, 2]` was an error. The list is now checked against the column only for a key with no transformer.
+
+Changes in behaviour:
+
+- **`diagnose` now checks a string literal against the output type of a transformer chain.** `message|len = 'abc'` gives `invalid_number_literal`; before, a key with a transformer was not checked.
+- **`diagnose` can give `invalid_regex` for a query that gave no diagnostic before**, in Go by default and in Python when `re2` is installed. A host that stops on a diagnostic of severity `error` now stops such a query before the database does.
+- **The editor shows `int` and `float` for each key**, because they accept input of any type.
+
 ## 2026.12.18
 Version: **2.2.0**
 

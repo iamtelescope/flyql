@@ -2,6 +2,31 @@
 title: Journal des modifications
 ---
 
+## 2026.12.28
+Version : **2.3.0**
+
+Des conversions de type pour les valeurs qui sont du texte, un sérialiseur pour les expressions de colonnes, et davantage de vérifications dans le validateur. Deux changements peuvent donner un nouveau diagnostic pour une requête existante. Voir les changements de comportement ci-dessous.
+
+Nouvelles fonctionnalités :
+
+- **Conversions de type `int` et `float`** (Python, JavaScript, Go), avec les seconds noms `toint` et `tofloat`. Une colonne map telle que `Map(String, String)` contient du texte, de sorte que `log_attributes.status >= 500` comparait du texte à un nombre. Désormais, `log_attributes.status|int >= 500` compare des nombres. Une valeur qui n'est pas un nombre donne null et n'arrête pas la requête. `int` n'arrondit pas : `500.5` donne null. `nan` et `inf` donnent null. Une comparaison ne trouve pas null, y compris pour `!=` et `not in`, et `status|int = null` trouve une valeur qui est absente ou qui n'est pas un nombre. Les règles sont les mêmes dans ClickHouse, PostgreSQL, StarRocks et le matcher en mémoire. Voir [Transformateurs](/fr/syntax/transformers/#conversions-de-type).
+- **Type de valeur d'une colonne map et diagnostic du validateur `number_for_text_value`** (Python, JavaScript, Go), de sévérité `error`. L'hôte peut définir le type des valeurs d'une colonne `map` : `ValueType` en Go, `value_type` en Python, `valueType` en JavaScript. Lorsqu'il vaut `string`, `diagnose` donne le diagnostic pour un nombre comparé à une valeur de la map, et le message nomme la conversion : `the values of 'attributes' are text; write attributes.status|int to compare as a number`. Lorsqu'il n'est pas défini, rien ne change.
+- **Diagnostic du validateur `invalid_regex`** (Python, JavaScript, Go), de sévérité `error`, pour un motif de `~` ou de `!~` qui ne se compile pas comme une expression régulière RE2. Go effectue la vérification, sauf si l'hôte définit `SkipRegexCheck`. Python l'effectue lorsque l'extra `[re2]` est installé, sauf si l'hôte passe `check_regex=False`. JavaScript l'effectue lorsque l'hôte donne une option `regexEngine` à `diagnose`.
+- **Une option de `diagnose` qui fait de `invalid_datetime_literal` une erreur** : `StrictDatetimeLiterals` en Go, `strict_datetime_literals` en Python, `strictDatetimeLiterals` en JavaScript. La valeur par défaut est un avertissement, comme auparavant.
+- **Sérialiseur de colonnes** (Python, JavaScript, Go) : `serialize(columns)` en Python et en JavaScript, `columns.Serialize(cols)` en Go. C'est l'inverse du parseur de liste de colonnes, pour un programme qui construit ou modifie une expression de colonnes. Un segment de nom reçoit des guillemets lorsqu'il en a besoin, et un argument de type chaîne est mis entre guillemets.
+- **Référence pour les agents IA** : les exemples suivent le registre de transformateurs de l'hôte, de sorte que le texte ne montre pas un transformateur que l'hôte n'a pas. L'hôte peut donner un second registre pour la section sur les colonnes.
+- **Éditeur** : un transformateur peut être un second nom pour un autre (`aliasOf` en JavaScript). L'éditeur ne suggère un second nom que lorsque le texte saisi ne correspond qu'à ce nom.
+
+Corrections de bugs :
+
+- **Les générateurs refusaient une liste `in` sur une clé avec un transformateur** (Python, JavaScript, Go) lorsque le type des valeurs n'était pas le type de la colonne : `message|len in [1, 2]` était une erreur. La liste n'est désormais vérifiée par rapport à la colonne que pour une clé sans transformateur.
+
+Changements de comportement :
+
+- **`diagnose` vérifie désormais un littéral de chaîne par rapport au type de sortie d'une chaîne de transformateurs.** `message|len = 'abc'` donne `invalid_number_literal` ; auparavant, une clé avec un transformateur n'était pas vérifiée.
+- **`diagnose` peut donner `invalid_regex` pour une requête qui ne donnait aucun diagnostic auparavant**, par défaut en Go, et en Python lorsque `re2` est installé. Un hôte qui s'arrête sur un diagnostic de sévérité `error` arrête désormais une telle requête avant la base de données.
+- **L'éditeur affiche `int` et `float` pour chaque clé**, car ils acceptent une entrée de n'importe quel type.
+
 ## 2026.12.18
 Version : **2.2.0**
 

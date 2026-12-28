@@ -2,6 +2,31 @@
 title: 更新日志
 ---
 
+## 2026.12.28
+版本：**2.3.0**
+
+针对文本值的类型转换，用于列表达式的序列化器，以及校验器中更多的检查。其中两项变更可能使现有查询得到新的诊断。参见下文的行为变更。
+
+新功能：
+
+- **类型转换 `int` 和 `float`**（Python、JavaScript、Go），别名为 `toint` 和 `tofloat`。像 `Map(String, String)` 这样的 map 列保存的是文本，因此 `log_attributes.status >= 500` 是把文本与数字进行比较。现在 `log_attributes.status|int >= 500` 比较的是数字。不是数字的值会得到 null，不会使查询中止。`int` 不做舍入：`500.5` 得到 null。`nan` 和 `inf` 得到 null。比较不会匹配 null，`!=` 和 `not in` 也是如此，而 `status|int = null` 会匹配缺失的值或不是数字的值。这些规则在 ClickHouse、PostgreSQL、StarRocks 和内存匹配器中都相同。参见[转换器](/zh/syntax/transformers/#类型转换)。
+- **map 列的值类型和校验器诊断 `number_for_text_value`**（Python、JavaScript、Go），严重级别为 `error`。宿主可以设置 `map` 列的值的类型：Go 中为 `ValueType`，Python 中为 `value_type`，JavaScript 中为 `valueType`。当它为 `string` 时，`diagnose` 会对与该 map 的值比较的数字给出该诊断，并且消息会指出该用哪个转换：`the values of 'attributes' are text; write attributes.status|int to compare as a number`。未设置时，没有任何变化。
+- **校验器诊断 `invalid_regex`**（Python、JavaScript、Go），严重级别为 `error`，针对无法编译为 RE2 正则表达式的 `~` 或 `!~` 模式。Go 会做这项检查，除非宿主设置了 `SkipRegexCheck`。Python 在安装了 `[re2]` extra 时做这项检查，除非宿主传入 `check_regex=False`。JavaScript 在宿主向 `diagnose` 提供 `regexEngine` 选项时做这项检查。
+- **`diagnose` 的一个选项，可使 `invalid_datetime_literal` 成为错误**：Go 中为 `StrictDatetimeLiterals`，Python 中为 `strict_datetime_literals`，JavaScript 中为 `strictDatetimeLiterals`。默认仍是警告，和以前一样。
+- **列序列化器**（Python、JavaScript、Go）：Python 和 JavaScript 中为 `serialize(columns)`，Go 中为 `columns.Serialize(cols)`。它是列解析器的逆操作，供构建或修改列表达式的程序使用。名称段在需要时会加上引号，字符串参数会放在引号中。
+- **面向 AI 智能体的参考文档**：示例遵循宿主的转换器注册表，因此文本不会展示宿主没有的转换器。宿主可以为列部分提供第二个注册表。
+- **编辑器**：一个转换器可以是另一个转换器的别名（JavaScript 中为 `aliasOf`）。只有当已输入的文本仅与该别名相符时，编辑器才会建议该别名。
+
+Bug 修复：
+
+- **生成器拒绝带有转换器的键上的 `in` 列表**（Python、JavaScript、Go），当值的类型不是列的类型时：`message|len in [1, 2]` 会报错。现在只有对不带转换器的键，才会按列检查该列表。
+
+行为变更：
+
+- **`diagnose` 现在会按转换器链的输出类型检查字符串字面量。** `message|len = 'abc'` 给出 `invalid_number_literal`；此前带有转换器的键不做检查。
+- **`diagnose` 可能对此前没有任何诊断的查询给出 `invalid_regex`**，在 Go 中默认如此，在 Python 中则是在安装了 `re2` 时。遇到严重级别为 `error` 的诊断就停止的宿主，现在会先于数据库拦下这样的查询。
+- **编辑器会为每个键显示 `int` 和 `float`**，因为它们接受任何类型的输入。
+
 ## 2026.12.18
 版本：**2.2.0**
 

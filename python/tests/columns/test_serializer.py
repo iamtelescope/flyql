@@ -57,6 +57,8 @@ def test_serialize_from_shared_data(test_case):
 
 
 def _parser_inputs():
+    # A list: pytest does not accept a generator in parametrize.
+    params = []
     for filename in PARSER_FILES:
         suite = _load(DATA_DIR / "parser" / filename)
         default = suite.get("default_capabilities")
@@ -64,9 +66,12 @@ def _parser_inputs():
             capabilities = case.get("capabilities")
             if capabilities is None:
                 capabilities = default
-            yield pytest.param(
-                case["input"], capabilities, id=f"{filename}:{case['name']}"
+            params.append(
+                pytest.param(
+                    case["input"], capabilities, id=f"{filename}:{case['name']}"
+                )
             )
+    return params
 
 
 @pytest.mark.parametrize("text,capabilities", _parser_inputs())

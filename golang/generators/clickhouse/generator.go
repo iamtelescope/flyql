@@ -417,7 +417,7 @@ func inExpressionToSQLWhere(expr *flyql.Expression, columns map[string]*Column) 
 		}
 		return false
 	}()
-	if column.FlyQLType() != "" && !expr.Key.IsSegmented() && !isHeterogeneous {
+	if column.FlyQLType() != "" && !expr.Key.IsSegmented() && !isHeterogeneous && len(expr.Key.Transformers) == 0 {
 		if err := ValidateInListTypes(expr.Values, column.FlyQLType()); err != nil {
 			return "", err
 		}
@@ -488,7 +488,7 @@ func inExpressionToSQLWhere(expr *flyql.Expression, columns map[string]*Column) 
 			if len(expr.Key.Transformers) > 0 {
 				registry := transformers.DefaultRegistry()
 				leafExpr, err := applyTransformerSQL(
-					fmt.Sprintf("JSONExtractString(%s, %s)", colIdent, jsonPathStr),
+					jsonStringLeaf(colIdent, jsonPathStr, expr.Key.Transformers, registry),
 					expr.Key.Transformers, "clickhouse", registry)
 				if err != nil {
 					return "", err
@@ -659,7 +659,7 @@ func hasExpressionToSQLWhere(expr *flyql.Expression, columns map[string]*Column)
 			}
 			jsonPathStr := strings.Join(jsonPathParts, ", ")
 			colIdent := getIdentifier(column)
-			leafExpr := fmt.Sprintf("JSONExtractString(%s, %s)", colIdent, jsonPathStr)
+			leafExpr := jsonStringLeaf(colIdent, jsonPathStr, expr.Key.Transformers, nil)
 			if len(expr.Key.Transformers) > 0 {
 				registry := transformers.DefaultRegistry()
 				leafExpr, err = applyTransformerSQL(leafExpr, expr.Key.Transformers, "clickhouse", registry)
@@ -789,7 +789,7 @@ func truthyExpressionToSQLWhere(expr *flyql.Expression, columns map[string]*Colu
 				jsonPathParts[i] = escaped
 			}
 			jsonPathStr := strings.Join(jsonPathParts, ", ")
-			leafExpr := fmt.Sprintf("JSONExtractString(%s, %s)", getIdentifier(column), jsonPathStr)
+			leafExpr := jsonStringLeaf(getIdentifier(column), jsonPathStr, expr.Key.Transformers, nil)
 			if len(expr.Key.Transformers) > 0 {
 				registry := transformers.DefaultRegistry()
 				var err error
@@ -812,7 +812,7 @@ func truthyExpressionToSQLWhere(expr *flyql.Expression, columns map[string]*Colu
 				pathParts[i] = fmt.Sprintf("`%s`", part)
 			}
 			jsonPathStr := strings.Join(pathParts, ".")
-			leafExpr := fmt.Sprintf("%s.%s", getIdentifier(column), jsonPathStr)
+			leafExpr := jsonTypeLeaf(fmt.Sprintf("%s.%s", getIdentifier(column), jsonPathStr), expr.Key.Transformers)
 			if len(expr.Key.Transformers) > 0 {
 				registry := transformers.DefaultRegistry()
 				var err error
@@ -922,7 +922,7 @@ func falsyExpressionToSQLWhere(expr *flyql.Expression, columns map[string]*Colum
 				jsonPathParts[i] = escaped
 			}
 			jsonPathStr := strings.Join(jsonPathParts, ", ")
-			leafExpr := fmt.Sprintf("JSONExtractString(%s, %s)", getIdentifier(column), jsonPathStr)
+			leafExpr := jsonStringLeaf(getIdentifier(column), jsonPathStr, expr.Key.Transformers, nil)
 			if len(expr.Key.Transformers) > 0 {
 				registry := transformers.DefaultRegistry()
 				var err error
@@ -932,7 +932,7 @@ func falsyExpressionToSQLWhere(expr *flyql.Expression, columns map[string]*Colum
 				}
 			}
 			return fmt.Sprintf("(NOT JSONHas(%s, %s) OR %s)",
-				getIdentifier(column), jsonPathStr, common.FalsyValueSQL(leafExpr, common.TransformerOutputType(expr.Key.Transformers, nil))), nil
+				getIdentifier(column), jsonPathStr, common.FalsyChainValueSQL(leafExpr, expr.Key.Transformers, nil)), nil
 		} else if column.FlyQLType() == flyqltype.JSON {
 			jsonPath := expr.Key.Segments[1:]
 			for _, part := range jsonPath {
@@ -945,7 +945,7 @@ func falsyExpressionToSQLWhere(expr *flyql.Expression, columns map[string]*Colum
 				pathParts[i] = fmt.Sprintf("`%s`", part)
 			}
 			jsonPathStr := strings.Join(pathParts, ".")
-			leafExpr := fmt.Sprintf("%s.%s", getIdentifier(column), jsonPathStr)
+			leafExpr := jsonTypeLeaf(fmt.Sprintf("%s.%s", getIdentifier(column), jsonPathStr), expr.Key.Transformers)
 			if len(expr.Key.Transformers) > 0 {
 				registry := transformers.DefaultRegistry()
 				var err error
@@ -971,7 +971,7 @@ func falsyExpressionToSQLWhere(expr *flyql.Expression, columns map[string]*Colum
 				}
 			}
 			return fmt.Sprintf("(NOT mapContains(%s, %s) OR %s)",
-				getIdentifier(column), escapedMapKey, common.FalsyValueSQL(leafExpr, common.TransformerOutputType(expr.Key.Transformers, nil))), nil
+				getIdentifier(column), escapedMapKey, common.FalsyChainValueSQL(leafExpr, expr.Key.Transformers, nil)), nil
 		} else if column.FlyQLType() == flyqltype.Array {
 			arrayIndexStr := strings.Join(expr.Key.Segments[1:], ".")
 			arrayIndex, err := common.ParseArrayIndex(arrayIndexStr)
@@ -988,7 +988,7 @@ func falsyExpressionToSQLWhere(expr *flyql.Expression, columns map[string]*Colum
 				}
 			}
 			return fmt.Sprintf("(length(%s) < %d OR %s)",
-				getIdentifier(column), sqlIndex, common.FalsyValueSQL(leafExpr, common.TransformerOutputType(expr.Key.Transformers, nil))), nil
+				getIdentifier(column), sqlIndex, common.FalsyChainValueSQL(leafExpr, expr.Key.Transformers, nil)), nil
 		} else {
 			return "", fmt.Errorf("path search for unsupported column type")
 		}
@@ -1050,6 +1050,30 @@ func applyTransformerSQL(columnRef string, keyTransformers []flyql.Transformer, 
 		result = transformer.SQL(dialect, result, t.Arguments)
 	}
 	return result, nil
+}
+
+// jsonStringLeaf returns the SQL that reads a value from a JSON text column.
+// JSONExtractString gives ” for a JSON number. When the first transformer
+// accepts any input (a cast), the leaf also reads the raw text of a value
+// that is not a string, so that a JSON number can be cast.
+func jsonStringLeaf(colIdent, jsonPathStr string, keyTransformers []flyql.Transformer, registry *transformers.TransformerRegistry) string {
+	text := fmt.Sprintf("JSONExtractString(%s, %s)", colIdent, jsonPathStr)
+	if common.TransformerInputType(keyTransformers, registry) != flyqltype.Any {
+		return text
+	}
+	return fmt.Sprintf("if(JSONType(%s, %s) = 'String', %s, JSONExtractRaw(%s, %s))",
+		colIdent, jsonPathStr, text, colIdent, jsonPathStr)
+}
+
+// jsonTypeLeaf returns the SQL that reads a path of a JSON column for a
+// transformer chain. A cast of the dynamic value of the path would also
+// convert a boolean, so when the first transformer accepts any input (a
+// cast), the leaf is the text of the value.
+func jsonTypeLeaf(pathAccess string, keyTransformers []flyql.Transformer) string {
+	if common.TransformerInputType(keyTransformers, nil) != flyqltype.Any {
+		return pathAccess
+	}
+	return fmt.Sprintf("toString(%s)", pathAccess)
 }
 
 func validateTransformerChain(keyTransformers []flyql.Transformer, registry *transformers.TransformerRegistry) error {
@@ -1130,7 +1154,7 @@ func likeExpressionToSQLWhere(expr *flyql.Expression, columns map[string]*Column
 			var text string
 			if hasTransformers {
 				leafExpr, err := applyTransformerSQL(
-					fmt.Sprintf("JSONExtractString(%s, %s)", colID, jsonPathStr),
+					jsonStringLeaf(colID, jsonPathStr, expr.Key.Transformers, registry),
 					expr.Key.Transformers, "clickhouse", registry)
 				if err != nil {
 					return "", err
@@ -1158,7 +1182,7 @@ func likeExpressionToSQLWhere(expr *flyql.Expression, columns map[string]*Column
 				pathParts[i] = fmt.Sprintf("`%s`", part)
 			}
 			jsonPathStr := strings.Join(pathParts, ".")
-			leafExpr := fmt.Sprintf("%s.%s", colID, jsonPathStr)
+			leafExpr := jsonTypeLeaf(fmt.Sprintf("%s.%s", colID, jsonPathStr), expr.Key.Transformers)
 			if hasTransformers {
 				var err error
 				leafExpr, err = applyTransformerSQL(leafExpr, expr.Key.Transformers, "clickhouse", registry)
@@ -1287,9 +1311,20 @@ func expressionToSQLSegmented(expr *flyql.Expression, columns map[string]*Column
 		if isNullComparison(expr) {
 			// JSONExtractString gives '' for a missing key and for a JSON
 			// null, so the test uses the presence and the type of the
-			// value. The transformers are only validated.
-			if _, err := applyTransformerSQL(colIdent, expr.Key.Transformers, "clickhouse", transformers.DefaultRegistry()); err != nil {
-				return "", err
+			// value. A transformer can also give null (a cast of a value that
+			// is not a number), so its result is tested too.
+			if len(expr.Key.Transformers) > 0 {
+				registry := transformers.DefaultRegistry()
+				leafExpr, err := applyTransformerSQL(
+					jsonStringLeaf(colIdent, jsonPathStr, expr.Key.Transformers, registry),
+					expr.Key.Transformers, "clickhouse", registry)
+				if err != nil {
+					return "", err
+				}
+				if expr.Operator == flyql.OpEquals {
+					return fmt.Sprintf("(NOT JSONHas(%s, %s) OR JSONType(%s, %s) = 'Null' OR %s IS NULL)", colIdent, jsonPathStr, colIdent, jsonPathStr, leafExpr), nil
+				}
+				return fmt.Sprintf("(JSONHas(%s, %s) AND JSONType(%s, %s) != 'Null' AND %s IS NOT NULL)", colIdent, jsonPathStr, colIdent, jsonPathStr, leafExpr), nil
 			}
 			if expr.Operator == flyql.OpEquals {
 				return fmt.Sprintf("(NOT JSONHas(%s, %s) OR JSONType(%s, %s) = 'Null')", colIdent, jsonPathStr, colIdent, jsonPathStr), nil
@@ -1308,6 +1343,7 @@ func expressionToSQLSegmented(expr *flyql.Expression, columns map[string]*Column
 			leafExpr := fmt.Sprintf("JSONExtractString(%s, %s)", colIdent, jsonPathStr)
 			if len(expr.Key.Transformers) > 0 {
 				registry := transformers.DefaultRegistry()
+				leafExpr = jsonStringLeaf(colIdent, jsonPathStr, expr.Key.Transformers, registry)
 				transformed, err := applyTransformerSQL(leafExpr, expr.Key.Transformers, "clickhouse", registry)
 				if err != nil {
 					return "", err
@@ -1323,7 +1359,7 @@ func expressionToSQLSegmented(expr *flyql.Expression, columns map[string]*Column
 			if len(expr.Key.Transformers) > 0 {
 				registry := transformers.DefaultRegistry()
 				leafExpr, err := applyTransformerSQL(
-					fmt.Sprintf("JSONExtractString(%s, %s)", colIdent, jsonPathStr),
+					jsonStringLeaf(colIdent, jsonPathStr, expr.Key.Transformers, registry),
 					expr.Key.Transformers, "clickhouse", registry)
 				if err != nil {
 					return "", err
@@ -1383,7 +1419,7 @@ func expressionToSQLSegmented(expr *flyql.Expression, columns map[string]*Column
 				return "", err
 			}
 		}
-		leafExpr := fmt.Sprintf("%s.%s", getIdentifier(column), jsonPathStr)
+		leafExpr := jsonTypeLeaf(fmt.Sprintf("%s.%s", getIdentifier(column), jsonPathStr), expr.Key.Transformers)
 		if len(expr.Key.Transformers) > 0 {
 			registry := transformers.DefaultRegistry()
 			var err error

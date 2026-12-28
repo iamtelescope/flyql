@@ -71,12 +71,17 @@ func (r *TransformerRegistry) Names() []string {
 }
 
 // DefaultRegistry returns a new TransformerRegistry pre-loaded with the
-// built-in transformers (upper, lower, len, split).
+// built-in transformers (upper, lower, len, split, int, float, and toint and
+// tofloat, which are int and float with a second name).
 func DefaultRegistry() *TransformerRegistry {
 	r := NewRegistry()
 	_ = r.Register(Upper{})
 	_ = r.Register(Lower{})
 	_ = r.Register(Len{})
 	_ = r.Register(Split{})
+	_ = r.Register(Int{})
+	_ = r.Register(ToInt{})
+	_ = r.Register(Float{})
+	_ = r.Register(ToFloat{})
 	return r
 }

@@ -44,6 +44,10 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 | <FlyqlToken type="transformer">lower</FlyqlToken> | string | string | लोअरकेस में बदलें |
 | <FlyqlToken type="transformer">len</FlyqlToken> | string | int | स्ट्रिंग की लंबाई प्राप्त करें |
 | <FlyqlToken type="transformer">split</FlyqlToken> | string | array | डिलिमिटर से विभाजित करें: `split(".")` |
+| <FlyqlToken type="transformer">int</FlyqlToken> | any | int | 64-बिट पूर्णांक में कास्ट करें; यदि मान पूर्णांक नहीं है तो null |
+| <FlyqlToken type="transformer">toint</FlyqlToken> | any | int | `int` के समान |
+| <FlyqlToken type="transformer">float</FlyqlToken> | any | float | 64-बिट फ़्लोट में कास्ट करें; यदि मान परिमित संख्या नहीं है तो null |
+| <FlyqlToken type="transformer">tofloat</FlyqlToken> | any | float | `float` के समान |
 
 ## डायलेक्ट अनुसार SQL आउटपुट
 
@@ -73,6 +77,44 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 | PostgreSQL | `'hello' = ANY(STRING_TO_ARRAY(message, ' '))` |
 | StarRocks | `` array_contains(SPLIT(`message`, ' '), 'hello') `` |
 
+## प्रकार कास्ट
+
+`Map(String, String)` जैसे map कॉलम में टेक्स्ट होता है। जब आप टेक्स्ट की तुलना किसी संख्या से करते हैं, तो डेटाबेस टेक्स्ट क्रम में तुलना करता है या त्रुटि देता है। कास्ट मान से एक संख्या बनाता है:
+
+<FlyqlCode code={`log_attributes.status|int >= 500`} />
+
+<FlyqlToken type="transformer">int</FlyqlToken> और <FlyqlToken type="transformer">float</FlyqlToken> किसी भी प्रकार का इनपुट स्वीकार करते हैं। <FlyqlToken type="transformer">toint</FlyqlToken> और <FlyqlToken type="transformer">tofloat</FlyqlToken> इन्हीं कास्ट के दूसरे नाम हैं। एडिटर दूसरा नाम केवल तभी सुझाता है जब टाइप किया गया टेक्स्ट केवल उसी नाम से मेल खाता हो, उदाहरण के लिए `|to`। JavaScript में कस्टम ट्रांसफ़ॉर्मर भी दूसरा नाम हो सकता है: उसकी `aliasOf` प्रॉपर्टी पहला नाम बताती है।
+
+नियम SQL में और इन-मेमोरी मैचर में समान हैं:
+
+- जो मान संख्या नहीं है, वह null देता है। एक खराब रिकॉर्ड क्वेरी को नहीं रोकता।
+- <FlyqlToken type="transformer">int</FlyqlToken> राउंड नहीं करता। `500.5` null देता है। भिन्नात्मक भाग वाली संख्या के लिए <FlyqlToken type="transformer">float</FlyqlToken> का उपयोग करें।
+- अनुपस्थित कुंजी null देती है।
+- तुलना null को नहीं ढूँढती। यह <FlyqlToken type="operator">!=</FlyqlToken> और <FlyqlToken type="operator">not in</FlyqlToken> के लिए भी सही है: <FlyqlCode code={`status|int != 500`} inline /> ऐसा रिकॉर्ड नहीं लौटाता जिसमें मान संख्या नहीं है।
+- <FlyqlCode code={`status|int = null`} inline /> वे रिकॉर्ड ढूँढता है जिनमें मान अनुपस्थित है या संख्या नहीं है।
+
+| मान | `int` | `float` |
+|-------|-------|---------|
+| `500`, `-5`, `+5` | 500, -5, 5 | 500, -5, 5 |
+| `007` | 7 | 7 |
+| `500.5` | null | 500.5 |
+| `1e3` | null | 1000 |
+| `.5`, `5.` | null | 0.5, 5 |
+| `abc`, खाली टेक्स्ट, स्पेस के साथ ` 500 `, `0x10`, `true` | null | null |
+| `nan`, `inf` | null | null |
+| `9223372036854775808` (Int64 से अधिक) | null | 9223372036854775808, सटीक नहीं |
+| बूलियन मान | null | null |
+
+**map के मान का कास्ट:** <FlyqlCode code={`metadata.status|int >= 500`} inline />
+
+| डायलेक्ट | उत्पन्न SQL |
+|---------|---------------|
+| ClickHouse | `greaterOrEquals(accurateCastOrNull(metadata['status'], 'Int64'), 500)` |
+| PostgreSQL | एक `CASE` एक्सप्रेशन: यह टेक्स्ट को रेगुलर एक्सप्रेशन और Int64 रेंज से जाँचता है, फिर `bigint` में कास्ट करता है |
+| StarRocks | एक `CASE` एक्सप्रेशन: यह टेक्स्ट को `regexp` से जाँचता है, फिर `BIGINT` में कास्ट करता है |
+
+वैलिडेटर लिटरल को चेन के आउटपुट के विरुद्ध जाँचता है: <FlyqlCode code={`status|int = 'abc'`} inline /> `invalid_number_literal` देता है। जब होस्ट किसी map कॉलम का मान प्रकार `string` सेट करता है, तो उस map के मान के विरुद्ध बिना कास्ट वाली संख्या `number_for_text_value` देती है, और संदेश कास्ट का नाम बताता है। देखें [त्रुटियाँ](/hi/advanced/errors/#map-कॉलम-का-मान-प्रकार)।
+
 ## प्रकार त्रुटियाँ
 
 यदि चेन में असंगत प्रकार हैं, तो एडिटर त्रुटि दिखाता है:
@@ -97,6 +139,8 @@ null या अनुपस्थित मान का ट्रांसफ�
 <FlyqlCode code={`host|lower != "localhost"`} />
 <FlyqlCode code={`path|len > 0`} />
 <FlyqlCode code={`tags|split(",") has "urgent"`} />
+<FlyqlCode code={`log_attributes.status|int >= 500`} />
+<FlyqlCode code={`log_attributes.duration|float > 1.5`} />
 
 ## ट्रांसफ़ॉर्मर बनाम रेंडरर
 
@@ -112,7 +156,7 @@ null या अनुपस्थित मान का ट्रांसफ�
 | सिंटैक्स में स्थिति       | एलियास से पहले       | एलियास के **बाद**    |
 | उत्पन्न SQL को प्रभावित करता है | हाँ            | **नहीं**             |
 | मैचर आउटपुट को प्रभावित करता है | हाँ            | **नहीं**             |
-| डिफ़ॉल्ट रजिस्ट्री        | 4 अंतर्निहित         | खाली                 |
+| डिफ़ॉल्ट रजिस्ट्री        | 8 अंतर्निहित         | खाली                 |
 
 पोस्ट-एलियास पाइप सिंटैक्स के लिए [रेंडरर](/hi/syntax/renderers/) और
 पंजीकरण API के लिए [कस्टम रेंडरर](/hi/advanced/custom-renderers/) देखें।

@@ -8,8 +8,9 @@ import { parse as parseColumns } from '../../columns/index.js'
 import { validateOperation, validateInListTypes } from './helpers.js'
 import {
     applyTransformerSQL,
+    falsyChainValueSQL,
     falsySQL,
-    falsyValueSQL,
+    getTransformerInputType,
     getTransformerOutputType,
     truthySQL,
     truthyValueSQL,
@@ -313,6 +314,20 @@ function nullTestSQL(expr, leafExpr) {
     return expr.operator === Operator.EQUALS ? `${leafExpr} IS NULL` : `${leafExpr} IS NOT NULL`
 }
 
+// Returns the null test for a JSON path of a key that can have transformers.
+// A chain that starts with a transformer that accepts any input (a cast)
+// gives null for a missing path, for a JSON null and for a value that does
+// not fit, so the test is on the result of the chain. Other transformers are
+// only validated.
+function jsonNullComparisonSQL(expr, columnExp) {
+    if (getTransformerInputType(expr.key.transformers) === Type.Any) {
+        const leafExpr = applyTransformerSQL(`cast(${columnExp} as string)`, expr.key.transformers, 'starrocks')
+        return nullTestSQL(expr, leafExpr)
+    }
+    applyTransformerSQL(columnExp, expr.key.transformers, 'starrocks')
+    return jsonNullTestSQL(expr, columnExp)
+}
+
 // Returns the null test for a JSON path. A missing path is an SQL NULL, but
 // a JSON null is a JSON value, so the test compares with the two.
 function jsonNullTestSQL(expr, leafExpr) {
@@ -344,9 +359,7 @@ function expressionToSQLSegmented(expr, columns) {
         const value = rhsRef !== null ? rhsRef : escapeParam(expr.value)
         let columnExp = `${colId}->${jsonPathStr}`
         if (isNullComparison(expr)) {
-            // The transformers are only validated.
-            applyTransformerSQL(colId, expr.key.transformers, 'starrocks')
-            return jsonNullTestSQL(expr, columnExp)
+            return jsonNullComparisonSQL(expr, columnExp)
         }
         if (isRegexOp || hasTransformers) {
             columnExp = `cast(${columnExp} as string)`
@@ -398,9 +411,7 @@ function expressionToSQLSegmented(expr, columns) {
         const value = rhsRef !== null ? rhsRef : escapeParam(expr.value)
         let columnExp = `parse_json(${colId})->${jsonPathStr}`
         if (isNullComparison(expr)) {
-            // The transformers are only validated.
-            applyTransformerSQL(colId, expr.key.transformers, 'starrocks')
-            return jsonNullTestSQL(expr, columnExp)
+            return jsonNullComparisonSQL(expr, columnExp)
         }
         if (isRegexOp || hasTransformers) {
             columnExp = `cast(${columnExp} as string)`
@@ -447,7 +458,10 @@ function inExpressionToSQL(expr, columns) {
     }
 
     const isHeterogeneous = expr.valuesTypes && new Set(expr.valuesTypes).size > 1
-    if (column.flyqlType() && !expr.key.isSegmented && !isHeterogeneous) {
+    // The chain sets the type of the value, so the type of the column does
+    // not apply to the list.
+    const hasKeyTransformers = expr.key.transformers && expr.key.transformers.length > 0
+    if (column.flyqlType() && !expr.key.isSegmented && !isHeterogeneous && !hasKeyTransformers) {
         validateInListTypes(expr.values, column.flyqlType())
     }
 
@@ -634,7 +648,7 @@ function falsyExpressionToSQL(sourceExpr, columns) {
             if (hasTransformers) {
                 leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'starrocks')
             }
-            return `(element_at(${colId}, ${mapKey}) IS NULL OR ${falsyValueSQL(leafExpr, getTransformerOutputType(expr.key.transformers))})`
+            return `(element_at(${colId}, ${mapKey}) IS NULL OR ${falsyChainValueSQL(leafExpr, expr.key.transformers)})`
         } else if (column.flyqlType() === Type.Array) {
             const arrayIndex = parseArrayIndex(expr.key.segments.slice(1).join('.'))
             if (isNaN(arrayIndex)) throw new Error(`invalid array index`)
@@ -643,7 +657,7 @@ function falsyExpressionToSQL(sourceExpr, columns) {
             if (hasTransformers) {
                 leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'starrocks')
             }
-            return `(array_length(${colId}) < ${sqlIndex} OR ${falsyValueSQL(leafExpr, getTransformerOutputType(expr.key.transformers))})`
+            return `(array_length(${colId}) < ${sqlIndex} OR ${falsyChainValueSQL(leafExpr, expr.key.transformers)})`
         } else if (column.flyqlType() === Type.Struct) {
             const structColumn = quoteStructPath(expr.key.segments.slice(1))
             let leafExpr = `${colId}.${structColumn}`
@@ -657,7 +671,7 @@ function falsyExpressionToSQL(sourceExpr, columns) {
             let leafExpr = `parse_json(${colId})->${jsonPathStr}`
             if (hasTransformers) {
                 leafExpr = applyTransformerSQL(`cast(${leafExpr} as string)`, expr.key.transformers, 'starrocks')
-                return `(${colId} IS NULL OR NOT json_exists(parse_json(${colId}), ${jsonPathStr}) OR ${falsyValueSQL(leafExpr, getTransformerOutputType(expr.key.transformers))})`
+                return `(${colId} IS NULL OR NOT json_exists(parse_json(${colId}), ${jsonPathStr}) OR ${falsyChainValueSQL(leafExpr, expr.key.transformers)})`
             }
             return `(${colId} IS NULL OR NOT json_exists(parse_json(${colId}), ${jsonPathStr}) OR ${leafExpr} = '')`
         } else {

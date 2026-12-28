@@ -81,7 +81,7 @@ Wenn `renderers` auf `false` steht (der Standard), löst ein `|` nach dem Alias 
 ## Leere Standard-Registry
 
 Anders als [`TransformerRegistry.default_registry()`](/de/advanced/custom-transformers/),
-die vier eingebaute Transformers mitliefert (`upper`, `lower`, `len`, `split`),
+die acht eingebaute Transformers mitliefert (`upper`, `lower`, `len`, `split`, `int`, `toint`, `float`, `tofloat`),
 ist `RendererRegistry.default_registry()` **absichtlich leer**. Der flyql-Core
 macht keine Annahmen über deine Rendering-Technologie (HTML, Markdown,
 React, Vue usw.). Du musst [eigene Renderers registrieren](/de/advanced/custom-renderers/),
@@ -98,7 +98,7 @@ eine `unknown_renderer`-Diagnose.
 | Position in der Syntax    | vor dem Alias        | **nach** dem Alias   |
 | Beeinflusst generiertes SQL | ja                | **nein**             |
 | Beeinflusst Matcher-Ausgabe | ja                | **nein**             |
-| Standard-Registry         | 4 eingebaute         | leer                 |
+| Standard-Registry         | 8 eingebaute         | leer                 |
 | Eingabe-/Ausgabe-Typsystem | ja (Kettentypisierung) | nein              |
 | Interpretation            | flyql führt aus      | deine App führt aus  |
 

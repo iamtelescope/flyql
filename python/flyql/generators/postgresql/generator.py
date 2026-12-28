@@ -41,7 +41,7 @@ from flyql.generators.postgresql.helpers import (
 from flyql.generators.transformer_helpers import (
     apply_transformer_sql,
     falsy_sql,
-    falsy_value_sql,
+    falsy_chain_value_sql,
     get_transformer_input_type,
     get_transformer_output_type,
     truthy_sql,
@@ -611,6 +611,7 @@ def in_expression_to_sql_where(
         column.flyql_type is not None
         and not expression.key.is_segmented
         and not is_heterogeneous
+        and not expression.key.transformers
     ):
         validate_in_list_types(expression.values, column.flyql_type)
 
@@ -825,7 +826,7 @@ def _falsy_expression_to_sql_where(
                 )
             return (
                 f"(NOT ({identifier} ? {escaped_map_key}) OR "
-                f"{falsy_value_sql(leaf_expr, out_type)})"
+                f"{falsy_chain_value_sql(leaf_expr, expression.key.transformers)})"
             )
         elif column.flyql_type == Type.Array:
             array_index_str = ".".join(expression.key.segments[1:])
@@ -843,7 +844,7 @@ def _falsy_expression_to_sql_where(
                 )
             return (
                 f"(array_length({identifier}, 1) < {pg_index} OR "
-                f"{falsy_value_sql(leaf_expr, out_type)})"
+                f"{falsy_chain_value_sql(leaf_expr, expression.key.transformers)})"
             )
         else:
             raise FlyqlError("path search for unsupported column type")

@@ -155,6 +155,48 @@ for _, d := range flyql.Diagnose(ast.Root, schema, nil) {
 
 필드 이름이 비대칭이라는 점에 유의하세요. Go는 `Entry`를, Python과 JavaScript는 `error`를 사용합니다. Go 관례상 필드/메서드 이름 `Error`는 오류 타입의 `Error() string` 메서드를 위해 예약되어 있으므로, 레지스트리 참조는 `Entry` 아래에 있습니다.
 
+## diagnose 옵션
+
+`diagnose`에는 값에 대한 두 가지 검사를 위한 옵션이 있습니다.
+
+| 옵션 | Go (`DiagnoseOptions`) | Python (키워드 인수) | JavaScript (네 번째 인수) | 기본값 |
+|---|---|---|---|---|
+| 날짜/시간 리터럴을 오류로 처리 | `StrictDatetimeLiterals: true` | `strict_datetime_literals=True` | `{ strictDatetimeLiterals: true }` | 꺼짐 |
+| Regex 검사 | 켜짐. `SkipRegexCheck: true`로 중지 | `[re2]` extra가 있으면 켜짐. `check_regex=False`로 중지 | 꺼짐. `{ regexEngine }`으로 시작 | 아래 참고 |
+
+```go
+diags := flyql.Diagnose(ast.Root, schema, nil, flyql.DiagnoseOptions{StrictDatetimeLiterals: true})
+```
+
+```python
+diags = diagnose(ast.root, schema, strict_datetime_literals=True)
+```
+
+```javascript
+import { RE2JS } from 're2js'
+
+const diags = diagnose(ast.root, schema, null, { strictDatetimeLiterals: true, regexEngine: RE2JS })
+```
+
+**날짜/시간 리터럴.** ISO-8601 날짜나 시간이 아닌 문자열을 `date` 또는 `datetime` 컬럼과 비교하면 `invalid_datetime_literal`이 나옵니다. 심각도는 기본적으로 `warning`입니다. 이 옵션을 사용하면 `error`가 됩니다. 호스트가 오류 진단이 있을 때 쿼리를 중단한다면 이 옵션을 사용하세요. 그런 쿼리는 올바른 결과를 낼 수 없기 때문입니다.
+
+**Regex 검사.** `~`와 `!~`의 패턴은 RE2 정규 표현식으로 컴파일되어야 합니다. RE2는 매처, ClickHouse, StarRocks의 방언입니다. `'([unclosed'`처럼 컴파일되지 않는 패턴은 심각도가 `error`이고 리터럴의 범위를 가진 `invalid_regex`를 냅니다.
+
+- Go는 표준 `regexp` 패키지로 패턴을 컴파일합니다.
+- Python은 `google-re2`로 컴파일합니다. 선택적 `[re2]` extra가 없으면 검사를 하지 않습니다.
+- JavaScript는 `regexEngine` 옵션의 엔진으로 컴파일합니다. 이 옵션은 [매처 옵션](/ko/syntax/pattern-matching/#javascript-regex-엔진)과 같은 값을 받습니다. 이 옵션이 없으면 검사를 하지 않습니다.
+
+PostgreSQL은 역참조나 전방 탐색처럼 RE2에 없는 구문을 허용합니다. 호스트가 PostgreSQL SQL만 생성하고 그런 패턴을 허용한다면, 검사를 중지하거나(Go, Python) 엔진을 전달하지 마세요(JavaScript).
+
+## map 컬럼의 값 타입
+
+map 컬럼의 타입은 `map`이므로, 검증기는 그 값의 타입을 알지 못합니다. 호스트가 이를 지정할 수 있습니다. Go에서는 `Column`의 `ValueType`, Python에서는 `value_type`, JavaScript에서는 `valueType`, 일반 객체 형식에서는 `value_type` 키입니다. 설정하지 않으면 아무것도 바뀌지 않습니다.
+
+- 값 타입 `string`: `attributes.status >= 500`처럼 map의 값에 숫자 리터럴을 쓰면 심각도가 `error`인 `number_for_text_value`가 나옵니다. 메시지는 캐스트의 이름을 알려 줍니다: `the values of 'attributes' are text; write attributes.status|int to compare as a number`. transformer가 있는 키에는 이 검사가 실행되지 않습니다.
+- 값 타입 `int` 또는 `float`: 숫자가 아닌 문자열 리터럴은 숫자 컬럼에서와 마찬가지로 `invalid_number_literal`을 냅니다.
+
+transformer가 있는 키의 경우 `invalid_number_literal`은 체인의 출력 타입을 사용합니다. `status|int = 'abc'`와 `message|len = 'abc'`는 오류입니다.
+
 ## 동적 메시지 코드
 
 일부 항목에는 `dynamic_message: true`가 있습니다. 이런 항목에서는 런타임 `message`가 레지스트리 템플릿에 담기지 않는 컨텍스트를 끼워 넣습니다. 예:
@@ -229,7 +271,7 @@ if d.Entry.Name != "" {
 |---|---|---|---|
 | `core_parser` | `int` | `ParserError` / `*ParseError`로 드러나는 파서 errno | 예 |
 | `columns_parser` | `int` | columns 파서 errno | 예 |
-| `validator` | `string` | 검증기 진단 코드 (항목 12개) | 예 |
+| `validator` | `string` | 검증기 진단 코드 (항목 17개) | 예 |
 | `matcher` | `string` | 매처 런타임 오류 (Python `re2_missing`, JavaScript `regex_engine_missing`과 `like_work_limit_exceeded`) | 아니요 — 매처는 `FlyqlError`를 발생시킴 |
 
 ## 전체 코드 목록

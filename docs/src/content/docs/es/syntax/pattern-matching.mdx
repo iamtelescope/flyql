@@ -32,6 +32,8 @@ La sintaxis de regex depende del backend de destino:
 
   Los patrones portables deben evitar las retrorreferencias y el lookahead. Un motor RE2 rechaza ambos, en los tres lenguajes. Solo el motor `'native'` de JavaScript los acepta.
 
+El validador puede encontrar un patrón que no compila antes de que la consulta llegue a la base de datos: `diagnose` da el diagnóstico `invalid_regex` para él. Consulta [Opciones de diagnose](/es/advanced/errors/#opciones-de-diagnose).
+
 ### Motor de regex de JavaScript
 
 El `RegExp` integrado de JavaScript hace backtracking. Un patrón corto como `(a+)+$` puede bloquear el bucle de eventos durante muchísimo tiempo, así que `RegExp` no es seguro para un patrón que procede de un usuario. Por este motivo, el matcher de JavaScript no tiene un motor de regex por defecto: lo seleccionas con la opción `regexEngine` de `match()` o de `Evaluator`. Sin ella, <FlyqlToken type="operator">{'~'}</FlyqlToken> y <FlyqlToken type="operator">{'!~'}</FlyqlToken> lanzan un `FlyqlError` (código `regex_engine_missing`). No se recurre a `RegExp` de forma silenciosa. Todos los demás operadores, incluidos `like` e `ilike`, funcionan sin un motor.

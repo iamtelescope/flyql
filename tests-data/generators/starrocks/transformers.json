@@ -278,6 +278,270 @@
       "input": "not (new_json.x|len > 1)",
       "expected_result": "success",
       "expected_sql": "NOT (LENGTH(cast(`new_json`->'\"x\"' as string)) > 1)"
+    },
+    {
+      "name": "cast_int_column_greater_or_equals",
+      "input": "message|int >= 500",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN regexp(CAST(`message` AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(`message` AS VARCHAR) AS BIGINT) END) >= 500"
+    },
+    {
+      "name": "cast_toint_column_equals",
+      "input": "message|toint = 500",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN regexp(CAST(`message` AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(`message` AS VARCHAR) AS BIGINT) END) = 500"
+    },
+    {
+      "name": "cast_int_column_not_equals",
+      "input": "message|int != 500",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN regexp(CAST(`message` AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(`message` AS VARCHAR) AS BIGINT) END) != 500"
+    },
+    {
+      "name": "cast_int_column_in",
+      "input": "message|int in [500, 502]",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN regexp(CAST(`message` AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(`message` AS VARCHAR) AS BIGINT) END) IN (500, 502)"
+    },
+    {
+      "name": "cast_int_column_not_in",
+      "input": "message|int not in [500, 502]",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN regexp(CAST(`message` AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(`message` AS VARCHAR) AS BIGINT) END) NOT IN (500, 502)"
+    },
+    {
+      "name": "cast_int_column_equals_null",
+      "input": "message|int = null",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN regexp(CAST(`message` AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(`message` AS VARCHAR) AS BIGINT) END) IS NULL"
+    },
+    {
+      "name": "cast_int_column_not_equals_null",
+      "input": "message|int != null",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN regexp(CAST(`message` AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(`message` AS VARCHAR) AS BIGINT) END) IS NOT NULL"
+    },
+    {
+      "name": "cast_float_column_greater",
+      "input": "message|float > 12.5",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN regexp(CAST(`message` AS VARCHAR), '^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?$') AND abs(CAST(CAST(`message` AS VARCHAR) AS DOUBLE)) <= 1.7976931348623157E308 THEN CAST(CAST(`message` AS VARCHAR) AS DOUBLE) END) > 12.5"
+    },
+    {
+      "name": "cast_tofloat_column_less",
+      "input": "message|tofloat < 0.5",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN regexp(CAST(`message` AS VARCHAR), '^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?$') AND abs(CAST(CAST(`message` AS VARCHAR) AS DOUBLE)) <= 1.7976931348623157E308 THEN CAST(CAST(`message` AS VARCHAR) AS DOUBLE) END) < 0.5"
+    },
+    {
+      "name": "cast_float_column_equals_null",
+      "input": "message|float = null",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN regexp(CAST(`message` AS VARCHAR), '^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?$') AND abs(CAST(CAST(`message` AS VARCHAR) AS DOUBLE)) <= 1.7976931348623157E308 THEN CAST(CAST(`message` AS VARCHAR) AS DOUBLE) END) IS NULL"
+    },
+    {
+      "name": "cast_int_map_greater_or_equals",
+      "input": "metadata.status|int >= 500",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN regexp(CAST(`metadata`['status'] AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(`metadata`['status'] AS VARCHAR) AS BIGINT) END) >= 500"
+    },
+    {
+      "name": "cast_int_map_equals",
+      "input": "metadata.status|int = 500",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN regexp(CAST(`metadata`['status'] AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(`metadata`['status'] AS VARCHAR) AS BIGINT) END) = 500"
+    },
+    {
+      "name": "cast_int_map_not_equals",
+      "input": "metadata.status|int != 500",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN regexp(CAST(`metadata`['status'] AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(`metadata`['status'] AS VARCHAR) AS BIGINT) END) != 500"
+    },
+    {
+      "name": "cast_int_map_in",
+      "input": "metadata.status|int in [500, 502]",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN regexp(CAST(`metadata`['status'] AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(`metadata`['status'] AS VARCHAR) AS BIGINT) END) IN (500, 502)"
+    },
+    {
+      "name": "cast_int_map_not_in",
+      "input": "metadata.status|int not in [500, 502]",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN regexp(CAST(`metadata`['status'] AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(`metadata`['status'] AS VARCHAR) AS BIGINT) END) NOT IN (500, 502)"
+    },
+    {
+      "name": "cast_int_map_equals_null",
+      "input": "metadata.status|int = null",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN regexp(CAST(`metadata`['status'] AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(`metadata`['status'] AS VARCHAR) AS BIGINT) END) IS NULL"
+    },
+    {
+      "name": "cast_int_map_not_equals_null",
+      "input": "metadata.status|int != null",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN regexp(CAST(`metadata`['status'] AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(`metadata`['status'] AS VARCHAR) AS BIGINT) END) IS NOT NULL"
+    },
+    {
+      "name": "cast_float_map_greater",
+      "input": "metadata.dur|float > 12.5",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN regexp(CAST(`metadata`['dur'] AS VARCHAR), '^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?$') AND abs(CAST(CAST(`metadata`['dur'] AS VARCHAR) AS DOUBLE)) <= 1.7976931348623157E308 THEN CAST(CAST(`metadata`['dur'] AS VARCHAR) AS DOUBLE) END) > 12.5"
+    },
+    {
+      "name": "cast_int_map_truthy",
+      "input": "metadata.status|int",
+      "expected_result": "success",
+      "expected_sql": "(element_at(`metadata`, 'status') IS NOT NULL AND (CASE WHEN regexp(CAST(`metadata`['status'] AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(`metadata`['status'] AS VARCHAR) AS BIGINT) END) != 0)"
+    },
+    {
+      "name": "cast_int_map_falsy",
+      "input": "not metadata.status|int",
+      "expected_result": "success",
+      "expected_sql": "(element_at(`metadata`, 'status') IS NULL OR ((CASE WHEN regexp(CAST(`metadata`['status'] AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(`metadata`['status'] AS VARCHAR) AS BIGINT) END) IS NULL OR (CASE WHEN regexp(CAST(`metadata`['status'] AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(`metadata`['status'] AS VARCHAR) AS BIGINT) END) = 0))"
+    },
+    {
+      "name": "cast_int_array_equals",
+      "input": "tags.0|int = 5",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN regexp(CAST(`tags`[1] AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(`tags`[1] AS VARCHAR) AS BIGINT) END) = 5"
+    },
+    {
+      "name": "cast_int_array_equals_null",
+      "input": "tags.0|int = null",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN regexp(CAST(`tags`[1] AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(`tags`[1] AS VARCHAR) AS BIGINT) END) IS NULL"
+    },
+    {
+      "name": "cast_int_column_truthy",
+      "input": "message|int",
+      "expected_result": "success",
+      "expected_sql": "((CASE WHEN regexp(CAST(`message` AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(`message` AS VARCHAR) AS BIGINT) END) IS NOT NULL AND (CASE WHEN regexp(CAST(`message` AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(`message` AS VARCHAR) AS BIGINT) END) != 0)"
+    },
+    {
+      "name": "cast_int_column_falsy",
+      "input": "not message|int",
+      "expected_result": "success",
+      "expected_sql": "((CASE WHEN regexp(CAST(`message` AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(`message` AS VARCHAR) AS BIGINT) END) IS NULL OR (CASE WHEN regexp(CAST(`message` AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(`message` AS VARCHAR) AS BIGINT) END) = 0)"
+    },
+    {
+      "name": "cast_int_json_greater_or_equals",
+      "input": "new_json.status|int >= 500",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN regexp(CAST(cast(`new_json`->'\"status\"' as string) AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(cast(`new_json`->'\"status\"' as string) AS VARCHAR) AS BIGINT) END) >= 500"
+    },
+    {
+      "name": "cast_int_json_not_equals",
+      "input": "new_json.status|int != 500",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN regexp(CAST(cast(`new_json`->'\"status\"' as string) AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(cast(`new_json`->'\"status\"' as string) AS VARCHAR) AS BIGINT) END) != 500"
+    },
+    {
+      "name": "cast_int_json_in",
+      "input": "new_json.status|int in [500, 502]",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN regexp(CAST(cast(`new_json`->'\"status\"' as string) AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(cast(`new_json`->'\"status\"' as string) AS VARCHAR) AS BIGINT) END) IN (500, 502)"
+    },
+    {
+      "name": "cast_int_json_not_in",
+      "input": "new_json.status|int not in [500, 502]",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN regexp(CAST(cast(`new_json`->'\"status\"' as string) AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(cast(`new_json`->'\"status\"' as string) AS VARCHAR) AS BIGINT) END) NOT IN (500, 502)"
+    },
+    {
+      "name": "cast_int_json_equals_null",
+      "input": "new_json.status|int = null",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN regexp(CAST(cast(`new_json`->'\"status\"' as string) AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(cast(`new_json`->'\"status\"' as string) AS VARCHAR) AS BIGINT) END) IS NULL"
+    },
+    {
+      "name": "cast_int_json_not_equals_null",
+      "input": "new_json.status|int != null",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN regexp(CAST(cast(`new_json`->'\"status\"' as string) AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(cast(`new_json`->'\"status\"' as string) AS VARCHAR) AS BIGINT) END) IS NOT NULL"
+    },
+    {
+      "name": "cast_float_json_greater",
+      "input": "new_json.dur|float > 12.5",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN regexp(CAST(cast(`new_json`->'\"dur\"' as string) AS VARCHAR), '^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?$') AND abs(CAST(CAST(cast(`new_json`->'\"dur\"' as string) AS VARCHAR) AS DOUBLE)) <= 1.7976931348623157E308 THEN CAST(CAST(cast(`new_json`->'\"dur\"' as string) AS VARCHAR) AS DOUBLE) END) > 12.5"
+    },
+    {
+      "name": "cast_int_json_truthy",
+      "input": "new_json.status|int",
+      "expected_result": "success",
+      "expected_sql": "((CASE WHEN regexp(CAST(cast(`new_json`->'\"status\"' as string) AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(cast(`new_json`->'\"status\"' as string) AS VARCHAR) AS BIGINT) END) IS NOT NULL AND (CASE WHEN regexp(CAST(cast(`new_json`->'\"status\"' as string) AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(cast(`new_json`->'\"status\"' as string) AS VARCHAR) AS BIGINT) END) != 0)"
+    },
+    {
+      "name": "cast_int_json_falsy",
+      "input": "not new_json.status|int",
+      "expected_result": "success",
+      "expected_sql": "((CASE WHEN regexp(CAST(cast(`new_json`->'\"status\"' as string) AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(cast(`new_json`->'\"status\"' as string) AS VARCHAR) AS BIGINT) END) IS NULL OR (CASE WHEN regexp(CAST(cast(`new_json`->'\"status\"' as string) AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(cast(`new_json`->'\"status\"' as string) AS VARCHAR) AS BIGINT) END) = 0)"
+    },
+    {
+      "name": "cast_int_jsonstring_greater_or_equals",
+      "input": "json_column.status|int >= 500",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN regexp(CAST(cast(parse_json(`json_column`)->'\"status\"' as string) AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(cast(parse_json(`json_column`)->'\"status\"' as string) AS VARCHAR) AS BIGINT) END) >= 500"
+    },
+    {
+      "name": "cast_int_jsonstring_not_equals",
+      "input": "json_column.status|int != 500",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN regexp(CAST(cast(parse_json(`json_column`)->'\"status\"' as string) AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(cast(parse_json(`json_column`)->'\"status\"' as string) AS VARCHAR) AS BIGINT) END) != 500"
+    },
+    {
+      "name": "cast_int_jsonstring_in",
+      "input": "json_column.status|int in [500, 502]",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN regexp(CAST(cast(parse_json(`json_column`)->'\"status\"' as string) AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(cast(parse_json(`json_column`)->'\"status\"' as string) AS VARCHAR) AS BIGINT) END) IN (500, 502)"
+    },
+    {
+      "name": "cast_int_jsonstring_not_in",
+      "input": "json_column.status|int not in [500, 502]",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN regexp(CAST(cast(parse_json(`json_column`)->'\"status\"' as string) AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(cast(parse_json(`json_column`)->'\"status\"' as string) AS VARCHAR) AS BIGINT) END) NOT IN (500, 502)"
+    },
+    {
+      "name": "cast_int_jsonstring_equals_null",
+      "input": "json_column.status|int = null",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN regexp(CAST(cast(parse_json(`json_column`)->'\"status\"' as string) AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(cast(parse_json(`json_column`)->'\"status\"' as string) AS VARCHAR) AS BIGINT) END) IS NULL"
+    },
+    {
+      "name": "cast_int_jsonstring_not_equals_null",
+      "input": "json_column.status|int != null",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN regexp(CAST(cast(parse_json(`json_column`)->'\"status\"' as string) AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(cast(parse_json(`json_column`)->'\"status\"' as string) AS VARCHAR) AS BIGINT) END) IS NOT NULL"
+    },
+    {
+      "name": "cast_float_jsonstring_greater",
+      "input": "json_column.dur|float > 12.5",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN regexp(CAST(cast(parse_json(`json_column`)->'\"dur\"' as string) AS VARCHAR), '^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?$') AND abs(CAST(CAST(cast(parse_json(`json_column`)->'\"dur\"' as string) AS VARCHAR) AS DOUBLE)) <= 1.7976931348623157E308 THEN CAST(CAST(cast(parse_json(`json_column`)->'\"dur\"' as string) AS VARCHAR) AS DOUBLE) END) > 12.5"
+    },
+    {
+      "name": "cast_int_jsonstring_truthy",
+      "input": "json_column.status|int",
+      "expected_result": "success",
+      "expected_sql": "(json_exists(parse_json(`json_column`), '\"status\"') AND (CASE WHEN regexp(CAST(cast(parse_json(`json_column`)->'\"status\"' as string) AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(cast(parse_json(`json_column`)->'\"status\"' as string) AS VARCHAR) AS BIGINT) END) != 0)"
+    },
+    {
+      "name": "cast_int_jsonstring_falsy",
+      "input": "not json_column.status|int",
+      "expected_result": "success",
+      "expected_sql": "(`json_column` IS NULL OR NOT json_exists(parse_json(`json_column`), '\"status\"') OR ((CASE WHEN regexp(CAST(cast(parse_json(`json_column`)->'\"status\"' as string) AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(cast(parse_json(`json_column`)->'\"status\"' as string) AS VARCHAR) AS BIGINT) END) IS NULL OR (CASE WHEN regexp(CAST(cast(parse_json(`json_column`)->'\"status\"' as string) AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(cast(parse_json(`json_column`)->'\"status\"' as string) AS VARCHAR) AS BIGINT) END) = 0))"
+    },
+    {
+      "name": "cast_int_struct_equals",
+      "input": "object.b|int = 5",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN regexp(CAST(`object`.`b` AS VARCHAR), '^[+-]?[0-9]+$') THEN CAST(CAST(`object`.`b` AS VARCHAR) AS BIGINT) END) = 5"
+    },
+    {
+      "name": "cast_int_then_upper_chain_error",
+      "input": "message|int|upper = 'X'",
+      "expected_result": "error",
+      "expected_error_contains": "transformer chain type error"
     }
   ]
 }

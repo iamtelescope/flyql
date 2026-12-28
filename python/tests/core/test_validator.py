@@ -93,6 +93,11 @@ def _columns_from_spec(col_specs: list) -> list[Column]:
 
 def _column_from_spec(spec: dict) -> Column:
     col = make_column(spec["name"], spec["type"], values=spec.get("values"))
+    value_type = spec.get("value_type")
+    if value_type:
+        from flyql.flyql_type import parse_flyql_type
+
+        col.value_type = parse_flyql_type(value_type)
     children = spec.get("children")
     if isinstance(children, dict):
         col.children = {
@@ -274,7 +279,12 @@ def test_shared_validator(test_case: dict, registry: TransformerRegistry) -> Non
     else:
         ast = _parse_ast(query)
 
-    diags = diagnose(ast, ColumnSchema.from_columns(cols), reg)
+    diags = diagnose(
+        ast,
+        ColumnSchema.from_columns(cols),
+        reg,
+        strict_datetime_literals=test_case.get("strict_datetime_literals", False),
+    )
 
     expected = test_case["expected_diagnostics"]
     assert len(diags) == len(
@@ -455,6 +465,34 @@ def test_invalid_ast_diagnostic_carries_error() -> None:
     assert diags[0].code == CODE_INVALID_AST
     assert diags[0].error is not None
     assert diags[0].error.name == VALIDATOR_REGISTRY[CODE_INVALID_AST].name
+
+
+def test_regex_check_can_be_switched_off() -> None:
+    schema = ColumnSchema.from_columns([make_column("message", "string")])
+    # A lookahead is valid in PostgreSQL, and not valid RE2.
+    ast = _parse_ast("message ~ 'a(?=b)'")
+    diags = diagnose(ast, schema)
+    assert [(d.code, d.severity) for d in diags] == [("invalid_regex", "error")]
+    assert diags[0].error is not None
+    assert diagnose(ast, schema, check_regex=False) == []
+
+
+def test_regex_is_not_checked_without_re2(monkeypatch: pytest.MonkeyPatch) -> None:
+    import flyql.core.validator as validator_module
+
+    monkeypatch.setattr(validator_module, "_HAVE_RE2", False)
+    schema = ColumnSchema.from_columns([make_column("message", "string")])
+    assert diagnose(_parse_ast("message ~ '([unclosed'"), schema) == []
+
+
+def test_datetime_literal_severity_follows_the_strict_option() -> None:
+    schema = ColumnSchema.from_columns([make_column("ts", "datetime")])
+    ast = _parse_ast("ts > 'not a date'")
+    assert [d.severity for d in diagnose(ast, schema)] == ["warning"]
+    strict = diagnose(ast, schema, strict_datetime_literals=True)
+    assert [(d.code, d.severity) for d in strict] == [
+        ("invalid_datetime_literal", "error")
+    ]
 
 
 def test_make_diag_unknown_code_returns_none_error() -> None:

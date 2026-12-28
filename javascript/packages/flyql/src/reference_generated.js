@@ -40,7 +40,7 @@ export const REFERENCE_SECTIONS = Object.freeze({
         '- A nested path uses `.`: `request.headers.host`. An array index starts at 0: `tags.0`.',
         '- Quote a segment that has a dot, a space or other characters: `"user.id".kind`, `"unit price"`.',
         '- Quote a key that is a keyword: `"not" = 1`.',
-        '- A transformer follows `|`: `message|lower`. The list is in section `columns`.',
+        '- A transformer follows the key after `|`. The list is in section `columns`.',
         '',
         '```flyql',
         "level = 'error' and status >= 500",
@@ -113,7 +113,9 @@ export const REFERENCE_SECTIONS = Object.freeze({
         'Transformers (`?` marks an optional argument; input type -> output type):',
         '@@TRANSFORMERS@@',
         '',
-        'The output type of a step must be the input type of the next step: `message|len|upper` is an error, because `len` gives an int and `upper` needs a string. Transformers also work on a filter key: `message|len > 100`.',
+        'The output type of a step must be the input type of the next step. Transformers also work on a filter key.',
+        '',
+        '`message|len|upper` is an error, because `len` gives an int and `upper` needs a string.',
     ].join('\n'),
     dates: [
         '## dates',
@@ -185,6 +187,22 @@ export const REFERENCE_SECTIONS = Object.freeze({
         '- `unknown_column_value`: A value without quotes is a column reference. Quote it if you want a string.',
         "- `invalid_datetime_literal`: Use a quoted ISO-8601 string, for example `'2026-01-31T12:00:00Z'`.",
         '- `value_not_allowed`: The column accepts only a fixed set of values. Use one of them.',
-        '- `invalid_number_literal`: The column is a number. Give a number, for example `status = 500`.',
+        '- `invalid_number_literal`: The left side is a number. Give a number, for example `status = 500`.',
+        '- `number_for_text_value`: The map values are text. Add a cast: `attrs.status|int >= 500`.',
+        '- `invalid_regex`: The pattern of `~` or `!~` must be a valid RE2 regular expression. Close each `(` and `[`, or put `\\` before it to match it as text.',
     ].join('\n'),
+})
+
+// The lines that need a transformer: section id -> [line, names].
+export const REFERENCE_CONDITIONAL_LINES = Object.freeze({
+    filter: [["message|lower has 'error' and message|len > 100", ['len', 'lower']]],
+    columns: [
+        ['message|upper as msg', ['upper']],
+        ['message|lower|len as size', ['len', 'lower']],
+        ['tags|split(",") as tag_list', ['split']],
+        ['count(*)             =>  message|len as size', ['len']],
+        ['`message|len|upper` is an error, because `len` gives an int and `upper` needs a string.', ['len', 'upper']],
+    ],
+    dates: [],
+    errors: [],
 })

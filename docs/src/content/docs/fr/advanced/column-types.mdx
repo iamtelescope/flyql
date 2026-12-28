@@ -162,6 +162,12 @@ Lorsqu'un validateur d'AST, un validateur de colonnes ou une aide de chaîne à 
 
 Voir [Transformateurs personnalisés — Transformateurs à entrée Any](/fr/advanced/custom-transformers/#transformateurs-à-entrée-any) pour la déclaration et l'utilisation.
 
+Les conversions intégrées `int`, `toint`, `float` et `tofloat` sont des transformateurs à entrée Any. Voir [Transformateurs — Conversions de type](/fr/syntax/transformers/#conversions-de-type).
+
+## Type de valeur d'une colonne map
+
+Une colonne de type `map` peut porter le type de ses valeurs : `ValueType` en Go, `value_type` en Python, `valueType` en JavaScript, et la clé `value_type` dans la forme en objet simple. Pour `Map(String, String)`, l'hôte définit `string`. Le validateur l'utilise pour trouver un nombre comparé à une valeur textuelle. Lorsqu'il n'est pas défini, rien ne change. Voir [Référence des erreurs — Type de valeur d'une colonne map](/fr/advanced/errors/#type-de-valeur-dune-colonne-map).
+
 ## Analyse en mode strict
 
 L'aide `parseFlyQLType` (`flyql.ParseType` en Go, `flyql.parse_flyql_type` en Python, `parseFlyQLType` en JS) est **stricte** : elle lève une erreur pour toute chaîne qui n'est pas l'un des 13 tokens valides en minuscules.

@@ -155,6 +155,48 @@ for _, d := range flyql.Diagnose(ast.Root, schema, nil) {
 
 フィールド名が非対称である点に注意してください。Go は `Entry` を使い、Python と JavaScript は `error` を使います。Go の慣習では、フィールド名／メソッド名の `Error` はエラー型の `Error() string` メソッドのために予約されているため、レジストリへのポインタは `Entry` に置かれます。
 
+## diagnose のオプション
+
+`diagnose` には、値に対する 2 つのチェックのためのオプションがあります。
+
+| オプション | Go（`DiagnoseOptions`） | Python（キーワード引数） | JavaScript（第 4 引数） | デフォルト |
+|---|---|---|---|---|
+| 日時リテラルをエラーにする | `StrictDatetimeLiterals: true` | `strict_datetime_literals=True` | `{ strictDatetimeLiterals: true }` | 無効 |
+| Regex チェック | 有効。`SkipRegexCheck: true` で停止 | `[re2]` extra があれば有効。`check_regex=False` で停止 | 無効。`{ regexEngine }` で開始 | 下記を参照 |
+
+```go
+diags := flyql.Diagnose(ast.Root, schema, nil, flyql.DiagnoseOptions{StrictDatetimeLiterals: true})
+```
+
+```python
+diags = diagnose(ast.root, schema, strict_datetime_literals=True)
+```
+
+```javascript
+import { RE2JS } from 're2js'
+
+const diags = diagnose(ast.root, schema, null, { strictDatetimeLiterals: true, regexEngine: RE2JS })
+```
+
+**日時リテラル。** ISO-8601 の日付または時刻ではない文字列を `date` または `datetime` カラムと比較すると、`invalid_datetime_literal` が返されます。重大度はデフォルトで `warning` です。このオプションを指定すると `error` になります。ホストがエラーの診断でクエリを止める場合に使ってください。そのようなクエリは正しい結果を返せないためです。
+
+**Regex チェック。** `~` と `!~` のパターンは、RE2 の正規表現としてコンパイルできなければなりません。RE2 は matcher、ClickHouse、StarRocks の方言です。`'([unclosed'` のようにコンパイルできないパターンは、重大度 `error` とリテラルの範囲を持つ `invalid_regex` を返します。
+
+- Go は、標準の `regexp` パッケージでパターンをコンパイルします。
+- Python は `google-re2` でコンパイルします。オプションの `[re2]` extra がない場合、チェックは行われません。
+- JavaScript は `regexEngine` オプションのエンジンでコンパイルします。このオプションは [matcher のオプション](/ja/syntax/pattern-matching/#javascript-の-regex-エンジン)と同じ値を受け付けます。このオプションがない場合、チェックは行われません。
+
+PostgreSQL は、後方参照や先読みなど、RE2 にない構文を受け入れます。ホストが PostgreSQL の SQL だけを生成し、そのようなパターンを許可する場合は、チェックを停止する（Go、Python）か、エンジンを渡さないでください（JavaScript）。
+
+## map カラムの値の型
+
+map カラムの型は `map` であるため、validator はその値の型を知りません。ホストはそれを指定できます。Go では `Column` の `ValueType`、Python では `value_type`、JavaScript では `valueType`、プレーンオブジェクト形式では `value_type` キーです。設定されていない場合は、何も変わりません。
+
+- 値の型が `string` の場合: `attributes.status >= 500` のように、map の値に対して数値リテラルを使うと、重大度 `error` の `number_for_text_value` が返されます。メッセージにはキャストの名前が示されます: `the values of 'attributes' are text; write attributes.status|int to compare as a number`。このチェックは、transformer を持つキーには実行されません。
+- 値の型が `int` または `float` の場合: 数値でない文字列リテラルは、数値カラムの場合と同様に `invalid_number_literal` を返します。
+
+transformer を持つキーでは、`invalid_number_literal` はチェーンの出力型を使います。`status|int = 'abc'` と `message|len = 'abc'` はエラーです。
+
 ## 動的メッセージコード
 
 一部のエントリは `dynamic_message: true` を持ちます。これらのエントリでは、実行時の `message` が、レジストリのテンプレートでは表現されないコンテキストを埋め込みます。例:
@@ -229,7 +271,7 @@ if d.Entry.Name != "" {
 |---|---|---|---|
 | `core_parser` | `int` | `ParserError` / `*ParseError` が表面化させる parser の errno | あり |
 | `columns_parser` | `int` | カラム parser の errno | あり |
-| `validator` | `string` | validator の診断コード（12 エントリ） | あり |
+| `validator` | `string` | validator の診断コード（17 エントリ） | あり |
 | `matcher` | `string` | matcher の実行時エラー（Python の `re2_missing`、JavaScript の `regex_engine_missing` と `like_work_limit_exceeded`） | なし — matcher は `FlyqlError` を送出します |
 
 ## 全コード一覧

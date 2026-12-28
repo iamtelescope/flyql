@@ -4,6 +4,7 @@ from .parser import Parser
 from .column import ParsedColumn
 from .exceptions import ParserError
 from .validator import diagnose
+from .serializer import serialize
 from flyql.core.exceptions import KeyParseError
 from flyql.core.key import parse_key
 from flyql.core.range import Range
@@ -115,4 +116,5 @@ __all__ = [
     "ParsedColumn",
     "ParserError",
     "diagnose",
+    "serialize",
 ]

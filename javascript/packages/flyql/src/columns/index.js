@@ -20,6 +20,7 @@ import { CharType, TRANSFORMER_OPERATOR, COLUMNS_DELIMITER } from './constants.j
 import { State } from './state.js'
 import { validateColumns, validateColumnNames } from './validation.js'
 import { diagnose } from './validator.js'
+import { serialize } from './serializer.js'
 
 export function parse(text, capabilities) {
     const parser = new Parser(capabilities)
@@ -83,4 +84,5 @@ export {
     validateColumns,
     validateColumnNames,
     diagnose,
+    serialize,
 }

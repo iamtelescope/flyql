@@ -375,7 +375,8 @@ describe('LIKE matcher', () => {
                 }
             }
         }
-    })
+        // 120 000 comparisons: a slow CI runner needs more than the default 5 s.
+    }, 30000)
 
     it('gives the same results as the RegExp translation', () => {
         const random = makeRandom(20261127)

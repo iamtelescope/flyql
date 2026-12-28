@@ -11,11 +11,11 @@ func TestDefaultRegistry(t *testing.T) {
 	r := DefaultRegistry()
 	names := r.Names()
 
-	if len(names) != 4 {
-		t.Fatalf("DefaultRegistry has %d transformers, want 4", len(names))
+	expected := []string{"float", "int", "len", "lower", "split", "tofloat", "toint", "upper"}
+	if len(names) != len(expected) {
+		t.Fatalf("DefaultRegistry has %d transformers, want %d", len(names), len(expected))
 	}
 
-	expected := []string{"len", "lower", "split", "upper"}
 	for i, name := range names {
 		if name != expected[i] {
 			t.Errorf("Names()[%d] = %q, want %q", i, name, expected[i])

@@ -82,9 +82,16 @@ Alle drei Dialekte (ClickHouse, PostgreSQL, StarRocks) stellen dieselben Funktio
 | Spalten parsen | `Parse(text)` | `parse(text)` | `parse(text)` |
 | In Dicts parsen | _(n. v.)_ | `parse_to_dicts(text)` | `parseToDicts(text)` |
 | In JSON parsen | `ParseToJSON(text)` | `parse_to_json(text)` | `parseToJson(text)` |
+| Spalten zu Text serialisieren | `Serialize(cols)` | `serialize(columns)` | `serialize(columns)` |
 | Validieren | `Diagnose(parsed, schema)` | `diagnose(parsed, schema)` | `diagnose(parsed, schema)` |
 | **Typen** | | | |
 | Geparste Spalte | `ParsedColumn` | `ParsedColumn` | `ParsedColumn` |
+
+Der Serializer ist die Umkehrung des Parsers: `parse(serialize(columns))` ergibt dieselben Namenssegmente, Transformers, denselben Alias und dieselben Renderers. Verwende ihn, wenn ein Programm die Spalten erzeugt oder ändert, zum Beispiel ein visueller Spalten-Builder, und der Wert Text bleiben muss. Python und JavaScript akzeptieren auch einfache Objekte mit den Schlüsseln `name` oder `segments`, `transformers`, `alias` und `renderers`. Die Regeln:
+
+- Der Name ist der `name` der Spalte, wenn dieser Name ihre Segmente ergibt. In allen anderen Fällen wird der Name aus den Segmenten gebildet, und ein Segment erhält Anführungszeichen, wenn es sie braucht: `labels.'app.kubernetes.io/name'`.
+- Ein String-Argument wird in Anführungszeichen gesetzt: `split(',')`. Ein Zahlenargument wird als Zahl geschrieben: `round(2)`.
+- Eine Spalte, die kein Columns-Ausdruck ergeben kann, ist ein Fehler: kein Name, Renderers ohne Alias, ein Zeichen, das in einem Alias oder in einem Transformer-Namen nicht zulässig ist. Go gibt einen `error` zurück, Python löst `ValueError` aus, JavaScript wirft `Error`.
 
 ## Tokenizer
 
@@ -119,6 +126,9 @@ Die SQL-Methode eines Transformers erhält ihre Argumente aus dem Abfragetext. V
 | Operation | Go | Python | JavaScript |
 |-----------|------|--------|------------|
 | AST diagnostizieren | `Diagnose(root, schema)` | `diagnose(root, schema)` | `diagnose(root, schema)` |
+| Datetime-Literal als Fehler | `DiagnoseOptions{StrictDatetimeLiterals: true}` | `strict_datetime_literals=True` | `{ strictDatetimeLiterals: true }` |
+| Regex-Prüfung (`invalid_regex`) | an; `DiagnoseOptions{SkipRegexCheck: true}` schaltet sie ab | an mit dem Extra `[re2]`; `check_regex=False` schaltet sie ab | `{ regexEngine }` schaltet sie ein |
+| Werttyp einer Map-Spalte | `Column.ValueType` | `Column.value_type` | `Column.valueType` |
 | Schema aus Spalten erzeugen | `FromColumns(cols)` | `ColumnSchema.from_columns(cols)` | `ColumnSchema.fromColumns(cols)` |
 | Schema aus einfachem Objekt erzeugen | `FromPlainObject(obj)` | `ColumnSchema.from_plain_object(obj)` | `ColumnSchema.fromPlainObject(obj)` |
 | Verschachtelten Pfad auflösen | `schema.Resolve(segments)` | `schema.resolve(segments)` | `schema.resolve(segments)` |

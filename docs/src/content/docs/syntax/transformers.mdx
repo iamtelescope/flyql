@@ -44,6 +44,10 @@ Each transformer declares an input type and output type. Chained transformers mu
 | <FlyqlToken type="transformer">lower</FlyqlToken> | string | string | Convert to lowercase |
 | <FlyqlToken type="transformer">len</FlyqlToken> | string | int | Get string length |
 | <FlyqlToken type="transformer">split</FlyqlToken> | string | array | Split by delimiter: `split(".")` |
+| <FlyqlToken type="transformer">int</FlyqlToken> | any | int | Cast to a 64-bit integer; null if the value is not an integer |
+| <FlyqlToken type="transformer">toint</FlyqlToken> | any | int | The same as `int` |
+| <FlyqlToken type="transformer">float</FlyqlToken> | any | float | Cast to a 64-bit float; null if the value is not a finite number |
+| <FlyqlToken type="transformer">tofloat</FlyqlToken> | any | float | The same as `float` |
 
 ## SQL Output by Dialect
 
@@ -73,6 +77,44 @@ Transformers generate dialect-specific SQL function calls. Chained transformers 
 | PostgreSQL | `'hello' = ANY(STRING_TO_ARRAY(message, ' '))` |
 | StarRocks | `` array_contains(SPLIT(`message`, ' '), 'hello') `` |
 
+## Type Casts
+
+A map column such as `Map(String, String)` holds text. When you compare text with a number, the database compares in text order or gives an error. A cast makes a number from the value:
+
+<FlyqlCode code={`log_attributes.status|int >= 500`} />
+
+<FlyqlToken type="transformer">int</FlyqlToken> and <FlyqlToken type="transformer">float</FlyqlToken> accept input of any type. <FlyqlToken type="transformer">toint</FlyqlToken> and <FlyqlToken type="transformer">tofloat</FlyqlToken> are second names for the same casts. The editor suggests a second name only when the typed text fits only that name, for example `|to`. A custom transformer in JavaScript can be a second name too: its `aliasOf` property gives the first name.
+
+The rules are the same in SQL and in the in-memory matcher:
+
+- A value that is not a number gives null. One bad record does not stop the query.
+- <FlyqlToken type="transformer">int</FlyqlToken> does not round. `500.5` gives null. Use <FlyqlToken type="transformer">float</FlyqlToken> for a number with a fraction.
+- A missing key gives null.
+- A comparison does not find null. This is true for <FlyqlToken type="operator">!=</FlyqlToken> and <FlyqlToken type="operator">not in</FlyqlToken> too: <FlyqlCode code={`status|int != 500`} inline /> does not return a record where the value is not a number.
+- <FlyqlCode code={`status|int = null`} inline /> finds the records where the value is missing or is not a number.
+
+| Value | `int` | `float` |
+|-------|-------|---------|
+| `500`, `-5`, `+5` | 500, -5, 5 | 500, -5, 5 |
+| `007` | 7 | 7 |
+| `500.5` | null | 500.5 |
+| `1e3` | null | 1000 |
+| `.5`, `5.` | null | 0.5, 5 |
+| `abc`, empty text, ` 500 ` with spaces, `0x10`, `true` | null | null |
+| `nan`, `inf` | null | null |
+| `9223372036854775808` (more than Int64) | null | 9223372036854775808, not exact |
+| a boolean value | null | null |
+
+**Cast of a map value:** <FlyqlCode code={`metadata.status|int >= 500`} inline />
+
+| Dialect | Generated SQL |
+|---------|---------------|
+| ClickHouse | `greaterOrEquals(accurateCastOrNull(metadata['status'], 'Int64'), 500)` |
+| PostgreSQL | a `CASE` expression: it tests the text with a regular expression and the Int64 range, then casts to `bigint` |
+| StarRocks | a `CASE` expression: it tests the text with `regexp`, then casts to `BIGINT` |
+
+The validator checks the literal against the output of the chain: <FlyqlCode code={`status|int = 'abc'`} inline /> gives `invalid_number_literal`. When the host sets the value type of a map column to `string`, a number against a value of that map with no cast gives `number_for_text_value`, and the message names the cast. See [Errors](/advanced/errors/#value-type-of-a-map-column).
+
 ## Type Errors
 
 If a chain has incompatible types, the editor shows an error:
@@ -97,6 +139,8 @@ A transformer of a null or missing value gives null, in SQL and in the in-memory
 <FlyqlCode code={`host|lower != "localhost"`} />
 <FlyqlCode code={`path|len > 0`} />
 <FlyqlCode code={`tags|split(",") has "urgent"`} />
+<FlyqlCode code={`log_attributes.status|int >= 500`} />
+<FlyqlCode code={`log_attributes.duration|float > 1.5`} />
 
 ## Transformers vs. Renderers
 
@@ -112,7 +156,7 @@ link in my app", use a renderer.
 | Position in syntax        | before alias         | **after** alias      |
 | Affects generated SQL     | yes                  | **no**               |
 | Affects matcher output    | yes                  | **no**               |
-| Default registry          | 4 built-ins          | empty                |
+| Default registry          | 8 built-ins          | empty                |
 
 See [Renderers](/syntax/renderers/) for the post-alias pipe syntax and
 [Custom Renderers](/advanced/custom-renderers/) for the registration API.

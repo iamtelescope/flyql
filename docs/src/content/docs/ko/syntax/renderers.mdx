@@ -80,7 +80,7 @@ const cols = parse('url as link|href("/{{value}}")',
 
 ## 비어 있는 기본 레지스트리
 
-내장 transformer 네 개(`upper`, `lower`, `len`, `split`)를 제공하는
+내장 transformer 여덟 개(`upper`, `lower`, `len`, `split`, `int`, `toint`, `float`, `tofloat`)를 제공하는
 [`TransformerRegistry.default_registry()`](/ko/advanced/custom-transformers/)와
 달리, `RendererRegistry.default_registry()`는 **의도적으로 비어 있습니다**.
 flyql 코어는 렌더링 기술(HTML, markdown, React, Vue 등)에 대해
@@ -98,7 +98,7 @@ flyql 코어는 렌더링 기술(HTML, markdown, React, Vue 등)에 대해
 | 구문상 위치               | 별칭 앞              | 별칭 **뒤**          |
 | 생성되는 SQL에 영향       | 예                   | **아니요**           |
 | 매처 출력에 영향          | 예                   | **아니요**           |
-| 기본 레지스트리           | 4개 내장             | 비어 있음            |
+| 기본 레지스트리           | 8개 내장             | 비어 있음            |
 | 입출력 타입 시스템        | 있음 (체인 타입 검사) | 없음                 |
 | 해석                      | flyql이 실행         | 앱이 실행            |
 

@@ -42,7 +42,7 @@ REFERENCE_SECTIONS: dict[str, str] = {
         "- A nested path uses `.`: `request.headers.host`. An array index starts at 0: `tags.0`.\n"
         '- Quote a segment that has a dot, a space or other characters: `"user.id".kind`, `"unit price"`.\n'
         '- Quote a key that is a keyword: `"not" = 1`.\n'
-        "- A transformer follows `|`: `message|lower`. The list is in section `columns`.\n"
+        "- A transformer follows the key after `|`. The list is in section `columns`.\n"
         "\n"
         "```flyql\n"
         "level = 'error' and status >= 500\n"
@@ -115,7 +115,9 @@ REFERENCE_SECTIONS: dict[str, str] = {
         "Transformers (`?` marks an optional argument; input type -> output type):\n"
         "@@TRANSFORMERS@@\n"
         "\n"
-        "The output type of a step must be the input type of the next step: `message|len|upper` is an error, because `len` gives an int and `upper` needs a string. Transformers also work on a filter key: `message|len > 100`."
+        "The output type of a step must be the input type of the next step. Transformers also work on a filter key.\n"
+        "\n"
+        "`message|len|upper` is an error, because `len` gives an int and `upper` needs a string."
     ),
     "dates": (
         "## dates\n"
@@ -187,6 +189,33 @@ REFERENCE_SECTIONS: dict[str, str] = {
         "- `unknown_column_value`: A value without quotes is a column reference. Quote it if you want a string.\n"
         "- `invalid_datetime_literal`: Use a quoted ISO-8601 string, for example `'2026-01-31T12:00:00Z'`.\n"
         "- `value_not_allowed`: The column accepts only a fixed set of values. Use one of them.\n"
-        "- `invalid_number_literal`: The column is a number. Give a number, for example `status = 500`."
+        "- `invalid_number_literal`: The left side is a number. Give a number, for example `status = 500`.\n"
+        "- `number_for_text_value`: The map values are text. Add a cast: `attrs.status|int >= 500`.\n"
+        "- `invalid_regex`: The pattern of `~` or `!~` must be a valid RE2 regular expression. Close each `(` and `[`, or put `\\` before it to match it as text."
     ),
+}
+
+# The lines that need a transformer: section id -> line -> names.
+REFERENCE_CONDITIONAL_LINES: dict[str, dict[str, tuple[str, ...]]] = {
+    "filter": {
+        "message|lower has 'error' and message|len > 100": (
+            "len",
+            "lower",
+        ),
+    },
+    "columns": {
+        "message|upper as msg": ("upper",),
+        "message|lower|len as size": (
+            "len",
+            "lower",
+        ),
+        'tags|split(",") as tag_list': ("split",),
+        "count(*)             =>  message|len as size": ("len",),
+        "`message|len|upper` is an error, because `len` gives an int and `upper` needs a string.": (
+            "len",
+            "upper",
+        ),
+    },
+    "dates": {},
+    "errors": {},
 }

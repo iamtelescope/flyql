@@ -155,6 +155,48 @@ for _, d := range flyql.Diagnose(ast.Root, schema, nil) {
 
 Note the field-name asymmetry: Go uses `Entry`; Python and JavaScript use `error`. Go convention reserves the field/method name `Error` for the `Error() string` method on error types, so the registry pointer lives under `Entry`.
 
+## Options of diagnose
+
+`diagnose` has options for two checks of a value.
+
+| Option | Go (`DiagnoseOptions`) | Python (keyword) | JavaScript (4th argument) | Default |
+|---|---|---|---|---|
+| Datetime literal as an error | `StrictDatetimeLiterals: true` | `strict_datetime_literals=True` | `{ strictDatetimeLiterals: true }` | off |
+| Regex check | on; `SkipRegexCheck: true` stops it | on with the `[re2]` extra; `check_regex=False` stops it | off; `{ regexEngine }` starts it | see below |
+
+```go
+diags := flyql.Diagnose(ast.Root, schema, nil, flyql.DiagnoseOptions{StrictDatetimeLiterals: true})
+```
+
+```python
+diags = diagnose(ast.root, schema, strict_datetime_literals=True)
+```
+
+```javascript
+import { RE2JS } from 're2js'
+
+const diags = diagnose(ast.root, schema, null, { strictDatetimeLiterals: true, regexEngine: RE2JS })
+```
+
+**Datetime literal.** A string that is not an ISO-8601 date or time, compared with a `date` or `datetime` column, gives `invalid_datetime_literal`. The severity is `warning` by default. With the option, it is `error`: use it when the host stops a query on an error diagnostic, because such a query cannot give a correct result.
+
+**Regex check.** The pattern of `~` and `!~` must compile as an RE2 regular expression, the dialect of the matchers, of ClickHouse and of StarRocks. A pattern that does not compile, such as `'([unclosed'`, gives `invalid_regex` with the severity `error` and the range of the literal.
+
+- Go compiles the pattern with the standard `regexp` package.
+- Python compiles it with `google-re2`. Without the optional `[re2]` extra there is no check.
+- JavaScript compiles it with the engine of the `regexEngine` option, which accepts the same values as the [matcher option](/syntax/pattern-matching/#javascript-regex-engine). Without the option there is no check.
+
+PostgreSQL accepts syntax that RE2 does not have, such as a backreference or a lookahead. If the host generates only PostgreSQL SQL and permits such patterns, stop the check (Go, Python) or do not pass an engine (JavaScript).
+
+## Value type of a map column
+
+A map column has the type `map`, so the validator does not know the type of its values. The host can give it: `ValueType` on `Column` in Go, `value_type` in Python, `valueType` in JavaScript, and the key `value_type` in the plain-object form. When it is not set, nothing changes.
+
+- Value type `string`: a number literal against a value of the map, such as `attributes.status >= 500`, gives `number_for_text_value` with the severity `error`. The message names the cast: `the values of 'attributes' are text; write attributes.status|int to compare as a number`. The check does not run on a key that has a transformer.
+- Value type `int` or `float`: a string literal that is not a number gives `invalid_number_literal`, as it does for a number column.
+
+For a key with transformers, `invalid_number_literal` uses the output type of the chain: `status|int = 'abc'` and `message|len = 'abc'` are errors.
+
 ## Dynamic-message codes
 
 Some entries carry `dynamic_message: true`. For these, the runtime `message` interpolates context the registry template doesn't capture. Examples:
@@ -229,7 +271,7 @@ if d.Entry.Name != "" {
 |---|---|---|---|
 | `core_parser` | `int` | parser errnos surfaced by `ParserError` / `*ParseError` | yes |
 | `columns_parser` | `int` | columns parser errnos | yes |
-| `validator` | `string` | validator diagnostic codes (12 entries) | yes |
+| `validator` | `string` | validator diagnostic codes (17 entries) | yes |
 | `matcher` | `string` | matcher runtime errors (Python `re2_missing`, JavaScript `regex_engine_missing` and `like_work_limit_exceeded`) | no — matcher raises `FlyqlError` |
 
 ## Full code list

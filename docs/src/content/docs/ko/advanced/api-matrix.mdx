@@ -82,9 +82,16 @@ FlyQL은 Go, Python, JavaScript에서 동일한 기능을 제공합니다. 이 �
 | 컬럼 파싱 | `Parse(text)` | `parse(text)` | `parse(text)` |
 | dict로 파싱 | _(해당 없음)_ | `parse_to_dicts(text)` | `parseToDicts(text)` |
 | JSON으로 파싱 | `ParseToJSON(text)` | `parse_to_json(text)` | `parseToJson(text)` |
+| 컬럼을 텍스트로 직렬화 | `Serialize(cols)` | `serialize(columns)` | `serialize(columns)` |
 | 검증 | `Diagnose(parsed, schema)` | `diagnose(parsed, schema)` | `diagnose(parsed, schema)` |
 | **타입** | | | |
 | 파싱된 컬럼 | `ParsedColumn` | `ParsedColumn` | `ParsedColumn` |
+
+직렬화기는 파서의 역입니다. `parse(serialize(columns))`는 같은 이름 세그먼트, transformer, 별칭, renderer를 돌려줍니다. 시각적 컬럼 빌더처럼 프로그램이 컬럼을 만들거나 바꾸고, 값은 텍스트로 유지해야 할 때 사용하세요. Python과 JavaScript는 `name` 또는 `segments`, `transformers`, `alias`, `renderers` 키를 가진 일반 객체도 받습니다. 규칙은 다음과 같습니다.
+
+- 컬럼의 `name`에서 세그먼트를 얻을 수 있으면 이름은 그 `name`입니다. 그 밖의 경우에는 세그먼트로 이름을 만들며, 필요한 세그먼트에는 따옴표가 붙습니다: `labels.'app.kubernetes.io/name'`.
+- 문자열 인수는 따옴표로 감쌉니다: `split(',')`. 숫자 인수는 숫자로 씁니다: `round(2)`.
+- 어떤 columns 표현식으로도 얻을 수 없는 컬럼은 오류입니다. 이름이 없는 경우, 별칭 없이 renderer가 있는 경우, 별칭이나 transformer 이름에 허용되지 않는 문자가 있는 경우입니다. Go는 `error`를 반환하고, Python은 `ValueError`를 발생시키고, JavaScript는 `Error`를 던집니다.
 
 ## 토크나이저
 
@@ -119,6 +126,9 @@ transformer의 SQL 메서드는 인수를 쿼리 텍스트에서 받습니다. �
 | 작업 | Go | Python | JavaScript |
 |-----------|------|--------|------------|
 | AST 진단 | `Diagnose(root, schema)` | `diagnose(root, schema)` | `diagnose(root, schema)` |
+| 날짜/시간 리터럴을 오류로 처리 | `DiagnoseOptions{StrictDatetimeLiterals: true}` | `strict_datetime_literals=True` | `{ strictDatetimeLiterals: true }` |
+| Regex 검사 (`invalid_regex`) | 켜짐. `DiagnoseOptions{SkipRegexCheck: true}`로 중지 | `[re2]` extra가 있으면 켜짐. `check_regex=False`로 중지 | `{ regexEngine }`으로 시작 |
+| map 컬럼의 값 타입 | `Column.ValueType` | `Column.value_type` | `Column.valueType` |
 | 컬럼에서 스키마 만들기 | `FromColumns(cols)` | `ColumnSchema.from_columns(cols)` | `ColumnSchema.fromColumns(cols)` |
 | 일반 객체에서 스키마 만들기 | `FromPlainObject(obj)` | `ColumnSchema.from_plain_object(obj)` | `ColumnSchema.fromPlainObject(obj)` |
 | 중첩 경로 해석 | `schema.Resolve(segments)` | `schema.resolve(segments)` | `schema.resolve(segments)` |

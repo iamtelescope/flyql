@@ -82,9 +82,16 @@ FlyQL предоставляет одинаковую функционально
 | Разбор колонок | `Parse(text)` | `parse(text)` | `parse(text)` |
 | Разбор в словари | _(нет)_ | `parse_to_dicts(text)` | `parseToDicts(text)` |
 | Разбор в JSON | `ParseToJSON(text)` | `parse_to_json(text)` | `parseToJson(text)` |
+| Сериализация колонок в текст | `Serialize(cols)` | `serialize(columns)` | `serialize(columns)` |
 | Валидация | `Diagnose(parsed, schema)` | `diagnose(parsed, schema)` | `diagnose(parsed, schema)` |
 | **Типы** | | | |
 | Разобранная колонка | `ParsedColumn` | `ParsedColumn` | `ParsedColumn` |
+
+Сериализатор — это операция, обратная парсеру: `parse(serialize(columns))` даёт те же сегменты имени, трансформеры, алиас и рендереры. Используйте его, когда программа строит или изменяет колонки, например визуальный конструктор колонок, а значение должно оставаться текстом. Python и JavaScript также принимают простые объекты с ключами `name` или `segments`, `transformers`, `alias` и `renderers`. Правила:
+
+- Имя — это `name` колонки, когда это имя даёт её сегменты. Во всех остальных случаях имя строится из сегментов, и сегмент получает кавычки, когда они ему нужны: `labels.'app.kubernetes.io/name'`.
+- Строковый аргумент заключается в кавычки: `split(',')`. Числовой аргумент записывается как число: `round(2)`.
+- Колонка, которую не может дать ни одно выражение колонок, — это ошибка: нет имени, рендереры без алиаса, символ, который не разрешён в алиасе или в имени трансформера. Go возвращает `error`, Python вызывает `ValueError`, JavaScript выбрасывает `Error`.
 
 ## Токенизатор
 
@@ -119,6 +126,9 @@ SQL-метод трансформера получает аргументы из
 | Операция | Go | Python | JavaScript |
 |-----------|------|--------|------------|
 | Диагностика AST | `Diagnose(root, schema)` | `diagnose(root, schema)` | `diagnose(root, schema)` |
+| Литерал даты и времени как ошибка | `DiagnoseOptions{StrictDatetimeLiterals: true}` | `strict_datetime_literals=True` | `{ strictDatetimeLiterals: true }` |
+| Проверка регулярных выражений (`invalid_regex`) | включена; `DiagnoseOptions{SkipRegexCheck: true}` её отключает | включена с опцией установки `[re2]`; `check_regex=False` её отключает | `{ regexEngine }` её включает |
+| Тип значений колонки map | `Column.ValueType` | `Column.value_type` | `Column.valueType` |
 | Построение схемы из колонок | `FromColumns(cols)` | `ColumnSchema.from_columns(cols)` | `ColumnSchema.fromColumns(cols)` |
 | Построение схемы из простого объекта | `FromPlainObject(obj)` | `ColumnSchema.from_plain_object(obj)` | `ColumnSchema.fromPlainObject(obj)` |
 | Разрешение вложенного пути | `schema.Resolve(segments)` | `schema.resolve(segments)` | `schema.resolve(segments)` |

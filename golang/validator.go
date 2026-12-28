@@ -102,35 +102,57 @@ func MakeDiag(rng Range, code string, severity DiagnosticSeverity, message strin
 	return Diagnostic{Range: rng, Code: code, Severity: severity, Message: message, Entry: entry}
 }
 
+// DiagnoseOptions changes the checks of Diagnose.
+type DiagnoseOptions struct {
+	// StrictDatetimeLiterals gives the diagnostic invalid_datetime_literal
+	// the severity error. The default severity is warning.
+	StrictDatetimeLiterals bool
+	// SkipRegexCheck stops the check that gives invalid_regex. By default
+	// Diagnose compiles the pattern of ~ and !~ as an RE2 regular
+	// expression, the dialect of the matchers, ClickHouse and StarRocks.
+	// PostgreSQL accepts syntax that RE2 does not have, such as a
+	// backreference or a lookahead: set this for a host that permits such
+	// patterns.
+	SkipRegexCheck bool
+}
+
 // Diagnose walks a parser-produced AST and returns positioned diagnostics
 // based on the supplied column schema and transformer registry. If
 // registry is nil, the default registry is used.
-func Diagnose(ast *Node, schema *ColumnSchema, registry *transformers.TransformerRegistry) []Diagnostic {
+func Diagnose(ast *Node, schema *ColumnSchema, registry *transformers.TransformerRegistry, opts ...DiagnoseOptions) []Diagnostic {
 	if ast == nil {
 		return nil
 	}
 	if registry == nil {
 		registry = transformers.DefaultRegistry()
 	}
-	return walk(ast, schema, registry)
+	var options DiagnoseOptions
+	if len(opts) > 0 {
+		options = opts[0]
+	}
+	return walk(ast, schema, registry, options)
 }
 
-func walk(node *Node, schema *ColumnSchema, registry *transformers.TransformerRegistry) []Diagnostic {
+func walk(node *Node, schema *ColumnSchema, registry *transformers.TransformerRegistry, options DiagnoseOptions) []Diagnostic {
 	if node.Expression != nil {
-		return diagnoseExpression(node.Expression, schema, registry)
+		return diagnoseExpression(node.Expression, schema, registry, options)
 	}
 	var diags []Diagnostic
 	if node.Left != nil {
-		diags = append(diags, walk(node.Left, schema, registry)...)
+		diags = append(diags, walk(node.Left, schema, registry, options)...)
 	}
 	if node.Right != nil {
-		diags = append(diags, walk(node.Right, schema, registry)...)
+		diags = append(diags, walk(node.Right, schema, registry, options)...)
 	}
 	return diags
 }
 
-func diagnoseExpression(expr *Expression, schema *ColumnSchema, registry *transformers.TransformerRegistry) []Diagnostic {
+func diagnoseExpression(expr *Expression, schema *ColumnSchema, registry *transformers.TransformerRegistry, options DiagnoseOptions) []Diagnostic {
 	var diags []Diagnostic
+	datetimeSeverity := SeverityWarning
+	if options.StrictDatetimeLiterals {
+		datetimeSeverity = SeverityError
+	}
 
 	// F15 guard: missing source ranges
 	if len(expr.Key.Segments) == 0 || len(expr.Key.SegmentRanges) == 0 {
@@ -140,6 +162,8 @@ func diagnoseExpression(expr *Expression, schema *ColumnSchema, registry *transf
 
 	var prevOutputType Type
 	var hasPrevType bool
+	// mapCol is the Map column when the key is a path to a value of a map.
+	var mapCol *Column
 
 	// Nested traversal: walk all segments through schema
 	col := schema.Get(expr.Key.Segments[0])
@@ -154,6 +178,9 @@ func diagnoseExpression(expr *Expression, schema *ColumnSchema, registry *transf
 			}
 			if col.Children == nil {
 				if flyqltype.TypePermitsUnknownChildren(col.Type) {
+					if col.Type == flyqltype.Map {
+						mapCol = col
+					}
 					col = nil
 					break
 				}
@@ -283,7 +310,7 @@ func diagnoseExpression(expr *Expression, schema *ColumnSchema, registry *transf
 			if v, ok := expr.Value.(string); ok && expr.ValueRange != nil {
 				key := rangeKey{expr.ValueRange.Start, expr.ValueRange.End}
 				if _, seen := emittedRanges[key]; !seen && !isValidISO8601(v) {
-					diags = append(diags, MakeDiag(*expr.ValueRange, CodeInvalidDatetimeLiteral, SeverityWarning, fmt.Sprintf("invalid iso8601 datetime literal '%s' for %s column '%s'", v, col.Type, col.Name)))
+					diags = append(diags, MakeDiag(*expr.ValueRange, CodeInvalidDatetimeLiteral, datetimeSeverity, fmt.Sprintf("invalid iso8601 datetime literal '%s' for %s column '%s'", v, col.Type, col.Name)))
 					emittedRanges[key] = struct{}{}
 				}
 			}
@@ -305,17 +332,31 @@ func diagnoseExpression(expr *Expression, schema *ColumnSchema, registry *transf
 				continue
 			}
 			if !isValidISO8601(v) {
-				diags = append(diags, MakeDiag(r, CodeInvalidDatetimeLiteral, SeverityWarning, fmt.Sprintf("invalid iso8601 datetime literal '%s' for %s column '%s'", v, col.Type, col.Name)))
+				diags = append(diags, MakeDiag(r, CodeInvalidDatetimeLiteral, datetimeSeverity, fmt.Sprintf("invalid iso8601 datetime literal '%s' for %s column '%s'", v, col.Type, col.Name)))
 				emittedRanges[key] = struct{}{}
 			}
 		}
 	}
 
 	// invalid_number_literal: a string literal that is not a number, compared
-	// with an Int or Float column. The database cannot convert such a value
-	// to the type of the column. A key with a transformer is not checked.
+	// with a number. The database cannot convert such a value. The number is
+	// an Int or Float column, the output of the transformer chain of the key,
+	// or a value of a map whose values are numbers.
 	// Precedence: suppress when another diagnostic already fired for the range.
-	if col != nil && (col.Type == flyqltype.Int || col.Type == flyqltype.Float) && len(expr.Key.Transformers) == 0 {
+	numberSubject := ""
+	hasTransformers := len(expr.Key.Transformers) > 0
+	switch {
+	case hasTransformers:
+		if hasPrevType && (prevOutputType == flyqltype.Int || prevOutputType == flyqltype.Float) {
+			last := expr.Key.Transformers[len(expr.Key.Transformers)-1]
+			numberSubject = fmt.Sprintf("%s result of transformer '%s'", prevOutputType, last.Name)
+		}
+	case col != nil && (col.Type == flyqltype.Int || col.Type == flyqltype.Float):
+		numberSubject = fmt.Sprintf("%s column '%s'", col.Type, col.Name)
+	case mapCol != nil && (mapCol.ValueType == flyqltype.Int || mapCol.ValueType == flyqltype.Float):
+		numberSubject = fmt.Sprintf("%s values of map column '%s'", mapCol.ValueType, mapCol.Name)
+	}
+	if numberSubject != "" {
 		check := func(value any, r Range) {
 			v, ok := value.(string)
 			if !ok {
@@ -325,7 +366,7 @@ func diagnoseExpression(expr *Expression, schema *ColumnSchema, registry *transf
 			if _, seen := emittedRanges[key]; seen || numberLiteralRE.MatchString(v) {
 				return
 			}
-			diags = append(diags, MakeDiag(r, CodeInvalidNumberLiteral, SeverityError, fmt.Sprintf("invalid number literal '%s' for %s column '%s'", v, col.Type, col.Name)))
+			diags = append(diags, MakeDiag(r, CodeInvalidNumberLiteral, SeverityError, fmt.Sprintf("invalid number literal '%s' for %s", v, numberSubject)))
 			emittedRanges[key] = struct{}{}
 		}
 		switch expr.Operator {
@@ -339,6 +380,55 @@ func diagnoseExpression(expr *Expression, schema *ColumnSchema, registry *transf
 					continue
 				}
 				check(expr.Values[i], expr.ValueRanges[i])
+			}
+		}
+	}
+
+	// number_for_text_value: a number compared with a value of a map whose
+	// values are text. The database compares text with text, so the result is
+	// an error or a comparison in text order. The host gives the type of the
+	// values on the column. A key with a transformer is not checked.
+	if mapCol != nil && mapCol.ValueType == flyqltype.String && !hasTransformers {
+		keyText := strings.Join(expr.Key.Segments, ".")
+		check := func(vt literal.LiteralKind, r Range) {
+			if vt != literal.Integer && vt != literal.BigInt && vt != literal.Float {
+				return
+			}
+			key := rangeKey{r.Start, r.End}
+			if _, seen := emittedRanges[key]; seen {
+				return
+			}
+			cast := "int"
+			if vt == literal.Float {
+				cast = "float"
+			}
+			diags = append(diags, MakeDiag(r, CodeNumberForTextValue, SeverityError, fmt.Sprintf("the values of '%s' are text; write %s|%s to compare as a number", mapCol.Name, keyText, cast)))
+			emittedRanges[key] = struct{}{}
+		}
+		switch expr.Operator {
+		case OpEquals, OpNotEquals, OpGreater, OpLess, OpGreaterOrEquals, OpLessOrEquals:
+			if expr.ValueRange != nil {
+				check(expr.ValueType, *expr.ValueRange)
+			}
+		case OpIn, OpNotIn:
+			for i, vt := range expr.ValuesTypes {
+				if i < len(expr.ValueRanges) {
+					check(vt, expr.ValueRanges[i])
+				}
+			}
+		}
+	}
+
+	// invalid_regex: the string literal of ~ or !~ does not compile as an RE2
+	// regular expression. The matcher and the database cannot compile it.
+	if !options.SkipRegexCheck && (expr.Operator == OpRegex || expr.Operator == OpNotRegex) && expr.ValueType == literal.String && expr.ValueRange != nil {
+		if v, ok := expr.Value.(string); ok {
+			key := rangeKey{expr.ValueRange.Start, expr.ValueRange.End}
+			if _, seen := emittedRanges[key]; !seen {
+				if _, err := regexp.Compile(v); err != nil {
+					diags = append(diags, MakeDiag(*expr.ValueRange, CodeInvalidRegex, SeverityError, fmt.Sprintf("invalid regular expression '%s': %v", v, err)))
+					emittedRanges[key] = struct{}{}
+				}
 			}
 		}
 	}

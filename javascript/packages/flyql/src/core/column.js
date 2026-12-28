@@ -20,6 +20,7 @@ export class Column {
             autocomplete,
             tz = '',
             unit = '',
+            valueType = '',
         } = {},
     ) {
         if (typeof type !== 'string') {
@@ -40,6 +41,9 @@ export class Column {
         this.children = children
         this.tz = tz
         this.unit = unit
+        // The type of the values of a Map column, set by the host
+        // (Map(String, String) gives 'string'). Empty: not known, no check.
+        this.valueType = valueType
         if (autocomplete !== undefined) this.autocomplete = autocomplete
     }
 
@@ -76,6 +80,7 @@ export class Column {
         }
         if (this.tz) result.tz = this.tz
         if (this.unit) result.unit = this.unit
+        if (this.valueType) result.value_type = this.valueType
         return result
     }
 }
@@ -224,6 +229,14 @@ function _columnFromPlainObject(name, raw) {
             flyqlType = typeStr // preserve raw string for the editor normalizer
         }
     }
+    let valueType = ''
+    if (typeof raw.value_type === 'string' && raw.value_type !== '') {
+        try {
+            valueType = parseFlyQLType(raw.value_type)
+        } catch (err) {
+            throw new FlyqlError(`column "${name}": value_type: ${err.message}`)
+        }
+    }
     const col = new Column(name, flyqlType, {
         values: raw.values || [],
         suggest: raw.suggest !== undefined ? raw.suggest : true,
@@ -233,6 +246,7 @@ function _columnFromPlainObject(name, raw) {
         displayName: raw.display_name || raw.displayName || '',
         tz: raw.tz || '',
         unit: raw.unit || '',
+        valueType,
     })
     if (raw.description) col.description = raw.description
     return col

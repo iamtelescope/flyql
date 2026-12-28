@@ -21,6 +21,7 @@ type Column struct {
 	Suggest       bool               // whether this column appears in suggestions; defaults to true
 	Children      map[string]*Column // nested child columns; nil means flat (leaf) column
 	TZ            string             // IANA timezone name used when coercing naive datetime strings on this column (Date/DateTime only); empty = inherit Evaluator default
+	ValueType     Type               // type of the values of a Map column, set by the host (Map(String, String) gives String); empty = not known, no check
 	Unit          string             // numeric-value unit for DateTime columns: "ms" (default), "s", or "ns"; ignored for non-numeric values
 }
 
@@ -242,6 +243,13 @@ func columnFromPlainObject(name string, raw any) (*Column, error) {
 	if unit, ok := dict["unit"].(string); ok {
 		col.Unit = unit
 	}
+	if vt, ok := dict["value_type"].(string); ok && vt != "" {
+		parsed, err := ParseType(vt)
+		if err != nil {
+			return nil, fmt.Errorf("column %q: value_type: %w", name, err)
+		}
+		col.ValueType = parsed
+	}
 	return col, nil
 }
 
@@ -283,6 +291,9 @@ func (c *Column) AsPlainObject() map[string]any {
 	}
 	if c.Unit != "" {
 		result["unit"] = c.Unit
+	}
+	if c.ValueType != "" {
+		result["value_type"] = string(c.ValueType)
 	}
 	return result
 }

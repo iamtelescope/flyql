@@ -162,6 +162,12 @@ Wenn ein AST-Validator, ein Columns-Validator oder ein Laufzeit-Helfer für Kett
 
 Siehe [Benutzerdefinierte Transformers — Any-Input-Transformers](/de/advanced/custom-transformers/#any-input-transformers) für Deklaration und Verwendung.
 
+Die eingebauten Casts `int`, `toint`, `float` und `tofloat` sind Any-Input-Transformers. Siehe [Transformers — Typumwandlungen](/de/syntax/transformers/#typumwandlungen).
+
+## Werttyp einer Map-Spalte
+
+Eine Spalte vom Typ `map` kann den Typ ihrer Werte tragen: `ValueType` in Go, `value_type` in Python, `valueType` in JavaScript und der Schlüssel `value_type` in der Plain-Object-Form. Für `Map(String, String)` setzt der Host `string`. Der Validator verwendet ihn, um eine Zahl zu finden, die mit einem Textwert verglichen wird. Wenn er nicht gesetzt ist, ändert sich nichts. Siehe [Fehlerreferenz — Werttyp einer Map-Spalte](/de/advanced/errors/#werttyp-einer-map-spalte).
+
 ## Striktes Parsen
 
 Der Helfer `parseFlyQLType` (`flyql.ParseType` in Go, `flyql.parse_flyql_type` in Python, `parseFlyQLType` in JS) ist **strikt**: Er löst einen Fehler für jeden String aus, der nicht eines der 13 gültigen kleingeschriebenen Tokens ist.

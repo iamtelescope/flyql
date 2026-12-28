@@ -29,7 +29,7 @@ Keys:
 - A nested path uses `.`: `request.headers.host`. An array index starts at 0: `tags.0`.
 - Quote a segment that has a dot, a space or other characters: `"user.id".kind`, `"unit price"`.
 - Quote a key that is a keyword: `"not" = 1`.
-- A transformer follows `|`: `message|lower`. The list is in section `columns`.
+- A transformer follows the key after `|`. The list is in section `columns`.
 
 ```flyql
 level = 'error' and status >= 500
@@ -99,12 +99,18 @@ a; b                 =>  a, b
 ```
 
 Transformers (`?` marks an optional argument; input type -> output type):
+- `float`: any -> float. Convert the value to a float. A value that is not a number gives null.
+- `int`: any -> int. Convert the value to an integer. A value that is not an integer gives null.
 - `len`: string -> int. Return the length of the string.
 - `lower`: string -> string. Convert the string to lowercase.
 - `split(string?)`: string -> array. Split the string into an array by a delimiter.
+- `tofloat`: any -> float. The same as `float`.
+- `toint`: any -> int. The same as `int`.
 - `upper`: string -> string. Convert the string to uppercase.
 
-The output type of a step must be the input type of the next step: `message|len|upper` is an error, because `len` gives an int and `upper` needs a string. Transformers also work on a filter key: `message|len > 100`.
+The output type of a step must be the input type of the next step. Transformers also work on a filter key.
+
+`message|len|upper` is an error, because `len` gives an int and `upper` needs a string.
 
 ## dates
 
@@ -174,4 +180,6 @@ Validator codes:
 - `unknown_column_value`: A value without quotes is a column reference. Quote it if you want a string.
 - `invalid_datetime_literal`: Use a quoted ISO-8601 string, for example `'2026-01-31T12:00:00Z'`.
 - `value_not_allowed`: The column accepts only a fixed set of values. Use one of them.
-- `invalid_number_literal`: The column is a number. Give a number, for example `status = 500`.
+- `invalid_number_literal`: The left side is a number. Give a number, for example `status = 500`.
+- `number_for_text_value`: The map values are text. Add a cast: `attrs.status|int >= 500`.
+- `invalid_regex`: The pattern of `~` or `!~` must be a valid RE2 regular expression. Close each `(` and `[`, or put `\` before it to match it as text.

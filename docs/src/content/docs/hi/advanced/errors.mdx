@@ -155,6 +155,48 @@ for _, d := range flyql.Diagnose(ast.Root, schema, nil) {
 
 फ़ील्ड नामों की असममिति पर ध्यान दें: Go `Entry` का उपयोग करता है; Python और JavaScript `error` का उपयोग करते हैं। Go की परंपरा फ़ील्ड/विधि नाम `Error` को error प्रकारों की `Error() string` विधि के लिए आरक्षित रखती है, इसलिए रजिस्ट्री पॉइंटर `Entry` के अंतर्गत रहता है।
 
+## diagnose के विकल्प
+
+`diagnose` में मान की दो जाँचों के लिए विकल्प हैं।
+
+| विकल्प | Go (`DiagnoseOptions`) | Python (कीवर्ड) | JavaScript (चौथा आर्गुमेंट) | डिफ़ॉल्ट |
+|---|---|---|---|---|
+| डेटटाइम लिटरल को त्रुटि मानना | `StrictDatetimeLiterals: true` | `strict_datetime_literals=True` | `{ strictDatetimeLiterals: true }` | बंद |
+| रेगेक्स जाँच | चालू; `SkipRegexCheck: true` इसे रोकता है | `[re2]` extra के साथ चालू; `check_regex=False` इसे रोकता है | बंद; `{ regexEngine }` इसे शुरू करता है | नीचे देखें |
+
+```go
+diags := flyql.Diagnose(ast.Root, schema, nil, flyql.DiagnoseOptions{StrictDatetimeLiterals: true})
+```
+
+```python
+diags = diagnose(ast.root, schema, strict_datetime_literals=True)
+```
+
+```javascript
+import { RE2JS } from 're2js'
+
+const diags = diagnose(ast.root, schema, null, { strictDatetimeLiterals: true, regexEngine: RE2JS })
+```
+
+**डेटटाइम लिटरल।** ऐसी स्ट्रिंग जो ISO-8601 दिनांक या समय नहीं है, और जिसकी तुलना `date` या `datetime` कॉलम से की जाती है, `invalid_datetime_literal` देती है। डिफ़ॉल्ट रूप से गंभीरता `warning` होती है। इस विकल्प के साथ गंभीरता `error` होती है: इसका उपयोग तब करें जब होस्ट त्रुटि डायग्नोस्टिक पर क्वेरी को रोक देता है, क्योंकि ऐसी क्वेरी सही परिणाम नहीं दे सकती।
+
+**रेगेक्स जाँच।** `~` और `!~` का पैटर्न RE2 रेगुलर एक्सप्रेशन के रूप में कंपाइल होना चाहिए, जो मैचर, ClickHouse और StarRocks का डायलेक्ट है। जो पैटर्न कंपाइल नहीं होता, जैसे `'([unclosed'`, वह `error` गंभीरता और लिटरल की रेंज के साथ `invalid_regex` देता है।
+
+- Go पैटर्न को मानक `regexp` पैकेज से कंपाइल करता है।
+- Python इसे `google-re2` से कंपाइल करता है। वैकल्पिक `[re2]` extra के बिना कोई जाँच नहीं होती।
+- JavaScript इसे `regexEngine` विकल्प के इंजन से कंपाइल करता है, जो वही मान स्वीकार करता है जो [मैचर का विकल्प](/hi/syntax/pattern-matching/#javascript-रेगेक्स-इंजन) स्वीकार करता है। इस विकल्प के बिना कोई जाँच नहीं होती।
+
+PostgreSQL ऐसा सिंटैक्स स्वीकार करता है जो RE2 में नहीं है, जैसे बैकरेफ़रेंस या लुकअहेड। यदि होस्ट केवल PostgreSQL SQL बनाता है और ऐसे पैटर्न की अनुमति देता है, तो जाँच को रोक दें (Go, Python) या इंजन पास न करें (JavaScript)।
+
+## map कॉलम का मान प्रकार
+
+map कॉलम का प्रकार `map` होता है, इसलिए वैलिडेटर उसके मानों का प्रकार नहीं जानता। होस्ट यह प्रकार दे सकता है: Go में `Column` पर `ValueType`, Python में `value_type`, JavaScript में `valueType`, और सादे ऑब्जेक्ट रूप में कुंजी `value_type`। जब यह सेट नहीं होता, तो कुछ नहीं बदलता।
+
+- मान प्रकार `string`: map के मान के विरुद्ध संख्या लिटरल, जैसे `attributes.status >= 500`, `error` गंभीरता के साथ `number_for_text_value` देता है। संदेश कास्ट का नाम बताता है: `the values of 'attributes' are text; write attributes.status|int to compare as a number`। यह जाँच ट्रांसफ़ॉर्मर वाली कुंजी पर नहीं चलती।
+- मान प्रकार `int` या `float`: जो स्ट्रिंग लिटरल संख्या नहीं है, वह `invalid_number_literal` देता है, जैसा संख्या कॉलम के लिए होता है।
+
+ट्रांसफ़ॉर्मर वाली कुंजी के लिए, `invalid_number_literal` चेन के आउटपुट प्रकार का उपयोग करता है: `status|int = 'abc'` और `message|len = 'abc'` त्रुटियाँ हैं।
+
 ## डायनामिक-संदेश कोड
 
 कुछ प्रविष्टियों में `dynamic_message: true` होता है। इनके लिए, रनटाइम `message` में ऐसा संदर्भ जोड़ा जाता है जो रजिस्ट्री टेम्पलेट में नहीं होता। उदाहरण:
@@ -229,7 +271,7 @@ if d.Entry.Name != "" {
 |---|---|---|---|
 | `core_parser` | `int` | `ParserError` / `*ParseError` द्वारा दिखाए जाने वाले पार्सर errno | हाँ |
 | `columns_parser` | `int` | कॉलम पार्सर errno | हाँ |
-| `validator` | `string` | वैलिडेटर डायग्नोस्टिक कोड (12 प्रविष्टियाँ) | हाँ |
+| `validator` | `string` | वैलिडेटर डायग्नोस्टिक कोड (17 प्रविष्टियाँ) | हाँ |
 | `matcher` | `string` | मैचर रनटाइम त्रुटियाँ (Python `re2_missing`, JavaScript `regex_engine_missing` और `like_work_limit_exceeded`) | नहीं — मैचर `FlyqlError` फेंकता है |
 
 ## पूर्ण कोड सूची

@@ -82,9 +82,16 @@ All three dialects (ClickHouse, PostgreSQL, StarRocks) expose the same function 
 | Parse columns | `Parse(text)` | `parse(text)` | `parse(text)` |
 | Parse to dicts | _(N/A)_ | `parse_to_dicts(text)` | `parseToDicts(text)` |
 | Parse to JSON | `ParseToJSON(text)` | `parse_to_json(text)` | `parseToJson(text)` |
+| Serialize columns to text | `Serialize(cols)` | `serialize(columns)` | `serialize(columns)` |
 | Validate | `Diagnose(parsed, schema)` | `diagnose(parsed, schema)` | `diagnose(parsed, schema)` |
 | **Types** | | | |
 | Parsed column | `ParsedColumn` | `ParsedColumn` | `ParsedColumn` |
+
+The serializer is the inverse of the parser: `parse(serialize(columns))` gives the same name segments, transformers, alias and renderers. Use it when a program builds or changes the columns, for example a visual columns builder, and the value must stay text. Python and JavaScript also accept plain objects with the keys `name` or `segments`, `transformers`, `alias` and `renderers`. The rules:
+
+- The name is the `name` of the column when that name gives its segments. In all other cases the name is built from the segments, and a segment gets quotes when it needs them: `labels.'app.kubernetes.io/name'`.
+- A string argument is put in quotes: `split(',')`. A number argument is written as a number: `round(2)`.
+- A column that no columns expression can give is an error: no name, renderers with no alias, a character that is not permitted in an alias or in a transformer name. Go returns an `error`, Python raises `ValueError`, JavaScript throws `Error`.
 
 ## Tokenizer
 
@@ -119,6 +126,9 @@ A transformer's SQL method gets its arguments from the query text. Use the liter
 | Operation | Go | Python | JavaScript |
 |-----------|------|--------|------------|
 | Diagnose AST | `Diagnose(root, schema)` | `diagnose(root, schema)` | `diagnose(root, schema)` |
+| Datetime literal as an error | `DiagnoseOptions{StrictDatetimeLiterals: true}` | `strict_datetime_literals=True` | `{ strictDatetimeLiterals: true }` |
+| Regex check (`invalid_regex`) | on; `DiagnoseOptions{SkipRegexCheck: true}` stops it | on with the `[re2]` extra; `check_regex=False` stops it | `{ regexEngine }` starts it |
+| Value type of a map column | `Column.ValueType` | `Column.value_type` | `Column.valueType` |
 | Build schema from columns | `FromColumns(cols)` | `ColumnSchema.from_columns(cols)` | `ColumnSchema.fromColumns(cols)` |
 | Build schema from plain object | `FromPlainObject(obj)` | `ColumnSchema.from_plain_object(obj)` | `ColumnSchema.fromPlainObject(obj)` |
 | Resolve nested path | `schema.Resolve(segments)` | `schema.resolve(segments)` | `schema.resolve(segments)` |

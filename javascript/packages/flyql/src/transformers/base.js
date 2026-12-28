@@ -77,6 +77,15 @@ export class Transformer {
         return []
     }
 
+    /**
+     * The name of the transformer that this one is a second name for, or
+     * null. The editor does not suggest a second name, unless the typed
+     * text fits only the second name.
+     */
+    get aliasOf() {
+        return null
+    }
+
     get description() {
         return ''
     }

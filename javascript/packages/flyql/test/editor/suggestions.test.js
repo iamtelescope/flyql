@@ -98,10 +98,10 @@ describe('suggestions', () => {
             expect(pipe.detail).toBe('transformer (pipe)')
         })
 
-        it('omits pipe suggestion for number column with no int-input transformers', () => {
+        it('includes pipe suggestion for number column: the casts accept any input', () => {
             const result = getOperatorSuggestions(TEST_COLUMNS, 'count')
             const pipe = result.find((s) => s.label === '|')
-            expect(pipe).toBeUndefined()
+            expect(pipe).toBeTruthy()
         })
 
         it('includes IN operator with spaces', () => {
@@ -291,10 +291,13 @@ describe('suggestions', () => {
     })
 
     describe('getTransformerSuggestions', () => {
-        it('returns all string-input transformers for string column', () => {
+        it('returns the string-input transformers and the casts for string column', () => {
             const ctx = { transformerBaseKey: 'host', transformerPrefix: '', transformerChain: '' }
             const result = getTransformerSuggestions(TEST_COLUMNS, ctx)
-            expect(result.length).toBe(4)
+            expect(result.length).toBe(6)
+            for (const cast of ['float', 'int']) {
+                expect(result.map((s) => s.label)).toContain(cast)
+            }
             expect(result.map((s) => s.label)).toContain('upper')
             expect(result.map((s) => s.label)).toContain('lower')
             expect(result.map((s) => s.label)).toContain('len')
@@ -328,27 +331,39 @@ describe('suggestions', () => {
         it('filters by chained output type', () => {
             const ctx = { transformerBaseKey: 'host', transformerPrefix: '', transformerChain: 'upper' }
             const result = getTransformerSuggestions(TEST_COLUMNS, ctx)
-            // upper outputs string, so string-input transformers shown
-            expect(result.length).toBe(4)
+            // upper outputs string, so string-input transformers and the casts shown
+            expect(result.length).toBe(6)
         })
 
-        it('returns empty for int-input after len (no int-input builtins)', () => {
+        it('returns only the casts after len (they accept any input)', () => {
             const ctx = { transformerBaseKey: 'host', transformerPrefix: '', transformerChain: 'len' }
             const result = getTransformerSuggestions(TEST_COLUMNS, ctx)
-            // len outputs int, no built-in transformers accept int input
-            expect(result.length).toBe(0)
+            // len outputs int, only the casts accept int input
+            expect(result.map((s) => s.label).sort()).toEqual(['float', 'int'])
         })
 
-        it('returns no transformers for number column (no int-input builtins)', () => {
+        it('returns only the casts for number column', () => {
             const ctx = { transformerBaseKey: 'count', transformerPrefix: '', transformerChain: '' }
             const result = getTransformerSuggestions(TEST_COLUMNS, ctx)
-            expect(result.length).toBe(0)
+            expect(result.map((s) => s.label).sort()).toEqual(['float', 'int'])
         })
 
         it('returns all transformers for unknown column', () => {
             const ctx = { transformerBaseKey: 'unknown', transformerPrefix: '', transformerChain: '' }
             const result = getTransformerSuggestions(TEST_COLUMNS, ctx)
-            expect(result.length).toBe(4)
+            expect(result.length).toBe(6)
+        })
+
+        it('does not suggest a second name when its first name fits the prefix', () => {
+            const ctx = { transformerBaseKey: 'host', transformerPrefix: 'in', transformerChain: '' }
+            const result = getTransformerSuggestions(TEST_COLUMNS, ctx)
+            expect(result.map((s) => s.label)).toEqual(['int'])
+        })
+
+        it('suggests a second name when the prefix fits only the second name', () => {
+            const ctx = { transformerBaseKey: 'host', transformerPrefix: 'to', transformerChain: '' }
+            const result = getTransformerSuggestions(TEST_COLUMNS, ctx)
+            expect(result.map((s) => s.label).sort()).toEqual(['tofloat', 'toint'])
         })
 
         it('filters by prefix case-insensitively', () => {

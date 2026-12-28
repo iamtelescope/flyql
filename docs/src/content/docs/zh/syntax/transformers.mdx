@@ -44,6 +44,10 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 | <FlyqlToken type="transformer">lower</FlyqlToken> | string | string | 转为小写 |
 | <FlyqlToken type="transformer">len</FlyqlToken> | string | int | 获取字符串长度 |
 | <FlyqlToken type="transformer">split</FlyqlToken> | string | array | 按分隔符拆分：`split(".")` |
+| <FlyqlToken type="transformer">int</FlyqlToken> | any | int | 转换为 64 位整数；如果值不是整数，则为 null |
+| <FlyqlToken type="transformer">toint</FlyqlToken> | any | int | 与 `int` 相同 |
+| <FlyqlToken type="transformer">float</FlyqlToken> | any | float | 转换为 64 位浮点数；如果值不是有限的数字，则为 null |
+| <FlyqlToken type="transformer">tofloat</FlyqlToken> | any | float | 与 `float` 相同 |
 
 ## 各方言的 SQL 输出
 
@@ -73,6 +77,44 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 | PostgreSQL | `'hello' = ANY(STRING_TO_ARRAY(message, ' '))` |
 | StarRocks | `` array_contains(SPLIT(`message`, ' '), 'hello') `` |
 
+## 类型转换
+
+像 `Map(String, String)` 这样的 map 列保存的是文本。把文本与数字比较时，数据库会按文本顺序比较，或者给出错误。类型转换会把值变成数字：
+
+<FlyqlCode code={`log_attributes.status|int >= 500`} />
+
+<FlyqlToken type="transformer">int</FlyqlToken> 和 <FlyqlToken type="transformer">float</FlyqlToken> 接受任何类型的输入。<FlyqlToken type="transformer">toint</FlyqlToken> 和 <FlyqlToken type="transformer">tofloat</FlyqlToken> 是同样两种转换的别称。只有当输入的文本仅与某个别称匹配时，编辑器才会建议该别称，例如 `|to`。JavaScript 中的自定义转换器也可以是别称：它的 `aliasOf` 属性给出原名称。
+
+这些规则在 SQL 和内存匹配器中是相同的：
+
+- 不是数字的值给出 null。一条错误的记录不会使查询停止。
+- <FlyqlToken type="transformer">int</FlyqlToken> 不做舍入。`500.5` 给出 null。带小数部分的数字请使用 <FlyqlToken type="transformer">float</FlyqlToken>。
+- 缺失的键给出 null。
+- 比较不会找到 null。对 <FlyqlToken type="operator">!=</FlyqlToken> 和 <FlyqlToken type="operator">not in</FlyqlToken> 也是如此：<FlyqlCode code={`status|int != 500`} inline /> 不会返回值不是数字的记录。
+- <FlyqlCode code={`status|int = null`} inline /> 会找到值缺失或值不是数字的记录。
+
+| 值 | `int` | `float` |
+|-------|-------|---------|
+| `500`, `-5`, `+5` | 500, -5, 5 | 500, -5, 5 |
+| `007` | 7 | 7 |
+| `500.5` | null | 500.5 |
+| `1e3` | null | 1000 |
+| `.5`, `5.` | null | 0.5, 5 |
+| `abc`、空文本、带空格的 ` 500 `、`0x10`、`true` | null | null |
+| `nan`, `inf` | null | null |
+| `9223372036854775808`（超出 Int64） | null | 9223372036854775808，不精确 |
+| 布尔值 | null | null |
+
+**map 值的类型转换：** <FlyqlCode code={`metadata.status|int >= 500`} inline />
+
+| 方言 | 生成的 SQL |
+|------|----------|
+| ClickHouse | `greaterOrEquals(accurateCastOrNull(metadata['status'], 'Int64'), 500)` |
+| PostgreSQL | 一个 `CASE` 表达式：先用正则表达式和 Int64 范围检查文本，再转换为 `bigint` |
+| StarRocks | 一个 `CASE` 表达式：先用 `regexp` 检查文本，再转换为 `BIGINT` |
+
+校验器会按链的输出检查字面量：<FlyqlCode code={`status|int = 'abc'`} inline /> 给出 `invalid_number_literal`。当宿主把 map 列的值类型设置为 `string` 时，如果数字与该 map 的值比较而没有类型转换，就会给出 `number_for_text_value`，并且消息会指出该用哪个转换。参见[错误](/zh/advanced/errors/#map-列的值类型)。
+
 ## 类型错误
 
 如果链中的类型不兼容，编辑器会显示错误：
@@ -97,6 +139,8 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 <FlyqlCode code={`host|lower != "localhost"`} />
 <FlyqlCode code={`path|len > 0`} />
 <FlyqlCode code={`tags|split(",") has "urgent"`} />
+<FlyqlCode code={`log_attributes.status|int >= 500`} />
+<FlyqlCode code={`log_attributes.duration|float > 1.5`} />
 
 ## 转换器与渲染器
 
@@ -112,7 +156,7 @@ SQL 或匹配器结果。如果你想表达“将此值转为大写后返回”�
 | 语法中的位置              | 别名之前             | 别名**之后**         |
 | 影响生成的 SQL            | 是                   | **否**               |
 | 影响匹配器输出            | 是                   | **否**               |
-| 默认注册器                | 4 个内置项           | 空                   |
+| 默认注册器                | 8 个内置项           | 空                   |
 
 后置别名管道语法请参见[渲染器](/zh/syntax/renderers/)，
 注册 API 请参见[自定义渲染器](/zh/advanced/custom-renderers/)。

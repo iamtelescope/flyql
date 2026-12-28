@@ -69,6 +69,29 @@ const text = reference(registry)
 text := flyql.Reference(flyql.ReferenceOptions{TransformerRegistry: registry})
 ```
 
+The examples follow the registry. An example that uses a transformer that the registry does not have, such as `message|len > 100` for a registry with no `len`, is not in the text. Thus the model does not learn a transformer that the host refuses.
+
+### Different transformers for filters and for columns
+
+A host can have one set of transformers for filters and a larger set for columns, for example transformers that only change the display. Pass the two registries: the first is the registry for filters, the second is the registry for columns expressions.
+
+```python
+text = reference(filter_registry, columns_registry=columns_registry)
+```
+
+```javascript
+const text = reference(filterRegistry, { columnsRegistry })
+```
+
+```go
+text := flyql.Reference(flyql.ReferenceOptions{
+    TransformerRegistry:        filterRegistry,
+    ColumnsTransformerRegistry: columnsRegistry,
+})
+```
+
+The list then has the transformers of the two registries. A transformer that is in only one registry has a mark at the end of its line: `Not valid in a filter.` or `Not valid in a columns expression.`. The examples of the `filter` section follow the registry for filters, and the examples of the `columns` section follow the registry for columns.
+
 ## What the host adds
 
 FlyQL does not know the schema of the host. Add these to the text that the model gets:

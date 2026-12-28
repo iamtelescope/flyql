@@ -508,7 +508,7 @@ func inExpressionToSQL(expr *flyql.Expression, columns map[string]*Column) (stri
 		}
 		return false
 	}()
-	if column.FlyQLType() != "" && !expr.Key.IsSegmented() && !isHeterogeneous {
+	if column.FlyQLType() != "" && !expr.Key.IsSegmented() && !isHeterogeneous && len(expr.Key.Transformers) == 0 {
 		if err := ValidateInListTypes(expr.Values, column.FlyQLType()); err != nil {
 			return "", err
 		}
@@ -905,7 +905,7 @@ func falsyExpressionToSQL(expr *flyql.Expression, columns map[string]*Column) (s
 				}
 			}
 			return fmt.Sprintf("(NOT (%s ? %s) OR %s)",
-				identifier, escapedMapKey, common.FalsyValueSQL(leafExpr, common.TransformerOutputType(expr.Key.Transformers, nil))), nil
+				identifier, escapedMapKey, common.FalsyChainValueSQL(leafExpr, expr.Key.Transformers, nil)), nil
 		} else if column.FlyQLType() == flyqltype.Array {
 			arrayIndexStr := strings.Join(expr.Key.Segments[1:], ".")
 			arrayIndex, err := common.ParseArrayIndex(arrayIndexStr)
@@ -922,7 +922,7 @@ func falsyExpressionToSQL(expr *flyql.Expression, columns map[string]*Column) (s
 				}
 			}
 			return fmt.Sprintf("(array_length(%s, 1) < %d OR %s)",
-				identifier, pgIndex, common.FalsyValueSQL(leafExpr, common.TransformerOutputType(expr.Key.Transformers, nil))), nil
+				identifier, pgIndex, common.FalsyChainValueSQL(leafExpr, expr.Key.Transformers, nil)), nil
 		} else {
 			return "", fmt.Errorf("path search for unsupported column type")
 		}

@@ -59,9 +59,24 @@ const _FLYQL_TYPE_VALUES = new Set(Object.values(Type))
 // Permissive parents per validator semantics — type module is the source of truth.
 const _isPermissiveParent = (col) => col != null && typePermitsUnknownChildren(col.type)
 
+/**
+ * The transformer names that the editor suggests for the typed prefix. A
+ * second name (a transformer with `aliasOf`) is not in the list when its
+ * first name is: the two do the same. It stays when the prefix fits only the
+ * second name, for example `to` for `toint`.
+ */
+export function suggestedTransformerNames(registry, prefix = '') {
+    const lower = (prefix || '').toLowerCase()
+    return registry.names().filter((name) => {
+        const t = registry.get(name)
+        const first = t && t.aliasOf
+        if (!first || !registry.get(first)) return true
+        return !first.toLowerCase().startsWith(lower)
+    })
+}
+
 export function getTransformerSuggestions(schema, ctx, registry = null) {
     if (!registry) registry = defaultRegistry()
-    const names = registry.names()
 
     // Determine the expected input type for filtering
     let inputType = null
@@ -91,7 +106,7 @@ export function getTransformerSuggestions(schema, ctx, registry = null) {
 
     const prefix = (ctx.transformerPrefix || '').toLowerCase()
     const results = []
-    for (const name of names) {
+    for (const name of suggestedTransformerNames(registry, prefix)) {
         const t = registry.get(name)
         if (!t) continue
         if (inputType && t.inputType !== Type.Any && t.inputType !== inputType) continue

@@ -546,6 +546,8 @@ CODE_INVALID_AST = "invalid_ast"
 CODE_INVALID_COLUMN_VALUE = "invalid_column_value"
 CODE_INVALID_DATETIME_LITERAL = "invalid_datetime_literal"
 CODE_INVALID_NUMBER_LITERAL = "invalid_number_literal"
+CODE_INVALID_REGEX = "invalid_regex"
+CODE_NUMBER_FOR_TEXT_VALUE = "number_for_text_value"
 CODE_RENDERER_ARG_COUNT = "renderer_arg_count"
 CODE_RENDERER_ARG_TYPE = "renderer_arg_type"
 CODE_UNKNOWN_COLUMN = "unknown_column"
@@ -563,6 +565,8 @@ VALIDATOR_MESSAGES: dict[str, str] = {
     CODE_INVALID_COLUMN_VALUE: "invalid column value",
     CODE_INVALID_DATETIME_LITERAL: "invalid datetime literal",
     CODE_INVALID_NUMBER_LITERAL: "invalid number literal",
+    CODE_INVALID_REGEX: "invalid regular expression",
+    CODE_NUMBER_FOR_TEXT_VALUE: "number compared with a text value",
     CODE_RENDERER_ARG_COUNT: "renderer argument count mismatch",
     CODE_RENDERER_ARG_TYPE: "renderer argument type mismatch",
     CODE_UNKNOWN_COLUMN: "unknown column",
@@ -613,14 +617,28 @@ VALIDATOR_REGISTRY: dict[str, ErrorEntry] = {
         code=CODE_INVALID_DATETIME_LITERAL,
         name="CODE_INVALID_DATETIME_LITERAL",
         message="invalid datetime literal",
-        description="Emitted when a string literal compared against a Date or DateTime column cannot be parsed as iso8601. Severity (warning) is decided at the validator emission site (see Decision 8); not a registry field.",
+        description="Emitted when a string literal compared against a Date or DateTime column cannot be parsed as iso8601. Severity is decided at the validator emission site (see Decision 8) and is not a registry field: warning by default, error when the host sets the strict datetime literals option of diagnose.",
         dynamic_message=False,
     ),
     CODE_INVALID_NUMBER_LITERAL: ErrorEntry(
         code=CODE_INVALID_NUMBER_LITERAL,
         name="CODE_INVALID_NUMBER_LITERAL",
         message="invalid number literal",
-        description="Emitted when a string literal that is not a number is compared against an Int or Float column with =, !=, >, >=, <, <=, or is an element of an in/not-in list. The database cannot convert such a value to the type of the column. A key with a transformer is not checked. Severity is error.",
+        description="Emitted when a string literal that is not a number is compared against an Int or Float column with =, !=, >, >=, <, <=, or is an element of an in/not-in list. The database cannot convert such a value to the type of the column. For a key with a transformer, the check uses the output type of the chain: `status|int = 'abc'` is an error. For a path into a map column, the check uses the value type that the host set on the column. Severity is error.",
+        dynamic_message=True,
+    ),
+    CODE_INVALID_REGEX: ErrorEntry(
+        code=CODE_INVALID_REGEX,
+        name="CODE_INVALID_REGEX",
+        message="invalid regular expression",
+        description="Emitted when the string literal of a ~ or !~ comparison does not compile as an RE2 regular expression. The database cannot compile such a pattern. Go does the check unless the host sets SkipRegexCheck. Python does it when the [re2] extra is installed, unless the host passes check_regex=False. JavaScript does it when the host gives a regexEngine option to diagnose. Severity is error.",
+        dynamic_message=True,
+    ),
+    CODE_NUMBER_FOR_TEXT_VALUE: ErrorEntry(
+        code=CODE_NUMBER_FOR_TEXT_VALUE,
+        name="CODE_NUMBER_FOR_TEXT_VALUE",
+        message="number compared with a text value",
+        description="Emitted when a number literal is compared with a value of a map column whose values are text, with =, !=, >, >=, <, <=, or as an element of an in/not-in list. The database compares text with text, so the query fails or gives a result in text order. The check runs only when the host set the value type of the map column to string. A key with a transformer is not checked. Severity is error.",
         dynamic_message=True,
     ),
     CODE_RENDERER_ARG_COUNT: ErrorEntry(

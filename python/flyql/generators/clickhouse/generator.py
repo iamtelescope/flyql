@@ -38,7 +38,8 @@ from flyql.generators.clickhouse.helpers import (
 from flyql.generators.transformer_helpers import (
     apply_transformer_sql,
     falsy_sql,
-    falsy_value_sql,
+    falsy_chain_value_sql,
+    get_transformer_input_type,
     get_transformer_output_type,
     truthy_sql,
     truthy_value_sql,
@@ -203,7 +204,9 @@ def truthy_expression_to_sql_where(
         if column.flyql_type == Type.JSONString:
             json_path = expression.key.segments[1:]
             json_path_str = ", ".join([escape_param(x) for x in json_path])
-            leaf_expr = f"JSONExtractString({col_id}, {json_path_str})"
+            leaf_expr = _json_string_leaf(
+                col_id, json_path_str, expression.key.transformers
+            )
             if expression.key.transformers:
                 leaf_expr = apply_transformer_sql(
                     leaf_expr, expression.key.transformers, "clickhouse"
@@ -217,7 +220,9 @@ def truthy_expression_to_sql_where(
             for part in json_path:
                 validate_json_path_part(part)
             json_path_str = ".".join(f"`{part}`" for part in json_path)
-            leaf_expr = f"{col_id}.{json_path_str}"
+            leaf_expr = _json_type_leaf(
+                f"{col_id}.{json_path_str}", expression.key.transformers
+            )
             if expression.key.transformers:
                 leaf_expr = apply_transformer_sql(
                     leaf_expr, expression.key.transformers, "clickhouse"
@@ -314,21 +319,25 @@ def _falsy_expression_to_sql_where(
         if column.flyql_type == Type.JSONString:
             json_path = expression.key.segments[1:]
             json_path_str = ", ".join([escape_param(x) for x in json_path])
-            leaf_expr = f"JSONExtractString({col_id}, {json_path_str})"
+            leaf_expr = _json_string_leaf(
+                col_id, json_path_str, expression.key.transformers
+            )
             if expression.key.transformers:
                 leaf_expr = apply_transformer_sql(
                     leaf_expr, expression.key.transformers, "clickhouse"
                 )
             return (
                 f"(NOT JSONHas({col_id}, {json_path_str}) OR "
-                f"{falsy_value_sql(leaf_expr, out_type)})"
+                f"{falsy_chain_value_sql(leaf_expr, expression.key.transformers)})"
             )
         elif column.flyql_type == Type.JSON:
             json_path = expression.key.segments[1:]
             for part in json_path:
                 validate_json_path_part(part)
             json_path_str = ".".join(f"`{part}`" for part in json_path)
-            leaf_expr = f"{col_id}.{json_path_str}"
+            leaf_expr = _json_type_leaf(
+                f"{col_id}.{json_path_str}", expression.key.transformers
+            )
             if expression.key.transformers:
                 leaf_expr = apply_transformer_sql(
                     leaf_expr, expression.key.transformers, "clickhouse"
@@ -345,7 +354,7 @@ def _falsy_expression_to_sql_where(
                 )
             return (
                 f"(NOT mapContains({col_id}, {escaped_map_key}) OR "
-                f"{falsy_value_sql(leaf_expr, out_type)})"
+                f"{falsy_chain_value_sql(leaf_expr, expression.key.transformers)})"
             )
         elif column.flyql_type == Type.Array:
             array_index_str = ".".join(expression.key.segments[1:])
@@ -363,7 +372,7 @@ def _falsy_expression_to_sql_where(
                 )
             return (
                 f"(length({col_id}) < {sql_index} OR "
-                f"{falsy_value_sql(leaf_expr, out_type)})"
+                f"{falsy_chain_value_sql(leaf_expr, expression.key.transformers)})"
             )
         else:
             raise FlyqlError("path search for unsupported column type")
@@ -433,6 +442,7 @@ def in_expression_to_sql_where(
         column.flyql_type is not None
         and not expression.key.is_segmented
         and not is_heterogeneous
+        and not expression.key.transformers
     ):
         validate_in_list_types(expression.values, column.flyql_type)
 
@@ -472,7 +482,9 @@ def in_expression_to_sql_where(
             json_path_str = ", ".join([escape_param(x) for x in json_path])
             if expression.key.transformers:
                 leaf_expr = apply_transformer_sql(
-                    f"JSONExtractString({col_id}, {json_path_str})",
+                    _json_string_leaf(
+                        col_id, json_path_str, expression.key.transformers
+                    ),
                     expression.key.transformers,
                     "clickhouse",
                 )
@@ -581,7 +593,9 @@ def has_expression_to_sql_where(
         elif column.flyql_type == Type.JSONString:
             json_path = expression.key.segments[1:]
             json_path_str = ", ".join(escape_param(x) for x in json_path)
-            leaf_expr = f"JSONExtractString({col_id}, {json_path_str})"
+            leaf_expr = _json_string_leaf(
+                col_id, json_path_str, expression.key.transformers
+            )
             if expression.key.transformers:
                 leaf_expr = apply_transformer_sql(
                     leaf_expr, expression.key.transformers, "clickhouse"
@@ -674,6 +688,32 @@ _LIKE_OP_TO_FUNC = {
 }
 
 
+def _json_string_leaf(
+    col_id: str, json_path_str: str, transformers: List[KeyTransformer]
+) -> str:
+    """Return the SQL that reads a value from a JSON text column.
+    JSONExtractString gives '' for a JSON number. When the first transformer
+    accepts any input (a cast), the leaf also reads the raw text of a value
+    that is not a string, so that a JSON number can be cast."""
+    text = f"JSONExtractString({col_id}, {json_path_str})"
+    if get_transformer_input_type(transformers) is not Type.Any:
+        return text
+    return (
+        f"if(JSONType({col_id}, {json_path_str}) = 'String', {text}, "
+        f"JSONExtractRaw({col_id}, {json_path_str}))"
+    )
+
+
+def _json_type_leaf(path_access: str, transformers: List[KeyTransformer]) -> str:
+    """Return the SQL that reads a path of a JSON column for a transformer
+    chain. A cast of the dynamic value of the path would also convert a
+    boolean, so when the first transformer accepts any input (a cast), the
+    leaf is the text of the value."""
+    if get_transformer_input_type(transformers) is not Type.Any:
+        return path_access
+    return f"toString({path_access})"
+
+
 def like_expression_to_sql_where(
     expression: Expression,
     columns: Mapping[str, Column],
@@ -704,7 +744,9 @@ def like_expression_to_sql_where(
             json_path_str = ", ".join(escape_param(x) for x in json_path)
             if expression.key.transformers:
                 leaf_expr = apply_transformer_sql(
-                    f"JSONExtractString({col_id}, {json_path_str})",
+                    _json_string_leaf(
+                        col_id, json_path_str, expression.key.transformers
+                    ),
                     expression.key.transformers,
                     "clickhouse",
                 )
@@ -724,7 +766,9 @@ def like_expression_to_sql_where(
             for part in json_path:
                 validate_json_path_part(part)
             json_path_str = ".".join(f"`{part}`" for part in json_path)
-            leaf_expr = f"{col_id}.{json_path_str}"
+            leaf_expr = _json_type_leaf(
+                f"{col_id}.{json_path_str}", expression.key.transformers
+            )
             if expression.key.transformers:
                 leaf_expr = apply_transformer_sql(
                     leaf_expr, expression.key.transformers, "clickhouse"
@@ -958,8 +1002,27 @@ def _expression_to_sql_where(
             if _is_null_comparison(expression):
                 # JSONExtractString gives '' for a missing key and for a JSON
                 # null, so the test uses the presence and the type of the
-                # value. The transformers are only validated.
-                apply_transformer_sql(col_id, expression.key.transformers, "clickhouse")
+                # value. A transformer can also give null (a cast of a value
+                # that is not a number), so its result is tested too.
+                if expression.key.transformers:
+                    leaf_expr = apply_transformer_sql(
+                        _json_string_leaf(
+                            col_id, json_path_str, expression.key.transformers
+                        ),
+                        expression.key.transformers,
+                        "clickhouse",
+                    )
+                    if expression.operator == Operator.EQUALS.value:
+                        return (
+                            f"(NOT JSONHas({col_id}, {json_path_str}) OR "
+                            f"JSONType({col_id}, {json_path_str}) = 'Null' OR "
+                            f"{leaf_expr} IS NULL)"
+                        )
+                    return (
+                        f"(JSONHas({col_id}, {json_path_str}) AND "
+                        f"JSONType({col_id}, {json_path_str}) != 'Null' AND "
+                        f"{leaf_expr} IS NOT NULL)"
+                    )
                 if expression.operator == Operator.EQUALS.value:
                     return (
                         f"(NOT JSONHas({col_id}, {json_path_str}) OR "
@@ -977,7 +1040,11 @@ def _expression_to_sql_where(
                 leaf_expr = f"JSONExtractString({col_id}, {json_path_str})"
                 if expression.key.transformers:
                     leaf_expr = apply_transformer_sql(
-                        leaf_expr, expression.key.transformers, "clickhouse"
+                        _json_string_leaf(
+                            col_id, json_path_str, expression.key.transformers
+                        ),
+                        expression.key.transformers,
+                        "clickhouse",
                     )
                 text = f"{reverse_operator}{func}({leaf_expr}, {rhs_ref})"
             else:
@@ -986,7 +1053,9 @@ def _expression_to_sql_where(
                     # When transformers are present, extract the value as string and
                     # apply the transformer to the leaf, then compare as string.
                     leaf_expr = apply_transformer_sql(
-                        f"JSONExtractString({col_id}, {json_path_str})",
+                        _json_string_leaf(
+                            col_id, json_path_str, expression.key.transformers
+                        ),
                         expression.key.transformers,
                         "clickhouse",
                     )
@@ -1030,7 +1099,9 @@ def _expression_to_sql_where(
             if expression.value_type == LiteralKind.COLUMN:
                 rhs_ref = _resolve_rhs_column_ref(str(expression.value), columns)
             value = rhs_ref if rhs_ref is not None else escape_param(expression.value)
-            leaf_expr = f"{col_id}.{json_path_str}"
+            leaf_expr = _json_type_leaf(
+                f"{col_id}.{json_path_str}", expression.key.transformers
+            )
             if expression.key.transformers:
                 leaf_expr = apply_transformer_sql(
                     leaf_expr, expression.key.transformers, "clickhouse"

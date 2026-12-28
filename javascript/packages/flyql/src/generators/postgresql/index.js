@@ -8,8 +8,8 @@ import { parse as parseColumns } from '../../columns/index.js'
 import { validateOperation, validateInListTypes } from './helpers.js'
 import {
     applyTransformerSQL,
+    falsyChainValueSQL,
     falsySQL,
-    falsyValueSQL,
     getTransformerInputType,
     getTransformerOutputType,
     truthySQL,
@@ -626,7 +626,10 @@ function inExpressionToSQL(expr, columns) {
     }
 
     const isHeterogeneous = expr.valuesTypes && new Set(expr.valuesTypes).size > 1
-    if (column.flyqlType() && !expr.key.isSegmented && !isHeterogeneous) {
+    // The chain sets the type of the value, so the type of the column does
+    // not apply to the list.
+    const hasKeyTransformers = expr.key.transformers && expr.key.transformers.length > 0
+    if (column.flyqlType() && !expr.key.isSegmented && !isHeterogeneous && !hasKeyTransformers) {
         validateInListTypes(expr.values, column.flyqlType())
     }
 
@@ -801,7 +804,7 @@ function falsyExpressionToSQL(sourceExpr, columns) {
             if (hasTransformers) {
                 leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'postgresql')
             }
-            return `(NOT (${identifier} ? ${escapedMapKey}) OR ${falsyValueSQL(leafExpr, getTransformerOutputType(expr.key.transformers))})`
+            return `(NOT (${identifier} ? ${escapedMapKey}) OR ${falsyChainValueSQL(leafExpr, expr.key.transformers)})`
         } else if (column.flyqlType() === Type.Array) {
             const arrayIndexStr = expr.key.segments.slice(1).join('.')
             const arrayIndex = parseArrayIndex(arrayIndexStr)
@@ -813,7 +816,7 @@ function falsyExpressionToSQL(sourceExpr, columns) {
             if (hasTransformers) {
                 leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'postgresql')
             }
-            return `(array_length(${identifier}, 1) < ${pgIndex} OR ${falsyValueSQL(leafExpr, getTransformerOutputType(expr.key.transformers))})`
+            return `(array_length(${identifier}, 1) < ${pgIndex} OR ${falsyChainValueSQL(leafExpr, expr.key.transformers)})`
         } else {
             throw new Error('path search for unsupported column type')
         }

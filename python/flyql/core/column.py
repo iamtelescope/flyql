@@ -31,6 +31,7 @@ class Column:
         children: Optional[Dict[str, "Column"]] = None,
         tz: str = "",
         unit: str = "",
+        value_type: Optional[Type] = None,
     ) -> None:
         self.name = name
         self.type: Type = column_type
@@ -42,6 +43,9 @@ class Column:
         self.children = children
         self.tz = tz
         self.unit = unit
+        # Type of the values of a Map column, set by the host
+        # (Map(String, String) gives Type.String). None = not known, no check.
+        self.value_type: Optional[Type] = value_type
 
     @property
     def is_nested(self) -> bool:
@@ -73,6 +77,8 @@ class Column:
             result["tz"] = self.tz
         if self.unit:
             result["unit"] = self.unit
+        if self.value_type is not None:
+            result["value_type"] = self.value_type.value
         return result
 
 
@@ -171,6 +177,13 @@ def _column_from_plain_object(name: str, raw: Any) -> Optional[Column]:
                 children[child_name] = child
     type_str = raw.get("type", "")
     column_type = parse_flyql_type(type_str) if type_str else Type.Unknown
+    value_type: Optional[Type] = None
+    value_type_str = raw.get("value_type", "")
+    if isinstance(value_type_str, str) and value_type_str:
+        try:
+            value_type = parse_flyql_type(value_type_str)
+        except FlyqlError as err:
+            raise FlyqlError(f"column {name!r}: value_type: {err}") from err
     return Column(
         name=name,
         column_type=column_type,
@@ -180,4 +193,5 @@ def _column_from_plain_object(name: str, raw: Any) -> Optional[Column]:
         children=children,
         tz=raw.get("tz", ""),
         unit=raw.get("unit", ""),
+        value_type=value_type,
     )

@@ -81,7 +81,7 @@ When `renderers` is `false` (the default), post-alias `|` raises a
 ## Empty default registry
 
 Unlike [`TransformerRegistry.default_registry()`](/advanced/custom-transformers/),
-which ships four built-in transformers (`upper`, `lower`, `len`, `split`),
+which ships eight built-in transformers (`upper`, `lower`, `len`, `split`, `int`, `toint`, `float`, `tofloat`),
 `RendererRegistry.default_registry()` is **empty by design**. flyql core
 makes no assumptions about your rendering technology (HTML, markdown,
 React, Vue, etc.). You must [register your own renderers](/advanced/custom-renderers/)
@@ -98,7 +98,7 @@ an `unknown_renderer` diagnostic.
 | Position in syntax        | before alias         | **after** alias      |
 | Affects generated SQL     | yes                  | **no**               |
 | Affects matcher output    | yes                  | **no**               |
-| Default registry          | 4 built-ins          | empty                |
+| Default registry          | 8 built-ins          | empty                |
 | Input/output type system  | yes (chain typing)   | no                   |
 | Interpretation            | flyql executes       | your app executes    |
 

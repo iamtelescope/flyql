@@ -162,6 +162,12 @@ AST validator、カラム validator、または実行時のチェーンヘルパ
 
 宣言と使用方法については [カスタム Transformers — Any 入力 transformer](/ja/advanced/custom-transformers/#any-入力-transformer) を参照してください。
 
+組み込みのキャスト `int`、`toint`、`float`、`tofloat` は Any 入力 transformer です。[Transformers — 型キャスト](/ja/syntax/transformers/#型キャスト) を参照してください。
+
+## map カラムの値の型
+
+`map` 型のカラムは、その値の型を持つことができます。Go では `ValueType`、Python では `value_type`、JavaScript では `valueType`、プレーンオブジェクト形式では `value_type` キーです。`Map(String, String)` の場合、ホストは `string` を設定します。validator はこれを使って、テキスト値と比較されている数値を見つけます。設定されていない場合は、何も変わりません。[エラー — map カラムの値の型](/ja/advanced/errors/#map-カラムの値の型) を参照してください。
+
 ## 厳密モードパース
 
 `parseFlyQLType` ヘルパー（Go では `flyql.ParseType`、Python では `flyql.parse_flyql_type`、JS では `parseFlyQLType`）は**厳密**です。13 個の有効な小文字トークンのいずれでもない文字列に対してエラーを発生させます。

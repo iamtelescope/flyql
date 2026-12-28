@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "description": "Shared validator test fixtures. Each test provides a query, column schema, and expected diagnostics. Custom transformers (takes_string_then_int, string_to_int, takes_float, takes_int, accepts_any, accepts_any_returning_array) must be registered per-language before running. Registry of a test: by default the built-in transformers plus the custom transformers; `use_default_registry: true` passes no registry (the validator then uses the built-in transformers); `empty_registry: true` passes a registry with no transformers at all.",
+  "description": "Shared validator test fixtures. Each test provides a query, column schema, and expected diagnostics. Custom transformers (takes_string_then_int, string_to_int, takes_float, takes_int, accepts_any, accepts_any_returning_array) must be registered per-language before running. Registry of a test: by default the built-in transformers plus the custom transformers; `use_default_registry: true` passes no registry (the validator then uses the built-in transformers); `empty_registry: true` passes a registry with no transformers at all. `strict_datetime_literals: true` sets the option of that name. The `invalid_regex` tests need an RE2 engine: the Python runner needs the re2 extra, and the JavaScript runner passes `regexEngine: RE2JS`.",
   "test_suite": "validator",
   "custom_transformers": {
     "takes_string_then_int": {
@@ -1183,6 +1183,292 @@
           "message_contains": "ok"
         }
       ]
+    },
+    {
+      "name": "cast_int_string_not_a_number",
+      "query": "message|int = 'abc'",
+      "columns": [{ "name": "message", "type": "string" }],
+      "use_default_registry": true,
+      "expected_diagnostics": [
+        {
+          "code": "invalid_number_literal",
+          "severity": "error",
+          "message_contains": "abc"
+        }
+      ]
+    },
+    {
+      "name": "cast_toint_string_not_a_number",
+      "query": "message|toint >= 'abc'",
+      "columns": [{ "name": "message", "type": "string" }],
+      "use_default_registry": true,
+      "expected_diagnostics": [
+        {
+          "code": "invalid_number_literal",
+          "severity": "error",
+          "message_contains": "transformer 'toint'"
+        }
+      ]
+    },
+    {
+      "name": "cast_float_in_list_string_not_a_number",
+      "query": "message|float in [1.5, 'x']",
+      "columns": [{ "name": "message", "type": "string" }],
+      "use_default_registry": true,
+      "expected_diagnostics": [
+        {
+          "code": "invalid_number_literal",
+          "severity": "error",
+          "message_contains": "x"
+        }
+      ]
+    },
+    {
+      "name": "cast_int_number_literal",
+      "query": "message|int >= 500",
+      "columns": [{ "name": "message", "type": "string" }],
+      "use_default_registry": true,
+      "expected_diagnostics": [],
+      "absent_codes": ["invalid_number_literal", "chain_type"]
+    },
+    {
+      "name": "cast_int_string_number_literal",
+      "query": "message|int = '500'",
+      "columns": [{ "name": "message", "type": "string" }],
+      "use_default_registry": true,
+      "expected_diagnostics": [],
+      "absent_codes": ["invalid_number_literal"]
+    },
+    {
+      "name": "cast_int_null",
+      "query": "message|int = null",
+      "columns": [{ "name": "message", "type": "string" }],
+      "use_default_registry": true,
+      "expected_diagnostics": [],
+      "absent_codes": ["invalid_number_literal"]
+    },
+    {
+      "name": "cast_int_on_int_column",
+      "query": "count|int = 5",
+      "columns": [{ "name": "count", "type": "int" }],
+      "use_default_registry": true,
+      "expected_diagnostics": [],
+      "absent_codes": ["chain_type"]
+    },
+    {
+      "name": "cast_int_then_upper_is_chain_error",
+      "query": "message|int|upper = 'X'",
+      "columns": [{ "name": "message", "type": "string" }],
+      "use_default_registry": true,
+      "expected_diagnostics": [
+        {
+          "code": "chain_type",
+          "severity": "error",
+          "message_contains": "upper"
+        }
+      ]
+    },
+    {
+      "name": "len_output_string_not_a_number",
+      "query": "message|len = 'abc'",
+      "columns": [{ "name": "message", "type": "string" }],
+      "use_default_registry": true,
+      "expected_diagnostics": [
+        {
+          "code": "invalid_number_literal",
+          "severity": "error",
+          "message_contains": "transformer 'len'"
+        }
+      ]
+    },
+    {
+      "name": "map_text_value_number_literal",
+      "query": "attrs.status >= 500",
+      "columns": [{ "name": "attrs", "type": "map", "value_type": "string" }],
+      "expected_diagnostics": [
+        {
+          "code": "number_for_text_value",
+          "severity": "error",
+          "message_contains": "attrs.status|int"
+        }
+      ]
+    },
+    {
+      "name": "map_text_value_float_literal",
+      "query": "attrs.dur > 1.5",
+      "columns": [{ "name": "attrs", "type": "map", "value_type": "string" }],
+      "expected_diagnostics": [
+        {
+          "code": "number_for_text_value",
+          "severity": "error",
+          "message_contains": "attrs.dur|float"
+        }
+      ]
+    },
+    {
+      "name": "map_text_value_number_in_list",
+      "query": "attrs.status in [500, 'x']",
+      "columns": [{ "name": "attrs", "type": "map", "value_type": "string" }],
+      "expected_diagnostics": [
+        {
+          "code": "number_for_text_value",
+          "severity": "error",
+          "message_contains": "are text"
+        }
+      ]
+    },
+    {
+      "name": "map_text_value_string_literal",
+      "query": "attrs.status = '500'",
+      "columns": [{ "name": "attrs", "type": "map", "value_type": "string" }],
+      "expected_diagnostics": [],
+      "absent_codes": ["number_for_text_value"]
+    },
+    {
+      "name": "map_text_value_with_cast",
+      "query": "attrs.status|int >= 500",
+      "columns": [{ "name": "attrs", "type": "map", "value_type": "string" }],
+      "use_default_registry": true,
+      "expected_diagnostics": [],
+      "absent_codes": ["number_for_text_value", "invalid_number_literal"]
+    },
+    {
+      "name": "map_text_value_regex_number",
+      "query": "attrs.status ~ 500",
+      "columns": [{ "name": "attrs", "type": "map", "value_type": "string" }],
+      "expected_diagnostics": [],
+      "absent_codes": ["number_for_text_value"]
+    },
+    {
+      "name": "map_no_value_type_number_literal",
+      "query": "attrs.status >= 500",
+      "columns": [{ "name": "attrs", "type": "map" }],
+      "expected_diagnostics": [],
+      "absent_codes": ["number_for_text_value"]
+    },
+    {
+      "name": "map_int_value_string_not_a_number",
+      "query": "attrs.status = 'abc'",
+      "columns": [{ "name": "attrs", "type": "map", "value_type": "int" }],
+      "expected_diagnostics": [
+        {
+          "code": "invalid_number_literal",
+          "severity": "error",
+          "message_contains": "map column"
+        }
+      ]
+    },
+    {
+      "name": "map_int_value_number_literal",
+      "query": "attrs.status = 500",
+      "columns": [{ "name": "attrs", "type": "map", "value_type": "int" }],
+      "expected_diagnostics": [],
+      "absent_codes": ["invalid_number_literal", "number_for_text_value"]
+    },
+    {
+      "name": "regex_does_not_compile",
+      "query": "message ~ '([unclosed'",
+      "columns": [{ "name": "message", "type": "string" }],
+      "expected_diagnostics": [
+        {
+          "code": "invalid_regex",
+          "severity": "error",
+          "range": [10, 22],
+          "message_contains": "([unclosed"
+        }
+      ]
+    },
+    {
+      "name": "not_regex_does_not_compile",
+      "query": "message !~ 'a(b'",
+      "columns": [{ "name": "message", "type": "string" }],
+      "expected_diagnostics": [
+        {
+          "code": "invalid_regex",
+          "severity": "error",
+          "range": [11, 16],
+          "message_contains": "a(b"
+        }
+      ]
+    },
+    {
+      "name": "regex_repeat_with_no_operand_does_not_compile",
+      "query": "status = 200 and message ~ '*abc'",
+      "columns": [
+        { "name": "status", "type": "int" },
+        { "name": "message", "type": "string" }
+      ],
+      "expected_diagnostics": [
+        {
+          "code": "invalid_regex",
+          "severity": "error",
+          "range": [27, 33]
+        }
+      ]
+    },
+    {
+      "name": "regex_valid_pattern",
+      "query": "message ~ '^err(or)?[0-9]+$'",
+      "columns": [{ "name": "message", "type": "string" }],
+      "expected_diagnostics": [],
+      "absent_codes": ["invalid_regex"]
+    },
+    {
+      "name": "regex_valid_pattern_with_inline_flags",
+      "query": "message ~ \"(?i)timeout|refused\" and message !~ '(?s)a.b'",
+      "columns": [{ "name": "message", "type": "string" }],
+      "expected_diagnostics": [],
+      "absent_codes": ["invalid_regex"]
+    },
+    {
+      "name": "like_pattern_is_not_a_regex",
+      "query": "message like '([unclosed%' and message = '([unclosed'",
+      "columns": [{ "name": "message", "type": "string" }],
+      "expected_diagnostics": [],
+      "absent_codes": ["invalid_regex"]
+    },
+    {
+      "name": "regex_on_unknown_column_still_checks_pattern",
+      "query": "nope ~ '(x'",
+      "columns": [{ "name": "message", "type": "string" }],
+      "expected_diagnostics": [
+        { "code": "unknown_column", "severity": "error", "range": [0, 4] },
+        { "code": "invalid_regex", "severity": "error", "range": [7, 11] }
+      ]
+    },
+    {
+      "name": "datetime_invalid_string_is_error_in_strict_mode",
+      "query": "ts > 'not a date'",
+      "columns": [{ "name": "ts", "type": "datetime" }],
+      "strict_datetime_literals": true,
+      "expected_diagnostics": [
+        {
+          "code": "invalid_datetime_literal",
+          "severity": "error",
+          "range": [5, 17],
+          "message_contains": "not a date"
+        }
+      ]
+    },
+    {
+      "name": "datetime_invalid_list_item_is_error_in_strict_mode",
+      "query": "day in ['2026-01-31', 'tomorrow']",
+      "columns": [{ "name": "day", "type": "date" }],
+      "strict_datetime_literals": true,
+      "expected_diagnostics": [
+        {
+          "code": "invalid_datetime_literal",
+          "severity": "error",
+          "message_contains": "tomorrow"
+        }
+      ]
+    },
+    {
+      "name": "datetime_valid_string_has_no_diagnostic_in_strict_mode",
+      "query": "ts > '2026-01-31T12:00:00Z'",
+      "columns": [{ "name": "ts", "type": "datetime" }],
+      "strict_datetime_literals": true,
+      "expected_diagnostics": []
     }
   ]
 }

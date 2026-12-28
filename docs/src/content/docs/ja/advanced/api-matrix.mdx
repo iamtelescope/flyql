@@ -82,9 +82,16 @@ FlyQL は Go、Python、JavaScript で同一の機能を提供します。この
 | カラムをパースする | `Parse(text)` | `parse(text)` | `parse(text)` |
 | dict にパースする | _（該当なし）_ | `parse_to_dicts(text)` | `parseToDicts(text)` |
 | JSON にパースする | `ParseToJSON(text)` | `parse_to_json(text)` | `parseToJson(text)` |
+| カラムをテキストにシリアライズする | `Serialize(cols)` | `serialize(columns)` | `serialize(columns)` |
 | 検証する | `Diagnose(parsed, schema)` | `diagnose(parsed, schema)` | `diagnose(parsed, schema)` |
 | **型** | | | |
 | パース済みカラム | `ParsedColumn` | `ParsedColumn` | `ParsedColumn` |
+
+シリアライザーは parser の逆です。`parse(serialize(columns))` は、同じ名前セグメント、transformer、エイリアス、renderer を返します。ビジュアルなカラムビルダーのように、プログラムがカラムを構築または変更し、値をテキストのまま保つ必要がある場合に使ってください。Python と JavaScript は、`name` または `segments`、`transformers`、`alias`、`renderers` のキーを持つプレーンオブジェクトも受け付けます。ルールは次のとおりです。
+
+- カラムの `name` からそのセグメントが得られる場合、名前はその `name` です。それ以外の場合、名前はセグメントから組み立てられ、必要なセグメントは引用符で囲まれます: `labels.'app.kubernetes.io/name'`。
+- 文字列引数は引用符で囲まれます: `split(',')`。数値引数は数値として書かれます: `round(2)`。
+- どのカラム式からも得られないカラムはエラーです。名前がない、エイリアスなしで renderer がある、エイリアスまたは transformer 名に使用できない文字がある、といった場合です。Go は `error` を返し、Python は `ValueError` を送出し、JavaScript は `Error` をスローします。
 
 ## トークナイザー
 
@@ -119,6 +126,9 @@ transformer の SQL メソッドは、引数をクエリ文字列から受け取
 | 操作 | Go | Python | JavaScript |
 |-----------|------|--------|------------|
 | AST を診断する | `Diagnose(root, schema)` | `diagnose(root, schema)` | `diagnose(root, schema)` |
+| 日時リテラルをエラーにする | `DiagnoseOptions{StrictDatetimeLiterals: true}` | `strict_datetime_literals=True` | `{ strictDatetimeLiterals: true }` |
+| Regex チェック（`invalid_regex`） | 有効。`DiagnoseOptions{SkipRegexCheck: true}` で停止 | `[re2]` extra があれば有効。`check_regex=False` で停止 | `{ regexEngine }` で開始 |
+| map カラムの値の型 | `Column.ValueType` | `Column.value_type` | `Column.valueType` |
 | カラムからスキーマを構築する | `FromColumns(cols)` | `ColumnSchema.from_columns(cols)` | `ColumnSchema.fromColumns(cols)` |
 | プレーンオブジェクトからスキーマを構築する | `FromPlainObject(obj)` | `ColumnSchema.from_plain_object(obj)` | `ColumnSchema.fromPlainObject(obj)` |
 | ネストしたパスを解決する | `schema.Resolve(segments)` | `schema.resolve(segments)` | `schema.resolve(segments)` |

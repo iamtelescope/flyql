@@ -254,6 +254,264 @@
       "input": "not (json_column.x|len > 1)",
       "expected_result": "success",
       "expected_sql": "NOT (greater(length(JSONExtractString(json_column, 'x')), 1))"
+    },
+    {
+      "name": "cast_int_column_greater_or_equals",
+      "input": "message|int >= 500",
+      "expected_result": "success",
+      "expected_sql": "accurateCastOrNull(message, 'Int64') >= 500"
+    },
+    {
+      "name": "cast_toint_column_equals",
+      "input": "message|toint = 500",
+      "expected_result": "success",
+      "expected_sql": "accurateCastOrNull(message, 'Int64') = 500"
+    },
+    {
+      "name": "cast_int_column_not_equals",
+      "input": "message|int != 500",
+      "expected_result": "success",
+      "expected_sql": "accurateCastOrNull(message, 'Int64') != 500"
+    },
+    {
+      "name": "cast_int_column_in",
+      "input": "message|int in [500, 502]",
+      "expected_result": "success",
+      "expected_sql": "accurateCastOrNull(message, 'Int64') IN (500, 502)"
+    },
+    {
+      "name": "cast_int_column_not_in",
+      "input": "message|int not in [500, 502]",
+      "expected_result": "success",
+      "expected_sql": "accurateCastOrNull(message, 'Int64') NOT IN (500, 502)"
+    },
+    {
+      "name": "cast_int_column_equals_null",
+      "input": "message|int = null",
+      "expected_result": "success",
+      "expected_sql": "accurateCastOrNull(message, 'Int64') IS NULL"
+    },
+    {
+      "name": "cast_int_column_not_equals_null",
+      "input": "message|int != null",
+      "expected_result": "success",
+      "expected_sql": "accurateCastOrNull(message, 'Int64') IS NOT NULL"
+    },
+    {
+      "name": "cast_float_column_greater",
+      "input": "message|float > 12.5",
+      "expected_result": "success",
+      "expected_sql": "if(isFinite(accurateCastOrNull(message, 'Float64')), accurateCastOrNull(message, 'Float64'), NULL) > 12.5"
+    },
+    {
+      "name": "cast_tofloat_column_less",
+      "input": "message|tofloat < 0.5",
+      "expected_result": "success",
+      "expected_sql": "if(isFinite(accurateCastOrNull(message, 'Float64')), accurateCastOrNull(message, 'Float64'), NULL) < 0.5"
+    },
+    {
+      "name": "cast_float_column_equals_null",
+      "input": "message|float = null",
+      "expected_result": "success",
+      "expected_sql": "if(isFinite(accurateCastOrNull(message, 'Float64')), accurateCastOrNull(message, 'Float64'), NULL) IS NULL"
+    },
+    {
+      "name": "cast_int_map_greater_or_equals",
+      "input": "metadata.status|int >= 500",
+      "expected_result": "success",
+      "expected_sql": "greaterOrEquals(accurateCastOrNull(metadata['status'], 'Int64'), 500)"
+    },
+    {
+      "name": "cast_int_map_equals",
+      "input": "metadata.status|int = 500",
+      "expected_result": "success",
+      "expected_sql": "equals(accurateCastOrNull(metadata['status'], 'Int64'), 500)"
+    },
+    {
+      "name": "cast_int_map_not_equals",
+      "input": "metadata.status|int != 500",
+      "expected_result": "success",
+      "expected_sql": "(mapContains(metadata, 'status') AND notEquals(accurateCastOrNull(metadata['status'], 'Int64'), 500))"
+    },
+    {
+      "name": "cast_int_map_in",
+      "input": "metadata.status|int in [500, 502]",
+      "expected_result": "success",
+      "expected_sql": "accurateCastOrNull(metadata['status'], 'Int64') IN (500, 502)"
+    },
+    {
+      "name": "cast_int_map_not_in",
+      "input": "metadata.status|int not in [500, 502]",
+      "expected_result": "success",
+      "expected_sql": "(mapContains(metadata, 'status') AND accurateCastOrNull(metadata['status'], 'Int64') NOT IN (500, 502))"
+    },
+    {
+      "name": "cast_int_map_equals_null",
+      "input": "metadata.status|int = null",
+      "expected_result": "success",
+      "expected_sql": "(NOT mapContains(metadata, 'status') OR accurateCastOrNull(metadata['status'], 'Int64') IS NULL)"
+    },
+    {
+      "name": "cast_int_map_not_equals_null",
+      "input": "metadata.status|int != null",
+      "expected_result": "success",
+      "expected_sql": "(mapContains(metadata, 'status') AND accurateCastOrNull(metadata['status'], 'Int64') IS NOT NULL)"
+    },
+    {
+      "name": "cast_float_map_greater",
+      "input": "metadata.dur|float > 12.5",
+      "expected_result": "success",
+      "expected_sql": "greater(if(isFinite(accurateCastOrNull(metadata['dur'], 'Float64')), accurateCastOrNull(metadata['dur'], 'Float64'), NULL), 12.5)"
+    },
+    {
+      "name": "cast_int_map_truthy",
+      "input": "metadata.status|int",
+      "expected_result": "success",
+      "expected_sql": "(mapContains(metadata, 'status') AND accurateCastOrNull(metadata['status'], 'Int64') != 0)"
+    },
+    {
+      "name": "cast_int_map_falsy",
+      "input": "not metadata.status|int",
+      "expected_result": "success",
+      "expected_sql": "(NOT mapContains(metadata, 'status') OR (accurateCastOrNull(metadata['status'], 'Int64') IS NULL OR accurateCastOrNull(metadata['status'], 'Int64') = 0))"
+    },
+    {
+      "name": "cast_int_array_equals",
+      "input": "tags.0|int = 5",
+      "expected_result": "success",
+      "expected_sql": "equals(accurateCastOrNull(tags[1], 'Int64'), 5)"
+    },
+    {
+      "name": "cast_int_array_equals_null",
+      "input": "tags.0|int = null",
+      "expected_result": "success",
+      "expected_sql": "(length(tags) < 1 OR accurateCastOrNull(tags[1], 'Int64') IS NULL)"
+    },
+    {
+      "name": "cast_int_column_truthy",
+      "input": "message|int",
+      "expected_result": "success",
+      "expected_sql": "(accurateCastOrNull(message, 'Int64') IS NOT NULL AND accurateCastOrNull(message, 'Int64') != 0)"
+    },
+    {
+      "name": "cast_int_column_falsy",
+      "input": "not message|int",
+      "expected_result": "success",
+      "expected_sql": "(accurateCastOrNull(message, 'Int64') IS NULL OR accurateCastOrNull(message, 'Int64') = 0)"
+    },
+    {
+      "name": "cast_int_json_greater_or_equals",
+      "input": "new_json.status|int >= 500",
+      "expected_result": "success",
+      "expected_sql": "accurateCastOrNull(toString(new_json.`status`), 'Int64') >= 500"
+    },
+    {
+      "name": "cast_int_json_not_equals",
+      "input": "new_json.status|int != 500",
+      "expected_result": "success",
+      "expected_sql": "accurateCastOrNull(toString(new_json.`status`), 'Int64') != 500"
+    },
+    {
+      "name": "cast_int_json_in",
+      "input": "new_json.status|int in [500, 502]",
+      "expected_result": "success",
+      "expected_sql": "accurateCastOrNull(toString(new_json.`status`), 'Int64') IN (500, 502)"
+    },
+    {
+      "name": "cast_int_json_not_in",
+      "input": "new_json.status|int not in [500, 502]",
+      "expected_result": "success",
+      "expected_sql": "(new_json.`status` IS NOT NULL AND accurateCastOrNull(toString(new_json.`status`), 'Int64') NOT IN (500, 502))"
+    },
+    {
+      "name": "cast_int_json_equals_null",
+      "input": "new_json.status|int = null",
+      "expected_result": "success",
+      "expected_sql": "accurateCastOrNull(toString(new_json.`status`), 'Int64') IS NULL"
+    },
+    {
+      "name": "cast_int_json_not_equals_null",
+      "input": "new_json.status|int != null",
+      "expected_result": "success",
+      "expected_sql": "accurateCastOrNull(toString(new_json.`status`), 'Int64') IS NOT NULL"
+    },
+    {
+      "name": "cast_float_json_greater",
+      "input": "new_json.dur|float > 12.5",
+      "expected_result": "success",
+      "expected_sql": "if(isFinite(accurateCastOrNull(toString(new_json.`dur`), 'Float64')), accurateCastOrNull(toString(new_json.`dur`), 'Float64'), NULL) > 12.5"
+    },
+    {
+      "name": "cast_int_json_truthy",
+      "input": "new_json.status|int",
+      "expected_result": "success",
+      "expected_sql": "(accurateCastOrNull(toString(new_json.`status`), 'Int64') IS NOT NULL AND accurateCastOrNull(toString(new_json.`status`), 'Int64') != 0)"
+    },
+    {
+      "name": "cast_int_json_falsy",
+      "input": "not new_json.status|int",
+      "expected_result": "success",
+      "expected_sql": "(accurateCastOrNull(toString(new_json.`status`), 'Int64') IS NULL OR accurateCastOrNull(toString(new_json.`status`), 'Int64') = 0)"
+    },
+    {
+      "name": "cast_int_jsonstring_greater_or_equals",
+      "input": "json_column.status|int >= 500",
+      "expected_result": "success",
+      "expected_sql": "greaterOrEquals(accurateCastOrNull(if(JSONType(json_column, 'status') = 'String', JSONExtractString(json_column, 'status'), JSONExtractRaw(json_column, 'status')), 'Int64'), 500)"
+    },
+    {
+      "name": "cast_int_jsonstring_not_equals",
+      "input": "json_column.status|int != 500",
+      "expected_result": "success",
+      "expected_sql": "(JSONHas(json_column, 'status') AND notEquals(accurateCastOrNull(if(JSONType(json_column, 'status') = 'String', JSONExtractString(json_column, 'status'), JSONExtractRaw(json_column, 'status')), 'Int64'), 500))"
+    },
+    {
+      "name": "cast_int_jsonstring_in",
+      "input": "json_column.status|int in [500, 502]",
+      "expected_result": "success",
+      "expected_sql": "accurateCastOrNull(if(JSONType(json_column, 'status') = 'String', JSONExtractString(json_column, 'status'), JSONExtractRaw(json_column, 'status')), 'Int64') IN (500, 502)"
+    },
+    {
+      "name": "cast_int_jsonstring_not_in",
+      "input": "json_column.status|int not in [500, 502]",
+      "expected_result": "success",
+      "expected_sql": "(JSONHas(json_column, 'status') AND accurateCastOrNull(if(JSONType(json_column, 'status') = 'String', JSONExtractString(json_column, 'status'), JSONExtractRaw(json_column, 'status')), 'Int64') NOT IN (500, 502))"
+    },
+    {
+      "name": "cast_int_jsonstring_equals_null",
+      "input": "json_column.status|int = null",
+      "expected_result": "success",
+      "expected_sql": "(NOT JSONHas(json_column, 'status') OR JSONType(json_column, 'status') = 'Null' OR accurateCastOrNull(if(JSONType(json_column, 'status') = 'String', JSONExtractString(json_column, 'status'), JSONExtractRaw(json_column, 'status')), 'Int64') IS NULL)"
+    },
+    {
+      "name": "cast_int_jsonstring_not_equals_null",
+      "input": "json_column.status|int != null",
+      "expected_result": "success",
+      "expected_sql": "(JSONHas(json_column, 'status') AND JSONType(json_column, 'status') != 'Null' AND accurateCastOrNull(if(JSONType(json_column, 'status') = 'String', JSONExtractString(json_column, 'status'), JSONExtractRaw(json_column, 'status')), 'Int64') IS NOT NULL)"
+    },
+    {
+      "name": "cast_float_jsonstring_greater",
+      "input": "json_column.dur|float > 12.5",
+      "expected_result": "success",
+      "expected_sql": "greater(if(isFinite(accurateCastOrNull(if(JSONType(json_column, 'dur') = 'String', JSONExtractString(json_column, 'dur'), JSONExtractRaw(json_column, 'dur')), 'Float64')), accurateCastOrNull(if(JSONType(json_column, 'dur') = 'String', JSONExtractString(json_column, 'dur'), JSONExtractRaw(json_column, 'dur')), 'Float64'), NULL), 12.5)"
+    },
+    {
+      "name": "cast_int_jsonstring_truthy",
+      "input": "json_column.status|int",
+      "expected_result": "success",
+      "expected_sql": "(JSONHas(json_column, 'status') AND accurateCastOrNull(if(JSONType(json_column, 'status') = 'String', JSONExtractString(json_column, 'status'), JSONExtractRaw(json_column, 'status')), 'Int64') != 0)"
+    },
+    {
+      "name": "cast_int_jsonstring_falsy",
+      "input": "not json_column.status|int",
+      "expected_result": "success",
+      "expected_sql": "(NOT JSONHas(json_column, 'status') OR (accurateCastOrNull(if(JSONType(json_column, 'status') = 'String', JSONExtractString(json_column, 'status'), JSONExtractRaw(json_column, 'status')), 'Int64') IS NULL OR accurateCastOrNull(if(JSONType(json_column, 'status') = 'String', JSONExtractString(json_column, 'status'), JSONExtractRaw(json_column, 'status')), 'Int64') = 0))"
+    },
+    {
+      "name": "cast_int_then_upper_chain_error",
+      "input": "message|int|upper = 'X'",
+      "expected_result": "error",
+      "expected_error_contains": "transformer chain type error"
     }
   ]
 }

@@ -8,8 +8,9 @@ import { parse as parseColumns } from '../../columns/index.js'
 import { validateOperation, validateInListTypes } from './helpers.js'
 import {
     applyTransformerSQL,
+    falsyChainValueSQL,
     falsySQL,
-    falsyValueSQL,
+    getTransformerInputType,
     getTransformerOutputType,
     truthySQL,
     truthyValueSQL,
@@ -325,6 +326,25 @@ function isNullComparison(expr) {
     )
 }
 
+// Returns the SQL that reads a value from a JSON text column.
+// JSONExtractString gives '' for a JSON number. When the first transformer
+// accepts any input (a cast), the leaf also reads the raw text of a value
+// that is not a string, so that a JSON number can be cast.
+function jsonStringLeaf(colId, jsonPathStr, transformers) {
+    const text = `JSONExtractString(${colId}, ${jsonPathStr})`
+    if (getTransformerInputType(transformers) !== Type.Any) return text
+    return `if(JSONType(${colId}, ${jsonPathStr}) = 'String', ${text}, JSONExtractRaw(${colId}, ${jsonPathStr}))`
+}
+
+// Returns the SQL that reads a path of a JSON column for a transformer chain.
+// A cast of the dynamic value of the path would also convert a boolean, so
+// when the first transformer accepts any input (a cast), the leaf is the text
+// of the value.
+function jsonTypeLeaf(pathAccess, transformers) {
+    if (getTransformerInputType(transformers) !== Type.Any) return pathAccess
+    return `toString(${pathAccess})`
+}
+
 function expressionToSQLSegmented(expr, columns) {
     const reverseOperator = expr.operator === Operator.NOT_REGEX ? 'NOT ' : ''
     const funcName = operatorToClickHouseFunc[expr.operator]
@@ -354,8 +374,19 @@ function expressionToSQLSegmented(expr, columns) {
         if (isNullComparison(expr)) {
             // JSONExtractString gives '' for a missing key and for a JSON
             // null, so the test uses the presence and the type of the
-            // value. The transformers are only validated.
-            applyTransformerSQL(colId, expr.key.transformers, 'clickhouse')
+            // value. A transformer can also give null (a cast of a value that
+            // is not a number), so its result is tested too.
+            if (hasTransformers) {
+                const leafExpr = applyTransformerSQL(
+                    jsonStringLeaf(colId, jsonPathStr, expr.key.transformers),
+                    expr.key.transformers,
+                    'clickhouse',
+                )
+                if (expr.operator === Operator.EQUALS) {
+                    return `(NOT JSONHas(${colId}, ${jsonPathStr}) OR JSONType(${colId}, ${jsonPathStr}) = 'Null' OR ${leafExpr} IS NULL)`
+                }
+                return `(JSONHas(${colId}, ${jsonPathStr}) AND JSONType(${colId}, ${jsonPathStr}) != 'Null' AND ${leafExpr} IS NOT NULL)`
+            }
             if (expr.operator === Operator.EQUALS) {
                 return `(NOT JSONHas(${colId}, ${jsonPathStr}) OR JSONType(${colId}, ${jsonPathStr}) = 'Null')`
             }
@@ -368,7 +399,7 @@ function expressionToSQLSegmented(expr, columns) {
         }
         let text
         if (rhsRef !== null) {
-            let leafExpr = `JSONExtractString(${colId}, ${jsonPathStr})`
+            let leafExpr = jsonStringLeaf(colId, jsonPathStr, expr.key.transformers)
             if (hasTransformers) {
                 leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'clickhouse')
             }
@@ -377,7 +408,7 @@ function expressionToSQLSegmented(expr, columns) {
             const strValue = escapeParam(expr.value)
             if (hasTransformers) {
                 const leafExpr = applyTransformerSQL(
-                    `JSONExtractString(${colId}, ${jsonPathStr})`,
+                    jsonStringLeaf(colId, jsonPathStr, expr.key.transformers),
                     expr.key.transformers,
                     'clickhouse',
                 )
@@ -420,7 +451,7 @@ function expressionToSQLSegmented(expr, columns) {
             rhsRef = resolveRhsColumnRef(String(expr.value), columns)
         }
         const value = rhsRef !== null ? rhsRef : escapeParam(expr.value)
-        let leafExpr = `${colId}.${jsonPathStr}`
+        let leafExpr = jsonTypeLeaf(`${colId}.${jsonPathStr}`, expr.key.transformers)
         if (hasTransformers) {
             leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'clickhouse')
         }
@@ -531,7 +562,10 @@ function inExpressionToSQL(expr, columns) {
     }
 
     const isHeterogeneous = expr.valuesTypes && new Set(expr.valuesTypes).size > 1
-    if (column.flyqlType() && !expr.key.isSegmented && !isHeterogeneous) {
+    // The chain sets the type of the value, so the type of the column does
+    // not apply to the list.
+    const hasKeyTransformers = expr.key.transformers && expr.key.transformers.length > 0
+    if (column.flyqlType() && !expr.key.isSegmented && !isHeterogeneous && !hasKeyTransformers) {
         validateInListTypes(expr.values, column.flyqlType())
     }
 
@@ -574,7 +608,7 @@ function inExpressionToSQL(expr, columns) {
             const jsonPathStr = jsonPathParts.join(', ')
             if (hasTransformers) {
                 const leafExpr = applyTransformerSQL(
-                    `JSONExtractString(${colId}, ${jsonPathStr})`,
+                    jsonStringLeaf(colId, jsonPathStr, expr.key.transformers),
                     expr.key.transformers,
                     'clickhouse',
                 )
@@ -664,7 +698,7 @@ function truthyExpressionToSQL(expr, columns) {
             const jsonPath = expr.key.segments.slice(1)
             const jsonPathParts = jsonPath.map((p) => escapeParam(p))
             const jsonPathStr = jsonPathParts.join(', ')
-            let leafExpr = `JSONExtractString(${colId}, ${jsonPathStr})`
+            let leafExpr = jsonStringLeaf(colId, jsonPathStr, expr.key.transformers)
             if (hasTransformers) {
                 leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'clickhouse')
             }
@@ -676,7 +710,7 @@ function truthyExpressionToSQL(expr, columns) {
             }
             const pathParts = jsonPath.map((part) => '`' + part + '`')
             const jsonPathStr = pathParts.join('.')
-            let leafExpr = `${colId}.${jsonPathStr}`
+            let leafExpr = jsonTypeLeaf(`${colId}.${jsonPathStr}`, expr.key.transformers)
             if (hasTransformers) {
                 leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'clickhouse')
                 return truthySQL(leafExpr, getTransformerOutputType(expr.key.transformers))
@@ -751,11 +785,11 @@ function falsyExpressionToSQL(sourceExpr, columns) {
             const jsonPath = expr.key.segments.slice(1)
             const jsonPathParts = jsonPath.map((p) => escapeParam(p))
             const jsonPathStr = jsonPathParts.join(', ')
-            let leafExpr = `JSONExtractString(${colId}, ${jsonPathStr})`
+            let leafExpr = jsonStringLeaf(colId, jsonPathStr, expr.key.transformers)
             if (hasTransformers) {
                 leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'clickhouse')
             }
-            return `(NOT JSONHas(${colId}, ${jsonPathStr}) OR ${falsyValueSQL(leafExpr, getTransformerOutputType(expr.key.transformers))})`
+            return `(NOT JSONHas(${colId}, ${jsonPathStr}) OR ${falsyChainValueSQL(leafExpr, expr.key.transformers)})`
         } else if (column.flyqlType() === Type.JSON) {
             const jsonPath = expr.key.segments.slice(1)
             for (const part of jsonPath) {
@@ -763,7 +797,7 @@ function falsyExpressionToSQL(sourceExpr, columns) {
             }
             const pathParts = jsonPath.map((part) => '`' + part + '`')
             const jsonPathStr = pathParts.join('.')
-            let leafExpr = `${colId}.${jsonPathStr}`
+            let leafExpr = jsonTypeLeaf(`${colId}.${jsonPathStr}`, expr.key.transformers)
             if (hasTransformers) {
                 leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'clickhouse')
                 return falsySQL(leafExpr, getTransformerOutputType(expr.key.transformers))
@@ -776,7 +810,7 @@ function falsyExpressionToSQL(sourceExpr, columns) {
             if (hasTransformers) {
                 leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'clickhouse')
             }
-            return `(NOT mapContains(${colId}, ${escapedMapKey}) OR ${falsyValueSQL(leafExpr, getTransformerOutputType(expr.key.transformers))})`
+            return `(NOT mapContains(${colId}, ${escapedMapKey}) OR ${falsyChainValueSQL(leafExpr, expr.key.transformers)})`
         } else if (column.flyqlType() === Type.Array) {
             const arrayIndexStr = expr.key.segments.slice(1).join('.')
             const arrayIndex = parseArrayIndex(arrayIndexStr)
@@ -788,7 +822,7 @@ function falsyExpressionToSQL(sourceExpr, columns) {
             if (hasTransformers) {
                 leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'clickhouse')
             }
-            return `(length(${colId}) < ${sqlIndex} OR ${falsyValueSQL(leafExpr, getTransformerOutputType(expr.key.transformers))})`
+            return `(length(${colId}) < ${sqlIndex} OR ${falsyChainValueSQL(leafExpr, expr.key.transformers)})`
         } else {
             throw new Error('path search for unsupported column type')
         }
@@ -840,7 +874,7 @@ function hasExpressionToSQL(expr, columns) {
             const jsonPath = expr.key.segments.slice(1)
             const jsonPathParts = jsonPath.map((p) => escapeParam(p))
             const jsonPathStr = jsonPathParts.join(', ')
-            let leafExpr = `JSONExtractString(${colId}, ${jsonPathStr})`
+            let leafExpr = jsonStringLeaf(colId, jsonPathStr, expr.key.transformers)
             if (hasTransformers) {
                 leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'clickhouse')
             }
@@ -990,7 +1024,7 @@ function likeExpressionToSQL(expr, columns, registry = null) {
             let text
             if (hasTransformers) {
                 const leafExpr = applyTransformerSQL(
-                    `JSONExtractString(${colId}, ${jsonPathStr})`,
+                    jsonStringLeaf(colId, jsonPathStr, expr.key.transformers),
                     expr.key.transformers,
                     'clickhouse',
                 )
@@ -1011,7 +1045,7 @@ function likeExpressionToSQL(expr, columns, registry = null) {
             const jsonPath = expr.key.segments.slice(1)
             for (const part of jsonPath) validateJSONPathPart(part)
             const jsonPathStr = jsonPath.map((p) => '`' + p + '`').join('.')
-            let leafExpr = `${colId}.${jsonPathStr}`
+            let leafExpr = jsonTypeLeaf(`${colId}.${jsonPathStr}`, expr.key.transformers)
             if (hasTransformers) {
                 leafExpr = applyTransformerSQL(leafExpr, expr.key.transformers, 'clickhouse')
             }

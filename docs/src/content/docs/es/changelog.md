@@ -2,6 +2,31 @@
 title: Registro de cambios
 ---
 
+## 2026.12.28
+Versión: **2.3.0**
+
+Conversiones de tipo para valores que son texto, un serializador de expresiones de columnas y más comprobaciones en el validador. Dos cambios pueden dar un diagnóstico nuevo para una consulta existente. Consulta los cambios de comportamiento más abajo.
+
+Nuevas funcionalidades:
+
+- **Conversiones de tipo `int` y `float`** (Python, JavaScript, Go), con los segundos nombres `toint` y `tofloat`. Una columna map como `Map(String, String)` contiene texto, así que `log_attributes.status >= 500` comparaba texto con un número. Ahora `log_attributes.status|int >= 500` compara números. Un valor que no es un número da null y no detiene la consulta. `int` no redondea: `500.5` da null. `nan` e `inf` dan null. Una comparación no encuentra null, tampoco con `!=` ni con `not in`, y `status|int = null` encuentra un valor que falta o que no es un número. Las reglas son las mismas en ClickHouse, PostgreSQL, StarRocks y el matcher en memoria. Consulta [Transformers](/es/syntax/transformers/#conversiones-de-tipo).
+- **Tipo de valor de una columna map y el diagnóstico del validador `number_for_text_value`** (Python, JavaScript, Go), severidad `error`. El anfitrión puede definir el tipo de los valores de una columna `map`: `ValueType` en Go, `value_type` en Python, `valueType` en JavaScript. Cuando es `string`, `diagnose` da el diagnóstico para un número frente a un valor del map, y el mensaje nombra la conversión: `the values of 'attributes' are text; write attributes.status|int to compare as a number`. Cuando no está definido, nada cambia.
+- **Diagnóstico del validador `invalid_regex`** (Python, JavaScript, Go), severidad `error`, para un patrón de `~` o `!~` que no compila como expresión regular RE2. Go hace la comprobación salvo que el anfitrión defina `SkipRegexCheck`. Python la hace cuando el extra `[re2]` está instalado, salvo que el anfitrión pase `check_regex=False`. JavaScript la hace cuando el anfitrión da una opción `regexEngine` a `diagnose`.
+- **Una opción de `diagnose` que convierte `invalid_datetime_literal` en un error**: `StrictDatetimeLiterals` en Go, `strict_datetime_literals` en Python, `strictDatetimeLiterals` en JavaScript. El valor por defecto es una advertencia, como antes.
+- **Serializador de columnas** (Python, JavaScript, Go): `serialize(columns)` en Python y JavaScript, `columns.Serialize(cols)` en Go. Es el inverso del parser de listas de columnas, para un programa que construye o cambia una expresión de columnas. Un segmento de nombre recibe comillas cuando las necesita, y un argumento de tipo string se pone entre comillas.
+- **Referencia para agentes de IA**: los ejemplos siguen el registro de transformers del anfitrión, así que el texto no muestra un transformer que el anfitrión no tiene. El anfitrión puede dar un segundo registro para la sección de columnas.
+- **Editor**: un transformer puede ser un segundo nombre de otro (`aliasOf` en JavaScript). El editor sugiere un segundo nombre solo cuando el texto escrito encaja únicamente con ese nombre.
+
+Correcciones de errores:
+
+- **Los generadores rechazaban una lista `in` en una clave con un transformer** (Python, JavaScript, Go) cuando el tipo de los valores no era el tipo de la columna: `message|len in [1, 2]` era un error. La lista se comprueba ahora contra la columna solo para una clave sin transformer.
+
+Cambios de comportamiento:
+
+- **`diagnose` comprueba ahora un literal de string contra el tipo de salida de una cadena de transformers.** `message|len = 'abc'` da `invalid_number_literal`; antes, una clave con un transformer no se comprobaba.
+- **`diagnose` puede dar `invalid_regex` para una consulta que antes no daba ningún diagnóstico**, en Go por defecto y en Python cuando `re2` está instalado. Un anfitrión que se detiene ante un diagnóstico de severidad `error` detiene ahora una consulta así antes de que lo haga la base de datos.
+- **El editor muestra `int` y `float` para cada clave**, porque aceptan una entrada de cualquier tipo.
+
 ## 2026.12.18
 Versión: **2.2.0**
 

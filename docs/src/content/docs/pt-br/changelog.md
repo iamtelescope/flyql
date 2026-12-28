@@ -2,6 +2,31 @@
 title: Registro de Mudanças
 ---
 
+## 2026.12.28
+Versão: **2.3.0**
+
+Conversões de tipo para valores que são texto, um serializador para listas de colunas e mais verificações no validador. Duas mudanças podem gerar um novo diagnóstico para uma consulta existente. Veja as mudanças de comportamento abaixo.
+
+Novos recursos:
+
+- **Conversões de tipo `int` e `float`** (Python, JavaScript, Go), com os nomes alternativos `toint` e `tofloat`. Uma coluna map como `Map(String, String)` contém texto, então `log_attributes.status >= 500` comparava texto com um número. Agora `log_attributes.status|int >= 500` compara números. Um valor que não é um número resulta em null e não interrompe a consulta. O `int` não arredonda: `500.5` resulta em null. `nan` e `inf` resultam em null. Uma comparação não encontra null, também para `!=` e `not in`, e `status|int = null` encontra um valor que está ausente ou não é um número. As regras são as mesmas no ClickHouse, no PostgreSQL, no StarRocks e no matcher em memória. Veja [Transformadores](/pt-br/syntax/transformers/#conversões-de-tipo).
+- **Tipo de valor de uma coluna map e o diagnóstico do validador `number_for_text_value`** (Python, JavaScript, Go), severidade `error`. O anfitrião pode definir o tipo dos valores de uma coluna `map`: `ValueType` em Go, `value_type` em Python, `valueType` em JavaScript. Quando ele é `string`, o `diagnose` reporta o diagnóstico para um número comparado com um valor do map, e a mensagem indica a conversão: `the values of 'attributes' are text; write attributes.status|int to compare as a number`. Quando ele não é definido, nada muda.
+- **Diagnóstico do validador `invalid_regex`** (Python, JavaScript, Go), severidade `error`, para um padrão `~` ou `!~` que não compila como uma expressão regular RE2. O Go faz a verificação, a menos que o anfitrião defina `SkipRegexCheck`. O Python a faz quando o extra `[re2]` está instalado, a menos que o anfitrião passe `check_regex=False`. O JavaScript a faz quando o anfitrião fornece uma opção `regexEngine` ao `diagnose`.
+- **Uma opção do `diagnose` que torna `invalid_datetime_literal` um erro**: `StrictDatetimeLiterals` em Go, `strict_datetime_literals` em Python, `strictDatetimeLiterals` em JavaScript. O padrão é um aviso, como antes.
+- **Serializador de lista de colunas** (Python, JavaScript, Go): `serialize(columns)` em Python e JavaScript, `columns.Serialize(cols)` em Go. Ele é o inverso do parser de lista de colunas, para um programa que constrói ou altera uma lista de colunas. Um segmento de nome recebe aspas quando precisa delas, e um argumento string é colocado entre aspas.
+- **Referência para agentes de IA**: os exemplos seguem o registro de transformadores do anfitrião, então o texto não mostra um transformador que o anfitrião não tem. O anfitrião pode fornecer um segundo registro para a seção de colunas.
+- **Editor**: um transformador pode ser um nome alternativo para outro (`aliasOf` em JavaScript). O editor sugere um nome alternativo somente quando o texto digitado corresponde apenas a esse nome.
+
+Correções de bugs:
+
+- **Os geradores recusavam uma lista `in` em uma chave com um transformador** (Python, JavaScript, Go) quando o tipo dos valores não era o tipo da coluna: `message|len in [1, 2]` era um erro. A lista agora é verificada em relação à coluna somente para uma chave sem transformador.
+
+Mudanças de comportamento:
+
+- **O `diagnose` agora verifica um literal string em relação ao tipo de saída de uma cadeia de transformadores.** `message|len = 'abc'` gera `invalid_number_literal`; antes, uma chave com um transformador não era verificada.
+- **O `diagnose` pode gerar `invalid_regex` para uma consulta que antes não gerava nenhum diagnóstico**, em Go por padrão e em Python quando o `re2` está instalado. Um anfitrião que para em um diagnóstico de severidade `error` agora para uma consulta dessas antes que o banco de dados o faça.
+- **O editor mostra `int` e `float` para cada chave**, porque eles aceitam entrada de qualquer tipo.
+
 ## 2026.12.18
 Versão: **2.2.0**
 

@@ -2,6 +2,31 @@
 title: 변경 로그
 ---
 
+## 2026.12.28
+버전: **2.3.0**
+
+텍스트인 값을 위한 타입 캐스트, 컬럼 표현식 직렬화기, 그리고 검증기의 추가 검사를 담았습니다. 변경 두 건은 기존 쿼리에 새 진단을 낼 수 있습니다. 아래의 동작 변경을 참고하세요.
+
+새로운 기능:
+
+- **타입 캐스트 `int`와 `float`** (Python, JavaScript, Go). 또 다른 이름은 `toint`와 `tofloat`입니다. `Map(String, String)` 같은 map 컬럼은 텍스트를 담으므로, `log_attributes.status >= 500`은 텍스트를 숫자와 비교했습니다. 이제 `log_attributes.status|int >= 500`은 숫자끼리 비교합니다. 숫자가 아닌 값은 null이 되며 쿼리를 멈추지 않습니다. `int`는 반올림하지 않습니다: `500.5`는 null이 됩니다. `nan`과 `inf`는 null이 됩니다. 비교는 null과 일치하지 않으며, `!=`와 `not in`도 마찬가지입니다. `status|int = null`은 없는 값이나 숫자가 아닌 값과 일치합니다. 규칙은 ClickHouse, PostgreSQL, StarRocks, 메모리 내 매처에서 같습니다. [Transformers](/ko/syntax/transformers/#타입-캐스트)를 참고하세요.
+- **map 컬럼의 값 타입과 검증기 진단 `number_for_text_value`** (Python, JavaScript, Go), 심각도 `error`. 호스트는 `map` 컬럼의 값 타입을 설정할 수 있습니다: Go에서는 `ValueType`, Python에서는 `value_type`, JavaScript에서는 `valueType`입니다. 이 값이 `string`이면 `diagnose`는 그 map의 값을 숫자와 비교할 때 이 진단을 내며, 메시지는 캐스트의 이름을 알려 줍니다: `the values of 'attributes' are text; write attributes.status|int to compare as a number`. 설정하지 않으면 아무것도 달라지지 않습니다.
+- **검증기 진단 `invalid_regex`** (Python, JavaScript, Go), 심각도 `error`. RE2 정규 표현식으로 컴파일되지 않는 `~` 또는 `!~` 패턴이 대상입니다. Go는 호스트가 `SkipRegexCheck`를 설정하지 않는 한 이 검사를 합니다. Python은 `[re2]` extra가 설치되어 있을 때, 호스트가 `check_regex=False`를 넘기지 않는 한 이 검사를 합니다. JavaScript는 호스트가 `diagnose`에 `regexEngine` 옵션을 줄 때 이 검사를 합니다.
+- **`invalid_datetime_literal`을 오류로 만드는 `diagnose` 옵션**: Go에서는 `StrictDatetimeLiterals`, Python에서는 `strict_datetime_literals`, JavaScript에서는 `strictDatetimeLiterals`입니다. 기본값은 이전처럼 경고입니다.
+- **컬럼 표현식 직렬화기** (Python, JavaScript, Go): Python과 JavaScript에서는 `serialize(columns)`, Go에서는 `columns.Serialize(cols)`입니다. 컬럼 목록 파서의 역연산이며, 컬럼 표현식을 만들거나 바꾸는 프로그램을 위한 것입니다. 이름 세그먼트는 필요할 때 따옴표로 감싸고, 문자열 인수는 따옴표로 감쌉니다.
+- **AI 에이전트를 위한 참조**: 예제가 호스트의 transformer 레지스트리를 따르므로, 호스트에 없는 transformer가 텍스트에 나오지 않습니다. 호스트는 컬럼 섹션을 위한 두 번째 레지스트리를 줄 수 있습니다.
+- **에디터**: transformer는 다른 transformer의 또 다른 이름이 될 수 있습니다(JavaScript에서는 `aliasOf`). 에디터는 입력한 텍스트가 그 이름에만 맞을 때에만 또 다른 이름을 제안합니다.
+
+버그 수정:
+
+- **생성기가 transformer가 있는 키의 `in` 리스트를 거부했습니다** (Python, JavaScript, Go). 값의 타입이 컬럼의 타입과 다를 때였습니다: `message|len in [1, 2]`는 오류였습니다. 이제 transformer가 없는 키에 대해서만 리스트를 컬럼에 맞춰 검사합니다.
+
+동작 변경:
+
+- **`diagnose`는 이제 문자열 리터럴을 transformer 체인의 출력 타입에 맞춰 검사합니다.** `message|len = 'abc'`는 `invalid_number_literal`을 냅니다. 이전에는 transformer가 있는 키를 검사하지 않았습니다.
+- **`diagnose`는 이전에 진단을 내지 않던 쿼리에 `invalid_regex`를 낼 수 있습니다.** Go에서는 기본으로, Python에서는 `re2`가 설치되어 있을 때입니다. 심각도 `error`인 진단에서 멈추는 호스트는 이제 데이터베이스보다 먼저 그런 쿼리를 멈춥니다.
+- **에디터는 모든 키에 `int`와 `float`를 표시합니다.** 이 둘은 모든 타입의 입력을 받기 때문입니다.
+
 ## 2026.12.18
 버전: **2.2.0**
 

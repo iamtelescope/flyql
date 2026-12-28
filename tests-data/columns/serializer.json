@@ -1,0 +1,880 @@
+{
+  "version": "1.0",
+  "description": "Columns serializer: columns as plain objects to the text of a columns expression. The expected text must parse back to the same segments, transformers, alias and renderers. A number with no fraction is an integer argument.",
+  "test_suite": "columns_serializer",
+  "capabilities": {
+    "transformers": true,
+    "renderers": true
+  },
+  "tests": [
+    {
+      "name": "single_column",
+      "columns": [
+        {
+          "name": "message"
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "message"
+    },
+    {
+      "name": "two_columns",
+      "columns": [
+        {
+          "name": "message"
+        },
+        {
+          "name": "level"
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "message, level"
+    },
+    {
+      "name": "no_columns",
+      "columns": [],
+      "expected_result": "success",
+      "expected_text": ""
+    },
+    {
+      "name": "name_from_segments",
+      "columns": [
+        {
+          "segments": [
+            "message"
+          ]
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "message"
+    },
+    {
+      "name": "nested_name_from_segments",
+      "columns": [
+        {
+          "segments": [
+            "user",
+            "address",
+            "city"
+          ]
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "user.address.city"
+    },
+    {
+      "name": "segment_with_dots_gets_quotes",
+      "columns": [
+        {
+          "segments": [
+            "labels",
+            "app.kubernetes.io/name"
+          ]
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "labels.'app.kubernetes.io/name'"
+    },
+    {
+      "name": "segment_with_space_gets_quotes",
+      "columns": [
+        {
+          "segments": [
+            "unit price"
+          ]
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "'unit price'"
+    },
+    {
+      "name": "segment_with_pipe_and_comma_gets_quotes",
+      "columns": [
+        {
+          "segments": [
+            "a|b,c"
+          ]
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "'a|b,c'"
+    },
+    {
+      "name": "segment_with_single_quote_is_escaped",
+      "columns": [
+        {
+          "segments": [
+            "it's"
+          ]
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "'it\\'s'"
+    },
+    {
+      "name": "empty_segment_gets_quotes",
+      "columns": [
+        {
+          "segments": [
+            "a",
+            ""
+          ]
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "a.''"
+    },
+    {
+      "name": "name_is_kept_when_it_gives_the_segments",
+      "columns": [
+        {
+          "name": "\"unit price\"",
+          "segments": [
+            "unit price"
+          ]
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "\"unit price\""
+    },
+    {
+      "name": "name_is_rebuilt_when_it_does_not_give_the_segments",
+      "columns": [
+        {
+          "name": "old.name",
+          "segments": [
+            "new",
+            "name"
+          ]
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "new.name"
+    },
+    {
+      "name": "transformer_no_arguments",
+      "columns": [
+        {
+          "name": "message",
+          "transformers": [
+            {
+              "name": "upper",
+              "arguments": []
+            }
+          ]
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "message|upper"
+    },
+    {
+      "name": "transformer_chain",
+      "columns": [
+        {
+          "name": "message",
+          "transformers": [
+            {
+              "name": "lower",
+              "arguments": []
+            },
+            {
+              "name": "len",
+              "arguments": []
+            }
+          ]
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "message|lower|len"
+    },
+    {
+      "name": "transformer_string_argument",
+      "columns": [
+        {
+          "name": "message",
+          "transformers": [
+            {
+              "name": "split",
+              "arguments": [
+                ","
+              ]
+            }
+          ]
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "message|split(',')"
+    },
+    {
+      "name": "transformer_integer_argument",
+      "columns": [
+        {
+          "name": "amount",
+          "transformers": [
+            {
+              "name": "round",
+              "arguments": [
+                2
+              ]
+            }
+          ]
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "amount|round(2)"
+    },
+    {
+      "name": "transformer_negative_integer_argument",
+      "columns": [
+        {
+          "name": "amount",
+          "transformers": [
+            {
+              "name": "shift",
+              "arguments": [
+                -3
+              ]
+            }
+          ]
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "amount|shift(-3)"
+    },
+    {
+      "name": "transformer_float_argument",
+      "columns": [
+        {
+          "name": "amount",
+          "transformers": [
+            {
+              "name": "scale",
+              "arguments": [
+                2.5
+              ]
+            }
+          ]
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "amount|scale(2.5)"
+    },
+    {
+      "name": "transformer_many_arguments",
+      "columns": [
+        {
+          "name": "amount",
+          "transformers": [
+            {
+              "name": "fmt",
+              "arguments": [
+                "USD",
+                2,
+                0.5
+              ]
+            }
+          ]
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "amount|fmt('USD', 2, 0.5)"
+    },
+    {
+      "name": "string_argument_that_looks_like_a_number_gets_quotes",
+      "columns": [
+        {
+          "name": "v",
+          "transformers": [
+            {
+              "name": "pad",
+              "arguments": [
+                "2"
+              ]
+            }
+          ]
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "v|pad('2')"
+    },
+    {
+      "name": "empty_string_argument",
+      "columns": [
+        {
+          "name": "v",
+          "transformers": [
+            {
+              "name": "pad",
+              "arguments": [
+                ""
+              ]
+            }
+          ]
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "v|pad('')"
+    },
+    {
+      "name": "string_argument_with_spaces_and_brackets",
+      "columns": [
+        {
+          "name": "v",
+          "transformers": [
+            {
+              "name": "wrap",
+              "arguments": [
+                " (a, b) "
+              ]
+            }
+          ]
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "v|wrap(' (a, b) ')"
+    },
+    {
+      "name": "string_argument_with_single_quote",
+      "columns": [
+        {
+          "name": "v",
+          "transformers": [
+            {
+              "name": "say",
+              "arguments": [
+                "it's"
+              ]
+            }
+          ]
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "v|say(\"it's\")"
+    },
+    {
+      "name": "string_argument_with_double_quote",
+      "columns": [
+        {
+          "name": "v",
+          "transformers": [
+            {
+              "name": "say",
+              "arguments": [
+                "a \"b\""
+              ]
+            }
+          ]
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "v|say('a \"b\"')"
+    },
+    {
+      "name": "string_argument_with_the_two_quotes",
+      "columns": [
+        {
+          "name": "v",
+          "transformers": [
+            {
+              "name": "say",
+              "arguments": [
+                "it's \"x\""
+              ]
+            }
+          ]
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "v|say(\"it's \\\"x\\\"\")"
+    },
+    {
+      "name": "string_argument_with_backslash_inside",
+      "columns": [
+        {
+          "name": "v",
+          "transformers": [
+            {
+              "name": "split",
+              "arguments": [
+                "\\t"
+              ]
+            }
+          ]
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "v|split('\\\\t')"
+    },
+    {
+      "name": "string_argument_tab_character",
+      "columns": [
+        {
+          "name": "v",
+          "transformers": [
+            {
+              "name": "split",
+              "arguments": [
+                "\t"
+              ]
+            }
+          ]
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "v|split('\\t')"
+    },
+    {
+      "name": "string_argument_newline_character",
+      "columns": [
+        {
+          "name": "v",
+          "transformers": [
+            {
+              "name": "split",
+              "arguments": [
+                "a\nb"
+              ]
+            }
+          ]
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "v|split('a\\nb')"
+    },
+    {
+      "name": "string_argument_backslash_then_n",
+      "columns": [
+        {
+          "name": "v",
+          "transformers": [
+            {
+              "name": "split",
+              "arguments": [
+                "a\\nb"
+              ]
+            }
+          ]
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "v|split('a\\\\nb')"
+    },
+    {
+      "name": "string_argument_backslash_before_other_character",
+      "columns": [
+        {
+          "name": "v",
+          "transformers": [
+            {
+              "name": "split",
+              "arguments": [
+                "a\\xb"
+              ]
+            }
+          ]
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "v|split('a\\\\xb')"
+    },
+    {
+      "name": "string_argument_with_backslash_before_double_quote",
+      "columns": [
+        {
+          "name": "v",
+          "transformers": [
+            {
+              "name": "say",
+              "arguments": [
+                "it's a\\\"b"
+              ]
+            }
+          ]
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "v|say(\"it's a\\\\\\\"b\")"
+    },
+    {
+      "name": "string_argument_that_ends_with_backslash_is_bare",
+      "columns": [
+        {
+          "name": "v",
+          "transformers": [
+            {
+              "name": "split",
+              "arguments": [
+                "a\\"
+              ]
+            }
+          ]
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "v|split(a\\\\)"
+    },
+    {
+      "name": "alias",
+      "columns": [
+        {
+          "name": "message",
+          "alias": "msg"
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "message as msg"
+    },
+    {
+      "name": "alias_with_spaces",
+      "columns": [
+        {
+          "name": "price",
+          "alias": "Unit Price"
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "price as Unit Price"
+    },
+    {
+      "name": "alias_with_backslash",
+      "columns": [
+        {
+          "name": "v",
+          "alias": "a\\b"
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "v as a\\\\b"
+    },
+    {
+      "name": "empty_alias_is_no_alias",
+      "columns": [
+        {
+          "name": "message",
+          "alias": ""
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "message"
+    },
+    {
+      "name": "transformer_and_alias",
+      "columns": [
+        {
+          "name": "message",
+          "transformers": [
+            {
+              "name": "upper",
+              "arguments": []
+            }
+          ],
+          "alias": "MSG"
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "message|upper as MSG"
+    },
+    {
+      "name": "renderer",
+      "columns": [
+        {
+          "name": "url",
+          "alias": "link",
+          "renderers": [
+            {
+              "name": "plain",
+              "arguments": []
+            }
+          ]
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "url as link|plain"
+    },
+    {
+      "name": "renderer_with_arguments",
+      "columns": [
+        {
+          "name": "url",
+          "alias": "link",
+          "renderers": [
+            {
+              "name": "href",
+              "arguments": [
+                "http://{{value}}"
+              ]
+            }
+          ]
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "url as link|href('http://{{value}}')"
+    },
+    {
+      "name": "transformers_alias_and_renderers",
+      "columns": [
+        {
+          "name": "amount",
+          "transformers": [
+            {
+              "name": "round",
+              "arguments": [
+                2
+              ]
+            }
+          ],
+          "alias": "total",
+          "renderers": [
+            {
+              "name": "currency",
+              "arguments": [
+                "USD",
+                2
+              ]
+            },
+            {
+              "name": "bold",
+              "arguments": []
+            }
+          ]
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "amount|round(2) as total|currency('USD', 2)|bold"
+    },
+    {
+      "name": "many_columns_of_each_form",
+      "columns": [
+        {
+          "name": "ts"
+        },
+        {
+          "segments": [
+            "labels",
+            "app.kubernetes.io/name"
+          ],
+          "alias": "app"
+        },
+        {
+          "name": "message",
+          "transformers": [
+            {
+              "name": "lower",
+              "arguments": []
+            },
+            {
+              "name": "split",
+              "arguments": [
+                " "
+              ]
+            }
+          ]
+        },
+        {
+          "name": "url",
+          "alias": "link",
+          "renderers": [
+            {
+              "name": "href",
+              "arguments": [
+                "x"
+              ]
+            }
+          ]
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "ts, labels.'app.kubernetes.io/name' as app, message|lower|split(' '), url as link|href('x')"
+    },
+    {
+      "name": "non_ascii_names",
+      "columns": [
+        {
+          "name": "имя",
+          "transformers": [
+            {
+              "name": "верх",
+              "arguments": []
+            }
+          ],
+          "alias": "название"
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "имя|верх as название"
+    },
+    {
+      "name": "no_name",
+      "columns": [
+        {}
+      ],
+      "expected_result": "error",
+      "expected_error_contains": "has no name"
+    },
+    {
+      "name": "no_name_in_second_column",
+      "columns": [
+        {
+          "name": "a"
+        },
+        {
+          "alias": "x"
+        }
+      ],
+      "expected_result": "error",
+      "expected_error_contains": "column 1"
+    },
+    {
+      "name": "renderer_with_no_alias",
+      "columns": [
+        {
+          "name": "url",
+          "renderers": [
+            {
+              "name": "plain",
+              "arguments": []
+            }
+          ]
+        }
+      ],
+      "expected_result": "error",
+      "expected_error_contains": "require an alias"
+    },
+    {
+      "name": "transformer_name_with_bad_character",
+      "columns": [
+        {
+          "name": "a",
+          "transformers": [
+            {
+              "name": "up-per",
+              "arguments": []
+            }
+          ]
+        }
+      ],
+      "expected_result": "error",
+      "expected_error_contains": "not permitted"
+    },
+    {
+      "name": "transformer_with_no_name",
+      "columns": [
+        {
+          "name": "a",
+          "transformers": [
+            {
+              "name": "",
+              "arguments": []
+            }
+          ]
+        }
+      ],
+      "expected_result": "error",
+      "expected_error_contains": "has no name"
+    },
+    {
+      "name": "renderer_name_with_bad_character",
+      "columns": [
+        {
+          "name": "a",
+          "alias": "b",
+          "renderers": [
+            {
+              "name": "my renderer",
+              "arguments": []
+            }
+          ]
+        }
+      ],
+      "expected_result": "error",
+      "expected_error_contains": "not permitted"
+    },
+    {
+      "name": "alias_with_bad_character",
+      "columns": [
+        {
+          "name": "a",
+          "alias": "50%"
+        }
+      ],
+      "expected_result": "error",
+      "expected_error_contains": "not permitted"
+    },
+    {
+      "name": "alias_with_comma",
+      "columns": [
+        {
+          "name": "a",
+          "alias": "b, c"
+        }
+      ],
+      "expected_result": "error",
+      "expected_error_contains": "not permitted"
+    },
+    {
+      "name": "alias_that_starts_with_space",
+      "columns": [
+        {
+          "name": "a",
+          "alias": " b"
+        }
+      ],
+      "expected_result": "error",
+      "expected_error_contains": "starts or ends with a space"
+    },
+    {
+      "name": "boolean_argument",
+      "columns": [
+        {
+          "name": "a",
+          "transformers": [
+            {
+              "name": "f",
+              "arguments": [
+                true
+              ]
+            }
+          ]
+        }
+      ],
+      "expected_result": "error",
+      "expected_error_contains": "not a string or a number"
+    },
+    {
+      "name": "null_argument",
+      "columns": [
+        {
+          "name": "a",
+          "transformers": [
+            {
+              "name": "f",
+              "arguments": [
+                null
+              ]
+            }
+          ]
+        }
+      ],
+      "expected_result": "error",
+      "expected_error_contains": "not a string or a number"
+    },
+    {
+      "name": "string_argument_that_ends_with_backslash_and_has_comma",
+      "columns": [
+        {
+          "name": "a",
+          "transformers": [
+            {
+              "name": "f",
+              "arguments": [
+                "a,b\\"
+              ]
+            }
+          ]
+        }
+      ],
+      "expected_result": "error",
+      "expected_error_contains": "ends with a backslash"
+    }
+  ]
+}

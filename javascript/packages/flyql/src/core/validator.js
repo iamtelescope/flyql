@@ -13,6 +13,8 @@ import {
     CODE_INVALID_COLUMN_VALUE,
     CODE_INVALID_DATETIME_LITERAL,
     CODE_INVALID_NUMBER_LITERAL,
+    CODE_INVALID_REGEX,
+    CODE_NUMBER_FOR_TEXT_VALUE,
     CODE_RENDERER_ARG_COUNT,
     CODE_RENDERER_ARG_TYPE,
     CODE_UNKNOWN_COLUMN,
@@ -24,6 +26,7 @@ import {
     ErrorEntry,
     VALIDATOR_REGISTRY,
 } from '../errors_generated.js'
+import { resolveRegexEngine } from '../matcher/regex_engine.js'
 export {
     CODE_ARG_COUNT,
     CODE_ARG_TYPE,
@@ -32,6 +35,8 @@ export {
     CODE_INVALID_COLUMN_VALUE,
     CODE_INVALID_DATETIME_LITERAL,
     CODE_INVALID_NUMBER_LITERAL,
+    CODE_INVALID_REGEX,
+    CODE_NUMBER_FOR_TEXT_VALUE,
     CODE_RENDERER_ARG_COUNT,
     CODE_RENDERER_ARG_TYPE,
     CODE_UNKNOWN_COLUMN,
@@ -113,25 +118,61 @@ export function makeDiag(range, message, severity, code) {
     return new Diagnostic(range, message, severity, code, entry)
 }
 
-export function diagnose(ast, schema, registry = null) {
+/**
+ * Return the diagnostics of a parsed query for a column schema.
+ *
+ * Options:
+ *
+ * - `strictDatetimeLiterals`: give the diagnostic `invalid_datetime_literal`
+ *   the severity `error`. The default severity is `warning`.
+ * - `regexEngine`: the engine that compiles the pattern of `~` and `!~` for
+ *   the diagnostic `invalid_regex`. It accepts the same values as the
+ *   `regexEngine` option of the matcher, for example the `RE2JS` class of the
+ *   `re2js` package. Without it, the pattern is not checked.
+ *
+ * @param {object | null} ast
+ * @param {import('./column.js').ColumnSchema} schema
+ * @param {import('../transformers/registry.js').TransformerRegistry | null} [registry]
+ * @param {{ strictDatetimeLiterals?: boolean, regexEngine?: unknown }} [options]
+ * @returns {Diagnostic[]}
+ */
+export function diagnose(ast, schema, registry = null, options = {}) {
     if (ast == null) return []
     if (registry == null) registry = defaultRegistry()
 
-    return _walk(ast, schema, registry)
+    const settings = {
+        datetimeSeverity: options?.strictDatetimeLiterals ? 'error' : 'warning',
+        regexFactory: resolveRegexEngine(options?.regexEngine),
+    }
+    return _walk(ast, schema, registry, settings)
 }
 
-function _walk(node, schema, registry) {
+function _walk(node, schema, registry, settings) {
     if (node.expression != null) {
-        return _diagnoseExpression(node.expression, schema, registry)
+        return _diagnoseExpression(node.expression, schema, registry, settings)
     }
     const diags = []
     if (node.left != null) {
-        diags.push(..._walk(node.left, schema, registry))
+        diags.push(..._walk(node.left, schema, registry, settings))
     }
     if (node.right != null) {
-        diags.push(..._walk(node.right, schema, registry))
+        diags.push(..._walk(node.right, schema, registry, settings))
     }
     return diags
+}
+
+// Compile a `~` pattern as the matcher does: a group of inline flags at the
+// start goes to the engine as flags. Returns the text of the error, or null.
+function regexCompileError(regexFactory, pattern) {
+    try {
+        const flagMatch = pattern.match(/^\(\?([imsu]+)\)/)
+        const flags = flagMatch ? flagMatch[1] : ''
+        const cleanPattern = flagMatch ? pattern.slice(flagMatch[0].length) : pattern
+        regexFactory(cleanPattern, flags)
+    } catch (err) {
+        return err && err.message ? err.message : String(err)
+    }
+    return null
 }
 
 export function jsToFlyQLType(v) {
@@ -166,8 +207,10 @@ export function _walkAndCheckPermissive(schema, segments) {
     return { resolved: true, parentPermissive: false }
 }
 
-function _diagnoseExpression(expression, schema, registry) {
+function _diagnoseExpression(expression, schema, registry, settings) {
     const diags = []
+    const datetimeSeverity = settings?.datetimeSeverity ?? 'warning'
+    const regexFactory = settings?.regexFactory ?? null
 
     if (!expression.key.segments || !expression.key.segmentRanges || expression.key.segmentRanges.length < 1) {
         diags.push(
@@ -183,6 +226,8 @@ function _diagnoseExpression(expression, schema, registry) {
 
     let col = schema.get(expression.key.segments[0])
     let prevOutputType
+    // The Map column when the key is a path to a value of a map.
+    let mapCol = null
 
     if (col == null) {
         diags.push(
@@ -200,6 +245,7 @@ function _diagnoseExpression(expression, schema, registry) {
             if (seg === '') break
             if (col.children == null) {
                 if (typePermitsUnknownChildren(col.type)) {
+                    if (col.type === Type.Map) mapCol = col
                     col = null
                     break
                 }
@@ -392,7 +438,7 @@ function _diagnoseExpression(expression, schema, registry) {
                     makeDiag(
                         expression.valueRange,
                         `invalid iso8601 datetime literal '${expression.value}' for ${col.type} column '${col.name}'`,
-                        'warning',
+                        datetimeSeverity,
                         CODE_INVALID_DATETIME_LITERAL,
                     ),
                 )
@@ -413,7 +459,7 @@ function _diagnoseExpression(expression, schema, registry) {
                         makeDiag(
                             r,
                             `invalid iso8601 datetime literal '${v}' for ${col.type} column '${col.name}'`,
-                            'warning',
+                            datetimeSeverity,
                             CODE_INVALID_DATETIME_LITERAL,
                         ),
                     )
@@ -424,14 +470,24 @@ function _diagnoseExpression(expression, schema, registry) {
     }
 
     // invalid_number_literal: a string literal that is not a number, compared
-    // with an Int or Float column. The database cannot convert such a value
-    // to the type of the column. A key with a transformer is not checked.
+    // with a number. The database cannot convert such a value. The number is
+    // an Int or Float column, the output of the transformer chain of the key,
+    // or a value of a map whose values are numbers.
     // Precedence: suppress when another diagnostic already fired for the range.
-    if (
-        col != null &&
-        (col.type === Type.Int || col.type === Type.Float) &&
-        (expression.key.transformers == null || expression.key.transformers.length === 0)
-    ) {
+    const isNumberType = (type) => type === Type.Int || type === Type.Float
+    const hasTransformers = expression.key.transformers != null && expression.key.transformers.length > 0
+    let numberSubject = ''
+    if (hasTransformers) {
+        if (isNumberType(prevOutputType)) {
+            const last = expression.key.transformers[expression.key.transformers.length - 1]
+            numberSubject = `${prevOutputType} result of transformer '${last.name}'`
+        }
+    } else if (col != null && isNumberType(col.type)) {
+        numberSubject = `${col.type} column '${col.name}'`
+    } else if (mapCol != null && isNumberType(mapCol.valueType)) {
+        numberSubject = `${mapCol.valueType} values of map column '${mapCol.name}'`
+    }
+    if (numberSubject !== '') {
         const check = (value, range) => {
             if (typeof value !== 'string' || range == null) return
             const key = rangeKey(range)
@@ -439,7 +495,7 @@ function _diagnoseExpression(expression, schema, registry) {
             diags.push(
                 makeDiag(
                     range,
-                    `invalid number literal '${value}' for ${col.type} column '${col.name}'`,
+                    `invalid number literal '${value}' for ${numberSubject}`,
                     'error',
                     CODE_INVALID_NUMBER_LITERAL,
                 ),
@@ -458,6 +514,69 @@ function _diagnoseExpression(expression, schema, registry) {
                 if (expression.valuesTypes[i] !== LiteralKind.STRING) continue
                 if (i >= expression.values.length || i >= expression.valueRanges.length) continue
                 check(expression.values[i], expression.valueRanges[i])
+            }
+        }
+    }
+
+    // number_for_text_value: a number compared with a value of a map whose
+    // values are text. The database compares text with text, so the result is
+    // an error or a comparison in text order. The host gives the type of the
+    // values on the column. A key with a transformer is not checked.
+    if (mapCol != null && mapCol.valueType === Type.String && !hasTransformers) {
+        const keyText = expression.key.segments.join('.')
+        const check = (kind, range) => {
+            if (kind !== LiteralKind.INTEGER && kind !== LiteralKind.BIGINT && kind !== LiteralKind.FLOAT) return
+            if (range == null) return
+            const key = rangeKey(range)
+            if (emittedRanges.has(key)) return
+            const cast = kind === LiteralKind.FLOAT ? 'float' : 'int'
+            diags.push(
+                makeDiag(
+                    range,
+                    `the values of '${mapCol.name}' are text; write ${keyText}|${cast} to compare as a number`,
+                    'error',
+                    CODE_NUMBER_FOR_TEXT_VALUE,
+                ),
+            )
+            emittedRanges.add(key)
+        }
+        if (NUMBER_COMPARISON_OPERATORS.has(expression.operator)) {
+            check(expression.valueType, expression.valueRange)
+        } else if (
+            (expression.operator === Operator.IN || expression.operator === Operator.NOT_IN) &&
+            expression.valuesTypes != null &&
+            expression.valueRanges != null
+        ) {
+            for (let i = 0; i < expression.valuesTypes.length; i++) {
+                if (i < expression.valueRanges.length) check(expression.valuesTypes[i], expression.valueRanges[i])
+            }
+        }
+    }
+
+    // invalid_regex: the string literal of ~ or !~ does not compile as a
+    // regular expression. The matcher and the database cannot compile it.
+    // There is no check without an engine from the host: the built-in RegExp
+    // accepts a different syntax than RE2.
+    if (
+        regexFactory !== null &&
+        (expression.operator === Operator.REGEX || expression.operator === Operator.NOT_REGEX) &&
+        expression.valueType === LiteralKind.STRING &&
+        typeof expression.value === 'string' &&
+        expression.valueRange != null
+    ) {
+        const key = rangeKey(expression.valueRange)
+        if (!emittedRanges.has(key)) {
+            const error = regexCompileError(regexFactory, expression.value)
+            if (error !== null) {
+                diags.push(
+                    makeDiag(
+                        expression.valueRange,
+                        `invalid regular expression '${expression.value}': ${error}`,
+                        'error',
+                        CODE_INVALID_REGEX,
+                    ),
+                )
+                emittedRanges.add(key)
             }
         }
     }

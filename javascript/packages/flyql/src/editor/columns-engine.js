@@ -23,6 +23,7 @@ const ALWAYS_REPORT_ERRNOS = new Set([COLUMNS_ERR_UNEXPECTED_END_OF_QUOTED_ARG])
 import { defaultRegistry } from '../transformers/index.js'
 import { defaultRegistry as defaultRendererRegistryFn } from '../renderers/index.js'
 import { EditorState } from './state.js'
+import { suggestedTransformerNames } from './suggestions.js'
 import {
     getNestedColumnSuggestions,
     resolveColumnDef,
@@ -468,6 +469,7 @@ export class ColumnsEngine {
             }
             const prefix = ctx.transformer.toLowerCase()
             const names = this.registry.names()
+            const suggested = suggestedTransformerNames(this.registry, prefix)
             const hasExactMatch = prefix && names.some((m) => m.toLowerCase() === prefix)
 
             if (hasExactMatch) {
@@ -498,7 +500,7 @@ export class ColumnsEngine {
                     detail: 'transformer (pipe)',
                 })
                 const otherMods = []
-                for (const mod of names) {
+                for (const mod of suggested) {
                     if (mod.toLowerCase() === prefix) continue
                     if (!mod.toLowerCase().startsWith(prefix)) continue
                     otherMods.push({
@@ -512,7 +514,7 @@ export class ColumnsEngine {
                 this.suggestionType = 'next'
             } else {
                 const suggestions = []
-                for (const mod of names) {
+                for (const mod of suggested) {
                     if (prefix && !mod.toLowerCase().startsWith(prefix)) continue
                     suggestions.push({
                         label: mod,

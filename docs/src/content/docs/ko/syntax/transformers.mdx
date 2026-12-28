@@ -44,6 +44,10 @@ Transformer는 왼쪽에서 오른쪽으로 적용됩니다. 먼저 <FlyqlToken 
 | <FlyqlToken type="transformer">lower</FlyqlToken> | string | string | 소문자로 변환 |
 | <FlyqlToken type="transformer">len</FlyqlToken> | string | int | 문자열 길이 반환 |
 | <FlyqlToken type="transformer">split</FlyqlToken> | string | array | 구분자로 분할: `split(".")` |
+| <FlyqlToken type="transformer">int</FlyqlToken> | any | int | 64비트 정수로 캐스트. 값이 정수가 아니면 null |
+| <FlyqlToken type="transformer">toint</FlyqlToken> | any | int | `int`와 동일 |
+| <FlyqlToken type="transformer">float</FlyqlToken> | any | float | 64비트 부동소수점 수로 캐스트. 값이 유한한 숫자가 아니면 null |
+| <FlyqlToken type="transformer">tofloat</FlyqlToken> | any | float | `float`와 동일 |
 
 ## 방언별 SQL 출력
 
@@ -73,6 +77,44 @@ Transformer는 방언별 SQL 함수 호출을 생성합니다. 체인으로 연�
 | PostgreSQL | `'hello' = ANY(STRING_TO_ARRAY(message, ' '))` |
 | StarRocks | `` array_contains(SPLIT(`message`, ' '), 'hello') `` |
 
+## 타입 캐스트
+
+`Map(String, String)` 같은 map 컬럼은 텍스트를 담습니다. 텍스트를 숫자와 비교하면 데이터베이스는 텍스트 순서로 비교하거나 오류를 냅니다. 캐스트는 값에서 숫자를 만듭니다.
+
+<FlyqlCode code={`log_attributes.status|int >= 500`} />
+
+<FlyqlToken type="transformer">int</FlyqlToken>와 <FlyqlToken type="transformer">float</FlyqlToken>는 모든 타입의 입력을 받습니다. <FlyqlToken type="transformer">toint</FlyqlToken>와 <FlyqlToken type="transformer">tofloat</FlyqlToken>는 같은 캐스트의 또 다른 이름입니다. 에디터는 입력한 텍스트가 그 이름에만 맞을 때에만 또 다른 이름을 제안합니다. 예를 들면 `|to`입니다. JavaScript의 커스텀 트랜스포머도 또 다른 이름이 될 수 있습니다. 이 경우 `aliasOf` 속성이 첫 번째 이름을 지정합니다.
+
+규칙은 SQL과 메모리 내 매처에서 동일합니다.
+
+- 숫자가 아닌 값은 null이 됩니다. 잘못된 레코드 하나가 쿼리를 중단시키지 않습니다.
+- <FlyqlToken type="transformer">int</FlyqlToken>는 반올림하지 않습니다. `500.5`는 null이 됩니다. 소수부가 있는 숫자에는 <FlyqlToken type="transformer">float</FlyqlToken>를 사용하세요.
+- 누락된 키는 null이 됩니다.
+- 비교는 null을 찾지 않습니다. <FlyqlToken type="operator">!=</FlyqlToken>와 <FlyqlToken type="operator">not in</FlyqlToken>도 마찬가지입니다. <FlyqlCode code={`status|int != 500`} inline />은 값이 숫자가 아닌 레코드를 반환하지 않습니다.
+- <FlyqlCode code={`status|int = null`} inline />은 값이 누락되었거나 숫자가 아닌 레코드를 찾습니다.
+
+| 값 | `int` | `float` |
+|----|-------|---------|
+| `500`, `-5`, `+5` | 500, -5, 5 | 500, -5, 5 |
+| `007` | 7 | 7 |
+| `500.5` | null | 500.5 |
+| `1e3` | null | 1000 |
+| `.5`, `5.` | null | 0.5, 5 |
+| `abc`, 빈 텍스트, 공백이 있는 ` 500 `, `0x10`, `true` | null | null |
+| `nan`, `inf` | null | null |
+| `9223372036854775808` (Int64 초과) | null | 9223372036854775808, 정확하지 않음 |
+| 불리언 값 | null | null |
+
+**map 값의 캐스트:** <FlyqlCode code={`metadata.status|int >= 500`} inline />
+
+| 방언 | 생성되는 SQL |
+|------|---------------|
+| ClickHouse | `greaterOrEquals(accurateCastOrNull(metadata['status'], 'Int64'), 500)` |
+| PostgreSQL | `CASE` 표현식: 정규 표현식과 Int64 범위로 텍스트를 검사한 다음 `bigint`로 캐스트 |
+| StarRocks | `CASE` 표현식: `regexp`로 텍스트를 검사한 다음 `BIGINT`로 캐스트 |
+
+검증기는 리터럴을 체인의 출력에 맞춰 검사합니다. <FlyqlCode code={`status|int = 'abc'`} inline />은 `invalid_number_literal`을 냅니다. 호스트가 map 컬럼의 값 타입을 `string`으로 설정하면, 캐스트 없이 그 map의 값을 숫자와 비교할 때 `number_for_text_value`가 나오며, 메시지는 캐스트의 이름을 알려 줍니다. [오류](/ko/advanced/errors/#map-컬럼의-값-타입)를 참고하세요.
+
 ## 타입 오류
 
 체인에 타입이 맞지 않는 transformer가 있으면 에디터가 오류를 표시합니다.
@@ -97,6 +139,8 @@ null이거나 누락된 값에 transformer를 적용하면 SQL과 메모리 내 
 <FlyqlCode code={`host|lower != "localhost"`} />
 <FlyqlCode code={`path|len > 0`} />
 <FlyqlCode code={`tags|split(",") has "urgent"`} />
+<FlyqlCode code={`log_attributes.status|int >= 500`} />
+<FlyqlCode code={`log_attributes.duration|float > 1.5`} />
 
 ## Transformer와 renderer 비교
 
@@ -112,7 +156,7 @@ transformer를 사용하세요. "이 컬럼을 내 앱에서 클릭할 수 있�
 | 구문상 위치               | 별칭 앞              | 별칭 **뒤**          |
 | 생성되는 SQL에 영향       | 예                   | **아니요**           |
 | 매처 출력에 영향          | 예                   | **아니요**           |
-| 기본 레지스트리           | 4개 내장             | 비어 있음            |
+| 기본 레지스트리           | 8개 내장             | 비어 있음            |
 
 별칭 뒤 파이프 구문은 [Renderers](/ko/syntax/renderers/)를, 등록 API는
 [사용자 정의 Renderers](/ko/advanced/custom-renderers/)를 참고하세요.

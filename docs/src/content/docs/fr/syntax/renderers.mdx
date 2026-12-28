@@ -81,7 +81,7 @@ Quand `renderers` vaut `false` (valeur par défaut), un `|` post-alias lève une
 ## Registre par défaut vide
 
 Contrairement à [`TransformerRegistry.default_registry()`](/fr/advanced/custom-transformers/),
-qui fournit quatre transformateurs intégrés (`upper`, `lower`, `len`, `split`),
+qui fournit huit transformateurs intégrés (`upper`, `lower`, `len`, `split`, `int`, `toint`, `float`, `tofloat`),
 `RendererRegistry.default_registry()` est **vide par conception**. Le cœur de flyql
 ne fait aucune hypothèse sur votre technologie de rendu (HTML, markdown,
 React, Vue, etc.). Vous devez [enregistrer vos propres renderers](/fr/advanced/custom-renderers/)
@@ -98,7 +98,7 @@ un diagnostic `unknown_renderer`.
 | Position dans la syntaxe  | avant l'alias        | **après** l'alias    |
 | Affecte le SQL généré     | oui                  | **non**              |
 | Affecte la sortie du matcher | oui               | **non**              |
-| Registre par défaut       | 4 intégrés           | vide                 |
+| Registre par défaut       | 8 intégrés           | vide                 |
 | Système de types d'entrée/sortie | oui (typage de la chaîne) | non         |
 | Interprétation            | flyql exécute        | votre application exécute |
 

@@ -90,6 +90,21 @@ def falsy_value_sql(expr: str, value_type: Optional[Type]) -> str:
     return f"{expr} IS NULL"
 
 
+def falsy_chain_value_sql(
+    expr: str,
+    transformers: List[KeyTransformer],
+    registry: Optional[TransformerRegistry] = None,
+) -> str:
+    """Return the value part of a falsy test for the result of a transformer
+    chain. A chain that starts with a transformer that accepts any input (a
+    cast) can give null for a value that is present, and null is falsy, so
+    the test also accepts null."""
+    output_type = get_transformer_output_type(transformers, registry)
+    if get_transformer_input_type(transformers, registry) is Type.Any:
+        return falsy_sql(expr, output_type)
+    return falsy_value_sql(expr, output_type)
+
+
 def truthy_sql(expr: str, value_type: Optional[Type]) -> str:
     """Return the full truthy test for an expression of the given type. It is
     the same test as the test for a column of that type."""

@@ -162,6 +162,12 @@ When an AST validator, columns validator, or runtime chain helper encounters a t
 
 See [Custom transformers — Any-input transformers](/advanced/custom-transformers/#any-input-transformers) for declaration and usage.
 
+The built-in casts `int`, `toint`, `float` and `tofloat` are Any-input transformers. See [Transformers — Type Casts](/syntax/transformers/#type-casts).
+
+## Value type of a map column
+
+A column of the type `map` can carry the type of its values: `ValueType` in Go, `value_type` in Python, `valueType` in JavaScript, and the key `value_type` in the plain-object form. For `Map(String, String)` the host sets `string`. The validator uses it to find a number that is compared with a text value. When it is not set, nothing changes. See [Errors — Value type of a map column](/advanced/errors/#value-type-of-a-map-column).
+
 ## Strict-mode parsing
 
 The `parseFlyQLType` helper (`flyql.ParseType` in Go, `flyql.parse_flyql_type` in Python, `parseFlyQLType` in JS) is **strict**: it raises an error for any string that is not one of the 13 valid lowercase tokens.

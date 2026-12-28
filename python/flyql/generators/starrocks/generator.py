@@ -38,7 +38,8 @@ from flyql.generators.starrocks.helpers import (
 from flyql.generators.transformer_helpers import (
     apply_transformer_sql,
     falsy_sql,
-    falsy_value_sql,
+    falsy_chain_value_sql,
+    get_transformer_input_type,
     get_transformer_output_type,
     truthy_sql,
     truthy_value_sql,
@@ -153,6 +154,25 @@ def _json_null_test_sql(expression: Expression, leaf_expr: str) -> str:
     if expression.operator == Operator.EQUALS.value:
         return f"({leaf_expr} IS NULL OR {leaf_expr} = parse_json('null'))"
     return f"({leaf_expr} IS NOT NULL AND {leaf_expr} != parse_json('null'))"
+
+
+def _json_null_comparison_sql(
+    expression: Expression, col_id: str, column_exp: str
+) -> str:
+    """Return the null test for a JSON path of a key that can have
+    transformers. A chain that starts with a transformer that accepts any
+    input (a cast) gives null for a missing path, for a JSON null and for a
+    value that does not fit, so the test is on the result of the chain. Other
+    transformers are only validated."""
+    if get_transformer_input_type(expression.key.transformers) is Type.Any:
+        leaf_expr = apply_transformer_sql(
+            f"cast({column_exp} as string)",
+            expression.key.transformers,
+            "starrocks",
+        )
+        return _null_test_sql(expression, leaf_expr)
+    apply_transformer_sql(col_id, expression.key.transformers, "starrocks")
+    return _json_null_test_sql(expression, column_exp)
 
 
 def _escape_like_param(value: str) -> str:
@@ -389,7 +409,7 @@ def _falsy_expression_to_sql_where(
                 )
             return (
                 f"(element_at({col_id}, {escaped_map_key}) IS NULL OR "
-                f"{falsy_value_sql(leaf_expr, out_type)})"
+                f"{falsy_chain_value_sql(leaf_expr, expression.key.transformers)})"
             )
         elif column.flyql_type == Type.Array:
             array_index_str = ".".join(expression.key.segments[1:])
@@ -407,7 +427,7 @@ def _falsy_expression_to_sql_where(
                 )
             return (
                 f"(array_length({col_id}) < {sql_index} OR "
-                f"{falsy_value_sql(leaf_expr, out_type)})"
+                f"{falsy_chain_value_sql(leaf_expr, expression.key.transformers)})"
             )
         elif column.flyql_type == Type.Struct:
             struct_path = expression.key.segments[1:]
@@ -431,7 +451,7 @@ def _falsy_expression_to_sql_where(
                 return (
                     f"({col_id} IS NULL OR "
                     f"NOT json_exists(parse_json({col_id}), {json_path_str}) OR "
-                    f"{falsy_value_sql(leaf_expr, out_type)})"
+                    f"{falsy_chain_value_sql(leaf_expr, expression.key.transformers)})"
                 )
             return (
                 f"({col_id} IS NULL OR "
@@ -506,6 +526,7 @@ def in_expression_to_sql_where(
         column.flyql_type is not None
         and not expression.key.is_segmented
         and not is_heterogeneous
+        and not expression.key.transformers
     ):
         validate_in_list_types(expression.values, column.flyql_type)
 
@@ -1009,9 +1030,7 @@ def _expression_to_sql_where(
             column_exp = f"{col_id}->{json_path_str}"
 
             if _is_null_comparison(expression):
-                # The transformers are only validated.
-                apply_transformer_sql(col_id, expression.key.transformers, "starrocks")
-                return _json_null_test_sql(expression, column_exp)
+                return _json_null_comparison_sql(expression, col_id, column_exp)
 
             if is_regex_op or expression.key.transformers:
                 column_exp = f"cast({column_exp} as string)"
@@ -1087,9 +1106,7 @@ def _expression_to_sql_where(
             column_exp = f"parse_json({col_id})->{json_path_str}"
 
             if _is_null_comparison(expression):
-                # The transformers are only validated.
-                apply_transformer_sql(col_id, expression.key.transformers, "starrocks")
-                return _json_null_test_sql(expression, column_exp)
+                return _json_null_comparison_sql(expression, col_id, column_exp)
 
             if is_regex_op or expression.key.transformers:
                 column_exp = f"cast({column_exp} as string)"

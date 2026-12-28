@@ -28,6 +28,7 @@ import { Type } from '../../src/flyql_type.js'
 import { Column as CHColumn } from '../../src/generators/clickhouse/column.js'
 import { makeDiag } from '../../src/core/validator.js'
 import { VALIDATOR_REGISTRY } from '../../src/errors_generated.js'
+import { RE2JS } from 're2js'
 
 // ---------------------------------------------------------------------------
 // Shared fixture loading
@@ -55,6 +56,7 @@ function parseAst(query) {
 
 function columnFromSpec(c) {
     const col = makeColumn(c.name, c.type, { values: c.values || [] })
+    if (c.value_type) col.valueType = c.value_type
     if (c.children && typeof c.children === 'object') {
         // No prototype: a child can have the name `__proto__`.
         col.children = Object.create(null)
@@ -227,7 +229,10 @@ describe('Validator (shared fixtures)', () => {
                 ast = parseAst(tc.query)
             }
 
-            const diags = diagnose(ast, schema, reg)
+            const diags = diagnose(ast, schema, reg, {
+                regexEngine: RE2JS,
+                strictDatetimeLiterals: tc.strict_datetime_literals || false,
+            })
 
             expect(diags).toHaveLength(tc.expected_diagnostics.length)
 
@@ -261,6 +266,30 @@ describe('Validator (shared fixtures)', () => {
 
 describe('Validator (language-specific)', () => {
     const registry = createRegistry()
+
+    it('does not check a regex when the host gives no regexEngine', () => {
+        const schema = ColumnSchema.fromColumns([makeColumn('message', 'string')])
+        expect(diagnose(parseAst("message ~ '([unclosed'"), schema)).toEqual([])
+    })
+
+    it("checks a regex with the 'native' engine and with a factory function", () => {
+        const schema = ColumnSchema.fromColumns([makeColumn('message', 'string')])
+        const ast = parseAst("message ~ '([unclosed'")
+        for (const regexEngine of ['native', (pattern, flags) => new RegExp(pattern, flags)]) {
+            const diags = diagnose(ast, schema, null, { regexEngine })
+            expect(diags).toHaveLength(1)
+            expect(diags[0].code).toBe('invalid_regex')
+            expect(diags[0].severity).toBe('error')
+        }
+        expect(diagnose(parseAst("message ~ '(?i)ok'"), schema, null, { regexEngine: 'native' })).toEqual([])
+    })
+
+    it('gives invalid_datetime_literal the severity warning without the strict option', () => {
+        const schema = ColumnSchema.fromColumns([makeColumn('ts', 'datetime')])
+        const ast = parseAst("ts > 'not a date'")
+        expect(diagnose(ast, schema)[0].severity).toBe('warning')
+        expect(diagnose(ast, schema, null, { strictDatetimeLiterals: true })[0].severity).toBe('error')
+    })
 
     it('should return empty list for undefined AST', () => {
         const cols = [makeColumn('host', 'string')]

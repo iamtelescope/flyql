@@ -32,6 +32,8 @@ Regex 구문은 대상 백엔드에 따라 달라집니다.
 
   이식 가능한 패턴에서는 역참조와 전방 탐색을 피하세요. RE2 엔진은 세 언어 모두에서 둘 다 거부합니다. JavaScript의 `'native'` 엔진만 이를 허용합니다.
 
+검증기는 쿼리가 데이터베이스로 가기 전에 컴파일되지 않는 패턴을 찾을 수 있습니다. `diagnose`는 그런 패턴에 대해 `invalid_regex` 진단을 반환합니다. [diagnose 옵션](/ko/advanced/errors/#diagnose-옵션)을 참고하세요.
+
 ### JavaScript Regex 엔진
 
 JavaScript에 내장된 `RegExp`는 백트래킹을 합니다. `(a+)+$` 같은 짧은 패턴 하나가 이벤트 루프를 아주 오랫동안 막을 수 있으므로, 사용자에게서 온 패턴에 `RegExp`를 쓰는 것은 안전하지 않습니다. 이 때문에 JavaScript 매처에는 기본 regex 엔진이 없습니다. `match()` 또는 `Evaluator`의 `regexEngine` 옵션으로 엔진을 선택해야 합니다. 이 옵션이 없으면 <FlyqlToken type="operator">{'~'}</FlyqlToken>와 <FlyqlToken type="operator">{'!~'}</FlyqlToken>는 `FlyqlError`(코드 `regex_engine_missing`)를 던집니다. `RegExp`로 조용히 대체되는 일은 없습니다. `like`와 `ilike`를 포함한 다른 모든 연산자는 엔진 없이 동작합니다.

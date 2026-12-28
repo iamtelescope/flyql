@@ -62,6 +62,18 @@ export function falsyValueSQL(expr, valueType) {
     return `${expr} IS NULL`
 }
 
+// Returns the value part of a falsy test for the result of a transformer
+// chain. A chain that starts with a transformer that accepts any input (a
+// cast) can give null for a value that is present, and null is falsy, so the
+// test also accepts null.
+export function falsyChainValueSQL(expr, transformers, registry = null) {
+    const outputType = getTransformerOutputType(transformers, registry)
+    if (getTransformerInputType(transformers, registry) === Type.Any) {
+        return falsySQL(expr, outputType)
+    }
+    return falsyValueSQL(expr, outputType)
+}
+
 // Returns the full truthy test for an expression of the given type. It is
 // the same test as the test for a column of that type.
 export function truthySQL(expr, valueType) {

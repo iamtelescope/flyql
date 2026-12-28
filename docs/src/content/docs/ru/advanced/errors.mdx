@@ -155,6 +155,48 @@ for _, d := range flyql.Diagnose(ast.Root, schema, nil) {
 
 Обратите внимание на асимметрию имён полей: Go использует `Entry`, а Python и JavaScript — `error`. По соглашению Go имя поля/метода `Error` зарезервировано для метода `Error() string` типов ошибок, поэтому указатель на реестр находится в `Entry`.
 
+## Опции diagnose
+
+У `diagnose` есть опции для двух проверок значения.
+
+| Опция | Go (`DiagnoseOptions`) | Python (именованный аргумент) | JavaScript (4-й аргумент) | По умолчанию |
+|---|---|---|---|---|
+| Литерал даты и времени как ошибка | `StrictDatetimeLiterals: true` | `strict_datetime_literals=True` | `{ strictDatetimeLiterals: true }` | выключена |
+| Проверка регулярных выражений | включена; `SkipRegexCheck: true` её отключает | включена с опцией установки `[re2]`; `check_regex=False` её отключает | выключена; `{ regexEngine }` её включает | см. ниже |
+
+```go
+diags := flyql.Diagnose(ast.Root, schema, nil, flyql.DiagnoseOptions{StrictDatetimeLiterals: true})
+```
+
+```python
+diags = diagnose(ast.root, schema, strict_datetime_literals=True)
+```
+
+```javascript
+import { RE2JS } from 're2js'
+
+const diags = diagnose(ast.root, schema, null, { strictDatetimeLiterals: true, regexEngine: RE2JS })
+```
+
+**Литерал даты и времени.** Строка, которая не является датой или временем в формате ISO-8601 и сравнивается с колонкой типа `date` или `datetime`, даёт `invalid_datetime_literal`. По умолчанию уровень серьёзности — `warning`. С опцией он становится `error`: используйте её, когда хост останавливает запрос при диагностике с уровнем ошибки, потому что такой запрос не может дать правильный результат.
+
+**Проверка регулярных выражений.** Шаблон операторов `~` и `!~` должен компилироваться как регулярное выражение RE2 — это диалект матчеров, ClickHouse и StarRocks. Шаблон, который не компилируется, например `'([unclosed'`, даёт `invalid_regex` с уровнем серьёзности `error` и диапазоном литерала.
+
+- Go компилирует шаблон стандартным пакетом `regexp`.
+- Python компилирует его с помощью `google-re2`. Без необязательной опции установки `[re2]` проверки нет.
+- JavaScript компилирует его движком из опции `regexEngine`, которая принимает те же значения, что и [опция матчера](/ru/syntax/pattern-matching/#движок-регулярных-выражений-в-javascript). Без этой опции проверки нет.
+
+PostgreSQL принимает синтаксис, которого нет в RE2, например обратную ссылку или опережающую проверку. Если хост генерирует только SQL для PostgreSQL и разрешает такие шаблоны, отключите проверку (Go, Python) или не передавайте движок (JavaScript).
+
+## Тип значений колонки map
+
+Колонка map имеет тип `map`, поэтому валидатор не знает тип её значений. Хост может его указать: `ValueType` у `Column` в Go, `value_type` в Python, `valueType` в JavaScript и ключ `value_type` в форме простого объекта. Когда он не задан, ничего не меняется.
+
+- Тип значений `string`: числовой литерал в сравнении со значением map, например `attributes.status >= 500`, даёт `number_for_text_value` с уровнем серьёзности `error`. Сообщение называет приведение: `the values of 'attributes' are text; write attributes.status|int to compare as a number`. Проверка не выполняется для ключа, у которого есть трансформер.
+- Тип значений `int` или `float`: строковый литерал, который не является числом, даёт `invalid_number_literal`, как и для числовой колонки.
+
+Для ключа с трансформерами `invalid_number_literal` использует выходной тип цепочки: `status|int = 'abc'` и `message|len = 'abc'` — ошибки.
+
 ## Коды с динамическим сообщением
 
 Некоторые записи имеют `dynamic_message: true`. Для них `message` времени выполнения подставляет контекст, которого нет в шаблоне реестра. Примеры:
@@ -229,7 +271,7 @@ if d.Entry.Name != "" {
 |---|---|---|---|
 | `core_parser` | `int` | errno парсера, которые выдают `ParserError` / `*ParseError` | да |
 | `columns_parser` | `int` | errno парсера колонок | да |
-| `validator` | `string` | диагностические коды валидатора (12 записей) | да |
+| `validator` | `string` | диагностические коды валидатора (17 записей) | да |
 | `matcher` | `string` | ошибки времени выполнения матчера (`re2_missing` в Python, `regex_engine_missing` и `like_work_limit_exceeded` в JavaScript) | нет — матчер вызывает `FlyqlError` |
 
 ## Полный список кодов

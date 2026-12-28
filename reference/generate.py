@@ -30,6 +30,10 @@ Template rules:
     registry. `@@TRANSFORMERS@@` stays in the generated modules: each language
     replaces it at run time from a transformer registry, so a host can pass
     its own.
+  * `@@NEEDS a,b@@ ` at the start of a text line: each language removes the
+    line at run time if the transformer registry of the host does not have
+    `a` and `b`. A line of an example block gets the same rule automatically
+    from the transformers that the example uses.
   * Fenced blocks are examples, one per line. Text after two spaces and `# `
     is a comment.
       ```flyql               each line must parse as a filter
@@ -77,6 +81,8 @@ SECTION_IDS = ("filter", "columns", "dates", "errors")
 VERSION_TOKEN = "@@VERSION@@"
 ERRORS_TOKEN = "@@ERRORS@@"
 TRANSFORMERS_TOKEN = "@@TRANSFORMERS@@"
+NEEDS_TOKEN = "@@NEEDS"
+NEEDS_RE = re.compile(r"^@@NEEDS ([a-z0-9_]+(?:,[a-z0-9_]+)*)@@ (.+)$", re.MULTILINE)
 
 SECTION_RE = re.compile(r"^<!-- section: ([a-z_]+) -->[ \t]*$", re.MULTILINE)
 FENCE_RE = re.compile(r"^```([a-z-]*)\n(.*?)^```[ \t]*$", re.MULTILINE | re.DOTALL)
@@ -273,6 +279,103 @@ def _collect_examples(sections: dict[str, str]) -> dict[str, dict[str, list[str]
     return examples
 
 
+def _filter_transformer_names(text: str) -> set[str]:
+    from flyql import parse as parse_filter
+
+    names: set[str] = set()
+
+    def walk(node: Any) -> None:
+        if node is None:
+            return
+        if node.expression is not None:
+            names.update(t.name for t in node.expression.key.transformers)
+        walk(node.left)
+        walk(node.right)
+
+    walk(parse_filter(text).root)
+    return names
+
+
+def _columns_transformer_names(text: str) -> set[str]:
+    from flyql.columns import parse as parse_columns
+
+    names: set[str] = set()
+    for column in parse_columns(text, capabilities=dict(COLUMNS_CAPABILITIES)):
+        names.update(t["name"] for t in column.transformers)
+    return names
+
+
+def _extract_conditional_lines(
+    sections: dict[str, str],
+) -> dict[str, list[tuple[str, list[str]]]]:
+    """Find the lines that need a transformer, and remove the NEEDS markers.
+
+    A line of an example block needs each transformer that the example uses
+    (for a `WRONG => RIGHT` line: that the forms that parse use). A text line
+    with the marker `@@NEEDS a,b@@ ` needs the transformers `a` and `b`. Each
+    language removes such a line at run time if the registry of the host does
+    not have one of the transformers.
+    """
+    conditional: dict[str, list[tuple[str, list[str]]]] = {}
+
+    for section_id in sections:
+        found: dict[str, set[str]] = {}
+
+        def strip_marker(match: re.Match[str]) -> str:
+            line = match.group(2)
+            found.setdefault(line, set()).update(match.group(1).split(","))
+            return line
+
+        text = NEEDS_RE.sub(strip_marker, sections[section_id])
+        if NEEDS_TOKEN in text:
+            _fail(
+                f"section {section_id!r}: a {NEEDS_TOKEN} marker must be at the "
+                "start of a line, as `@@NEEDS name,name@@ text`"
+            )
+        sections[section_id] = text
+
+        for fence in FENCE_RE.finditer(text):
+            kind = fence.group(1)
+            if kind not in EXAMPLE_KINDS:
+                continue  # _collect_examples reports it
+            names_of = (
+                _columns_transformer_names
+                if "columns" in kind
+                else _filter_transformer_names
+            )
+            for raw in fence.group(2).splitlines():
+                line = COMMENT_RE.sub("", raw).strip()
+                if not line:
+                    continue
+                if kind in ("flyql", "flyql-columns"):
+                    forms = [line]
+                else:
+                    wrong, _, right = line.partition(FIX_SEPARATOR)
+                    forms = [right.strip()]
+                    if kind == "flyql-trap":
+                        forms.append(wrong.strip())
+                names: set[str] = set()
+                for form in forms:
+                    try:
+                        names |= names_of(form)
+                    except Exception:  # pylint: disable=broad-exception-caught
+                        pass  # _verify_examples reports it
+                if names:
+                    found.setdefault(raw, set()).update(names)
+
+        lines = text.split("\n")
+        for line, names in found.items():
+            if lines.count(line) != 1:
+                _fail(
+                    f"section {section_id!r}: the line {line!r} needs a "
+                    "transformer and must occur one time in the section"
+                )
+        conditional[section_id] = [
+            (line, sorted(found[line])) for line in lines if line in found
+        ]
+    return conditional
+
+
 def _verify_examples(examples: dict[str, dict[str, list[str]]]) -> None:
     from flyql import parse as parse_filter
     from flyql.columns import parse as parse_columns
@@ -338,7 +441,12 @@ def _quoted(line: str) -> str:
     return json.dumps(line)
 
 
-def _render_python(version: str, header: str, sections: dict[str, str]) -> str:
+Conditional = dict[str, list[tuple[str, list[str]]]]
+
+
+def _render_python(
+    version: str, header: str, sections: dict[str, str], conditional: Conditional
+) -> str:
     def literal(text: str, indent: str) -> str:
         lines = _lines(text)
         out = []
@@ -357,11 +465,24 @@ def _render_python(version: str, header: str, sections: dict[str, str]) -> str:
         parts.append(f"    {_quoted(section_id)}: (\n")
         parts.append(literal(text, "        "))
         parts.append("    ),\n")
+    parts.append("}\n\n")
+    parts.append(
+        "# The lines that need a transformer: section id -> line -> names.\n"
+        "REFERENCE_CONDITIONAL_LINES: dict[str, dict[str, tuple[str, ...]]] = {\n"
+    )
+    for section_id, entries in conditional.items():
+        parts.append(f"    {_quoted(section_id)}: {{\n")
+        for line, names in entries:
+            names_text = "".join(f"{_quoted(name)}, " for name in names)
+            parts.append(f"        {_quoted(line)}: ({names_text}),\n")
+        parts.append("    },\n")
     parts.append("}\n")
     return "".join(parts)
 
 
-def _render_js(version: str, header: str, sections: dict[str, str]) -> str:
+def _render_js(
+    version: str, header: str, sections: dict[str, str], conditional: Conditional
+) -> str:
     def joined(text: str, indent: str) -> str:
         body = "".join(f"{indent}    {_quoted(line)},\n" for line in _lines(text))
         return f"[\n{body}{indent}].join('\\n')"
@@ -373,11 +494,24 @@ def _render_js(version: str, header: str, sections: dict[str, str]) -> str:
     parts.append("export const REFERENCE_SECTIONS = Object.freeze({\n")
     for section_id, text in sections.items():
         parts.append(f"    {section_id}: {joined(text, '    ')},\n")
+    parts.append("})\n\n")
+    parts.append(
+        "// The lines that need a transformer: section id -> [line, names].\n"
+        "export const REFERENCE_CONDITIONAL_LINES = Object.freeze({\n"
+    )
+    for section_id, entries in conditional.items():
+        parts.append(f"    {section_id}: [\n")
+        for line, names in entries:
+            names_text = ", ".join(_quoted(name) for name in names)
+            parts.append(f"        [{_quoted(line)}, [{names_text}]],\n")
+        parts.append("    ],\n")
     parts.append("})\n")
     return "".join(parts)
 
 
-def _render_go(version: str, header: str, sections: dict[str, str]) -> str:
+def _render_go(
+    version: str, header: str, sections: dict[str, str], conditional: Conditional
+) -> str:
     def joined(text: str) -> str:
         body = "".join(f"\t{_quoted(line)},\n" for line in _lines(text))
         return "strings.Join([]string{\n" + body + '}, "\\n")'
@@ -394,6 +528,18 @@ def _render_go(version: str, header: str, sections: dict[str, str]) -> str:
     parts.append("var referenceSections = map[string]string{\n")
     for section_id, text in sections.items():
         parts.append(f"{_quoted(section_id)}: {joined(text)},\n")
+    parts.append("}\n\n")
+    parts.append(
+        "// referenceConditionalLines has the lines that need a transformer:\n"
+        "// section id -> line -> names.\n"
+        "var referenceConditionalLines = map[string]map[string][]string{\n"
+    )
+    for section_id, entries in conditional.items():
+        parts.append(f"{_quoted(section_id)}: {{\n")
+        for line, names in entries:
+            names_text = ", ".join(_quoted(name) for name in names)
+            parts.append(f"{_quoted(line)}: {{{names_text}}},\n")
+        parts.append("},\n")
     parts.append("}\n")
     return "".join(parts)
 
@@ -440,6 +586,7 @@ def main() -> None:
                 _fail(f"section {section_id!r}: {token} is not permitted here")
 
     _check_language_coverage(sections)
+    conditional = _extract_conditional_lines(sections)
     examples = _collect_examples(sections)
     _verify_examples(examples)
 
@@ -458,9 +605,9 @@ def main() -> None:
 
     drift = []
     code_targets = [
-        (PY_OUT, _render_python(version, header, sections), "py"),
-        (JS_OUT, _render_js(version, header, sections), "js"),
-        (GO_OUT, _render_go(version, header, sections), "go"),
+        (PY_OUT, _render_python(version, header, sections, conditional), "py"),
+        (JS_OUT, _render_js(version, header, sections, conditional), "js"),
+        (GO_OUT, _render_go(version, header, sections, conditional), "go"),
     ]
     for path, contents, formatter in code_targets:
         ok = errgen._write_and_format(  # pylint: disable=protected-access

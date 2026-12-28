@@ -76,7 +76,7 @@ const cols = parse('url as link|href("/{{value}}")',
 
 ## デフォルトの空レジストリ
 
-4 つの組み込み transformer（`upper`、`lower`、`len`、`split`）を含む [`TransformerRegistry.default_registry()`](/ja/advanced/custom-transformers/) とは異なり、`RendererRegistry.default_registry()` は**設計上、空**です。
+8 つの組み込み transformer（`upper`、`lower`、`len`、`split`、`int`、`toint`、`float`、`tofloat`）を含む [`TransformerRegistry.default_registry()`](/ja/advanced/custom-transformers/) とは異なり、`RendererRegistry.default_registry()` は**設計上、空**です。
 flyql コアは、レンダリング技術（HTML、markdown、React、Vue など）について一切仮定しません。
 validator が renderer を認識できるようにするには、先に[独自の renderers を登録](/ja/advanced/custom-renderers/)する必要があります。
 
@@ -90,7 +90,7 @@ validator が renderer を認識できるようにするには、先に[独自�
 | 構文上の位置              | エイリアスの前       | エイリアスの**後**   |
 | 生成される SQL に影響     | あり                 | **なし**             |
 | matcher の出力に影響      | あり                 | **なし**             |
-| デフォルトレジストリ      | 4 つの組み込み       | 空                   |
+| デフォルトレジストリ      | 8 つの組み込み       | 空                   |
 | 入出力の型システム        | あり（チェーンの型付け）| なし              |
 | 解釈                      | flyql が実行         | アプリが実行         |
 

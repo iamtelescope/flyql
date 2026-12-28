@@ -32,6 +32,8 @@ regex の構文はターゲットのバックエンドによって異なりま�
 
   移植性のあるパターンでは、後方参照と先読みを避けてください。RE2 エンジンは、3 つの言語すべてでこの両方を拒否します。これらを受け入れるのは JavaScript の `'native'` エンジンだけです。
 
+validator は、クエリがデータベースに送られる前に、コンパイルできないパターンを見つけることができます。`diagnose` はそのパターンに対して診断 `invalid_regex` を返します。[diagnose のオプション](/ja/advanced/errors/#diagnose-のオプション)を参照してください。
+
 ### JavaScript の Regex エンジン
 
 JavaScript 組み込みの `RegExp` はバックトラックします。`(a+)+$` のような短いパターン 1 つで、イベントループが非常に長い時間ブロックされることがあるため、ユーザーに由来するパターンに `RegExp` を使うのは安全ではありません。このため、JavaScript の matcher にはデフォルトの regex エンジンがありません。`match()` または `Evaluator` の `regexEngine` オプションでエンジンを選択します。このオプションがない場合、<FlyqlToken type="operator">{'~'}</FlyqlToken> と <FlyqlToken type="operator">{'!~'}</FlyqlToken> は `FlyqlError`（コード `regex_engine_missing`）を送出します。`RegExp` への暗黙のフォールバックはありません。`like` と `ilike` を含むその他の演算子はすべて、エンジンなしで動作します。

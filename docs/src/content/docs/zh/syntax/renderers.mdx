@@ -81,7 +81,7 @@ const cols = parse('url as link|href("/{{value}}")',
 ## 默认注册器为空
 
 [`TransformerRegistry.default_registry()`](/zh/advanced/custom-transformers/)
-附带四个内置转换器（`upper`、`lower`、`len`、`split`），与之不同的是，
+附带八个内置转换器（`upper`、`lower`、`len`、`split`、`int`、`toint`、`float`、`tofloat`），与之不同的是，
 `RendererRegistry.default_registry()` **在设计上就是空的**。
 flyql 核心不对你的渲染技术（HTML、markdown、React、Vue 等）做任何假设。
 你必须先[注册自己的渲染器](/zh/advanced/custom-renderers/)，
@@ -98,7 +98,7 @@ flyql 核心不对你的渲染技术（HTML、markdown、React、Vue 等）做�
 | 语法中的位置              | 别名之前             | 别名**之后**         |
 | 影响生成的 SQL            | 是                   | **否**               |
 | 影响匹配器输出            | 是                   | **否**               |
-| 默认注册器                | 4 个内置项           | 空                   |
+| 默认注册器                | 8 个内置项           | 空                   |
 | 输入/输出类型系统         | 有（链式类型检查）   | 无                   |
 | 解释                      | 由 flyql 执行        | 由你的应用执行       |
 

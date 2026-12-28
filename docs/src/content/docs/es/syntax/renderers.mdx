@@ -81,7 +81,7 @@ un `ParserError` con errno `11` y el mensaje `"renderers are not enabled"`.
 ## Registro por defecto vacío
 
 A diferencia de [`TransformerRegistry.default_registry()`](/es/advanced/custom-transformers/),
-que incluye cuatro transformers integrados (`upper`, `lower`, `len`, `split`),
+que incluye ocho transformers integrados (`upper`, `lower`, `len`, `split`, `int`, `toint`, `float`, `tofloat`),
 `RendererRegistry.default_registry()` está **vacío por diseño**. El núcleo de flyql
 no asume nada sobre tu tecnología de renderizado (HTML, markdown,
 React, Vue, etc.). Debes [registrar tus propios renderers](/es/advanced/custom-renderers/)
@@ -98,7 +98,7 @@ producirá un diagnóstico `unknown_renderer`.
 | Posición en la sintaxis   | antes del alias      | **después** del alias |
 | Afecta al SQL generado    | sí                   | **no**               |
 | Afecta a la salida del matcher | sí                | **no**               |
-| Registro por defecto      | 4 integrados         | vacío                |
+| Registro por defecto      | 8 integrados         | vacío                |
 | Sistema de tipos de entrada/salida | sí (tipado de cadena) | no                  |
 | Interpretación            | la ejecuta flyql     | la ejecuta tu aplicación |
 

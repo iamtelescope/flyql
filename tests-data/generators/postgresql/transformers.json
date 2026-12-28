@@ -284,6 +284,264 @@
       "input": "jsonb_column.x|len in [1, 2]",
       "expected_result": "success",
       "expected_sql": "LENGTH(\"jsonb_column\"->>'x') IN (1, 2)"
+    },
+    {
+      "name": "cast_int_column_greater_or_equals",
+      "input": "message|int >= 500",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN (\"message\")::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN (\"message\")::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN (\"message\")::text::bigint END END) >= 500"
+    },
+    {
+      "name": "cast_toint_column_equals",
+      "input": "message|toint = 500",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN (\"message\")::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN (\"message\")::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN (\"message\")::text::bigint END END) = 500"
+    },
+    {
+      "name": "cast_int_column_not_equals",
+      "input": "message|int != 500",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN (\"message\")::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN (\"message\")::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN (\"message\")::text::bigint END END) != 500"
+    },
+    {
+      "name": "cast_int_column_in",
+      "input": "message|int in [500, 502]",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN (\"message\")::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN (\"message\")::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN (\"message\")::text::bigint END END) IN (500, 502)"
+    },
+    {
+      "name": "cast_int_column_not_in",
+      "input": "message|int not in [500, 502]",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN (\"message\")::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN (\"message\")::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN (\"message\")::text::bigint END END) NOT IN (500, 502)"
+    },
+    {
+      "name": "cast_int_column_equals_null",
+      "input": "message|int = null",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN (\"message\")::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN (\"message\")::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN (\"message\")::text::bigint END END) IS NULL"
+    },
+    {
+      "name": "cast_int_column_not_equals_null",
+      "input": "message|int != null",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN (\"message\")::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN (\"message\")::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN (\"message\")::text::bigint END END) IS NOT NULL"
+    },
+    {
+      "name": "cast_float_column_greater",
+      "input": "message|float > 12.5",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN (\"message\")::text ~ '^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]{1,4})?$' THEN CASE WHEN abs((\"message\")::text::numeric) < 1e-307 THEN 0::double precision WHEN abs((\"message\")::text::numeric) <= 1.7976931348623157e308 THEN (\"message\")::text::double precision END END) > 12.5"
+    },
+    {
+      "name": "cast_tofloat_column_less",
+      "input": "message|tofloat < 0.5",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN (\"message\")::text ~ '^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]{1,4})?$' THEN CASE WHEN abs((\"message\")::text::numeric) < 1e-307 THEN 0::double precision WHEN abs((\"message\")::text::numeric) <= 1.7976931348623157e308 THEN (\"message\")::text::double precision END END) < 0.5"
+    },
+    {
+      "name": "cast_float_column_equals_null",
+      "input": "message|float = null",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN (\"message\")::text ~ '^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]{1,4})?$' THEN CASE WHEN abs((\"message\")::text::numeric) < 1e-307 THEN 0::double precision WHEN abs((\"message\")::text::numeric) <= 1.7976931348623157e308 THEN (\"message\")::text::double precision END END) IS NULL"
+    },
+    {
+      "name": "cast_int_map_greater_or_equals",
+      "input": "metadata.status|int >= 500",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN (\"metadata\"->'status')::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN (\"metadata\"->'status')::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN (\"metadata\"->'status')::text::bigint END END) >= 500"
+    },
+    {
+      "name": "cast_int_map_equals",
+      "input": "metadata.status|int = 500",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN (\"metadata\"->'status')::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN (\"metadata\"->'status')::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN (\"metadata\"->'status')::text::bigint END END) = 500"
+    },
+    {
+      "name": "cast_int_map_not_equals",
+      "input": "metadata.status|int != 500",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN (\"metadata\"->'status')::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN (\"metadata\"->'status')::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN (\"metadata\"->'status')::text::bigint END END) != 500"
+    },
+    {
+      "name": "cast_int_map_in",
+      "input": "metadata.status|int in [500, 502]",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN (\"metadata\"->'status')::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN (\"metadata\"->'status')::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN (\"metadata\"->'status')::text::bigint END END) IN (500, 502)"
+    },
+    {
+      "name": "cast_int_map_not_in",
+      "input": "metadata.status|int not in [500, 502]",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN (\"metadata\"->'status')::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN (\"metadata\"->'status')::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN (\"metadata\"->'status')::text::bigint END END) NOT IN (500, 502)"
+    },
+    {
+      "name": "cast_int_map_equals_null",
+      "input": "metadata.status|int = null",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN (\"metadata\"->'status')::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN (\"metadata\"->'status')::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN (\"metadata\"->'status')::text::bigint END END) IS NULL"
+    },
+    {
+      "name": "cast_int_map_not_equals_null",
+      "input": "metadata.status|int != null",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN (\"metadata\"->'status')::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN (\"metadata\"->'status')::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN (\"metadata\"->'status')::text::bigint END END) IS NOT NULL"
+    },
+    {
+      "name": "cast_float_map_greater",
+      "input": "metadata.dur|float > 12.5",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN (\"metadata\"->'dur')::text ~ '^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]{1,4})?$' THEN CASE WHEN abs((\"metadata\"->'dur')::text::numeric) < 1e-307 THEN 0::double precision WHEN abs((\"metadata\"->'dur')::text::numeric) <= 1.7976931348623157e308 THEN (\"metadata\"->'dur')::text::double precision END END) > 12.5"
+    },
+    {
+      "name": "cast_int_map_truthy",
+      "input": "metadata.status|int",
+      "expected_result": "success",
+      "expected_sql": "(\"metadata\" ? 'status' AND (CASE WHEN (\"metadata\"->'status')::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN (\"metadata\"->'status')::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN (\"metadata\"->'status')::text::bigint END END) != 0)"
+    },
+    {
+      "name": "cast_int_map_falsy",
+      "input": "not metadata.status|int",
+      "expected_result": "success",
+      "expected_sql": "(NOT (\"metadata\" ? 'status') OR ((CASE WHEN (\"metadata\"->'status')::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN (\"metadata\"->'status')::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN (\"metadata\"->'status')::text::bigint END END) IS NULL OR (CASE WHEN (\"metadata\"->'status')::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN (\"metadata\"->'status')::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN (\"metadata\"->'status')::text::bigint END END) = 0))"
+    },
+    {
+      "name": "cast_int_array_equals",
+      "input": "tags.0|int = 5",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN (\"tags\"[1])::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN (\"tags\"[1])::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN (\"tags\"[1])::text::bigint END END) = 5"
+    },
+    {
+      "name": "cast_int_array_equals_null",
+      "input": "tags.0|int = null",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN (\"tags\"[1])::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN (\"tags\"[1])::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN (\"tags\"[1])::text::bigint END END) IS NULL"
+    },
+    {
+      "name": "cast_int_column_truthy",
+      "input": "message|int",
+      "expected_result": "success",
+      "expected_sql": "((CASE WHEN (\"message\")::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN (\"message\")::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN (\"message\")::text::bigint END END) IS NOT NULL AND (CASE WHEN (\"message\")::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN (\"message\")::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN (\"message\")::text::bigint END END) != 0)"
+    },
+    {
+      "name": "cast_int_column_falsy",
+      "input": "not message|int",
+      "expected_result": "success",
+      "expected_sql": "((CASE WHEN (\"message\")::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN (\"message\")::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN (\"message\")::text::bigint END END) IS NULL OR (CASE WHEN (\"message\")::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN (\"message\")::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN (\"message\")::text::bigint END END) = 0)"
+    },
+    {
+      "name": "cast_int_jsonb_greater_or_equals",
+      "input": "jsonb_column.status|int >= 500",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN (\"jsonb_column\"->>'status')::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN (\"jsonb_column\"->>'status')::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN (\"jsonb_column\"->>'status')::text::bigint END END) >= 500"
+    },
+    {
+      "name": "cast_int_jsonb_not_equals",
+      "input": "jsonb_column.status|int != 500",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN (\"jsonb_column\"->>'status')::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN (\"jsonb_column\"->>'status')::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN (\"jsonb_column\"->>'status')::text::bigint END END) != 500"
+    },
+    {
+      "name": "cast_int_jsonb_in",
+      "input": "jsonb_column.status|int in [500, 502]",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN (\"jsonb_column\"->>'status')::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN (\"jsonb_column\"->>'status')::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN (\"jsonb_column\"->>'status')::text::bigint END END) IN (500, 502)"
+    },
+    {
+      "name": "cast_int_jsonb_not_in",
+      "input": "jsonb_column.status|int not in [500, 502]",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN (\"jsonb_column\"->>'status')::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN (\"jsonb_column\"->>'status')::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN (\"jsonb_column\"->>'status')::text::bigint END END) NOT IN (500, 502)"
+    },
+    {
+      "name": "cast_int_jsonb_equals_null",
+      "input": "jsonb_column.status|int = null",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN (\"jsonb_column\"->>'status')::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN (\"jsonb_column\"->>'status')::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN (\"jsonb_column\"->>'status')::text::bigint END END) IS NULL"
+    },
+    {
+      "name": "cast_int_jsonb_not_equals_null",
+      "input": "jsonb_column.status|int != null",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN (\"jsonb_column\"->>'status')::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN (\"jsonb_column\"->>'status')::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN (\"jsonb_column\"->>'status')::text::bigint END END) IS NOT NULL"
+    },
+    {
+      "name": "cast_float_jsonb_greater",
+      "input": "jsonb_column.dur|float > 12.5",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN (\"jsonb_column\"->>'dur')::text ~ '^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]{1,4})?$' THEN CASE WHEN abs((\"jsonb_column\"->>'dur')::text::numeric) < 1e-307 THEN 0::double precision WHEN abs((\"jsonb_column\"->>'dur')::text::numeric) <= 1.7976931348623157e308 THEN (\"jsonb_column\"->>'dur')::text::double precision END END) > 12.5"
+    },
+    {
+      "name": "cast_int_jsonb_truthy",
+      "input": "jsonb_column.status|int",
+      "expected_result": "success",
+      "expected_sql": "((CASE WHEN (\"jsonb_column\"->>'status')::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN (\"jsonb_column\"->>'status')::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN (\"jsonb_column\"->>'status')::text::bigint END END) IS NOT NULL AND (CASE WHEN (\"jsonb_column\"->>'status')::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN (\"jsonb_column\"->>'status')::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN (\"jsonb_column\"->>'status')::text::bigint END END) != 0)"
+    },
+    {
+      "name": "cast_int_jsonb_falsy",
+      "input": "not jsonb_column.status|int",
+      "expected_result": "success",
+      "expected_sql": "((CASE WHEN (\"jsonb_column\"->>'status')::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN (\"jsonb_column\"->>'status')::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN (\"jsonb_column\"->>'status')::text::bigint END END) IS NULL OR (CASE WHEN (\"jsonb_column\"->>'status')::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN (\"jsonb_column\"->>'status')::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN (\"jsonb_column\"->>'status')::text::bigint END END) = 0)"
+    },
+    {
+      "name": "cast_int_jsonstring_greater_or_equals",
+      "input": "json_meta.status|int >= 500",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN ((\"json_meta\"::jsonb)->>'status')::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN ((\"json_meta\"::jsonb)->>'status')::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN ((\"json_meta\"::jsonb)->>'status')::text::bigint END END) >= 500"
+    },
+    {
+      "name": "cast_int_jsonstring_not_equals",
+      "input": "json_meta.status|int != 500",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN ((\"json_meta\"::jsonb)->>'status')::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN ((\"json_meta\"::jsonb)->>'status')::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN ((\"json_meta\"::jsonb)->>'status')::text::bigint END END) != 500"
+    },
+    {
+      "name": "cast_int_jsonstring_in",
+      "input": "json_meta.status|int in [500, 502]",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN ((\"json_meta\"::jsonb)->>'status')::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN ((\"json_meta\"::jsonb)->>'status')::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN ((\"json_meta\"::jsonb)->>'status')::text::bigint END END) IN (500, 502)"
+    },
+    {
+      "name": "cast_int_jsonstring_not_in",
+      "input": "json_meta.status|int not in [500, 502]",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN ((\"json_meta\"::jsonb)->>'status')::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN ((\"json_meta\"::jsonb)->>'status')::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN ((\"json_meta\"::jsonb)->>'status')::text::bigint END END) NOT IN (500, 502)"
+    },
+    {
+      "name": "cast_int_jsonstring_equals_null",
+      "input": "json_meta.status|int = null",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN ((\"json_meta\"::jsonb)->>'status')::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN ((\"json_meta\"::jsonb)->>'status')::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN ((\"json_meta\"::jsonb)->>'status')::text::bigint END END) IS NULL"
+    },
+    {
+      "name": "cast_int_jsonstring_not_equals_null",
+      "input": "json_meta.status|int != null",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN ((\"json_meta\"::jsonb)->>'status')::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN ((\"json_meta\"::jsonb)->>'status')::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN ((\"json_meta\"::jsonb)->>'status')::text::bigint END END) IS NOT NULL"
+    },
+    {
+      "name": "cast_float_jsonstring_greater",
+      "input": "json_meta.dur|float > 12.5",
+      "expected_result": "success",
+      "expected_sql": "(CASE WHEN ((\"json_meta\"::jsonb)->>'dur')::text ~ '^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]{1,4})?$' THEN CASE WHEN abs(((\"json_meta\"::jsonb)->>'dur')::text::numeric) < 1e-307 THEN 0::double precision WHEN abs(((\"json_meta\"::jsonb)->>'dur')::text::numeric) <= 1.7976931348623157e308 THEN ((\"json_meta\"::jsonb)->>'dur')::text::double precision END END) > 12.5"
+    },
+    {
+      "name": "cast_int_jsonstring_truthy",
+      "input": "json_meta.status|int",
+      "expected_result": "success",
+      "expected_sql": "((CASE WHEN ((\"json_meta\"::jsonb)->>'status')::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN ((\"json_meta\"::jsonb)->>'status')::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN ((\"json_meta\"::jsonb)->>'status')::text::bigint END END) IS NOT NULL AND (CASE WHEN ((\"json_meta\"::jsonb)->>'status')::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN ((\"json_meta\"::jsonb)->>'status')::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN ((\"json_meta\"::jsonb)->>'status')::text::bigint END END) != 0)"
+    },
+    {
+      "name": "cast_int_jsonstring_falsy",
+      "input": "not json_meta.status|int",
+      "expected_result": "success",
+      "expected_sql": "((CASE WHEN ((\"json_meta\"::jsonb)->>'status')::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN ((\"json_meta\"::jsonb)->>'status')::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN ((\"json_meta\"::jsonb)->>'status')::text::bigint END END) IS NULL OR (CASE WHEN ((\"json_meta\"::jsonb)->>'status')::text ~ '^[+-]?[0-9]+$' THEN CASE WHEN ((\"json_meta\"::jsonb)->>'status')::text::numeric BETWEEN -9223372036854775808 AND 9223372036854775807 THEN ((\"json_meta\"::jsonb)->>'status')::text::bigint END END) = 0)"
+    },
+    {
+      "name": "cast_int_then_upper_chain_error",
+      "input": "message|int|upper = 'X'",
+      "expected_result": "error",
+      "expected_error_contains": "transformer chain type error"
     }
   ]
 }

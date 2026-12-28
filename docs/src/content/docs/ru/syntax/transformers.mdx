@@ -44,6 +44,10 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 | <FlyqlToken type="transformer">lower</FlyqlToken> | string | string | Перевод в нижний регистр |
 | <FlyqlToken type="transformer">len</FlyqlToken> | string | int | Длина строки |
 | <FlyqlToken type="transformer">split</FlyqlToken> | string | array | Разделение по разделителю: `split(".")` |
+| <FlyqlToken type="transformer">int</FlyqlToken> | any | int | Приведение к 64-битному целому числу; null, если значение не является целым числом |
+| <FlyqlToken type="transformer">toint</FlyqlToken> | any | int | То же, что `int` |
+| <FlyqlToken type="transformer">float</FlyqlToken> | any | float | Приведение к 64-битному числу с плавающей точкой; null, если значение не является конечным числом |
+| <FlyqlToken type="transformer">tofloat</FlyqlToken> | any | float | То же, что `float` |
 
 ## Генерируемый SQL по диалектам
 
@@ -73,6 +77,44 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 | PostgreSQL | `'hello' = ANY(STRING_TO_ARRAY(message, ' '))` |
 | StarRocks | `` array_contains(SPLIT(`message`, ' '), 'hello') `` |
 
+## Приведение типов
+
+Колонка типа map, например `Map(String, String)`, содержит текст. Когда вы сравниваете текст с числом, база данных сравнивает в текстовом порядке или выдаёт ошибку. Приведение делает из значения число:
+
+<FlyqlCode code={`log_attributes.status|int >= 500`} />
+
+<FlyqlToken type="transformer">int</FlyqlToken> и <FlyqlToken type="transformer">float</FlyqlToken> принимают вход любого типа. <FlyqlToken type="transformer">toint</FlyqlToken> и <FlyqlToken type="transformer">tofloat</FlyqlToken> — вторые имена тех же приведений. Редактор предлагает второе имя только тогда, когда введённый текст подходит только к этому имени, например `|to`. Пользовательский трансформер в JavaScript тоже может быть вторым именем: его свойство `aliasOf` задаёт первое имя.
+
+Правила одинаковы в SQL и в матчере в памяти:
+
+- Значение, которое не является числом, даёт null. Одна плохая запись не останавливает запрос.
+- <FlyqlToken type="transformer">int</FlyqlToken> не округляет. `500.5` даёт null. Для числа с дробной частью используйте <FlyqlToken type="transformer">float</FlyqlToken>.
+- Отсутствующий ключ даёт null.
+- Сравнение не находит null. Это верно и для <FlyqlToken type="operator">!=</FlyqlToken> и <FlyqlToken type="operator">not in</FlyqlToken>: <FlyqlCode code={`status|int != 500`} inline /> не возвращает запись, в которой значение не является числом.
+- <FlyqlCode code={`status|int = null`} inline /> находит записи, в которых значение отсутствует или не является числом.
+
+| Значение | `int` | `float` |
+|----------|-------|---------|
+| `500`, `-5`, `+5` | 500, -5, 5 | 500, -5, 5 |
+| `007` | 7 | 7 |
+| `500.5` | null | 500.5 |
+| `1e3` | null | 1000 |
+| `.5`, `5.` | null | 0.5, 5 |
+| `abc`, пустой текст, ` 500 ` с пробелами, `0x10`, `true` | null | null |
+| `nan`, `inf` | null | null |
+| `9223372036854775808` (больше, чем Int64) | null | 9223372036854775808, неточно |
+| булево значение | null | null |
+
+**Приведение значения map:** <FlyqlCode code={`metadata.status|int >= 500`} inline />
+
+| Диалект | Сгенерированный SQL |
+|---------|---------------------|
+| ClickHouse | `greaterOrEquals(accurateCastOrNull(metadata['status'], 'Int64'), 500)` |
+| PostgreSQL | выражение `CASE`: оно проверяет текст регулярным выражением и диапазоном Int64, затем приводит к `bigint` |
+| StarRocks | выражение `CASE`: оно проверяет текст с помощью `regexp`, затем приводит к `BIGINT` |
+
+Валидатор проверяет литерал по выходному типу цепочки: <FlyqlCode code={`status|int = 'abc'`} inline /> даёт `invalid_number_literal`. Когда хост задаёт для колонки map тип значений `string`, число в сравнении со значением этой колонки без приведения даёт `number_for_text_value`, и сообщение называет приведение. См. [Ошибки](/ru/advanced/errors/#тип-значений-колонки-map).
+
 ## Ошибки типов
 
 Если цепочка содержит несовместимые типы, редактор выводит ошибку:
@@ -97,6 +139,8 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 <FlyqlCode code={`host|lower != "localhost"`} />
 <FlyqlCode code={`path|len > 0`} />
 <FlyqlCode code={`tags|split(",") has "urgent"`} />
+<FlyqlCode code={`log_attributes.status|int >= 500`} />
+<FlyqlCode code={`log_attributes.duration|float > 1.5`} />
 
 ## Трансформеры и рендереры: сравнение
 
@@ -113,7 +157,7 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 | Позиция в синтаксисе          | до алиаса            | **после** алиаса     |
 | Влияет на генерируемый SQL    | да                   | **нет**              |
 | Влияет на результат матчера   | да                   | **нет**              |
-| Реестр по умолчанию           | 4 встроенных         | пустой               |
+| Реестр по умолчанию           | 8 встроенных         | пустой               |
 
 О синтаксисе пайпа после алиаса см. в разделе [Рендереры](/ru/syntax/renderers/), об API
 регистрации — в разделе [Пользовательские рендереры](/ru/advanced/custom-renderers/).

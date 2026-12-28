@@ -82,9 +82,16 @@ Les trois dialectes (ClickHouse, PostgreSQL, StarRocks) exposent les mêmes noms
 | Analyser les colonnes | `Parse(text)` | `parse(text)` | `parse(text)` |
 | Analyser vers des dicts | _(N/A)_ | `parse_to_dicts(text)` | `parseToDicts(text)` |
 | Analyser vers du JSON | `ParseToJSON(text)` | `parse_to_json(text)` | `parseToJson(text)` |
+| Sérialiser les colonnes en texte | `Serialize(cols)` | `serialize(columns)` | `serialize(columns)` |
 | Valider | `Diagnose(parsed, schema)` | `diagnose(parsed, schema)` | `diagnose(parsed, schema)` |
 | **Types** | | | |
 | Colonne analysée | `ParsedColumn` | `ParsedColumn` | `ParsedColumn` |
+
+Le sérialiseur est l'inverse du parseur : `parse(serialize(columns))` donne les mêmes segments de nom, transformateurs, alias et renderers. Utilisez-le lorsqu'un programme construit ou modifie les colonnes, par exemple un constructeur visuel de colonnes, et que la valeur doit rester du texte. Python et JavaScript acceptent aussi des objets simples avec les clés `name` ou `segments`, `transformers`, `alias` et `renderers`. Les règles :
+
+- Le nom est le `name` de la colonne lorsque ce nom donne ses segments. Dans tous les autres cas, le nom est construit à partir des segments, et un segment reçoit des guillemets lorsqu'il en a besoin : `labels.'app.kubernetes.io/name'`.
+- Un argument de type chaîne est mis entre guillemets : `split(',')`. Un argument numérique est écrit comme un nombre : `round(2)`.
+- Une colonne qu'aucune expression de colonnes ne peut donner est une erreur : pas de nom, des renderers sans alias, un caractère qui n'est pas autorisé dans un alias ou dans un nom de transformateur. Go retourne une `error`, Python lève `ValueError`, JavaScript lève `Error`.
 
 ## Tokeniseur
 
@@ -119,6 +126,9 @@ La méthode SQL d'un transformateur reçoit ses arguments depuis le texte de la 
 | Opération | Go | Python | JavaScript |
 |-----------|------|--------|------------|
 | Diagnostiquer l'AST | `Diagnose(root, schema)` | `diagnose(root, schema)` | `diagnose(root, schema)` |
+| Littéral datetime comme erreur | `DiagnoseOptions{StrictDatetimeLiterals: true}` | `strict_datetime_literals=True` | `{ strictDatetimeLiterals: true }` |
+| Vérification des regex (`invalid_regex`) | activée ; `DiagnoseOptions{SkipRegexCheck: true}` la désactive | activée avec l'extra `[re2]` ; `check_regex=False` la désactive | `{ regexEngine }` l'active |
+| Type de valeur d'une colonne map | `Column.ValueType` | `Column.value_type` | `Column.valueType` |
 | Construire un schéma à partir de colonnes | `FromColumns(cols)` | `ColumnSchema.from_columns(cols)` | `ColumnSchema.fromColumns(cols)` |
 | Construire un schéma à partir d'un objet simple | `FromPlainObject(obj)` | `ColumnSchema.from_plain_object(obj)` | `ColumnSchema.fromPlainObject(obj)` |
 | Résoudre un chemin imbriqué | `schema.Resolve(segments)` | `schema.resolve(segments)` | `schema.resolve(segments)` |

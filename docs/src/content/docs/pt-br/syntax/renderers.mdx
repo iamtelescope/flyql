@@ -81,7 +81,7 @@ Quando `renderers` é `false` (o padrão), um `|` pós-alias lança um
 ## Registro padrão vazio
 
 Ao contrário de [`TransformerRegistry.default_registry()`](/pt-br/advanced/custom-transformers/),
-que traz quatro transformadores integrados (`upper`, `lower`, `len`, `split`),
+que traz oito transformadores integrados (`upper`, `lower`, `len`, `split`, `int`, `toint`, `float`, `tofloat`),
 `RendererRegistry.default_registry()` é **vazio por design**. O núcleo do flyql
 não faz suposições sobre a sua tecnologia de renderização (HTML, markdown,
 React, Vue, etc.). Você deve [registrar os seus próprios renderizadores](/pt-br/advanced/custom-renderers/)
@@ -98,7 +98,7 @@ um diagnóstico `unknown_renderer`.
 | Posição na sintaxe        | antes do alias       | **após** o alias     |
 | Afeta o SQL gerado        | sim                  | **não**              |
 | Afeta a saída do matcher  | sim                  | **não**              |
-| Registro padrão           | 4 integrados         | vazio                |
+| Registro padrão           | 8 integrados         | vazio                |
 | Sistema de tipos de entrada/saída | sim (tipagem da cadeia) | não       |
 | Interpretação             | o flyql executa      | a sua aplicação executa |
 

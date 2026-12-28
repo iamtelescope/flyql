@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, List, Literal, Optional, Tuple
 
-from flyql.core.column import ColumnSchema
+from flyql.core.column import Column, ColumnSchema
 from flyql.core.constants import Operator
 from flyql.core.expression import Expression
 from flyql.core.range import Range
@@ -47,6 +47,8 @@ from flyql.errors_generated import (
     CODE_INVALID_COLUMN_VALUE,
     CODE_INVALID_DATETIME_LITERAL,
     CODE_INVALID_NUMBER_LITERAL,
+    CODE_INVALID_REGEX,
+    CODE_NUMBER_FOR_TEXT_VALUE,
     CODE_RENDERER_ARG_COUNT,
     CODE_RENDERER_ARG_TYPE,
     CODE_UNKNOWN_COLUMN,
@@ -57,6 +59,15 @@ from flyql.errors_generated import (
     VALIDATOR_REGISTRY,
     ErrorEntry,
 )
+
+# The optional RE2 compiler, for the check of a `~` / `!~` pattern.
+try:
+    import re2  # type: ignore[import-untyped]
+
+    _HAVE_RE2 = True
+except ImportError:  # pragma: no cover - exercised via the no-re2 test
+    re2 = None
+    _HAVE_RE2 = False
 
 # Letters and digits of any script (the same characters that the parser
 # accepts in an unquoted key), plus the key punctuation.
@@ -157,6 +168,8 @@ __all__ = [
     "CODE_INVALID_COLUMN_VALUE",
     "CODE_INVALID_DATETIME_LITERAL",
     "CODE_INVALID_NUMBER_LITERAL",
+    "CODE_INVALID_REGEX",
+    "CODE_NUMBER_FOR_TEXT_VALUE",
     "CODE_UNKNOWN_RENDERER",
     "CODE_RENDERER_ARG_COUNT",
     "CODE_RENDERER_ARG_TYPE",
@@ -167,26 +180,52 @@ def diagnose(
     ast: Optional[Node],
     schema: ColumnSchema,
     registry: Optional[TransformerRegistry] = None,
+    *,
+    strict_datetime_literals: bool = False,
+    check_regex: bool = True,
 ) -> List[Diagnostic]:
+    """Return the diagnostics of a parsed query for a column schema.
+
+    ``strict_datetime_literals`` gives the diagnostic
+    ``invalid_datetime_literal`` the severity ``error``. The default
+    severity is ``warning``.
+
+    ``check_regex`` compiles the pattern of ``~`` and ``!~`` as an RE2
+    regular expression, the dialect of the matchers, ClickHouse and
+    StarRocks, and gives ``invalid_regex`` for a pattern that does not
+    compile. The check needs the ``google-re2`` package, the optional
+    ``[re2]`` extra; without it, the pattern is not checked. PostgreSQL
+    accepts syntax that RE2 does not have, such as a backreference or a
+    lookahead: pass ``False`` for a host that permits such patterns.
+    """
     if ast is None:
         return []
     if registry is None:
         registry = default_registry()
-    return _walk(ast, schema, registry)
+    datetime_severity: DiagnosticSeverity = (
+        "error" if strict_datetime_literals else "warning"
+    )
+    return _walk(ast, schema, registry, datetime_severity, check_regex)
 
 
 def _walk(
     node: Node,
     schema: ColumnSchema,
     registry: TransformerRegistry,
+    datetime_severity: DiagnosticSeverity,
+    check_regex: bool,
 ) -> List[Diagnostic]:
     if node.expression is not None:
-        return _diagnose_expression(node.expression, schema, registry)
+        return _diagnose_expression(
+            node.expression, schema, registry, datetime_severity, check_regex
+        )
     diags: List[Diagnostic] = []
     if node.left is not None:
-        diags.extend(_walk(node.left, schema, registry))
+        diags.extend(_walk(node.left, schema, registry, datetime_severity, check_regex))
     if node.right is not None:
-        diags.extend(_walk(node.right, schema, registry))
+        diags.extend(
+            _walk(node.right, schema, registry, datetime_severity, check_regex)
+        )
     return diags
 
 
@@ -194,6 +233,8 @@ def _diagnose_expression(
     expression: Expression,
     schema: ColumnSchema,
     registry: TransformerRegistry,
+    datetime_severity: DiagnosticSeverity = "warning",
+    check_regex: bool = True,
 ) -> List[Diagnostic]:
     diags: List[Diagnostic] = []
 
@@ -213,6 +254,8 @@ def _diagnose_expression(
         return diags
 
     prev_output_type: Optional[Type] = None
+    # map_col is the Map column when the key is a path to a value of a map.
+    map_col: Optional[Column] = None
     col = schema.get(expression.key.segments[0])
     if col is None:
         diags.append(
@@ -230,6 +273,8 @@ def _diagnose_expression(
                 break  # trailing dot — user still typing
             if col.children is None:
                 if type_permits_unknown_children(col.type):
+                    if col.type == Type.Map:
+                        map_col = col
                     col = None
                     break
                 diags.append(
@@ -431,7 +476,7 @@ def _diagnose_expression(
                     make_diag(
                         range=expression.value_range,
                         code=CODE_INVALID_DATETIME_LITERAL,
-                        severity="warning",
+                        severity=datetime_severity,
                         message=f"invalid iso8601 datetime literal '{expression.value}' "
                         f"for {col.type.value} column '{col.name}'",
                     )
@@ -459,7 +504,7 @@ def _diagnose_expression(
                         make_diag(
                             range=r,
                             code=CODE_INVALID_DATETIME_LITERAL,
-                            severity="warning",
+                            severity=datetime_severity,
                             message=f"invalid iso8601 datetime literal '{v}' "
                             f"for {col.type.value} column '{col.name}'",
                         )
@@ -467,14 +512,25 @@ def _diagnose_expression(
                     emitted_ranges.add(key)
 
     # invalid_number_literal: a string literal that is not a number, compared
-    # with an Int or Float column. The database cannot convert such a value
-    # to the type of the column. A key with a transformer is not checked.
+    # with a number. The database cannot convert such a value. The number is
+    # an Int or Float column, the output of the transformer chain of the key,
+    # or a value of a map whose values are numbers.
     # Precedence: suppress when another diagnostic already fired for the range.
-    if (
-        col is not None
-        and col.type in (Type.Int, Type.Float)
-        and not expression.key.transformers
-    ):
+    number_subject = ""
+    has_transformers = bool(expression.key.transformers)
+    if has_transformers:
+        if prev_output_type in (Type.Int, Type.Float):
+            last = expression.key.transformers[-1]
+            number_subject = (
+                f"{prev_output_type.value} result of transformer '{last.name}'"
+            )
+    elif col is not None and col.type in (Type.Int, Type.Float):
+        number_subject = f"{col.type.value} column '{col.name}'"
+    elif map_col is not None and map_col.value_type in (Type.Int, Type.Float):
+        number_subject = (
+            f"{map_col.value_type.value} values of map column '{map_col.name}'"
+        )
+    if number_subject:
         candidates: List[Tuple[Any, Optional[Range]]] = []
         if expression.operator in _NUMBER_COMPARISON_OPERATORS:
             if expression.value_type == LiteralKind.STRING:
@@ -502,11 +558,80 @@ def _diagnose_expression(
                     range=value_range,
                     code=CODE_INVALID_NUMBER_LITERAL,
                     severity="error",
-                    message=f"invalid number literal '{value}' "
-                    f"for {col.type.value} column '{col.name}'",
+                    message=f"invalid number literal '{value}' for {number_subject}",
                 )
             )
             emitted_ranges.add(key)
+
+    # number_for_text_value: a number compared with a value of a map whose
+    # values are text. The database compares text with text, so the result is
+    # an error or a comparison in text order. The host gives the type of the
+    # values on the column. A key with a transformer is not checked.
+    if (
+        map_col is not None
+        and map_col.value_type == Type.String
+        and not has_transformers
+    ):
+        key_text = ".".join(expression.key.segments)
+        number_candidates: List[Tuple[Any, Optional[Range]]] = []
+        if expression.operator in _NUMBER_COMPARISON_OPERATORS:
+            number_candidates.append((expression.value_type, expression.value_range))
+        elif (
+            expression.operator in (Operator.IN.value, Operator.NOT_IN.value)
+            and expression.values_types is not None
+            and expression.value_ranges is not None
+        ):
+            for i, vt in enumerate(expression.values_types):
+                if i < len(expression.value_ranges):
+                    number_candidates.append((vt, expression.value_ranges[i]))
+        for kind, value_range in number_candidates:
+            if value_range is None or kind not in (
+                LiteralKind.INTEGER,
+                LiteralKind.BIGINT,
+                LiteralKind.FLOAT,
+            ):
+                continue
+            key = (value_range.start, value_range.end)
+            if key in emitted_ranges:
+                continue
+            cast = "float" if kind == LiteralKind.FLOAT else "int"
+            diags.append(
+                make_diag(
+                    range=value_range,
+                    code=CODE_NUMBER_FOR_TEXT_VALUE,
+                    severity="error",
+                    message=f"the values of '{map_col.name}' are text; "
+                    f"write {key_text}|{cast} to compare as a number",
+                )
+            )
+            emitted_ranges.add(key)
+
+    # invalid_regex: the string literal of ~ or !~ does not compile as an RE2
+    # regular expression. The matcher and the database cannot compile it.
+    # Without the optional re2 package there is no RE2 compiler, so there is
+    # no check: the `re` module accepts a different syntax.
+    if (
+        check_regex
+        and _HAVE_RE2
+        and expression.operator in (Operator.REGEX.value, Operator.NOT_REGEX.value)
+        and expression.value_type == LiteralKind.STRING
+        and isinstance(expression.value, str)
+        and expression.value_range is not None
+    ):
+        key = (expression.value_range.start, expression.value_range.end)
+        if key not in emitted_ranges:
+            try:
+                re2.compile(expression.value)
+            except Exception as err:  # pylint: disable=broad-exception-caught
+                diags.append(
+                    make_diag(
+                        range=expression.value_range,
+                        code=CODE_INVALID_REGEX,
+                        severity="error",
+                        message=f"invalid regular expression '{expression.value}': {err}",
+                    )
+                )
+                emitted_ranges.add(key)
 
     # Values allowlist: applies to =/!= equality values and in/not-in list
     # elements on non-segmented keys, mirroring the generators. Null

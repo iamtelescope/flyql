@@ -76,6 +76,18 @@ func FalsyValueSQL(expr string, valueType flyqltype.Type) string {
 	return fmt.Sprintf("%s IS NULL", expr)
 }
 
+// FalsyChainValueSQL returns the value part of a falsy test for the result of
+// a transformer chain. A chain that starts with a transformer that accepts
+// any input (a cast) can give null for a value that is present, and null is
+// falsy, so the test also accepts null.
+func FalsyChainValueSQL(expr string, keyTransformers []flyql.Transformer, registry *transformers.TransformerRegistry) string {
+	outputType := TransformerOutputType(keyTransformers, registry)
+	if TransformerInputType(keyTransformers, registry) == flyqltype.Any {
+		return FalsySQL(expr, outputType)
+	}
+	return FalsyValueSQL(expr, outputType)
+}
+
 // TruthySQL returns the full truthy test for an expression of the given type.
 // It is the same test as the test for a column of that type.
 func TruthySQL(expr string, valueType flyqltype.Type) string {

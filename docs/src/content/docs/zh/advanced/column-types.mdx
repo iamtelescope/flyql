@@ -162,6 +162,12 @@ Type.Unknown
 
 声明和用法请参见[自定义转换器 — Any 输入转换器](/zh/advanced/custom-transformers/#any-输入转换器)。
 
+内置的类型转换 `int`、`toint`、`float` 和 `tofloat` 都是 Any 输入转换器。参见[转换器 — 类型转换](/zh/syntax/transformers/#类型转换)。
+
+## map 列的值类型
+
+类型为 `map` 的列可以带有其值的类型：Go 中是 `ValueType`，Python 中是 `value_type`，JavaScript 中是 `valueType`，普通对象形式中是键 `value_type`。对于 `Map(String, String)`，宿主设置 `string`。校验器用它来找出与文本值比较的数字。没有设置时，一切不变。参见[错误 — map 列的值类型](/zh/advanced/errors/#map-列的值类型)。
+
 ## 严格模式解析
 
 `parseFlyQLType` 辅助函数（Go 中为 `flyql.ParseType`，Python 中为 `flyql.parse_flyql_type`，JS 中为 `parseFlyQLType`）是**严格的**：对于不属于 13 个有效小写 token 之一的任何字符串，它都会抛出错误。

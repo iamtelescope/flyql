@@ -29,6 +29,7 @@ from flyql import (
 from flyql.columns import parse as parse_columns
 from flyql.columns.exceptions import ParserError as ColumnsParserError
 from flyql.reference_generated import REFERENCE_VERSION
+from flyql.transformers import default_registry
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 FULL_TEXT = (REPO_ROOT / "docs" / "public" / "llms-full.txt").read_text(
@@ -134,4 +135,59 @@ def test_host_registry_replaces_the_transformer_list() -> None:
         assert line in text
         assert "- `upper`" not in text
     assert "- `upper`" in reference()
-    assert reference_section("filter", registry) == reference_section("filter")
+    assert reference_section("dates", registry) == reference_section("dates")
+
+
+def test_examples_follow_the_host_registry() -> None:
+    registry = TransformerRegistry()
+    registry.register(_FirstTransformer())
+
+    filter_text = reference_section("filter", registry)
+    assert "message|lower" not in filter_text
+    assert "level = 'error' and status >= 500" in filter_text
+
+    columns_text = reference_section("columns", registry)
+    for absent in ("|upper", "|lower", "|len", "|split", "count(*)"):
+        assert absent not in columns_text
+    assert "message msg          =>  message as msg" in columns_text
+    assert "The output type of a step" in columns_text
+
+    full_text = reference(registry)
+    assert "\n\n\n" not in full_text
+    assert "@@" not in full_text
+
+    # A registry that has the transformers of an example keeps the example.
+    upper = default_registry().get("upper")
+    assert upper is not None
+    registry.register(upper)
+    columns_text = reference_section("columns", registry)
+    assert "message|upper as msg" in columns_text
+    assert "message|lower|len as size" not in columns_text
+
+
+def test_columns_registry_marks_the_transformers_of_one_context() -> None:
+    upper = default_registry().get("upper")
+    assert upper is not None
+    small = TransformerRegistry()
+    small.register(upper)
+    large = TransformerRegistry()
+    large.register(upper)
+    large.register(_FirstTransformer())
+
+    first = "- `first`: array -> string. Return the first item."
+    text = reference_section("columns", small, columns_registry=large)
+    assert f"{first} Not valid in a filter.\n" in text
+    assert "Not valid in a columns expression." not in text
+    upper_line = next(line for line in text.split("\n") if line.startswith("- `upper`"))
+    assert "Not valid" not in upper_line
+    assert "message|upper as msg" in text
+    full_text = reference(small, columns_registry=large)
+    assert f"{first} Not valid in a filter.\n" in full_text
+
+    text = reference_section("columns", large, columns_registry=small)
+    assert f"{first} Not valid in a columns expression.\n" in text
+    assert "Not valid in a filter." not in text
+
+    same = reference_section("columns", small, columns_registry=small)
+    assert same == reference_section("columns", small)
+    assert "Not valid" not in same

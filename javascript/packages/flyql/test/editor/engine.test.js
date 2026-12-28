@@ -404,13 +404,13 @@ describe('EditorEngine', () => {
             expect(pipe.type).toBe('transformer')
         })
 
-        it('no pipe after len transformer (int output, no int-input builtins)', async () => {
+        it('pipe after len transformer (int output, the casts accept any input)', async () => {
             const engine = new EditorEngine(TEST_COLUMNS)
             engine.setQuery('host|len')
             engine.setCursorPosition(8)
             await engine.updateSuggestions()
             const labels = engine.suggestions.map((s) => s.label)
-            expect(labels).not.toContain('|')
+            expect(labels).toContain('|')
             expect(labels).toContain('=')
         })
 
@@ -433,13 +433,12 @@ describe('EditorEngine', () => {
             expect(engine.suggestions.map((s) => s.label)).toContain('upper')
         })
 
-        it('shows type incompatibility error for field|len|', async () => {
+        it('suggests only the casts for field|len|', async () => {
             const engine = new EditorEngine(TEST_COLUMNS)
             engine.setQuery('host|len|')
             engine.setCursorPosition(9)
             await engine.updateSuggestions()
-            expect(engine.suggestions).toHaveLength(0)
-            expect(engine.message).toBe('No matching transformers')
+            expect(engine.suggestions.map((s) => s.label).sort()).toEqual(['float', 'int'])
         })
 
         it('shows specific type mismatch naming the attempted transformer', async () => {

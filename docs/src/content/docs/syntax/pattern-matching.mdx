@@ -32,6 +32,8 @@ The regex syntax depends on the target backend:
 
   Portable patterns should avoid backreferences and lookahead. An RE2 engine rejects both, in all three languages. Only the JavaScript `'native'` engine accepts them.
 
+The validator can find a pattern that does not compile before the query goes to the database: `diagnose` gives the diagnostic `invalid_regex` for it. See [Options of diagnose](/advanced/errors/#options-of-diagnose).
+
 ### JavaScript Regex Engine
 
 The built-in JavaScript `RegExp` backtracks. One short pattern such as `(a+)+$` can block the event loop for a very long time, so `RegExp` is not safe for a pattern that comes from a user. For this reason the JavaScript matcher has no default regex engine: you select one with the `regexEngine` option of `match()` or `Evaluator`. Without it, <FlyqlToken type="operator">{'~'}</FlyqlToken> and <FlyqlToken type="operator">{'!~'}</FlyqlToken> throw a `FlyqlError` (code `regex_engine_missing`). There is no silent fallback to `RegExp`. All other operators, `like` and `ilike` included, work without an engine.

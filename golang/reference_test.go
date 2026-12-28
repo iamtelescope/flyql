@@ -199,9 +199,115 @@ func TestReferenceHostRegistry(t *testing.T) {
 		t.Error("Reference() without options lists a transformer that is not built in")
 	}
 
-	filter, _ := flyql.ReferenceSection("filter")
-	filterWithRegistry, _ := flyql.ReferenceSection("filter", opts)
-	if filter != filterWithRegistry {
-		t.Error("the registry changed a section that has no transformer list")
+	dates, _ := flyql.ReferenceSection("dates")
+	datesWithRegistry, _ := flyql.ReferenceSection("dates", opts)
+	if dates != datesWithRegistry {
+		t.Error("the registry changed a section that has no transformer")
+	}
+}
+
+func mustReferenceSection(t *testing.T, id string, opts flyql.ReferenceOptions) string {
+	t.Helper()
+	text, err := flyql.ReferenceSection(id, opts)
+	if err != nil {
+		t.Fatalf("ReferenceSection(%q): %v", id, err)
+	}
+	return text
+}
+
+func TestReferenceExamplesFollowHostRegistry(t *testing.T) {
+	registry := transformers.NewRegistry()
+	if err := registry.Register(firstTransformer{}); err != nil {
+		t.Fatalf("register: %v", err)
+	}
+	opts := flyql.ReferenceOptions{TransformerRegistry: registry}
+
+	filterText := mustReferenceSection(t, "filter", opts)
+	if strings.Contains(filterText, "message|lower") {
+		t.Error("the filter section has an example with a transformer that the registry does not have")
+	}
+	if !strings.Contains(filterText, "level = 'error' and status >= 500") {
+		t.Error("the filter section lost an example that has no transformer")
+	}
+
+	columnsText := mustReferenceSection(t, "columns", opts)
+	for _, absent := range []string{"|upper", "|lower", "|len", "|split", "count(*)"} {
+		if strings.Contains(columnsText, absent) {
+			t.Errorf("the columns section has %q, which needs a transformer that the registry does not have", absent)
+		}
+	}
+	for _, present := range []string{"message msg          =>  message as msg", "The output type of a step"} {
+		if !strings.Contains(columnsText, present) {
+			t.Errorf("the columns section lost %q", present)
+		}
+	}
+
+	fullText := flyql.Reference(opts)
+	if strings.Contains(fullText, "\n\n\n") {
+		t.Error("the text has two empty lines together")
+	}
+	if strings.Contains(fullText, "@@") {
+		t.Error("the text has a template token")
+	}
+
+	// A registry that has the transformers of an example keeps the example.
+	if err := registry.Register(transformers.DefaultRegistry().Get("upper")); err != nil {
+		t.Fatalf("register: %v", err)
+	}
+	columnsText = mustReferenceSection(t, "columns", opts)
+	if !strings.Contains(columnsText, "message|upper as msg") {
+		t.Error("the columns section lost the example of a transformer that the registry has")
+	}
+	if strings.Contains(columnsText, "message|lower|len as size") {
+		t.Error("the columns section has an example with a transformer that the registry does not have")
+	}
+}
+
+func TestReferenceColumnsRegistry(t *testing.T) {
+	upper := transformers.DefaultRegistry().Get("upper")
+	small := transformers.NewRegistry()
+	large := transformers.NewRegistry()
+	for _, err := range []error{small.Register(upper), large.Register(upper), large.Register(firstTransformer{})} {
+		if err != nil {
+			t.Fatalf("register: %v", err)
+		}
+	}
+
+	first := "- `first(int?)`: array -> string. Return the first item."
+	opts := flyql.ReferenceOptions{TransformerRegistry: small, ColumnsTransformerRegistry: large}
+	text := mustReferenceSection(t, "columns", opts)
+	if !strings.Contains(text, first+" Not valid in a filter.\n") {
+		t.Error("a transformer that is only in the columns registry has no mark")
+	}
+	if strings.Contains(text, "Not valid in a columns expression.") {
+		t.Error("the text has a mark that it must not have")
+	}
+	for _, line := range strings.Split(text, "\n") {
+		if strings.HasPrefix(line, "- `upper`") && strings.Contains(line, "Not valid") {
+			t.Error("a transformer that is in the two registries has a mark")
+		}
+	}
+	if !strings.Contains(text, "message|upper as msg") {
+		t.Error("the columns section lost the example of a transformer that the columns registry has")
+	}
+	if !strings.Contains(flyql.Reference(opts), first+" Not valid in a filter.\n") {
+		t.Error("Reference does not use the columns registry")
+	}
+
+	reversed := flyql.ReferenceOptions{TransformerRegistry: large, ColumnsTransformerRegistry: small}
+	text = mustReferenceSection(t, "columns", reversed)
+	if !strings.Contains(text, first+" Not valid in a columns expression.\n") {
+		t.Error("a transformer that is only in the filter registry has no mark")
+	}
+	if strings.Contains(text, "Not valid in a filter.") {
+		t.Error("the text has a mark that it must not have")
+	}
+
+	same := mustReferenceSection(t, "columns", flyql.ReferenceOptions{TransformerRegistry: small, ColumnsTransformerRegistry: small})
+	if same != mustReferenceSection(t, "columns", flyql.ReferenceOptions{TransformerRegistry: small}) {
+		t.Error("the same registry for the two contexts changed the text")
+	}
+	if strings.Contains(same, "Not valid") {
+		t.Error("the same registry for the two contexts gave a mark")
 	}
 }

@@ -5,9 +5,13 @@ from flyql.flyql_type import Type
 
 from .base import Transformer
 from .builtins import (
+    FloatTransformer,
+    IntTransformer,
     LenTransformer,
     LowerTransformer,
     SplitTransformer,
+    ToFloatTransformer,
+    ToIntTransformer,
     UpperTransformer,
 )
 
@@ -43,4 +47,8 @@ def default_registry() -> TransformerRegistry:
     registry.register(LowerTransformer())
     registry.register(LenTransformer())
     registry.register(SplitTransformer())
+    registry.register(IntTransformer())
+    registry.register(ToIntTransformer())
+    registry.register(FloatTransformer())
+    registry.register(ToFloatTransformer())
     return registry

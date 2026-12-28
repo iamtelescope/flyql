@@ -75,7 +75,16 @@ class TestDefaultRegistry:
 
     def test_has_exactly_four_builtins(self) -> None:
         reg = default_registry()
-        assert sorted(reg.names()) == ["len", "lower", "split", "upper"]
+        assert sorted(reg.names()) == [
+            "float",
+            "int",
+            "len",
+            "lower",
+            "split",
+            "tofloat",
+            "toint",
+            "upper",
+        ]
 
     def test_returns_fresh_instance(self) -> None:
         reg1 = default_registry()

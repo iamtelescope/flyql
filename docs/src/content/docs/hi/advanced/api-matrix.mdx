@@ -82,9 +82,16 @@ FlyQL Go, Python, और JavaScript में समान कार्यक्
 | कॉलम पार्स करना | `Parse(text)` | `parse(text)` | `parse(text)` |
 | dict में पार्स करना | _(लागू नहीं)_ | `parse_to_dicts(text)` | `parseToDicts(text)` |
 | JSON में पार्स करना | `ParseToJSON(text)` | `parse_to_json(text)` | `parseToJson(text)` |
+| कॉलम को टेक्स्ट में सीरियलाइज़ करना | `Serialize(cols)` | `serialize(columns)` | `serialize(columns)` |
 | मान्य करना | `Diagnose(parsed, schema)` | `diagnose(parsed, schema)` | `diagnose(parsed, schema)` |
 | **प्रकार** | | | |
 | पार्स किया गया कॉलम | `ParsedColumn` | `ParsedColumn` | `ParsedColumn` |
+
+सीरियलाइज़र पार्सर का व्युत्क्रम है: `parse(serialize(columns))` वही नाम खंड, ट्रांसफ़ॉर्मर, एलियास और रेंडरर देता है। इसका उपयोग तब करें जब कोई प्रोग्राम कॉलम बनाता या बदलता है, उदाहरण के लिए एक विज़ुअल कॉलम बिल्डर, और मान को टेक्स्ट ही रहना चाहिए। Python और JavaScript `name` या `segments`, `transformers`, `alias` और `renderers` कुंजियों वाले सादे ऑब्जेक्ट भी स्वीकार करते हैं। नियम:
+
+- नाम कॉलम का `name` होता है, जब वह नाम उसके खंड देता है। अन्य सभी मामलों में नाम खंडों से बनाया जाता है, और जिस खंड को कोट्स की आवश्यकता होती है उसे कोट्स मिलते हैं: `labels.'app.kubernetes.io/name'`।
+- स्ट्रिंग आर्गुमेंट कोट्स में रखा जाता है: `split(',')`। संख्या आर्गुमेंट संख्या के रूप में लिखा जाता है: `round(2)`।
+- जो कॉलम कोई भी कॉलम एक्सप्रेशन नहीं दे सकता, वह त्रुटि है: कोई नाम नहीं, बिना एलियास के रेंडरर, ऐसा वर्ण जिसकी एलियास में या ट्रांसफ़ॉर्मर के नाम में अनुमति नहीं है। Go एक `error` लौटाता है, Python `ValueError` फेंकता है, JavaScript `Error` फेंकता है।
 
 ## टोकनाइज़र
 
@@ -119,6 +126,9 @@ Columns मोड केवल JavaScript में है। Python `ValueError
 | ऑपरेशन | Go | Python | JavaScript |
 |-----------|------|--------|------------|
 | AST का डायग्नोसिस | `Diagnose(root, schema)` | `diagnose(root, schema)` | `diagnose(root, schema)` |
+| डेटटाइम लिटरल को त्रुटि मानना | `DiagnoseOptions{StrictDatetimeLiterals: true}` | `strict_datetime_literals=True` | `{ strictDatetimeLiterals: true }` |
+| रेगेक्स जाँच (`invalid_regex`) | चालू; `DiagnoseOptions{SkipRegexCheck: true}` इसे रोकता है | `[re2]` extra के साथ चालू; `check_regex=False` इसे रोकता है | `{ regexEngine }` इसे शुरू करता है |
+| map कॉलम का मान प्रकार | `Column.ValueType` | `Column.value_type` | `Column.valueType` |
 | कॉलम से स्कीमा बनाना | `FromColumns(cols)` | `ColumnSchema.from_columns(cols)` | `ColumnSchema.fromColumns(cols)` |
 | सादे ऑब्जेक्ट से स्कीमा बनाना | `FromPlainObject(obj)` | `ColumnSchema.from_plain_object(obj)` | `ColumnSchema.fromPlainObject(obj)` |
 | नेस्टेड पथ हल करना | `schema.Resolve(segments)` | `schema.resolve(segments)` | `schema.resolve(segments)` |

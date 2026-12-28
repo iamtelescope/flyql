@@ -32,6 +32,8 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
   可移植的模式应避免使用反向引用和前瞻。在全部三种语言中，RE2 引擎都会拒绝这两者。只有 JavaScript 的 `'native'` 引擎接受它们。
 
+校验器可以在查询发送到数据库之前找出无法编译的模式：`diagnose` 会为它给出诊断 `invalid_regex`。参见 [diagnose 的选项](/zh/advanced/errors/#diagnose-的选项)。
+
 ### JavaScript 正则引擎
 
 JavaScript 内置的 `RegExp` 会回溯。像 `(a+)+$` 这样一个很短的模式就可能长时间阻塞事件循环，因此对于来自用户的模式，`RegExp` 并不安全。正因如此，JavaScript 匹配器没有默认的正则引擎：你需要通过 `match()` 或 `Evaluator` 的 `regexEngine` 选项来选择一个。没有该选项时，<FlyqlToken type="operator">{'~'}</FlyqlToken> 和 <FlyqlToken type="operator">{'!~'}</FlyqlToken> 会抛出 `FlyqlError`（错误码 `regex_engine_missing`）。不会静默回退到 `RegExp`。其他所有操作符（包括 `like` 和 `ilike`）无需引擎即可工作。

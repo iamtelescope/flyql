@@ -1,5 +1,14 @@
 import { Type } from '../flyql_type.js'
-import { UpperTransformer, LowerTransformer, LenTransformer, SplitTransformer } from './builtins.js'
+import {
+    UpperTransformer,
+    LowerTransformer,
+    LenTransformer,
+    SplitTransformer,
+    IntTransformer,
+    ToIntTransformer,
+    FloatTransformer,
+    ToFloatTransformer,
+} from './builtins.js'
 
 export class TransformerRegistry {
     constructor() {
@@ -37,5 +46,9 @@ export function defaultRegistry() {
     registry.register(new LowerTransformer())
     registry.register(new LenTransformer())
     registry.register(new SplitTransformer())
+    registry.register(new IntTransformer())
+    registry.register(new ToIntTransformer())
+    registry.register(new FloatTransformer())
+    registry.register(new ToFloatTransformer())
     return registry
 }

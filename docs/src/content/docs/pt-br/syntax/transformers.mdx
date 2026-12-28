@@ -44,6 +44,10 @@ Cada transformador declara um tipo de entrada e um tipo de saída. Transformador
 | <FlyqlToken type="transformer">lower</FlyqlToken> | string | string | Converter para minúsculas |
 | <FlyqlToken type="transformer">len</FlyqlToken> | string | int | Obter comprimento da string |
 | <FlyqlToken type="transformer">split</FlyqlToken> | string | array | Dividir por delimitador: `split(".")` |
+| <FlyqlToken type="transformer">int</FlyqlToken> | any | int | Converter para um inteiro de 64 bits; null se o valor não for um inteiro |
+| <FlyqlToken type="transformer">toint</FlyqlToken> | any | int | O mesmo que `int` |
+| <FlyqlToken type="transformer">float</FlyqlToken> | any | float | Converter para um float de 64 bits; null se o valor não for um número finito |
+| <FlyqlToken type="transformer">tofloat</FlyqlToken> | any | float | O mesmo que `float` |
 
 ## Saída SQL por Dialeto
 
@@ -73,6 +77,44 @@ Os transformadores geram chamadas de função SQL específicas para cada dialeto
 | PostgreSQL | `'hello' = ANY(STRING_TO_ARRAY(message, ' '))` |
 | StarRocks | `` array_contains(SPLIT(`message`, ' '), 'hello') `` |
 
+## Conversões de Tipo
+
+Uma coluna map como `Map(String, String)` contém texto. Quando você compara texto com um número, o banco de dados compara em ordem de texto ou gera um erro. Uma conversão produz um número a partir do valor:
+
+<FlyqlCode code={`log_attributes.status|int >= 500`} />
+
+<FlyqlToken type="transformer">int</FlyqlToken> e <FlyqlToken type="transformer">float</FlyqlToken> aceitam entrada de qualquer tipo. <FlyqlToken type="transformer">toint</FlyqlToken> e <FlyqlToken type="transformer">tofloat</FlyqlToken> são nomes alternativos para as mesmas conversões. O editor sugere um nome alternativo somente quando o texto digitado corresponde apenas a esse nome, por exemplo `|to`. Um transformador personalizado em JavaScript também pode ser um nome alternativo: sua propriedade `aliasOf` indica o nome principal.
+
+As regras são as mesmas em SQL e no matcher em memória:
+
+- Um valor que não é um número resulta em null. Um registro inválido não interrompe a consulta.
+- <FlyqlToken type="transformer">int</FlyqlToken> não arredonda. `500.5` resulta em null. Use <FlyqlToken type="transformer">float</FlyqlToken> para um número com parte fracionária.
+- Uma chave ausente resulta em null.
+- Uma comparação não encontra null. Isso vale também para <FlyqlToken type="operator">!=</FlyqlToken> e <FlyqlToken type="operator">not in</FlyqlToken>: <FlyqlCode code={`status|int != 500`} inline /> não retorna um registro em que o valor não é um número.
+- <FlyqlCode code={`status|int = null`} inline /> encontra os registros em que o valor está ausente ou não é um número.
+
+| Valor | `int` | `float` |
+|-------|-------|---------|
+| `500`, `-5`, `+5` | 500, -5, 5 | 500, -5, 5 |
+| `007` | 7 | 7 |
+| `500.5` | null | 500.5 |
+| `1e3` | null | 1000 |
+| `.5`, `5.` | null | 0.5, 5 |
+| `abc`, texto vazio, ` 500 ` com espaços, `0x10`, `true` | null | null |
+| `nan`, `inf` | null | null |
+| `9223372036854775808` (maior que Int64) | null | 9223372036854775808, não exato |
+| um valor booleano | null | null |
+
+**Conversão de um valor de map:** <FlyqlCode code={`metadata.status|int >= 500`} inline />
+
+| Dialeto | SQL Gerado |
+|---------|------------|
+| ClickHouse | `greaterOrEquals(accurateCastOrNull(metadata['status'], 'Int64'), 500)` |
+| PostgreSQL | uma expressão `CASE`: ela testa o texto com uma expressão regular e o intervalo de Int64, depois converte para `bigint` |
+| StarRocks | uma expressão `CASE`: ela testa o texto com `regexp`, depois converte para `BIGINT` |
+
+O validador verifica o literal em relação à saída da cadeia: <FlyqlCode code={`status|int = 'abc'`} inline /> gera `invalid_number_literal`. Quando a aplicação hospedeira define o tipo de valor de uma coluna map como `string`, um número comparado com um valor desse map sem conversão gera `number_for_text_value`, e a mensagem indica a conversão. Veja [Erros](/pt-br/advanced/errors/#tipo-de-valor-de-uma-coluna-map).
+
 ## Erros de Tipo
 
 Se uma cadeia tiver tipos incompatíveis, o editor exibe um erro:
@@ -97,6 +139,8 @@ Um transformador aplicado a um valor null ou ausente resulta em null, em SQL e n
 <FlyqlCode code={`host|lower != "localhost"`} />
 <FlyqlCode code={`path|len > 0`} />
 <FlyqlCode code={`tags|split(",") has "urgent"`} />
+<FlyqlCode code={`log_attributes.status|int >= 500`} />
+<FlyqlCode code={`log_attributes.duration|float > 1.5`} />
 
 ## Transformadores vs. Renderizadores
 
@@ -112,7 +156,7 @@ esta coluna como um link clicável no meu app", use um renderizador.
 | Posição na sintaxe        | antes do alias       | **depois** do alias  |
 | Afeta o SQL gerado        | sim                  | **não**              |
 | Afeta a saída do matcher  | sim                  | **não**              |
-| Registro padrão           | 4 integrados         | vazio                |
+| Registro padrão           | 8 integrados         | vazio                |
 
 Veja [Renderizadores](/pt-br/syntax/renderers/) para a sintaxe de pipe pós-alias e
 [Renderizadores Customizados](/pt-br/advanced/custom-renderers/) para a API de registro.

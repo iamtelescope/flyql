@@ -155,6 +155,48 @@ for _, d := range flyql.Diagnose(ast.Root, schema, nil) {
 
 请注意字段名的不对称：Go 使用 `Entry`；Python 和 JavaScript 使用 `error`。按 Go 的惯例，字段/方法名 `Error` 保留给错误类型上的 `Error() string` 方法，因此注册表指针放在 `Entry` 下。
 
+## diagnose 的选项
+
+`diagnose` 有用于两项值检查的选项。
+
+| 选项 | Go (`DiagnoseOptions`) | Python（关键字参数） | JavaScript（第 4 个参数） | 默认值 |
+|---|---|---|---|---|
+| 把日期时间字面量视为错误 | `StrictDatetimeLiterals: true` | `strict_datetime_literals=True` | `{ strictDatetimeLiterals: true }` | 关闭 |
+| 正则检查 | 开启；`SkipRegexCheck: true` 会停止它 | 安装 `[re2]` extra 时开启；`check_regex=False` 会停止它 | 关闭；`{ regexEngine }` 会启动它 | 见下文 |
+
+```go
+diags := flyql.Diagnose(ast.Root, schema, nil, flyql.DiagnoseOptions{StrictDatetimeLiterals: true})
+```
+
+```python
+diags = diagnose(ast.root, schema, strict_datetime_literals=True)
+```
+
+```javascript
+import { RE2JS } from 're2js'
+
+const diags = diagnose(ast.root, schema, null, { strictDatetimeLiterals: true, regexEngine: RE2JS })
+```
+
+**日期时间字面量。** 如果一个字符串不是 ISO-8601 日期或时间，却与 `date` 或 `datetime` 列比较，就会给出 `invalid_datetime_literal`。默认的严重级别是 `warning`。使用该选项时，严重级别是 `error`：当宿主遇到错误诊断就停止查询时，请使用它，因为这样的查询无法给出正确的结果。
+
+**正则检查。** `~` 和 `!~` 的模式必须能编译为 RE2 正则表达式，即匹配器、ClickHouse 和 StarRocks 使用的方言。无法编译的模式（例如 `'([unclosed'`）会给出 `invalid_regex`，严重级别为 `error`，范围是该字面量的范围。
+
+- Go 使用标准库 `regexp` 包编译模式。
+- Python 使用 `google-re2` 编译模式。没有可选的 `[re2]` extra 时，不进行检查。
+- JavaScript 使用 `regexEngine` 选项指定的引擎编译模式，该选项接受的值与[匹配器选项](/zh/syntax/pattern-matching/#javascript-正则引擎)相同。没有该选项时，不进行检查。
+
+PostgreSQL 接受 RE2 没有的语法，例如反向引用或前瞻。如果宿主只生成 PostgreSQL 的 SQL 并且允许这类模式，请停止该检查（Go、Python）或不传入引擎（JavaScript）。
+
+## map 列的值类型
+
+map 列的类型是 `map`，因此校验器不知道它的值的类型。宿主可以提供这个类型：Go 中是 `Column` 上的 `ValueType`，Python 中是 `value_type`，JavaScript 中是 `valueType`，普通对象形式中是键 `value_type`。没有设置时，一切不变。
+
+- 值类型为 `string`：数字字面量与 map 的值比较（例如 `attributes.status >= 500`）会给出 `number_for_text_value`，严重级别为 `error`。消息会指出该用哪个转换：`the values of 'attributes' are text; write attributes.status|int to compare as a number`。对带有转换器的键不进行该检查。
+- 值类型为 `int` 或 `float`：不是数字的字符串字面量会给出 `invalid_number_literal`，与数值列的情况相同。
+
+对于带有转换器的键，`invalid_number_literal` 使用链的输出类型：`status|int = 'abc'` 和 `message|len = 'abc'` 都是错误。
+
 ## 动态消息代码
 
 有些条目带有 `dynamic_message: true`。对于这些条目，运行时的 `message` 会插入注册表模板没有体现的上下文。例如：
@@ -229,7 +271,7 @@ if d.Entry.Name != "" {
 |---|---|---|---|
 | `core_parser` | `int` | 由 `ParserError` / `*ParseError` 暴露的解析器 errno | 是 |
 | `columns_parser` | `int` | 列解析器 errno | 是 |
-| `validator` | `string` | 校验器诊断代码（12 个条目） | 是 |
+| `validator` | `string` | 校验器诊断代码（17 个条目） | 是 |
 | `matcher` | `string` | 匹配器运行时错误（Python `re2_missing`、JavaScript `regex_engine_missing` 和 `like_work_limit_exceeded`） | 否——匹配器抛出 `FlyqlError` |
 
 ## 完整代码列表

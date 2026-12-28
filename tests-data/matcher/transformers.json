@@ -140,6 +140,420 @@
       "query": "data.x|len > 1",
       "data": {"data": {"x": "public"}},
       "expected": true
+    },
+    {
+      "name": "cast_int_text",
+      "query": "v|int = 500",
+      "data": {"v": "500"},
+      "expected": true
+    },
+    {
+      "name": "cast_int_text_negative",
+      "query": "v|int = -5",
+      "data": {"v": "-5"},
+      "expected": true
+    },
+    {
+      "name": "cast_int_text_plus_sign",
+      "query": "v|int = 5",
+      "data": {"v": "+5"},
+      "expected": true
+    },
+    {
+      "name": "cast_int_text_leading_zeros",
+      "query": "v|int = 7",
+      "data": {"v": "007"},
+      "expected": true
+    },
+    {
+      "name": "cast_int_text_greater_or_equals",
+      "query": "v|int >= 500",
+      "data": {"v": "503"},
+      "expected": true
+    },
+    {
+      "name": "cast_int_text_compares_as_number",
+      "query": "v|int > 9",
+      "data": {"v": "10"},
+      "expected": true
+    },
+    {
+      "name": "cast_int_text_no_match",
+      "query": "v|int = 500",
+      "data": {"v": "501"},
+      "expected": false
+    },
+    {
+      "name": "cast_int_text_not_equals",
+      "query": "v|int != 500",
+      "data": {"v": "501"},
+      "expected": true
+    },
+    {
+      "name": "cast_int_text_in",
+      "query": "v|int in [500, 502]",
+      "data": {"v": "502"},
+      "expected": true
+    },
+    {
+      "name": "cast_int_text_not_in",
+      "query": "v|int not in [500, 502]",
+      "data": {"v": "404"},
+      "expected": true
+    },
+    {
+      "name": "cast_toint_text",
+      "query": "v|toint = 500",
+      "data": {"v": "500"},
+      "expected": true
+    },
+    {
+      "name": "cast_int_number",
+      "query": "v|int = 500",
+      "data": {"v": 500},
+      "expected": true
+    },
+    {
+      "name": "cast_int_number_with_fraction_is_null",
+      "query": "v|int = null",
+      "data": {"v": 500.5},
+      "expected": true
+    },
+    {
+      "name": "cast_int_boolean_is_null",
+      "query": "v|int = null",
+      "data": {"v": true},
+      "expected": true
+    },
+    {
+      "name": "cast_int_missing_is_null",
+      "query": "v|int = null",
+      "data": {},
+      "expected": true
+    },
+    {
+      "name": "cast_int_text_is_not_null",
+      "query": "v|int != null",
+      "data": {"v": "500"},
+      "expected": true
+    },
+    {
+      "name": "cast_int_text_fraction_is_null",
+      "query": "v|int = null",
+      "data": {"v": "500.5"},
+      "expected": true
+    },
+    {
+      "name": "cast_int_text_exponent_is_null",
+      "query": "v|int = null",
+      "data": {"v": "1e3"},
+      "expected": true
+    },
+    {
+      "name": "cast_int_text_letters_is_null",
+      "query": "v|int = null",
+      "data": {"v": "abc"},
+      "expected": true
+    },
+    {
+      "name": "cast_int_text_empty_is_null",
+      "query": "v|int = null",
+      "data": {"v": ""},
+      "expected": true
+    },
+    {
+      "name": "cast_int_text_spaces_is_null",
+      "query": "v|int = null",
+      "data": {"v": " 500 "},
+      "expected": true
+    },
+    {
+      "name": "cast_int_text_hex_is_null",
+      "query": "v|int = null",
+      "data": {"v": "0x10"},
+      "expected": true
+    },
+    {
+      "name": "cast_int_text_true_is_null",
+      "query": "v|int = null",
+      "data": {"v": "true"},
+      "expected": true
+    },
+    {
+      "name": "cast_int_text_above_int64_is_null",
+      "query": "v|int = null",
+      "data": {"v": "9223372036854775808"},
+      "expected": true
+    },
+    {
+      "name": "cast_int_text_below_int64_is_null",
+      "query": "v|int = null",
+      "data": {"v": "-9223372036854775809"},
+      "expected": true
+    },
+    {
+      "name": "cast_int_text_fraction_does_not_round",
+      "query": "v|int = 500",
+      "data": {"v": "500.5"},
+      "expected": false
+    },
+    {
+      "name": "cast_int_null_not_found_by_not_equals",
+      "query": "v|int != 500",
+      "data": {"v": "abc"},
+      "expected": false
+    },
+    {
+      "name": "cast_int_null_not_found_by_not_in",
+      "query": "v|int not in [500, 502]",
+      "data": {"v": "abc"},
+      "expected": false
+    },
+    {
+      "name": "cast_int_null_not_found_by_greater",
+      "query": "v|int > 0",
+      "data": {"v": "abc"},
+      "expected": false
+    },
+    {
+      "name": "cast_int_null_not_found_by_less",
+      "query": "v|int < 0",
+      "data": {"v": "abc"},
+      "expected": false
+    },
+    {
+      "name": "cast_int_null_is_not_null_false",
+      "query": "v|int != null",
+      "data": {"v": "abc"},
+      "expected": false
+    },
+    {
+      "name": "cast_int_max_int64",
+      "query": "v|int = 9223372036854775807",
+      "data": {"v": "9223372036854775807"},
+      "expected": true
+    },
+    {
+      "name": "cast_int_min_int64",
+      "query": "v|int = null",
+      "data": {"v": "-9223372036854775808"},
+      "expected": false
+    },
+    {
+      "name": "cast_int_near_max_int64_is_exact",
+      "query": "v|int = 9223372036854775807",
+      "data": {"v": "9223372036854775806"},
+      "expected": false
+    },
+    {
+      "name": "cast_int_truthy",
+      "query": "v|int",
+      "data": {"v": "5"},
+      "expected": true
+    },
+    {
+      "name": "cast_int_truthy_zero",
+      "query": "v|int",
+      "data": {"v": "0"},
+      "expected": false
+    },
+    {
+      "name": "cast_int_truthy_not_a_number",
+      "query": "v|int",
+      "data": {"v": "abc"},
+      "expected": false
+    },
+    {
+      "name": "cast_int_falsy_not_a_number",
+      "query": "not v|int",
+      "data": {"v": "abc"},
+      "expected": true
+    },
+    {
+      "name": "cast_int_falsy_zero",
+      "query": "not v|int",
+      "data": {"v": "0"},
+      "expected": true
+    },
+    {
+      "name": "cast_int_map_value",
+      "query": "attrs.status|int >= 500",
+      "data": {"attrs": {"status": "503"}},
+      "expected": true
+    },
+    {
+      "name": "cast_int_map_value_missing_key",
+      "query": "attrs.status|int = null",
+      "data": {"attrs": {}},
+      "expected": true
+    },
+    {
+      "name": "cast_float_text",
+      "query": "v|float = 500.5",
+      "data": {"v": "500.5"},
+      "expected": true
+    },
+    {
+      "name": "cast_float_text_exponent",
+      "query": "v|float = 1000",
+      "data": {"v": "1e3"},
+      "expected": true
+    },
+    {
+      "name": "cast_float_text_upper_exponent",
+      "query": "v|float = 100000",
+      "data": {"v": "1E5"},
+      "expected": true
+    },
+    {
+      "name": "cast_float_text_no_integer_part",
+      "query": "v|float = 0.5",
+      "data": {"v": ".5"},
+      "expected": true
+    },
+    {
+      "name": "cast_float_text_no_fraction_part",
+      "query": "v|float = 5",
+      "data": {"v": "5."},
+      "expected": true
+    },
+    {
+      "name": "cast_float_text_integer",
+      "query": "v|float = 500",
+      "data": {"v": "500"},
+      "expected": true
+    },
+    {
+      "name": "cast_float_text_negative",
+      "query": "v|float < -1.5",
+      "data": {"v": "-2.25"},
+      "expected": true
+    },
+    {
+      "name": "cast_float_text_greater",
+      "query": "v|float > 12.5",
+      "data": {"v": "12.75"},
+      "expected": true
+    },
+    {
+      "name": "cast_tofloat_text",
+      "query": "v|tofloat > 1.0",
+      "data": {"v": "1.5"},
+      "expected": true
+    },
+    {
+      "name": "cast_float_number",
+      "query": "v|float = 1.5",
+      "data": {"v": 1.5},
+      "expected": true
+    },
+    {
+      "name": "cast_float_integer_number",
+      "query": "v|float = 2",
+      "data": {"v": 2},
+      "expected": true
+    },
+    {
+      "name": "cast_float_text_nan_is_null",
+      "query": "v|float = null",
+      "data": {"v": "nan"},
+      "expected": true
+    },
+    {
+      "name": "cast_float_text_upper_nan_is_null",
+      "query": "v|float = null",
+      "data": {"v": "NaN"},
+      "expected": true
+    },
+    {
+      "name": "cast_float_text_inf_is_null",
+      "query": "v|float = null",
+      "data": {"v": "inf"},
+      "expected": true
+    },
+    {
+      "name": "cast_float_text_negative_inf_is_null",
+      "query": "v|float = null",
+      "data": {"v": "-inf"},
+      "expected": true
+    },
+    {
+      "name": "cast_float_text_infinity_is_null",
+      "query": "v|float = null",
+      "data": {"v": "Infinity"},
+      "expected": true
+    },
+    {
+      "name": "cast_float_text_overflow_is_null",
+      "query": "v|float = null",
+      "data": {"v": "1e999"},
+      "expected": true
+    },
+    {
+      "name": "cast_float_text_letters_is_null",
+      "query": "v|float = null",
+      "data": {"v": "abc"},
+      "expected": true
+    },
+    {
+      "name": "cast_float_text_empty_is_null",
+      "query": "v|float = null",
+      "data": {"v": ""},
+      "expected": true
+    },
+    {
+      "name": "cast_float_text_spaces_is_null",
+      "query": "v|float = null",
+      "data": {"v": " 1.5 "},
+      "expected": true
+    },
+    {
+      "name": "cast_float_text_hex_is_null",
+      "query": "v|float = null",
+      "data": {"v": "0x10"},
+      "expected": true
+    },
+    {
+      "name": "cast_float_text_only_dot_is_null",
+      "query": "v|float = null",
+      "data": {"v": "."},
+      "expected": true
+    },
+    {
+      "name": "cast_float_text_true_is_null",
+      "query": "v|float = null",
+      "data": {"v": "true"},
+      "expected": true
+    },
+    {
+      "name": "cast_float_boolean_is_null",
+      "query": "v|float = null",
+      "data": {"v": false},
+      "expected": true
+    },
+    {
+      "name": "cast_float_missing_is_null",
+      "query": "v|float = null",
+      "data": {},
+      "expected": true
+    },
+    {
+      "name": "cast_float_null_not_found_by_not_equals",
+      "query": "v|float != 1.5",
+      "data": {"v": "abc"},
+      "expected": false
+    },
+    {
+      "name": "cast_float_null_not_found_by_not_in",
+      "query": "v|float not in [1.5]",
+      "data": {"v": "nan"},
+      "expected": false
+    },
+    {
+      "name": "cast_float_falsy_not_a_number",
+      "query": "not v|float",
+      "data": {"v": "abc"},
+      "expected": true
     }
   ]
 }

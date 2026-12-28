@@ -139,6 +139,8 @@ type validatorFixtureColumn struct {
 	Name   string   `json:"name"`
 	Type   string   `json:"type"`
 	Values []string `json:"values,omitempty"`
+	// ValueType is the type of the values of a map column.
+	ValueType string `json:"value_type,omitempty"`
 	// Children is the map of nested columns, by name.
 	Children map[string]validatorFixtureColumn `json:"children,omitempty"`
 }
@@ -146,6 +148,7 @@ type validatorFixtureColumn struct {
 func (c validatorFixtureColumn) build() Column {
 	col := makeColumn(c.Name, c.Type)
 	col.Values = c.Values
+	col.ValueType = Type(c.ValueType)
 	if len(c.Children) > 0 {
 		col.Children = make(map[string]*Column, len(c.Children))
 		for name, def := range c.Children {
@@ -171,6 +174,7 @@ type validatorTestCase struct {
 	AbsentCodes         []string                 `json:"absent_codes,omitempty"`
 	UseDefaultRegistry  bool                     `json:"use_default_registry,omitempty"`
 	EmptyRegistry       bool                     `json:"empty_registry,omitempty"`
+	StrictDatetime      bool                     `json:"strict_datetime_literals,omitempty"`
 }
 
 type validatorFixtureFile struct {
@@ -240,7 +244,13 @@ func TestValidatorShared(t *testing.T) {
 				ast = result.Root
 			}
 
-			diags := Diagnose(ast, FromColumns(cols), registry)
+			diags := Diagnose(ast, FromColumns(cols), registry, DiagnoseOptions{StrictDatetimeLiterals: tc.StrictDatetime})
+			if !tc.StrictDatetime {
+				// Without options the result is the same.
+				if plain := Diagnose(ast, FromColumns(cols), registry); len(plain) != len(diags) {
+					t.Fatalf("Diagnose without options gave %d diagnostics, with zero options %d", len(plain), len(diags))
+				}
+			}
 
 			if len(diags) != len(tc.ExpectedDiagnostics) {
 				t.Fatalf("expected %d diagnostics, got %d: %+v",
@@ -336,6 +346,36 @@ func TestDiagnoseNilAST(t *testing.T) {
 	diags := Diagnose(nil, FromColumns(cols), nil)
 	if diags != nil {
 		t.Errorf("expected nil for nil AST, got %+v", diags)
+	}
+}
+
+func TestDiagnoseOptions(t *testing.T) {
+	schema := FromColumns([]Column{makeColumn("message", "string"), makeColumn("ts", "datetime")})
+
+	// A lookahead is valid in PostgreSQL, and not valid RE2.
+	regexAST, err := Parse(`message ~ 'a(?=b)'`)
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	diags := Diagnose(regexAST.Root, schema, nil)
+	if len(diags) != 1 || diags[0].Code != CodeInvalidRegex || diags[0].Severity != SeverityError {
+		t.Errorf("expected one invalid_regex error, got %+v", diags)
+	}
+	if diags := Diagnose(regexAST.Root, schema, nil, DiagnoseOptions{SkipRegexCheck: true}); len(diags) != 0 {
+		t.Errorf("SkipRegexCheck: expected no diagnostics, got %+v", diags)
+	}
+
+	dateAST, err := Parse("ts > 'not a date'")
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	diags = Diagnose(dateAST.Root, schema, nil)
+	if len(diags) != 1 || diags[0].Severity != SeverityWarning {
+		t.Errorf("expected one warning without options, got %+v", diags)
+	}
+	diags = Diagnose(dateAST.Root, schema, nil, DiagnoseOptions{StrictDatetimeLiterals: true})
+	if len(diags) != 1 || diags[0].Code != CodeInvalidDatetimeLiteral || diags[0].Severity != SeverityError {
+		t.Errorf("StrictDatetimeLiterals: expected one invalid_datetime_literal error, got %+v", diags)
 	}
 }
 

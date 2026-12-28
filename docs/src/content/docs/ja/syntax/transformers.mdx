@@ -44,6 +44,10 @@ transformer は左から右へ適用されます。まず <FlyqlToken type="tran
 | <FlyqlToken type="transformer">lower</FlyqlToken> | string | string | 小文字に変換 |
 | <FlyqlToken type="transformer">len</FlyqlToken> | string | int | 文字列長を取得 |
 | <FlyqlToken type="transformer">split</FlyqlToken> | string | array | 区切り文字で分割: `split(".")` |
+| <FlyqlToken type="transformer">int</FlyqlToken> | any | int | 64 ビット整数にキャスト。値が整数でない場合は null |
+| <FlyqlToken type="transformer">toint</FlyqlToken> | any | int | `int` と同じ |
+| <FlyqlToken type="transformer">float</FlyqlToken> | any | float | 64 ビット浮動小数点数にキャスト。値が有限の数値でない場合は null |
+| <FlyqlToken type="transformer">tofloat</FlyqlToken> | any | float | `float` と同じ |
 
 ## 方言ごとの SQL 出力
 
@@ -73,6 +77,44 @@ transformer は方言ごとの SQL 関数呼び出しを生成します。チェ
 | PostgreSQL | `'hello' = ANY(STRING_TO_ARRAY(message, ' '))` |
 | StarRocks | `` array_contains(SPLIT(`message`, ' '), 'hello') `` |
 
+## 型キャスト
+
+`Map(String, String)` のような map カラムはテキストを保持します。テキストを数値と比較すると、データベースはテキスト順で比較するか、エラーを返します。キャストは値から数値を作ります。
+
+<FlyqlCode code={`log_attributes.status|int >= 500`} />
+
+<FlyqlToken type="transformer">int</FlyqlToken> と <FlyqlToken type="transformer">float</FlyqlToken> は任意の型の入力を受け付けます。<FlyqlToken type="transformer">toint</FlyqlToken> と <FlyqlToken type="transformer">tofloat</FlyqlToken> は同じキャストの別名です。エディターが別名を候補に出すのは、入力したテキストがその名前にしか当てはまらない場合だけです。たとえば `|to` です。JavaScript のカスタムトランスフォーマーも別名にできます。その `aliasOf` プロパティが元の名前を示します。
+
+ルールは SQL でもメモリ上の matcher でも同じです。
+
+- 数値でない値は null になります。不正なレコードが 1 つあってもクエリは止まりません。
+- <FlyqlToken type="transformer">int</FlyqlToken> は丸めを行いません。`500.5` は null になります。小数部を持つ数値には <FlyqlToken type="transformer">float</FlyqlToken> を使ってください。
+- 存在しないキーは null になります。
+- 比較は null にマッチしません。これは <FlyqlToken type="operator">!=</FlyqlToken> と <FlyqlToken type="operator">not in</FlyqlToken> にも当てはまります。<FlyqlCode code={`status|int != 500`} inline /> は、値が数値でないレコードを返しません。
+- <FlyqlCode code={`status|int = null`} inline /> は、値が存在しないか数値でないレコードにマッチします。
+
+| 値 | `int` | `float` |
+|----|-------|---------|
+| `500`, `-5`, `+5` | 500, -5, 5 | 500, -5, 5 |
+| `007` | 7 | 7 |
+| `500.5` | null | 500.5 |
+| `1e3` | null | 1000 |
+| `.5`, `5.` | null | 0.5, 5 |
+| `abc`、空のテキスト、空白を含む ` 500 `、`0x10`、`true` | null | null |
+| `nan`, `inf` | null | null |
+| `9223372036854775808`（Int64 を超える値） | null | 9223372036854775808（正確ではない） |
+| 真偽値 | null | null |
+
+**map の値のキャスト:** <FlyqlCode code={`metadata.status|int >= 500`} inline />
+
+| 方言 | 生成される SQL |
+|------|-----------------|
+| ClickHouse | `greaterOrEquals(accurateCastOrNull(metadata['status'], 'Int64'), 500)` |
+| PostgreSQL | `CASE` 式。正規表現と Int64 の範囲でテキストを検査してから、`bigint` にキャストします |
+| StarRocks | `CASE` 式。`regexp` でテキストを検査してから、`BIGINT` にキャストします |
+
+validator は、リテラルをチェーンの出力に対してチェックします。<FlyqlCode code={`status|int = 'abc'`} inline /> は `invalid_number_literal` を返します。ホストが map カラムの値の型を `string` に設定している場合、その map の値をキャストなしで数値と比較すると `number_for_text_value` が返され、メッセージにはキャストの名前が示されます。[エラー](/ja/advanced/errors/#map-カラムの値の型) を参照してください。
+
 ## 型エラー
 
 チェーン内に型互換のない transformer がある場合、エディタはエラーを表示します。
@@ -97,6 +139,8 @@ null の値や存在しない値に対する transformer は、SQL でもメモ�
 <FlyqlCode code={`host|lower != "localhost"`} />
 <FlyqlCode code={`path|len > 0`} />
 <FlyqlCode code={`tags|split(",") has "urgent"`} />
+<FlyqlCode code={`log_attributes.status|int >= 500`} />
+<FlyqlCode code={`log_attributes.duration|float > 1.5`} />
 
 ## Transformers と Renderers の違い
 
@@ -110,6 +154,6 @@ Transformers はエイリアスの**前**に実行され、flyql が SQL に出�
 | 構文上の位置              | エイリアスの前       | エイリアスの**後**   |
 | 生成される SQL に影響     | あり                 | **なし**             |
 | matcher の出力に影響      | あり                 | **なし**             |
-| デフォルトレジストリ      | 4 つの組み込み       | 空                   |
+| デフォルトレジストリ      | 8 つの組み込み       | 空                   |
 
 エイリアス後のパイプ構文については [Renderers](/ja/syntax/renderers/) を、登録 API については [カスタム Renderers](/ja/advanced/custom-renderers/) を参照してください。

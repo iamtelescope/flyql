@@ -32,6 +32,8 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
   पोर्टेबल पैटर्न में बैकरेफ़रेंस और लुकअहेड से बचना चाहिए। RE2 इंजन तीनों भाषाओं में दोनों को अस्वीकार करता है। केवल JavaScript का `'native'` इंजन उन्हें स्वीकार करता है।
 
+वैलिडेटर ऐसे पैटर्न को, जो कंपाइल नहीं होता, क्वेरी के डेटाबेस तक जाने से पहले ढूँढ सकता है: `diagnose` उसके लिए डायग्नोस्टिक `invalid_regex` देता है। देखें [diagnose के विकल्प](/hi/advanced/errors/#diagnose-के-विकल्प)।
+
 ### JavaScript रेगेक्स इंजन
 
 JavaScript का अंतर्निहित `RegExp` बैकट्रैक करता है। `(a+)+$` जैसा एक छोटा पैटर्न इवेंट लूप को बहुत लंबे समय तक ब्लॉक कर सकता है, इसलिए उपयोगकर्ता से आने वाले पैटर्न के लिए `RegExp` सुरक्षित नहीं है। इसी कारण JavaScript मैचर का कोई डिफ़ॉल्ट रेगेक्स इंजन नहीं है: आप `match()` या `Evaluator` के `regexEngine` विकल्प से एक इंजन चुनते हैं। इसके बिना <FlyqlToken type="operator">{'~'}</FlyqlToken> और <FlyqlToken type="operator">{'!~'}</FlyqlToken> एक `FlyqlError` (कोड `regex_engine_missing`) फेंकते हैं। `RegExp` पर कोई मौन फ़ॉलबैक नहीं है। अन्य सभी ऑपरेटर, `like` और `ilike` सहित, बिना इंजन के काम करते हैं।

@@ -153,6 +153,8 @@ const (
 	CodeInvalidColumnValue          = "invalid_column_value"
 	CodeInvalidDatetimeLiteral      = "invalid_datetime_literal"
 	CodeInvalidNumberLiteral        = "invalid_number_literal"
+	CodeInvalidRegex                = "invalid_regex"
+	CodeNumberForTextValue          = "number_for_text_value"
 	CodeUnknownColumn               = "unknown_column"
 	CodeUnknownColumnValue          = "unknown_column_value"
 	CodeUnknownTransformer          = "unknown_transformer"
@@ -169,6 +171,8 @@ var validatorMessages = map[string]string{
 	CodeInvalidColumnValue:          "invalid column value",
 	CodeInvalidDatetimeLiteral:      "invalid datetime literal",
 	CodeInvalidNumberLiteral:        "invalid number literal",
+	CodeInvalidRegex:                "invalid regular expression",
+	CodeNumberForTextValue:          "number compared with a text value",
 	CodeUnknownColumn:               "unknown column",
 	CodeUnknownColumnValue:          "unknown column value",
 	CodeUnknownTransformer:          "unknown transformer",
@@ -183,8 +187,10 @@ var validatorRegistry = map[string]ErrorEntry{
 	CodeChainType:                   {Code: CodeChainType, Name: "CODE_CHAIN_TYPE", Message: "transformer chain type mismatch", Description: "", DynamicMessage: false},
 	CodeInvalidAST:                  {Code: CodeInvalidAST, Name: "CODE_INVALID_AST", Message: "invalid AST", Description: "", DynamicMessage: false},
 	CodeInvalidColumnValue:          {Code: CodeInvalidColumnValue, Name: "CODE_INVALID_COLUMN_VALUE", Message: "invalid column value", Description: "", DynamicMessage: false},
-	CodeInvalidDatetimeLiteral:      {Code: CodeInvalidDatetimeLiteral, Name: "CODE_INVALID_DATETIME_LITERAL", Message: "invalid datetime literal", Description: "Emitted when a string literal compared against a Date or DateTime column cannot be parsed as iso8601. Severity (warning) is decided at the validator emission site (see Decision 8); not a registry field.", DynamicMessage: false},
-	CodeInvalidNumberLiteral:        {Code: CodeInvalidNumberLiteral, Name: "CODE_INVALID_NUMBER_LITERAL", Message: "invalid number literal", Description: "Emitted when a string literal that is not a number is compared against an Int or Float column with =, !=, >, >=, <, <=, or is an element of an in/not-in list. The database cannot convert such a value to the type of the column. A key with a transformer is not checked. Severity is error.", DynamicMessage: true},
+	CodeInvalidDatetimeLiteral:      {Code: CodeInvalidDatetimeLiteral, Name: "CODE_INVALID_DATETIME_LITERAL", Message: "invalid datetime literal", Description: "Emitted when a string literal compared against a Date or DateTime column cannot be parsed as iso8601. Severity is decided at the validator emission site (see Decision 8) and is not a registry field: warning by default, error when the host sets the strict datetime literals option of diagnose.", DynamicMessage: false},
+	CodeInvalidNumberLiteral:        {Code: CodeInvalidNumberLiteral, Name: "CODE_INVALID_NUMBER_LITERAL", Message: "invalid number literal", Description: "Emitted when a string literal that is not a number is compared against an Int or Float column with =, !=, >, >=, <, <=, or is an element of an in/not-in list. The database cannot convert such a value to the type of the column. For a key with a transformer, the check uses the output type of the chain: `status|int = 'abc'` is an error. For a path into a map column, the check uses the value type that the host set on the column. Severity is error.", DynamicMessage: true},
+	CodeInvalidRegex:                {Code: CodeInvalidRegex, Name: "CODE_INVALID_REGEX", Message: "invalid regular expression", Description: "Emitted when the string literal of a ~ or !~ comparison does not compile as an RE2 regular expression. The database cannot compile such a pattern. Go does the check unless the host sets SkipRegexCheck. Python does it when the [re2] extra is installed, unless the host passes check_regex=False. JavaScript does it when the host gives a regexEngine option to diagnose. Severity is error.", DynamicMessage: true},
+	CodeNumberForTextValue:          {Code: CodeNumberForTextValue, Name: "CODE_NUMBER_FOR_TEXT_VALUE", Message: "number compared with a text value", Description: "Emitted when a number literal is compared with a value of a map column whose values are text, with =, !=, >, >=, <, <=, or as an element of an in/not-in list. The database compares text with text, so the query fails or gives a result in text order. The check runs only when the host set the value type of the map column to string. A key with a transformer is not checked. Severity is error.", DynamicMessage: true},
 	CodeUnknownColumn:               {Code: CodeUnknownColumn, Name: "CODE_UNKNOWN_COLUMN", Message: "unknown column", Description: "The referenced column does not exist in the supplied schema. Check for typos or use a column registered on the schema.", DynamicMessage: false},
 	CodeUnknownColumnValue:          {Code: CodeUnknownColumnValue, Name: "CODE_UNKNOWN_COLUMN_VALUE", Message: "unknown column value", Description: "", DynamicMessage: false},
 	CodeUnknownTransformer:          {Code: CodeUnknownTransformer, Name: "CODE_UNKNOWN_TRANSFORMER", Message: "unknown transformer", Description: "", DynamicMessage: false},

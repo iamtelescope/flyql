@@ -82,9 +82,16 @@ FlyQL 在 Go、Python 和 JavaScript 中提供完全相同的功能。本矩阵�
 | 解析列 | `Parse(text)` | `parse(text)` | `parse(text)` |
 | 解析为字典 | _（不适用）_ | `parse_to_dicts(text)` | `parseToDicts(text)` |
 | 解析为 JSON | `ParseToJSON(text)` | `parse_to_json(text)` | `parseToJson(text)` |
+| 把列序列化为文本 | `Serialize(cols)` | `serialize(columns)` | `serialize(columns)` |
 | 校验 | `Diagnose(parsed, schema)` | `diagnose(parsed, schema)` | `diagnose(parsed, schema)` |
 | **类型** | | | |
 | 解析后的列 | `ParsedColumn` | `ParsedColumn` | `ParsedColumn` |
+
+序列化器是解析器的逆操作：`parse(serialize(columns))` 会给出相同的名称段、转换器、别名和渲染器。当程序构建或修改列（例如可视化的列构建器），而值必须保持为文本时，请使用它。Python 和 JavaScript 还接受带有键 `name` 或 `segments`、`transformers`、`alias` 和 `renderers` 的普通对象。规则如下：
+
+- 当列的 `name` 能给出它的段时，名称就是这个 `name`。在其他所有情况下，名称由段构建，需要引号的段会加上引号：`labels.'app.kubernetes.io/name'`。
+- 字符串参数会放在引号中：`split(',')`。数字参数会写成数字：`round(2)`。
+- 任何列表达式都无法给出的列是错误：没有名称、有渲染器而没有别名、别名或转换器名称中有不允许的字符。Go 返回 `error`，Python 抛出 `ValueError`，JavaScript 抛出 `Error`。
 
 ## 分词器
 
@@ -119,6 +126,9 @@ FlyQL 在 Go、Python 和 JavaScript 中提供完全相同的功能。本矩阵�
 | 操作 | Go | Python | JavaScript |
 |-----------|------|--------|------------|
 | 诊断 AST | `Diagnose(root, schema)` | `diagnose(root, schema)` | `diagnose(root, schema)` |
+| 把日期时间字面量视为错误 | `DiagnoseOptions{StrictDatetimeLiterals: true}` | `strict_datetime_literals=True` | `{ strictDatetimeLiterals: true }` |
+| 正则检查（`invalid_regex`） | 开启；`DiagnoseOptions{SkipRegexCheck: true}` 会停止它 | 安装 `[re2]` extra 时开启；`check_regex=False` 会停止它 | `{ regexEngine }` 会启动它 |
+| map 列的值类型 | `Column.ValueType` | `Column.value_type` | `Column.valueType` |
 | 从列构建 schema | `FromColumns(cols)` | `ColumnSchema.from_columns(cols)` | `ColumnSchema.fromColumns(cols)` |
 | 从普通对象构建 schema | `FromPlainObject(obj)` | `ColumnSchema.from_plain_object(obj)` | `ColumnSchema.fromPlainObject(obj)` |
 | 解析嵌套路径 | `schema.Resolve(segments)` | `schema.resolve(segments)` | `schema.resolve(segments)` |

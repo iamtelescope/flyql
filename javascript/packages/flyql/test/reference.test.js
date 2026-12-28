@@ -25,6 +25,7 @@ import {
 } from '../src/index.js'
 import { parse as parseColumns } from '../src/columns/index.js'
 import { REFERENCE_VERSION } from '../src/reference_generated.js'
+import { defaultRegistry } from '../src/transformers/index.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..')
@@ -109,7 +110,59 @@ describe('agent reference', () => {
             expect(text).not.toContain('- `upper`')
         }
         expect(reference()).toContain('- `upper`')
-        expect(referenceSection('filter', registry)).toBe(referenceSection('filter'))
+        expect(referenceSection('dates', registry)).toBe(referenceSection('dates'))
+    })
+
+    it('has only the examples that the host registry permits', () => {
+        const registry = new TransformerRegistry()
+        registry.register(new FirstTransformer())
+
+        const filterText = referenceSection('filter', registry)
+        expect(filterText).not.toContain('message|lower')
+        expect(filterText).toContain("level = 'error' and status >= 500")
+
+        let columnsText = referenceSection('columns', registry)
+        for (const absent of ['|upper', '|lower', '|len', '|split', 'count(*)']) {
+            expect(columnsText).not.toContain(absent)
+        }
+        expect(columnsText).toContain('message msg          =>  message as msg')
+        expect(columnsText).toContain('The output type of a step')
+
+        const fullText = reference(registry)
+        expect(fullText).not.toContain('\n\n\n')
+        expect(fullText).not.toContain('@@')
+
+        // A registry that has the transformers of an example keeps the example.
+        registry.register(defaultRegistry().get('upper'))
+        columnsText = referenceSection('columns', registry)
+        expect(columnsText).toContain('message|upper as msg')
+        expect(columnsText).not.toContain('message|lower|len as size')
+    })
+
+    it('marks the transformers that are in only one of two registries', () => {
+        const upper = defaultRegistry().get('upper')
+        const small = new TransformerRegistry()
+        small.register(upper)
+        const large = new TransformerRegistry()
+        large.register(upper)
+        large.register(new FirstTransformer())
+
+        const first = '- `first`: array -> string. Return the first item.'
+        let text = referenceSection('columns', small, { columnsRegistry: large })
+        expect(text).toContain(`${first} Not valid in a filter.\n`)
+        expect(text).not.toContain('Not valid in a columns expression.')
+        const upperLine = text.split('\n').find((line) => line.startsWith('- `upper`'))
+        expect(upperLine).not.toContain('Not valid')
+        expect(text).toContain('message|upper as msg')
+        expect(reference(small, { columnsRegistry: large })).toContain(`${first} Not valid in a filter.\n`)
+
+        text = referenceSection('columns', large, { columnsRegistry: small })
+        expect(text).toContain(`${first} Not valid in a columns expression.\n`)
+        expect(text).not.toContain('Not valid in a filter.')
+
+        const same = referenceSection('columns', small, { columnsRegistry: small })
+        expect(same).toBe(referenceSection('columns', small))
+        expect(same).not.toContain('Not valid')
     })
 })
 

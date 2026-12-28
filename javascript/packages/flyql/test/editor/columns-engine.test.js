@@ -872,9 +872,14 @@ describe('ColumnsEngine', () => {
             engine.setCursorPosition(8)
             await engine.updateSuggestions()
             const labels = engine.suggestions.map((s) => s.label)
-            const builtins = defaultRegistry().names()
-            for (const name of builtins) {
-                expect(labels).toContain(name)
+            const registry = defaultRegistry()
+            for (const name of registry.names()) {
+                // A second name such as toint is not suggested.
+                if (registry.get(name).aliasOf) {
+                    expect(labels).not.toContain(name)
+                } else {
+                    expect(labels).toContain(name)
+                }
             }
             expect(labels).not.toContain('myCustom')
         })

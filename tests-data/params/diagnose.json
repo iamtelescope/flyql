@@ -1,0 +1,227 @@
+{
+  "version": "1.0",
+  "description": "Diagnostics of a query after bind. expected_codes has the code and the range of each diagnostic. The elements of a whole list have the range of the parameter, with one diagnostic for each code.",
+  "test_suite": "params_diagnose",
+  "schema": {
+    "role": {
+      "type": "string",
+      "values": [
+        "ok"
+      ]
+    },
+    "n": {
+      "type": "int"
+    },
+    "d": {
+      "type": "date",
+      "values": [
+        "x"
+      ]
+    },
+    "m": {
+      "type": "map",
+      "value_type": "string"
+    }
+  },
+  "tests": [
+    {
+      "name": "allowed",
+      "input": "role in $x",
+      "params": {
+        "x": [
+          "ok"
+        ]
+      },
+      "expected_codes": []
+    },
+    {
+      "name": "not_allowed",
+      "input": "role in $x",
+      "params": {
+        "x": [
+          "bad"
+        ]
+      },
+      "expected_codes": [
+        [
+          "value_not_allowed",
+          8,
+          10
+        ]
+      ]
+    },
+    {
+      "name": "second_element",
+      "input": "role not in $x",
+      "params": {
+        "x": [
+          "ok",
+          "bad"
+        ]
+      },
+      "expected_codes": [
+        [
+          "value_not_allowed",
+          12,
+          14
+        ]
+      ]
+    },
+    {
+      "name": "one_for_each_code",
+      "input": "role in $x",
+      "params": {
+        "x": [
+          "bad",
+          "worse",
+          {
+            "$columnref": "zzz"
+          },
+          {
+            "$columnref": "yyy"
+          }
+        ]
+      },
+      "expected_codes": [
+        [
+          "unknown_column_value",
+          8,
+          10
+        ],
+        [
+          "value_not_allowed",
+          8,
+          10
+        ]
+      ]
+    },
+    {
+      "name": "unknown_column",
+      "input": "role in ${x}",
+      "params": {
+        "x": [
+          {
+            "$columnref": "bad"
+          }
+        ]
+      },
+      "expected_codes": [
+        [
+          "unknown_column_value",
+          8,
+          12
+        ]
+      ]
+    },
+    {
+      "name": "known_column",
+      "input": "role in $x",
+      "params": {
+        "x": [
+          {
+            "$columnref": "n"
+          }
+        ]
+      },
+      "expected_codes": []
+    },
+    {
+      "name": "not_a_number",
+      "input": "n in $x",
+      "params": {
+        "x": [
+          1,
+          "a"
+        ]
+      },
+      "expected_codes": [
+        [
+          "invalid_number_literal",
+          5,
+          7
+        ]
+      ]
+    },
+    {
+      "name": "number_for_text",
+      "input": "m.k in $x",
+      "params": {
+        "x": [
+          1
+        ]
+      },
+      "expected_codes": [
+        [
+          "number_for_text_value",
+          7,
+          9
+        ]
+      ]
+    },
+    {
+      "name": "a_warning_does_not_hide_an_error",
+      "input": "d in $x",
+      "params": {
+        "x": [
+          "bad",
+          "x"
+        ]
+      },
+      "expected_codes": [
+        [
+          "invalid_datetime_literal",
+          5,
+          7
+        ]
+      ]
+    },
+    {
+      "name": "empty_list",
+      "input": "role in $x",
+      "params": {
+        "x": []
+      },
+      "expected_codes": []
+    },
+    {
+      "name": "unknown_key",
+      "input": "zzz in $x",
+      "params": {
+        "x": [
+          "a"
+        ]
+      },
+      "expected_codes": [
+        [
+          "unknown_column",
+          0,
+          3
+        ]
+      ]
+    },
+    {
+      "name": "element",
+      "input": "role in [$x]",
+      "params": {
+        "x": "bad"
+      },
+      "expected_codes": [
+        [
+          "value_not_allowed",
+          9,
+          11
+        ]
+      ]
+    },
+    {
+      "name": "null_element",
+      "input": "role in $x",
+      "params": {
+        "x": [
+          null
+        ]
+      },
+      "expected_codes": []
+    }
+  ]
+}

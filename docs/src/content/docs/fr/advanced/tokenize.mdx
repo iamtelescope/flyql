@@ -13,7 +13,8 @@ Chaque token est un enregistrement simple avec quatre champs :
 
 | Champ | Type | Description |
 |-------|------|-------------|
-| `text` | `string` | Le morceau de l'entrée d'origine couvert par ce token. |
+| `text` | `flyqlDate` | `2026-01-31`, `2026-01-31T10:20:30Z` | Date ou date-heure ISO-8601 sans guillemets |
+| `string` | Le morceau de l'entrée d'origine couvert par ce token. |
 | `type` | `string` | Une des valeurs `CharType` (voir [ci-dessous](#types-de-token)). |
 | `start` | `int` | Offset de caractère (base 0) du premier caractère de `text`. |
 | `end` | `int` | Offset de caractère (base 0) juste après le dernier caractère — `end == start + len(text)`. |
@@ -73,7 +74,7 @@ tokenize("id", mode="columns")
 ### Go
 
 ```go
-import "github.com/iamtelescope/flyql/golang/v2"
+import "github.com/iamtelescope/flyql/golang/v3"
 
 tokens, err := flyql.Tokenize("status=200 and region='us-east'", "query")
 if err != nil {
@@ -98,6 +99,7 @@ Le tokeniseur émet les constantes `CharType` du parseur principal. En mode quer
 | `string` | `'ok'`, `"hello"` | Littéraux de chaîne entre guillemets |
 | `flyqlBoolean` | `true`, `false` | Littéraux booléens |
 | `flyqlNull` | `null` | Littéral null |
+| `flyqlDate` | `2026-01-31` | Date ou date-heure ISO-8601 sans guillemets |
 | `flyqlColumn` | `alice`, `Infinity` | Valeur sans guillemets qui n'est pas un littéral — traitée comme une référence de colonne |
 | `flyqlPipe` | `\|` | Le pipe séparateur de transformateurs |
 | `flyqlTransformer` | `upper`, `chars` | Noms de transformateurs |
@@ -118,8 +120,9 @@ Le parseur étiquette initialement chaque caractère de valeur avec `flyqlValue`
 1. `"true"` ou `"false"` → `flyqlBoolean`
 2. `"null"` → `flyqlNull`
 3. correspond à la [règle numérique canonique](#règle-numérique-canonique) → `number`
-4. commence par `'` ou `"` → `string`
-5. sinon → `flyqlColumn`
+4. est une date ou une date-heure ISO-8601 → `flyqlDate`
+5. commence par `'` ou `"` → `string`
+6. sinon → `flyqlColumn`
 
 Cette logique ne s'exécute qu'en mode query. Le mode columns n'a pas de notion de valeur.
 

@@ -52,8 +52,8 @@ date/datetime 컬럼을 ISO-8601 형식의 문자열 리터럴과 비교합니�
 }
 ```
 
-:::note[문자열은 반드시 따옴표로 감싸야 합니다]
-날짜 리터럴은 문자열이며 **반드시 따옴표로 감싸야 합니다**. 따옴표가 없으면 FlyQL은 값을 컬럼 참조로 해석합니다. <FlyqlCode code={`due_date < 2023-12-31`} inline />에서 <FlyqlCode code={`2023-12-31`} inline />은 날짜 리터럴이 아니라 `2023`이라는 이름의 컬럼에 대한 산술로 파싱됩니다. [값과 타입 — String](/ko/syntax/values/#string)을 참고하세요.
+:::note[따옴표는 선택 사항입니다]
+올바른 ISO-8601 날짜는 따옴표가 없어도 리터럴입니다. <FlyqlCode code={`due_date < 2023-12-31`} inline />은 <FlyqlCode code={`due_date < '2023-12-31'`} inline />과 같습니다. 날짜와 시간 사이에 공백이 있는 형식에는 따옴표가 필요합니다. `2023-13-31`처럼 존재하지 않는 날짜는 리터럴이 아니며, FlyQL은 이를 컬럼으로 읽습니다. [값과 타입 — 날짜](/ko/syntax/values/#날짜)를 참고하세요.
 :::
 
 ## 시간 함수
@@ -113,7 +113,7 @@ FlyQL의 매처는 시간 값을 **밀리초 단위**로 비교합니다. 소스
 
 | 의도 | 사용 | 예제 |
 |--------|-----|---------|
-| 고정된 달력 날짜 또는 타임스탬프와 비교 | 문자열 리터럴 | <FlyqlCode code={`due_date < '2023-12-31'`} inline /> |
+| 고정된 달력 날짜 또는 타임스탬프와 비교 | 날짜 리터럴 | <FlyqlCode code={`due_date < 2023-12-31`} inline /> |
 | 슬라이딩 시간 윈도우와 비교 | <FlyqlCode code={`ago()`} inline /> | <FlyqlCode code={`created_at > ago(1h)`} inline /> |
 | 현재 순간과 비교 | <FlyqlCode code={`now()`} inline /> | <FlyqlCode code={`expires_at < now()`} inline /> |
 | 오늘과 비교(시간대 인식) | <FlyqlCode code={`today()`} inline /> | <FlyqlCode code={`scheduled_for = today('UTC')`} inline /> |

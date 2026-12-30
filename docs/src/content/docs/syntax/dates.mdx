@@ -52,8 +52,8 @@ A `DateTime` column declaration may carry optional metadata:
 }
 ```
 
-:::note[Strings must be quoted]
-Date literals are strings and **must be quoted**. Without quotes, FlyQL interprets the value as a column reference. <FlyqlCode code={`due_date < 2023-12-31`} inline /> would parse <FlyqlCode code={`2023-12-31`} inline /> as arithmetic on a column named `2023`, not a date literal. See [Values & Types — String](/syntax/values/#string).
+:::note[Quotes are optional]
+A correct ISO-8601 date is a literal without quotes too: <FlyqlCode code={`due_date < 2023-12-31`} inline /> is the same as <FlyqlCode code={`due_date < '2023-12-31'`} inline />. The form with a space between the date and the time needs quotes. A date that does not exist, for example `2023-13-31`, is not a literal: FlyQL reads it as a column. See [Values & Types — Date](/syntax/values/#date).
 :::
 
 ## Temporal functions
@@ -113,7 +113,7 @@ This is strict-by-design: an autodetection heuristic (e.g. `value < 10^10 → se
 
 | Intent | Use | Example |
 |--------|-----|---------|
-| Compare to a fixed calendar date or timestamp | String literal | <FlyqlCode code={`due_date < '2023-12-31'`} inline /> |
+| Compare to a fixed calendar date or timestamp | Date literal | <FlyqlCode code={`due_date < 2023-12-31`} inline /> |
 | Compare to a sliding time window | <FlyqlCode code={`ago()`} inline /> | <FlyqlCode code={`created_at > ago(1h)`} inline /> |
 | Compare to the current moment | <FlyqlCode code={`now()`} inline /> | <FlyqlCode code={`expires_at < now()`} inline /> |
 | Compare to today (timezone-aware) | <FlyqlCode code={`today()`} inline /> | <FlyqlCode code={`scheduled_for = today('UTC')`} inline /> |

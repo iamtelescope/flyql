@@ -3,6 +3,7 @@ import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import { parse } from 'flyql/core'
+import { bindCase } from './case_params.js'
 import { generateWhere, generateSelect, newColumn } from 'flyql/generators/starrocks'
 
 const __filename = fileURLToPath(import.meta.url)
@@ -138,13 +139,14 @@ describe('StarRocks E2E', () => {
         it.each(
             [...loadJSON(path.join(testDataDir, 'test_cases.json')).tests, ...loadNestedTestCases()]
                 .filter((tc) => tc.databases.includes('starrocks'))
-                .map((tc) => [tc.name, tc.flyql, tc.expected_ids]),
-        )('%s: %s', async (name, flyql, expectedIds) => {
+                .map((tc) => [tc.name, tc.flyql, tc.expected_ids, tc.params]),
+        )('%s: %s', async (name, flyql, expectedIds, params) => {
             const result = { kind: 'where', database: 'starrocks', name, flyql, sql: '', expected_ids: expectedIds, returned_ids: [], passed: false, error: '' }
             if (!srAvailable) { result.error = 'StarRocks not available'; reportResults.push(result); return }
             try {
                 const parsed = parse(flyql)
                 if (parsed.error) { result.error = `parse: ${parsed.error}`; reportResults.push(result); expect.fail(result.error); return }
+                bindCase(parsed.root, params)
                 const sqlWhere = generateWhere(parsed.root, whereColumns)
                 result.sql = sqlWhere
                 const rows = await srQuery(`SELECT id FROM flyql_e2e_test WHERE ${sqlWhere} ORDER BY id`)

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"sort"
 
-	flyql "github.com/iamtelescope/flyql/golang/v2"
+	flyql "github.com/iamtelescope/flyql/golang/v3"
 )
 
 // RendererDiagnoseHook is a registry-level chain diagnose hook.

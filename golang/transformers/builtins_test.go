@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/iamtelescope/flyql/golang/v2/flyqltype"
+	"github.com/iamtelescope/flyql/golang/v3/flyqltype"
 )
 
 func TestUpperTransformer(t *testing.T) {

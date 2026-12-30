@@ -50,6 +50,22 @@ url|upper as u|href("https://{{value}}")
 url as link|plain
 ```
 
+## Параметры в аргументах
+
+Аргументом может быть [параметр](/ru/syntax/parameters/#параметры-в-списках-колонок). Функция `bindParams()` пакета колонок подставляет вместо него значение:
+
+```
+url as link|href($base)
+```
+
+С опцией `interpolate` ссылка на параметр может быть и в аргументе в кавычках:
+
+```
+url as link|href("https://${host}/{{value}}")
+```
+
+Текст, который начинается с `$`, заключайте в кавычки: без кавычек `$base` — это параметр.
+
 ## Включение рендереров
 
 Разбор рендереров включается явно через флаг возможностей парсера:
@@ -63,7 +79,7 @@ cols = parse('url as link|href("/{{value}}")',
 
 **Go**
 ```go
-import "github.com/iamtelescope/flyql/golang/v2/columns"
+import "github.com/iamtelescope/flyql/golang/v3/columns"
 caps := columns.Capabilities{Transformers: true, Renderers: true}
 cols, _ := columns.Parse(`url as link|href("/{{value}}")`, caps)
 ```

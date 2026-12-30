@@ -10,9 +10,10 @@ import (
 	"sync"
 	"testing"
 
-	clickhousegen "github.com/iamtelescope/flyql/golang/v2/generators/clickhouse"
-	postgresqlgen "github.com/iamtelescope/flyql/golang/v2/generators/postgresql"
-	starrocksgen "github.com/iamtelescope/flyql/golang/v2/generators/starrocks"
+	flyql "github.com/iamtelescope/flyql/golang/v3"
+	clickhousegen "github.com/iamtelescope/flyql/golang/v3/generators/clickhouse"
+	postgresqlgen "github.com/iamtelescope/flyql/golang/v3/generators/postgresql"
+	starrocksgen "github.com/iamtelescope/flyql/golang/v3/generators/starrocks"
 )
 
 // ---------- shared test data types ----------
@@ -22,6 +23,28 @@ type testCase struct {
 	FlyQL       string   `json:"flyql"`
 	ExpectedIDs []int    `json:"expected_ids"`
 	Databases   []string `json:"databases"`
+	// Params are the values for flyql.BindParamsWithOptions. The text
+	// "__flyql_unset__" is flyql.Unset, and {"$columnref": name} is a
+	// flyql.ColumnRef.
+	Params map[string]any `json:"params"`
+}
+
+// parseCase parses the query of the case and binds its parameters.
+func parseCase(tc testCase) (*flyql.ParseResult, error) {
+	parsed, err := flyql.Parse(tc.FlyQL)
+	if err != nil || tc.Params == nil {
+		return parsed, err
+	}
+	values := make(map[string]any, len(tc.Params))
+	for name, value := range tc.Params {
+		if value == "__flyql_unset__" {
+			value = flyql.Unset
+		} else if ref, ok := value.(map[string]any); ok {
+			value = flyql.ColumnRef{Name: ref["$columnref"].(string)}
+		}
+		values[name] = value
+	}
+	return parsed, flyql.BindParamsWithOptions(parsed.Root, values, flyql.BindOptions{Interpolate: true})
 }
 
 type testCasesFile struct {

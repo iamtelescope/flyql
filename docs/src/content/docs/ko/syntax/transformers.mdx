@@ -24,6 +24,15 @@ Transformer는 쿼리에서 비교되거나 SQL로 출력되기 전에 컬럼 �
 
 Transformer는 왼쪽에서 오른쪽으로 적용됩니다. 먼저 <FlyqlToken type="transformer">lower</FlyqlToken>(string → string), 다음으로 <FlyqlToken type="transformer">len</FlyqlToken>(string → int)이 실행됩니다. 그 결과를 `> 100`과 비교합니다.
 
+## 인수
+
+인수는 따옴표로 감싼 문자열, 숫자, 또는 [파라미터](/ko/syntax/parameters/)입니다.
+
+<FlyqlCode code={`tags|split(",") has "urgent"`} />
+<FlyqlCode code={`tags|split($sep) has "urgent"`} />
+
+`bindParams()`는 파라미터 자리에 값을 넣습니다. 값은 문자열이나 숫자여야 합니다. `$`가 있는 텍스트는 따옴표로 감싸세요: `split('$')`.
+
 ## 타입 시스템
 
 각 transformer는 입력 타입과 출력 타입을 선언합니다. 체인으로 연결된 transformer는 타입 호환이 되어야 합니다. 이전 transformer의 출력 타입은 다음 transformer의 입력 타입과 일치해야 합니다.
@@ -92,6 +101,7 @@ Transformer는 방언별 SQL 함수 호출을 생성합니다. 체인으로 연�
 - 누락된 키는 null이 됩니다.
 - 비교는 null을 찾지 않습니다. <FlyqlToken type="operator">!=</FlyqlToken>와 <FlyqlToken type="operator">not in</FlyqlToken>도 마찬가지입니다. <FlyqlCode code={`status|int != 500`} inline />은 값이 숫자가 아닌 레코드를 반환하지 않습니다.
 - <FlyqlCode code={`status|int = null`} inline />은 값이 누락되었거나 숫자가 아닌 레코드를 찾습니다.
+- 캐스트는 입력을 SQL에 여러 번 쓰므로 캐스트 체인은 긴 SQL을 만듭니다. SQL에 컬럼이 `100`번 넘게 나타나는 체인은 오류입니다. 한 문장의 모든 변환기가 만드는 SQL은 최대 `1000000`자입니다. 키만 있는 조건(`a|float`)과 `not has`는 체인을 두 번 씁니다. 키 하나의 변환기는 최대 `100`개입니다. [파서 제한](/ko/advanced/errors/#파서-제한)을 참고하세요.
 
 | 값 | `int` | `float` |
 |----|-------|---------|

@@ -8,7 +8,7 @@ to a :class:`ColumnSchema`.
 from typing import Any, Dict, List, Optional
 
 from flyql.core.exceptions import FlyqlError
-from flyql.flyql_type import Type, parse_flyql_type
+from flyql.flyql_type import Type, parse_flyql_type, type_permits_unknown_children
 
 
 class Column:
@@ -83,38 +83,48 @@ class Column:
 
 
 class ColumnSchema:
-    """Wraps a set of columns with case-insensitive lookup and nested path resolution."""
+    """Wraps a set of columns with lookup by name and by nested path. The names
+    are case-sensitive, as in the SQL generators: ``Name`` and ``name`` are
+    different columns."""
 
     def __init__(self, columns: Dict[str, "Column"]) -> None:
         self._columns = columns
-        self._by_lower_name: Dict[str, Column] = {}
-        for k, v in columns.items():
-            self._by_lower_name[k.lower()] = v
-            if v is not None and v.children is not None:
-                _lowercase_children(v)
 
     @property
     def columns(self) -> Dict[str, "Column"]:
         return self._columns
 
     def get(self, name: str) -> Optional["Column"]:
-        return self._by_lower_name.get(name.lower())
+        return self._columns.get(name)
 
     def resolve(self, segments: List[str]) -> Optional["Column"]:
-        """Walk nested column tree by segments (case-insensitive).
+        """Walk nested column tree by segments.
         Returns None if any segment is unresolvable."""
         if not segments:
             return None
-        col = self._by_lower_name.get(segments[0].lower())
-        if col is None:
-            return None
+        col = self.get(segments[0])
         for seg in segments[1:]:
-            if col.children is None:
+            if col is None or col.children is None:
                 return None
-            col = col.children.get(seg.lower())
-            if col is None:
-                return None
+            col = col.children.get(seg)
         return col
+
+    def has_path(self, segments: List[str]) -> bool:
+        """Report if a record of this schema can have the path. A column that
+        has no list of its children accepts any path below it."""
+        if self.get(".".join(segments)) is not None:
+            return True
+        col = self.get(segments[0]) if segments else None
+        for seg in segments[1:]:
+            if col is None:
+                return False
+            child = (col.children or {}).get(seg)
+            if child is None:
+                return type_permits_unknown_children(col.type) or (
+                    col.type in (Type.Array, Type.Struct) and not col.children
+                )
+            col = child
+        return col is not None
 
     @classmethod
     def from_columns(cls, columns: List["Column"]) -> "ColumnSchema":
@@ -140,17 +150,6 @@ class ColumnSchema:
             if col is not None:
                 m[name] = col
         return cls(m)
-
-
-def _lowercase_children(col: Column) -> None:
-    if col.children is None:
-        return
-    lowered: Dict[str, Column] = {}
-    for k, child in col.children.items():
-        lowered[k.lower()] = child
-        if child is not None and child.children is not None:
-            _lowercase_children(child)
-    col.children = lowered
 
 
 def _column_from_plain_object(name: str, raw: Any) -> Optional[Column]:

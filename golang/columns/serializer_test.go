@@ -9,6 +9,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	flyql "github.com/iamtelescope/flyql/golang/v3"
 )
 
 type serializerStep struct {
@@ -42,6 +44,10 @@ func fixtureArguments(t *testing.T, raw []any) []any {
 	t.Helper()
 	out := make([]any, len(raw))
 	for i, arg := range raw {
+		if m, ok := arg.(map[string]any); ok {
+			out[i] = &flyql.Parameter{Name: m["name"].(string), Positional: m["positional"].(bool)}
+			continue
+		}
 		number, ok := arg.(json.Number)
 		if !ok {
 			out[i] = arg
@@ -169,7 +175,7 @@ func TestSerializeFromSharedData(t *testing.T) {
 // the parser test data: parse(serialize(parse(x))) equals parse(x).
 func TestSerializeRoundTripOnParserData(t *testing.T) {
 	count := 0
-	for _, filename := range []string{"basic.json", "transformers.json", "renderers.json", "errors.json", "renderers_errors.json"} {
+	for _, filename := range []string{"basic.json", "transformers.json", "renderers.json", "errors.json", "renderers_errors.json", "parameters.json"} {
 		suite := loadTestSuite(t, filename)
 		for _, tc := range suite.Tests {
 			caps := resolveCapabilities(tc, suite)

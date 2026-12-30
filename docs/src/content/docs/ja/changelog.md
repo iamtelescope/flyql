@@ -2,6 +2,58 @@
 title: 変更履歴
 ---
 
+## 2026.12.30
+バージョン: **3.0.0**
+
+ダッシュボード向けのパラメータ機能です。リスト全体、波括弧付きの名前、クォートで囲んだ文字列内のテンプレート、値としてのカラム、「フィルタなし」を表す値、カラムリスト内のパラメータを含みます。エディタは名前を補完し、チェックします。以前は受け入れられていた一部のクエリがエラーになりました。最も重要なのは、カラムではないクォートなしの単語です。下記の「動作の変更」を参照してください。
+
+新機能:
+
+- **クォートなしの日付リテラル**（Python、JavaScript、Go）: `day > 2026-01-31`、`ts >= 2026-01-31T10:20:30Z`。リテラルの種類は `date` で、結果はクォートで囲んだテキストと同じです。以前、このような値はカラム参照で、バリデータはエラーを出していました。エディタと `highlight()` は日付をクラス `flyql-date` で表示し、その色は `--flyql-date-color` です。[日付](/ja/syntax/dates/) を参照してください。
+- **リスト全体を表すパラメータ**（Python、JavaScript、Go）: `status in $codes` と `status not in $codes` です。値はリストで、結果はリテラルのリストの場合と同じです。[パラメータ](/ja/syntax/parameters/#リスト全体) を参照してください。
+- **波括弧: `${name}`** は `$name` と同じです。閉じられていない波括弧は、新しい errno 80、`unclosed parameter brace` を返します。
+- **クエリのパラメータの列挙**: Python と JavaScript では `parameters(node)`、Go では `Parameters(node)` です。結果には、使用箇所ごとの名前、場所、範囲が含まれます。たとえば、パラメータごとに入力欄を表示する場合に使えます。
+- **クエリが使わない値を受け入れるオプション**: Python では `allow_unused`、JavaScript では `allowUnused`、Go では `AllowUnused` です。デフォルトは、以前と同じくエラーです。Go では、オプションは新しい関数 `BindParamsWithOptions` で指定します。
+- **クォートで囲んだ文字列内のテンプレート**。オプション `interpolate` で有効になります: `host like '${env}-%'`。値は演算子に合わせてエスケープされるため、正規表現の中でも `like` のパターンの中でも、常にテキストです。修飾子は独自の方法で値を書き出します。たとえば、ホストが `csv` という名前の修飾子を登録すると `${hosts:csv}` が使えます。組み込みの修飾子は `raw` だけです。デフォルトでは、クォートで囲んだ文字列はテキストのままです。[文字列テンプレート](/ja/syntax/parameters/#文字列テンプレート) を参照してください。
+- **`ColumnRef`**: カラムの名前を表すパラメータの値です。`price > $limit` に `ColumnRef("min_price")` を渡すと、2 つのカラムを比較します。文字列の値は常に文字列です。
+- **`Unset`**: 「フィルタなし」を表すパラメータの値です。条件は、クエリに存在しなかったかのように削除されます。`!=`、`not in`、`not` の場合も同じです。[Unset](/ja/syntax/parameters/#unset) を参照してください。
+- **カラムリスト内のパラメータ**: `tags|split($sep)`、`host as h|href($base)`。columns パッケージには独自の `parameters` と `bindParams`（`bind_params`、`BindParams`）があり、オプションは同じです。新しい errno は 20 と 21 です。
+- **validator の診断 `unknown_parameter`**（Python、JavaScript、Go）。重大度は `warning` です。ホストが定義していないパラメータが対象です。このチェックは、ホストが `diagnose` に名前のリストを渡した場合にだけ行われます: Python と JavaScript では `parameters`、Go では `Parameters` です。
+- **エディタ**: `$` と `${` の後でパラメータ名を補完します。リストの中や、関数、transformer、renderer の引数の中でも補完します。新しいオプション `interpolate` は、クォートで囲んだ文字列内の `${name}` の補完、ハイライト、診断を追加し、`modifiers` は `${name:` の後の名前を指定します。Vue と React のコンポーネントには、`parameters`、`interpolate`、`modifiers` の props があります。`highlight()` と `tokenize()` も `interpolate` を受け付けます。
+
+バグ修正:
+
+- **`not (not a = 1)` が `not a = 1` と読み取られていました**（Python、JavaScript、Go）。そのため、フィルタは逆の行を見つけていました。現在は `a = 1` と同じです。
+- **ClickHouse: `Z` またはオフセット付きの日時がデータベースのエラーになっていました**。対象は `DateTime` または `DateTime64` カラムで、クォートで囲んだ場合も同じでした。generator は `parseDateTime64BestEffort('2026-01-31T10:20:30Z', 0)` を書き出すようになりました。
+- **transformer の引数内のパラメータがバインドされていませんでした**（Python、JavaScript、Go）。`tags|split($sep)` はテキスト `$sep` で分割し、`bindParams` はエラー `unused parameter: sep` を返していました。
+- **`diagnose` が、`values` の許可リストを持つカラムに対するパラメータに `value_not_allowed` を返していました。**
+- **generator が、カラム参照だけのリストを拒否していました。** カラムがテキストでない場合です: `count in [status]` は型の不一致になっていました。
+- **Go と JavaScript: リスト内のクォート付き要素の範囲に、クォートが含まれていませんでした。** Python と同じく、含まれるようになりました。
+- **Go が `$00` を位置パラメータとして受け入れていました。** Python と JavaScript と同じく、エラーになりました。
+- **`)` の前でキーのエラーが失われていました**（Python、JavaScript、Go）。`(a||upper = 1)` は空のキーを持つ条件として読まれていました。現在はエラーになります。
+- **matcher と `diagnose` がネストしたカラムの `values` 許可リストを確認していませんでした**（Python、JavaScript、Go）。`user.role = 'bad'` は、SQL generator と同じくエラーになります。
+- **日付カラムと、カラムを含むリストの比較で matcher が誤った結果を返していました**（Python、JavaScript、Go）。`day in [other_day]` は等しい日付に一致せず、`not in` が一致していました。
+- **Go は非常に大きな番号の位置パラメータを受け付け**、Python は数千桁の番号で `ValueError` を出していました。現在はどちらも JavaScript と同じく `unbound parameter: $1` になります。
+- **数千のセグメントを持つパスの処理に 2 次の時間がかかっていました。** SQL generator と、matcher の比較の右辺が対象です（Python、JavaScript、Go）。現在は線形の時間です。
+- **キャストのチェーンが非常に大きな SQL を生成していました**（Python、JavaScript、Go）。`a|float|float|float|float|float|float = 0` は PostgreSQL で 353 KB の SQL になりました。SQL にカラムが `100` 回を超えて現れるチェーンはエラーになります。1 つの文でトランスフォーマーが `1000000` 文字を超える SQL を生成する場合もエラーです。
+- **Go: `*big.Int` の値が SQL generator でエラーになり**、`[]*big.Int` のリスト内の null でプログラムが停止していました。現在はどちらも動作します。
+- **Go: SQL generator のメモリ使用量がフィルタの長さの 2 乗に比例して増えていました。** 現在は線形に増えます。
+- **シリアライズしたスキーマで、ネストしたカラム名の大文字と小文字が失われていました**（Python、JavaScript、Go）。`Name` が `name` になっていました。
+- **エディタ: `a = $` の後の補完がパラメータを表示せず、`getQueryStatus()` が `a = $x` を未完成と判定していました。**
+
+動作の変更:
+
+- **スキーマのカラムではないクォートなしの値は、エラー `unknown column` になりました。** SQL generator と、スキーマ付きの matcher が対象です（Python、JavaScript、Go）。以前は、警告なしで文字列になっていました: `level = error` は `level = 'error'` と同じでした。クォートのないパターンも同様です: `host like web%`。そのような値はクォートで囲んでください。スキーマなしの matcher は変わりません。
+- **スキーマ付きの matcher では、右辺のカラムがレコードにない場合、そのカラムは null になります。** SQL と同じく、null との比較は一致しません。以前は、カラムの名前が文字列として使われていました。そのような比較の前に `not` を付けると真になります。
+- **transformer または renderer の引数内のクォートなしの `$` は、パラメータの始まりになります。** `split($)` はエラーになり、`split($x)` には値が必要です。テキストはクォートで囲んでください: `split('$')`。
+- **Vue と React のコンポーネント: `parameters` のデフォルトは、空の配列ではなく `null` です。** 空の配列は、既知の名前が 1 つもないことを意味するようになったため、すべてのパラメータに警告が出ます。
+- **AST でのクォートなしの日付の値の型は、`column` ではなく `date` になりました。** AST を読み取るプログラムは、この新しい種類に対応する必要があります。
+- **パラメータの名前に使えるのは ASCII の英字、ASCII の数字、`_` だけになりました。** Python と Go も同じです。以前、この 2 つは `$имя` のようにあらゆる文字体系の文字を受け付けていました。そのような名前は、JavaScript と同じくエラー `invalid character in parameter name`（errno 5）になります。
+- **1 回の bind に上限があります**（Python、JavaScript、Go）。リストパラメータの要素は `100000` 個、値の文字列は `10000000` 文字までです。値はクエリで使われるたびに数えられます。
+- **スキーマのカラム名が大文字と小文字を区別するようになりました**（Python、JavaScript、Go）。SQL generator では以前から区別していました。`Host` と `host` は別のカラムで、ネストしたカラムでも同じです。スキーマに `host` しかない場合、`Host = 'x'` は `diagnose` とエディタで `unknown column` になります。以前は、大文字と小文字だけが異なる 2 つの名前が 1 つのカラムになり、一方の `values` リストが失われることがありました。エディタは補完候補の絞り込みでは引き続き大文字と小文字を区別しません。
+- **1 つのキーまたはカラムのトランスフォーマーは最大 100 個です**（Python、JavaScript、Go）。これを超えると、フィルタでは errno 81、カラムリストでは errno 22 になります。ホストは parser の作成時に上限を変更できます（オプション `max_transformers`、`maxTransformers`、`MaxTransformers`）。[parser の上限](/ja/advanced/errors/#parser-の上限) を参照してください。
+- **Go: モジュールパスが `github.com/iamtelescope/flyql/golang/v3` になりました。** Go では、バージョン 3 のモジュールのパスに `/v3` サフィックスが必要です。`go get github.com/iamtelescope/flyql/golang/v3` を実行し、各インポートに `/v3` を追加してください（例: `github.com/iamtelescope/flyql/golang/v3/generators/postgresql`）。パッケージ名と API は変わりません。
+
 ## 2026.12.28
 バージョン: **2.3.0**
 

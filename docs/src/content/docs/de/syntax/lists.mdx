@@ -65,7 +65,7 @@ Vor dem Aufruf des Validators prüft der Generator drei Bedingungen:
 
 1. Die Spalte hat einen **deklarierten Typ** (`column.flyqlType()` ist nicht leer und nicht `Unknown`).
 2. Der Schlüssel ist **nicht segmentiert** (ein einzelnes Segment wie `category`, nicht `meta.category`).
-3. Die Liste ist **homogen** — jedes Element hat denselben Werttyp (`len(set(values_types)) == 1` in Python; `new Set(valuesTypes).size === 1` in JavaScript; analog in Go).
+3. Die Liste ist **homogen**, und ihre Elemente sind keine Spaltenreferenzen — jedes Element hat denselben Werttyp (`len(set(values_types)) == 1` in Python; `new Set(valuesTypes).size === 1` in JavaScript; analog in Go).
 
 Wenn **eine** dieser Bedingungen nicht erfüllt ist, wird der Validator vollständig übersprungen, und SQL wird unverändert generiert. Heterogene Listen werden durchgelassen. Listen gegen untypisierte Spalten werden durchgelassen. Listen gegen segmentierte Schlüssel (JSON-Pfade, Array-Indizes) werden durchgelassen.
 
@@ -130,7 +130,11 @@ Parameter-Platzhalter können innerhalb von IN-Listen auftreten und frei mit Lit
 <FlyqlCode code={`status in [$x, $y, 200]`} />
 <FlyqlCode code={`env not in [$current, 'dev']`} />
 
-Die `Parameter`-Objekte bleiben im `values`-Array, bis `bindParams()` sie auflöst. Siehe [Parameter](/de/syntax/parameters/) für die vollständige Referenz.
+Ein Parameter ohne eckige Klammern ist die ganze Liste. Sein Wert muss eine Liste sein:
+
+<FlyqlCode code={`status in $codes`} />
+
+Die `Parameter`-Objekte bleiben im `values`-Array (oder bei einer ganzen Liste in `value`), bis `bindParams()` sie auflöst. Siehe [Parameter](/de/syntax/parameters/) für die vollständige Referenz.
 
 ## Kombination mit anderen Operatoren
 

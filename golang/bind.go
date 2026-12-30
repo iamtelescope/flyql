@@ -3,10 +3,12 @@ package flyql
 import (
 	"fmt"
 	"math/big"
+	"slices"
 	"strconv"
 	"strings"
 
-	"github.com/iamtelescope/flyql/golang/v2/literal"
+	"github.com/iamtelescope/flyql/golang/v3/internal/params"
+	"github.com/iamtelescope/flyql/golang/v3/literal"
 )
 
 var durationUnits = map[string]bool{
@@ -38,6 +40,9 @@ func valueTypeFor(value any) (literal.LiteralKind, error) {
 		}
 		return literal.Integer, nil
 	case *big.Int:
+		if v == nil {
+			return literal.Null, nil
+		}
 		if v.IsInt64() {
 			return literal.Integer, nil
 		}
@@ -48,6 +53,125 @@ func valueTypeFor(value any) (literal.LiteralKind, error) {
 		return literal.String, nil
 	}
 	return "", fmt.Errorf("unsupported parameter value type: %T", value)
+}
+
+// typedValue returns a bound value and its kind, as the parser gives them.
+func typedValue(value any) (any, literal.LiteralKind, error) {
+	if ref, ok := value.(ColumnRef); ok {
+		key, err := ParseKey(ref.Name, 0)
+		if err != nil || len(key.Segments) == 0 || slices.Contains(key.Segments, "") || len(key.Transformers) > 0 {
+			return nil, "", fmt.Errorf("invalid column reference: %s", ref.Name)
+		}
+		return ref.Name, literal.Column, nil
+	}
+	if number, ok := value.(*big.Int); ok {
+		switch {
+		case number == nil:
+			// A JSON null in a list of *big.Int.
+			return nil, literal.Null, nil
+		case number.IsInt64():
+			value = number.Int64()
+		case number.IsUint64():
+			value = number.Uint64()
+		}
+	}
+	kind, err := valueTypeFor(value)
+	return value, kind, err
+}
+
+// bindUnset marks the condition as "no filter". removeUnset removes it.
+func bindUnset(expr *Expression) {
+	expr.Value = true
+	expr.ValueType = literal.Constant
+	expr.Values = nil
+	expr.ValuesTypes = nil
+}
+
+// withoutUnset returns the node without the conditions that are "no filter",
+// or nil when nothing stays.
+func withoutUnset(node *Node) *Node {
+	if node == nil {
+		return nil
+	}
+	if node.Expression != nil {
+		if node.Expression.ValueType == literal.Constant {
+			return nil
+		}
+		return node
+	}
+	left, right := withoutUnset(node.Left), withoutUnset(node.Right)
+	if left != nil && right != nil {
+		node.Left, node.Right = left, right
+		return node
+	}
+	only := left
+	if only == nil {
+		only = right
+	}
+	if only != nil && node.Negated {
+		only.Negated = !only.Negated
+		// The caller can have a reference to this node: keep its meaning.
+		node.Negated = false
+	}
+	return only
+}
+
+func firstLeafNode(node *Node) *Node {
+	child := node.Left
+	if child == nil {
+		child = node.Right
+	}
+	if child == nil {
+		return node
+	}
+	return firstLeafNode(child)
+}
+
+// removeUnset removes the conditions that are "no filter", as if the query did
+// not have them. When nothing stays, the query is one constant that is true.
+func removeUnset(root *Node) {
+	if root.Expression != nil {
+		if root.Expression.ValueType == literal.Constant {
+			root.Negated = false
+		}
+		return
+	}
+	leaf := firstLeafNode(root)
+	left, right := withoutUnset(root.Left), withoutUnset(root.Right)
+	if left != nil && right != nil {
+		root.Left, root.Right = left, right
+		return
+	}
+	only := left
+	if only == nil {
+		only = right
+	}
+	if only == nil {
+		leaf.Negated = false
+		root.Negated = false
+		only = leaf
+	}
+	// The same form as the parser gives for the query without the conditions.
+	if only.Expression == nil && !only.Negated {
+		root.Left, root.Right = only.Left, only.Right
+		root.BoolOperator = only.BoolOperator
+		root.BoolOperatorRange = only.BoolOperatorRange
+		return
+	}
+	root.Left, root.Right = only, nil
+	if only.Expression == nil {
+		root.Left, root.Right = nil, only
+	}
+	root.BoolOperator = BoolOpAnd
+	root.BoolOperatorRange = nil
+}
+
+func refuseUnsetElement(value any, name string) error {
+	if params.IsUnset(value) {
+		//lint:ignore ST1005 Unset is a name, and the text is the same in all languages
+		return fmt.Errorf("Unset is allowed only as the whole value: $%s", name)
+	}
+	return nil
 }
 
 // parseDuration parses a string like "5m" or "1h" into a Duration.
@@ -76,25 +200,77 @@ func parseDuration(value string) (Duration, error) {
 }
 
 type bindState struct {
-	params        map[string]any
-	consumed      map[string]bool
-	maxPositional int
+	*params.Binder
+	unset []*Expression
 }
 
-func (s *bindState) resolveParam(p *Parameter) (any, error) {
-	if p.Positional {
-		if idx, err := strconv.Atoi(p.Name); err == nil {
-			if idx > s.maxPositional {
-				s.maxPositional = idx
+func (s *bindState) resolveScalar(p *Parameter) (any, error) {
+	return s.ResolveScalar(p.Name, p.Positional)
+}
+
+func (s *bindState) resolvePlain(p *Parameter) (any, error) {
+	return s.ResolvePlain(p.Name, p.Positional)
+}
+
+// bindKey resolves the parameters in the transformer arguments of a key.
+func (s *bindState) bindKey(key *Key) error {
+	for _, t := range key.Transformers {
+		for i, arg := range t.Arguments {
+			var err error
+			switch v := arg.(type) {
+			case *Parameter:
+				t.Arguments[i], err = s.ResolveArgument("transformer", v.Name, v.Positional)
+			case string:
+				if params.IsQuoted(t.QuotedArguments, i) {
+					t.Arguments[i], err = s.Expand(v, params.EscapeNone)
+				}
+			}
+			if err != nil {
+				return err
 			}
 		}
 	}
-	v, ok := s.params[p.Name]
-	if !ok {
-		return nil, fmt.Errorf("unbound parameter: $%s", p.Name)
+	return nil
+}
+
+// bindList resolves a parameter that is the whole list of `in` or `not in`.
+// The result is the same as the expression of a literal list.
+func (s *bindState) bindList(expr *Expression, p *Parameter) error {
+	v, isList, err := s.ResolveList(p.Name, p.Positional)
+	if err != nil {
+		return err
 	}
-	s.consumed[p.Name] = true
-	return v, nil
+	if params.IsUnset(v) {
+		s.unset = append(s.unset, expr)
+		return nil
+	}
+	if !isList {
+		return fmt.Errorf("list parameter expects an array: $%s", p.Name)
+	}
+	items, _ := params.ArrayItems(v)
+	var values []any
+	var types []literal.LiteralKind
+	for _, item := range items {
+		if err := refuseUnsetElement(item, p.Name); err != nil {
+			return err
+		}
+		if err := s.ChargeText(item); err != nil {
+			return err
+		}
+	}
+	for _, item := range items {
+		value, vt, err := typedValue(item)
+		if err != nil {
+			return err
+		}
+		values = append(values, value)
+		types = append(types, vt)
+	}
+	expr.Values = values
+	expr.ValuesTypes = types
+	expr.Value = nil
+	expr.ValueType = ""
+	return nil
 }
 
 func (s *bindState) bindFunctionCall(fc *FunctionCall) error {
@@ -105,7 +281,7 @@ func (s *bindState) bindFunctionCall(fc *FunctionCall) error {
 	switch fc.Name {
 	case "ago":
 		for _, p := range fc.ParameterArgs {
-			v, err := s.resolveParam(p)
+			v, err := s.resolvePlain(p)
 			if err != nil {
 				return err
 			}
@@ -133,7 +309,7 @@ func (s *bindState) bindFunctionCall(fc *FunctionCall) error {
 		if len(fc.ParameterArgs) > 1 {
 			return fmt.Errorf("today() accepts at most one parameter (timezone)")
 		}
-		v, err := s.resolveParam(fc.ParameterArgs[0])
+		v, err := s.resolvePlain(fc.ParameterArgs[0])
 		if err != nil {
 			return err
 		}
@@ -145,7 +321,7 @@ func (s *bindState) bindFunctionCall(fc *FunctionCall) error {
 	case "startOf":
 		idx := 0
 		if fc.Unit == "" {
-			v, err := s.resolveParam(fc.ParameterArgs[idx])
+			v, err := s.resolvePlain(fc.ParameterArgs[idx])
 			if err != nil {
 				return err
 			}
@@ -160,7 +336,7 @@ func (s *bindState) bindFunctionCall(fc *FunctionCall) error {
 			idx++
 		}
 		if idx < len(fc.ParameterArgs) {
-			v, err := s.resolveParam(fc.ParameterArgs[idx])
+			v, err := s.resolvePlain(fc.ParameterArgs[idx])
 			if err != nil {
 				return err
 			}
@@ -185,13 +361,27 @@ func (s *bindState) bindFunctionCall(fc *FunctionCall) error {
 }
 
 func (s *bindState) bindExpression(expr *Expression) error {
+	if err := s.bindValue(expr); err != nil {
+		return err
+	}
+	return s.bindKey(&expr.Key)
+}
+
+func (s *bindState) bindValue(expr *Expression) error {
 	switch v := expr.Value.(type) {
 	case *Parameter:
-		val, err := s.resolveParam(v)
+		if expr.Operator == OpIn || expr.Operator == OpNotIn {
+			return s.bindList(expr, v)
+		}
+		val, err := s.resolveScalar(v)
 		if err != nil {
 			return err
 		}
-		vt, err := valueTypeFor(val)
+		if params.IsUnset(val) {
+			s.unset = append(s.unset, expr)
+			return nil
+		}
+		val, vt, err := typedValue(val)
 		if err != nil {
 			return err
 		}
@@ -200,41 +390,63 @@ func (s *bindState) bindExpression(expr *Expression) error {
 		return nil
 	case *FunctionCall:
 		return s.bindFunctionCall(v)
+	case string:
+		if expr.ValueType == literal.String {
+			text, err := s.Expand(v, escapeFor(expr.Operator))
+			if err != nil {
+				return err
+			}
+			expr.Value = text
+			return nil
+		}
 	}
 
 	if expr.Values != nil {
 		newValues := make([]any, len(expr.Values))
 		newTypes := make([]literal.LiteralKind, len(expr.Values))
 		for i, item := range expr.Values {
+			var err error
 			if p, ok := item.(*Parameter); ok {
-				val, err := s.resolveParam(p)
-				if err != nil {
+				if item, err = s.resolveScalar(p); err != nil {
 					return err
 				}
-				vt, err := valueTypeFor(val)
-				if err != nil {
+				if err = refuseUnsetElement(item, p.Name); err != nil {
 					return err
 				}
-				newValues[i] = val
-				newTypes[i] = vt
+				if item, newTypes[i], err = typedValue(item); err != nil {
+					return err
+				}
 			} else {
-				newValues[i] = item
 				if i < len(expr.ValuesTypes) {
 					newTypes[i] = expr.ValuesTypes[i]
-				} else {
-					vt, err := valueTypeFor(item)
-					if err != nil {
+				} else if newTypes[i], err = valueTypeFor(item); err != nil {
+					return err
+				}
+				if text, ok := item.(string); ok && newTypes[i] == literal.String {
+					if item, err = s.Expand(text, params.EscapeNone); err != nil {
 						return err
 					}
-					newTypes[i] = vt
 				}
 			}
+			newValues[i] = item
 		}
 		expr.Values = newValues
 		expr.ValuesTypes = newTypes
 	}
 
 	return nil
+}
+
+// escapeFor returns how a value is escaped in a string that the operator reads
+// as a pattern.
+func escapeFor(operator string) params.Escape {
+	switch operator {
+	case OpRegex, OpNotRegex:
+		return params.EscapeRegex
+	case OpLike, OpNotLike, OpILike, OpNotILike:
+		return params.EscapeLike
+	}
+	return params.EscapeNone
 }
 
 func (s *bindState) walk(node *Node) error {
@@ -253,39 +465,75 @@ func (s *bindState) walk(node *Node) error {
 }
 
 // BindParams walks a parsed AST and substitutes parameter placeholders with
-// concrete values from params. It mutates the tree in place.
+// concrete values. It mutates the tree in place.
 //
-// params is a map from parameter names (without the '$' prefix) to concrete
+// values is a map from parameter names (without the '$' prefix) to concrete
 // values. Positional parameters use string keys of digits (e.g. "1").
+//
+// ColumnRef{Name} puts a column in the place of the parameter. Unset removes
+// the condition, with a not before it. When no condition stays, the query is one
+// constant that is true.
 //
 // Returns an error if a referenced parameter is missing, if an extra param is
 // supplied, or if a value has an unsupported type.
-func BindParams(node *Node, params map[string]any) error {
-	if params == nil {
-		params = map[string]any{}
-	}
-	state := &bindState{
-		params:   params,
-		consumed: make(map[string]bool),
-	}
+func BindParams(node *Node, values map[string]any) error {
+	return BindParamsWithOptions(node, values, BindOptions{})
+}
+
+// BindOptions changes the behaviour of BindParamsWithOptions.
+type BindOptions struct {
+	// AllowUnused accepts a parameter that the query does not use. The
+	// default is an error.
+	AllowUnused bool
+	// Interpolate replaces ${name} and ${name:modifier} in quoted strings.
+	// $$ is a dollar sign. By default a string stays as it is.
+	Interpolate bool
+	// Modifiers has the modifiers for ${name:modifier}. When it is nil, the
+	// registry of DefaultModifierRegistry is used.
+	Modifiers *ModifierRegistry
+}
+
+// ColumnRef is a value for BindParams: the name of a column, not a string.
+type ColumnRef = params.ColumnRef
+
+// Unset is a value for BindParams: the parameter has no value, and
+// BindParams removes its condition. It is not nil, which is the value null.
+var Unset = params.UnsetType{}
+
+// Modifier is how ${value:name} writes a value into a string. Name and Apply
+// are necessary.
+//
+// Apply gets the value as the host gave it (it can be a slice) and returns
+// the text. When Raw is false, the text is escaped for the operator of the
+// condition. When it is true, the text goes into the string as it is: the
+// modifier must do the escaping.
+type Modifier = params.Modifier
+
+// ModifierRegistry has the modifiers that a template can use. The zero value
+// is an empty registry that is ready to use.
+type ModifierRegistry = params.ModifierRegistry
+
+// DefaultModifierRegistry returns a new registry with the built-in modifier
+// raw, which writes a string with no escaping.
+func DefaultModifierRegistry() *ModifierRegistry {
+	return params.DefaultModifierRegistry()
+}
+
+// BindParamsWithOptions is BindParams with options.
+func BindParamsWithOptions(node *Node, values map[string]any, opts BindOptions) error {
+	state := &bindState{Binder: params.NewBinder(values, opts.Interpolate, opts.Modifiers)}
 	if err := state.walk(node); err != nil {
 		return err
 	}
-
-	// Any provided param not consumed is "unused".
-	for key := range params {
-		if state.consumed[key] {
-			continue
-		}
-		return fmt.Errorf("unused parameter: %s", key)
+	if err := state.Finish(opts.AllowUnused); err != nil {
+		return err
 	}
-
-	// Every positional index from 1 to max must be provided.
-	for i := 1; i <= state.maxPositional; i++ {
-		if _, ok := params[strconv.Itoa(i)]; !ok {
-			return fmt.Errorf("unbound parameter: $%d", i)
-		}
+	// Last, because an error must not leave a constant in the tree.
+	for _, expr := range state.unset {
+		bindUnset(expr)
 	}
-
+	if len(state.unset) > 0 {
+		removeUnset(node)
+	}
 	return nil
 }

@@ -18,8 +18,8 @@ import (
 	"fmt"
 	"strings"
 
-	flyql "github.com/iamtelescope/flyql/golang/v2"
-	"github.com/iamtelescope/flyql/golang/v2/generators/clickhouse"
+	flyql "github.com/iamtelescope/flyql/golang/v3"
+	"github.com/iamtelescope/flyql/golang/v3/generators/clickhouse"
 )
 
 func mustGenerate(query string, columns map[string]*clickhouse.Column) string {

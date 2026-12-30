@@ -34,6 +34,9 @@ const (
 	columnsErrTransformersNotEnabled            = 17
 	columnsErrRendererRequiresAlias             = 18
 	columnsErrInvalidColumnName                 = 19
+	columnsErrInvalidParameterName              = 20
+	columnsErrUnclosedParameterBrace            = 21
+	columnsErrMaxTransformersExceeded           = 22
 )
 
 // columnsParserMessages maps columns_parser errnos to canonical messages.
@@ -55,6 +58,9 @@ var columnsParserMessages = map[int]string{
 	columnsErrTransformersNotEnabled:            "transformers are not enabled",
 	columnsErrRendererRequiresAlias:             "renderers require an alias",
 	columnsErrInvalidColumnName:                 "invalid column name",
+	columnsErrInvalidParameterName:              "invalid parameter name",
+	columnsErrUnclosedParameterBrace:            "unclosed parameter brace",
+	columnsErrMaxTransformersExceeded:           "maximum number of transformers exceeded",
 }
 
 // columnsParserRegistry maps columns_parser errnos to ErrorEntry records.
@@ -76,6 +82,9 @@ var columnsParserRegistry = map[int]ErrorEntry{
 	columnsErrTransformersNotEnabled:            {Code: columnsErrTransformersNotEnabled, Name: "COLUMNS_ERR_TRANSFORMERS_NOT_ENABLED", Message: "transformers are not enabled", Description: "", DynamicMessage: false},
 	columnsErrRendererRequiresAlias:             {Code: columnsErrRendererRequiresAlias, Name: "COLUMNS_ERR_RENDERER_REQUIRES_ALIAS", Message: "renderers require an alias", Description: "A column used renderer syntax but no alias was declared. Split off from the former dual-purpose COLUMNS_ERR_RENDERERS_NOT_ENABLED_OR_NO_ALIAS (errno 11).", DynamicMessage: false},
 	columnsErrInvalidColumnName:                 {Code: columnsErrInvalidColumnName, Name: "COLUMNS_ERR_INVALID_COLUMN_NAME", Message: "invalid column name", Description: "The column name does not parse as a key. Emitted at multiple sites: 'unexpected end of quoted column name' (a quote that is not closed) and the key parser messages (for example an incomplete escape sequence at the end of the name).", DynamicMessage: true},
+	columnsErrInvalidParameterName:              {Code: columnsErrInvalidParameterName, Name: "COLUMNS_ERR_INVALID_PARAMETER_NAME", Message: "invalid parameter name", Description: "The name of a parameter in the argument of a transformer or a renderer is not correct. Emitted at multiple sites: 'empty parameter name', 'invalid parameter name' and 'positional parameters are 1-indexed'.", DynamicMessage: true},
+	columnsErrUnclosedParameterBrace:            {Code: columnsErrUnclosedParameterBrace, Name: "COLUMNS_ERR_UNCLOSED_PARAMETER_BRACE", Message: "unclosed parameter brace", Description: "A parameter `${name` in the argument of a transformer or a renderer has no closing brace.", DynamicMessage: false},
+	columnsErrMaxTransformersExceeded:           {Code: columnsErrMaxTransformersExceeded, Name: "COLUMNS_ERR_MAX_TRANSFORMERS_EXCEEDED", Message: "maximum number of transformers exceeded", Description: "", DynamicMessage: true},
 }
 
 // Renderer diagnostic codes (moved from package flyql; renderers are a columns feature).

@@ -1,0 +1,48 @@
+{
+  "version": "1.0",
+  "description": "Limit on the number of transformers of one key or column. The chain is 'a' and then '|f' repeated 'count' times. 'max_transformers' is the capability of the parser. The error covers the first transformer above the limit: in a filter up to the end of the key, in a column only its name.",
+  "test_suite": "max_transformers",
+  "tests": [
+    {
+      "name": "default_allows_100",
+      "count": 100
+    },
+    {
+      "name": "default_rejects_101",
+      "count": 101,
+      "exceeded": 100
+    },
+    {
+      "name": "default_rejects_a_long_chain",
+      "count": 5000,
+      "exceeded": 100
+    },
+    {
+      "name": "custom_limit_allows",
+      "count": 3,
+      "max_transformers": 3
+    },
+    {
+      "name": "custom_limit_rejects",
+      "count": 4,
+      "max_transformers": 3,
+      "exceeded": 3
+    },
+    {
+      "name": "higher_limit_allows",
+      "count": 150,
+      "max_transformers": 150
+    },
+    {
+      "name": "higher_limit_rejects",
+      "count": 151,
+      "max_transformers": 150,
+      "exceeded": 150
+    },
+    {
+      "name": "negative_disables_the_limit",
+      "count": 300,
+      "max_transformers": -1
+    }
+  ]
+}

@@ -138,6 +138,183 @@
       "query": "ts > '2020-01-01T00:00:00Z'",
       "data": {"ts": 1712434800},
       "expected": false
+    },
+    {
+      "name": "date_literal_gt",
+      "query": "day > 2026-01-31",
+      "data": {
+        "day": "2026-02-01"
+      },
+      "columns": {
+        "day": {
+          "type": "date"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "date_literal_gt_same_day",
+      "query": "day > 2026-01-31",
+      "data": {
+        "day": "2026-01-31"
+      },
+      "columns": {
+        "day": {
+          "type": "date"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "datetime_literal_offset",
+      "query": "ts = 2026-04-06T23:00:00+03:00",
+      "data": {
+        "ts": "2026-04-06T20:00:00Z"
+      },
+      "columns": {
+        "ts": {
+          "type": "datetime"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "date_literal_on_datetime_column",
+      "query": "ts >= 2026-04-06",
+      "data": {
+        "ts": "2026-04-06T00:00:00Z"
+      },
+      "columns": {
+        "ts": {
+          "type": "datetime"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "date_literal_in",
+      "query": "day in [2026-01-31, 2026-02-01]",
+      "data": {
+        "day": "2026-02-01"
+      },
+      "columns": {
+        "day": {
+          "type": "date"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "date_literal_not_in",
+      "query": "day not in [2026-01-31, 2026-02-01]",
+      "data": {
+        "day": "2026-02-01"
+      },
+      "columns": {
+        "day": {
+          "type": "date"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "date_literal_string_column",
+      "query": "s = 2026-01-31",
+      "data": {
+        "s": "2026-01-31"
+      },
+      "columns": {
+        "s": {
+          "type": "string"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "date_literal_no_schema",
+      "query": "s = 2026-01-31",
+      "data": {
+        "s": "2026-01-31"
+      },
+      "expected": true
+    },
+    {
+      "name": "date_literal_offset_without_colon",
+      "query": "ts > 2024-01-01T10:20:30+0300",
+      "data": {
+        "ts": "2024-01-01T10:20:30Z"
+      },
+      "columns": {
+        "ts": {
+          "type": "datetime"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "date_literal_fraction_and_offset_without_colon",
+      "query": "ts = 2024-01-01T10:20:30.5+0300",
+      "data": {
+        "ts": "2024-01-01T07:20:30.5Z"
+      },
+      "columns": {
+        "ts": {
+          "type": "datetime"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "date_literal_not_in_offset_without_colon",
+      "query": "ts not in [2024-01-01T10:20:30.5+0300]",
+      "data": {
+        "ts": "2024-01-01T07:20:30.5Z"
+      },
+      "columns": {
+        "ts": {
+          "type": "datetime"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "date_literal_one_fraction_digit",
+      "query": "ts > 2024-01-01T10:20:30.1Z",
+      "data": {
+        "ts": "2025-01-01T00:00:00Z"
+      },
+      "columns": {
+        "ts": {
+          "type": "datetime"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "date_literal_nine_fraction_digits",
+      "query": "ts = 2024-01-01T10:20:30.123456789Z",
+      "data": {
+        "ts": "2024-01-01T10:20:30.123Z"
+      },
+      "columns": {
+        "ts": {
+          "type": "datetime"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "date_string_offset_without_colon",
+      "query": "ts = '2024-01-01 10:20:30+0300'",
+      "data": {
+        "ts": "2024-01-01T07:20:30Z"
+      },
+      "columns": {
+        "ts": {
+          "type": "datetime"
+        }
+      },
+      "expected": true
     }
   ]
 }

@@ -324,22 +324,20 @@ describe('suggest: false on intermediate node (P5)', () => {
     })
 })
 
-describe('case normalization in suggestions (P3)', () => {
-    it('uses schema casing in labels regardless of user input casing', () => {
-        const result = getNestedColumnSuggestions(NESTED_COLUMNS, 'Metadata.')
-        const labels = result.map((s) => s.label)
-        // Should use schema casing 'metadata', not user-typed 'Metadata'
-        expect(labels).toContain('metadata.labels')
-        expect(labels).toContain('metadata.version')
-        expect(labels).not.toContain('Metadata.labels')
+describe('letter case in suggestions (P3)', () => {
+    it('a prefix in another letter case finds the name of the schema', () => {
+        const labels = getNestedColumnSuggestions(NESTED_COLUMNS, 'metadata.LAB').map((s) => s.label)
+        expect(labels).toEqual(['metadata.labels'])
+    })
+
+    it('a parent in another letter case is not a column of the schema', () => {
+        expect(getNestedColumnSuggestions(NESTED_COLUMNS, 'Metadata.')).toEqual([])
     })
 })
 
-describe('resolveColumnDef — case-insensitive top-level (P1r2)', () => {
-    it('resolves top-level column with wrong casing', () => {
-        const col = resolveColumnDef(NESTED_COLUMNS, 'Level')
-        expect(col).toBeDefined()
-        expect(col.type).toBe('enum')
+describe('resolveColumnDef — case-sensitive top-level (P1r2)', () => {
+    it('does not resolve a top-level column with wrong casing', () => {
+        expect(resolveColumnDef(NESTED_COLUMNS, 'Level')).toBeNull()
     })
 
     it('resolves top-level column with exact casing', () => {

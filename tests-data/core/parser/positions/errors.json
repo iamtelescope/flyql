@@ -20,6 +20,42 @@
         "errno": 10,
         "range": [5, 6]
       }
+    },
+    {
+      "name": "argument_name",
+      "input": "a|split($a-b) = 1",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 5,
+        "range": [
+          10,
+          11
+        ]
+      }
+    },
+    {
+      "name": "argument_name_in_a_group",
+      "input": "(a|split($a-b) = 1)",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 5,
+        "range": [
+          11,
+          12
+        ]
+      }
+    },
+    {
+      "name": "argument_name_without_a_value",
+      "input": "a|split($a-b) and b = 1",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 5,
+        "range": [
+          10,
+          11
+        ]
+      }
     }
   ]
 }

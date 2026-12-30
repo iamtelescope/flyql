@@ -125,7 +125,7 @@ for (const d of diagnose(parse("foo='X'").root, schema)) {
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang/v2"
+    flyql "github.com/iamtelescope/flyql/golang/v3"
 )
 
 result, err := flyql.Parse("a=")
@@ -157,12 +157,14 @@ for _, d := range flyql.Diagnose(ast.Root, schema, nil) {
 
 ## diagnose के विकल्प
 
-`diagnose` में मान की दो जाँचों के लिए विकल्प हैं।
+`diagnose` में मान की दो जाँचों के लिए और पैरामीटर नामों की जाँच के लिए विकल्प हैं।
 
 | विकल्प | Go (`DiagnoseOptions`) | Python (कीवर्ड) | JavaScript (चौथा आर्गुमेंट) | डिफ़ॉल्ट |
 |---|---|---|---|---|
 | डेटटाइम लिटरल को त्रुटि मानना | `StrictDatetimeLiterals: true` | `strict_datetime_literals=True` | `{ strictDatetimeLiterals: true }` | बंद |
 | रेगेक्स जाँच | चालू; `SkipRegexCheck: true` इसे रोकता है | `[re2]` extra के साथ चालू; `check_regex=False` इसे रोकता है | बंद; `{ regexEngine }` इसे शुरू करता है | नीचे देखें |
+| ज्ञात पैरामीटर | `Parameters: names` | `parameters=names` | `{ parameters: names }` | कोई जाँच नहीं |
+| स्ट्रिंग में टेम्पलेट पढ़ना | `Interpolate: true` | `interpolate=True` | `{ interpolate: true }` | बंद |
 
 ```go
 diags := flyql.Diagnose(ast.Root, schema, nil, flyql.DiagnoseOptions{StrictDatetimeLiterals: true})
@@ -188,6 +190,8 @@ const diags = diagnose(ast.root, schema, null, { strictDatetimeLiterals: true, r
 
 PostgreSQL ऐसा सिंटैक्स स्वीकार करता है जो RE2 में नहीं है, जैसे बैकरेफ़रेंस या लुकअहेड। यदि होस्ट केवल PostgreSQL SQL बनाता है और ऐसे पैटर्न की अनुमति देता है, तो जाँच को रोक दें (Go, Python) या इंजन पास न करें (JavaScript)।
 
+**ज्ञात पैरामीटर।** उन पैरामीटर के नाम दें जिन्हें होस्ट परिभाषित करता है। जो पैरामीटर सूची में नहीं है, वह `warning` गंभीरता और संदेश `unknown parameter: $name` के साथ `unknown_parameter` देता है। सूची के बिना कोई जाँच नहीं होती। खाली सूची का अर्थ है कि कोई नाम ज्ञात नहीं है। `interpolate` के साथ, यह जाँच उद्धृत स्ट्रिंग में `${name}` भी पढ़ती है; इसे तब सेट करें जब होस्ट [`interpolate`](/hi/syntax/parameters/#स्ट्रिंग-टेम्पलेट) के साथ बाइंड करता है। कॉलम सूची के `diagnose` में भी यही दो विकल्प हैं।
+
 ## map कॉलम का मान प्रकार
 
 map कॉलम का प्रकार `map` होता है, इसलिए वैलिडेटर उसके मानों का प्रकार नहीं जानता। होस्ट यह प्रकार दे सकता है: Go में `Column` पर `ValueType`, Python में `value_type`, JavaScript में `valueType`, और सादे ऑब्जेक्ट रूप में कुंजी `value_type`। जब यह सेट नहीं होता, तो कुछ नहीं बदलता।
@@ -212,14 +216,17 @@ map कॉलम का प्रकार `map` होता है, इसल�
 
 ## पार्सर सीमाएँ
 
-क्वेरी पार्सर की दो सीमाएँ हैं। वे ट्री को इतना छोटा रखती हैं कि उसे पढ़ने वाले रिकर्सिव फ़ंक्शन काम कर सकें: SQL जनरेशन, `diagnose`, पैरामीटर बाइंडिंग, और मैचिंग।
+क्वेरी पार्सर की तीन सीमाएँ हैं। वे ट्री को इतना छोटा रखती हैं कि उसे पढ़ने वाले रिकर्सिव फ़ंक्शन काम कर सकें: SQL जनरेशन, `diagnose`, पैरामीटर बाइंडिंग, और मैचिंग।
 
 | सीमा | डिफ़ॉल्ट | Go | Python | JavaScript | त्रुटि |
 |---|---|---|---|---|---|
 | कोष्ठकों के स्तर | 128 | `MaxDepth` | `max_depth` | `maxDepth` | errno 78, `ERR_MAX_DEPTH_EXCEEDED` |
 | एक क्वेरी में शर्तें | 512 | `MaxConditions` | `max_conditions` | `maxConditions` | errno 79, `ERR_MAX_CONDITIONS_EXCEEDED` |
+| एक कुंजी के ट्रांसफ़ॉर्मर | 100 | `MaxTransformers` | `max_transformers` | `maxTransformers` | errno 81, `ERR_MAX_TRANSFORMERS_EXCEEDED` |
 
 एक शर्त एक तुलना, एक truthy कुंजी, या एक सूची अभिव्यक्ति है: `a=1 or b in [1, 2, 3] or not c` में तीन शर्तें हैं। `parse` को कॉल करने से पहले `Parser` इंस्टेंस पर सीमा सेट करें। शून्य या उससे कम मान सीमा को हटा देता है; अविश्वसनीय उपयोगकर्ताओं से आने वाले इनपुट के लिए इसे न हटाएँ। एक कुंजी के कई मानों के लिए सूची का उपयोग करें (`id in [1, 2, 3]`), जो एक ही शर्त है।
+
+ट्रांसफ़ॉर्मर की सीमा पार्सर बनाते समय सेट करें: Python में `Parser({"max_transformers": 20})`, JavaScript में `new Parser({ maxTransformers: 20 })`, Go में `NewParser(flyql.Capabilities{MaxTransformers: 20})`। फ़ंक्शन `parse` और कॉलम सूची का पार्सर भी यही विकल्प स्वीकार करते हैं; कॉलम सूची में त्रुटि errno 22 है। Go में `Capabilities` में शून्य का अर्थ डिफ़ॉल्ट है, और ऋणात्मक मान सीमा को हटा देता है। `SELECT` जनरेटर हमेशा डिफ़ॉल्ट का उपयोग करते हैं।
 
 ## वैकल्पिक `error` फ़ील्ड
 
@@ -271,7 +278,7 @@ if d.Entry.Name != "" {
 |---|---|---|---|
 | `core_parser` | `int` | `ParserError` / `*ParseError` द्वारा दिखाए जाने वाले पार्सर errno | हाँ |
 | `columns_parser` | `int` | कॉलम पार्सर errno | हाँ |
-| `validator` | `string` | वैलिडेटर डायग्नोस्टिक कोड (17 प्रविष्टियाँ) | हाँ |
+| `validator` | `string` | वैलिडेटर डायग्नोस्टिक कोड (18 प्रविष्टियाँ) | हाँ |
 | `matcher` | `string` | मैचर रनटाइम त्रुटियाँ (Python `re2_missing`, JavaScript `regex_engine_missing` और `like_work_limit_exceeded`) | नहीं — मैचर `FlyqlError` फेंकता है |
 
 ## पूर्ण कोड सूची

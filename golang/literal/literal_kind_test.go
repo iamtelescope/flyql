@@ -15,6 +15,9 @@ func TestLiteralKindConstants(t *testing.T) {
 		{Null, "null"},
 		{Array, "array"},
 		{Column, "column"},
+		{Function, "function"},
+		{Parameter, "parameter"},
+		{Constant, "constant"},
 	}
 
 	for _, tt := range tests {
@@ -28,14 +31,14 @@ func TestLiteralKindConstants(t *testing.T) {
 
 func TestLiteralKindCount(t *testing.T) {
 	seen := make(map[LiteralKind]bool)
-	constants := []LiteralKind{Integer, BigInt, Float, String, Boolean, Null, Array, Column}
+	constants := []LiteralKind{Integer, BigInt, Float, String, Boolean, Null, Array, Column, Function, Parameter, Constant}
 	for _, c := range constants {
 		if seen[c] {
 			t.Errorf("duplicate LiteralKind constant value: %s", c)
 		}
 		seen[c] = true
 	}
-	if len(seen) != 8 {
-		t.Errorf("expected 8 unique LiteralKind constants, got %d", len(seen))
+	if len(seen) != 11 {
+		t.Errorf("expected 11 unique LiteralKind constants, got %d", len(seen))
 	}
 }

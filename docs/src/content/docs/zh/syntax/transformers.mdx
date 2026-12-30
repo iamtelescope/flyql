@@ -24,6 +24,15 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
 转换器从左到右应用：先执行 <FlyqlToken type="transformer">lower</FlyqlToken>（string 到 string），再执行 <FlyqlToken type="transformer">len</FlyqlToken>（string 到 int）。结果再与 `> 100` 比较。
 
+## 参数
+
+转换器的参数可以是带引号的字符串、数字或[参数占位符](/zh/syntax/parameters/)：
+
+<FlyqlCode code={`tags|split(",") has "urgent"`} />
+<FlyqlCode code={`tags|split($sep) has "urgent"`} />
+
+`bindParams()` 会把参数占位符替换为它的值。值必须是字符串或数字。包含 `$` 的文本请放在引号中：`split('$')`。
+
 ## 类型系统
 
 每个转换器都声明输入类型和输出类型。链式转换器必须类型兼容——前一个的输出类型必须与后一个的输入类型匹配。
@@ -92,6 +101,7 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 - 缺失的键给出 null。
 - 比较不会找到 null。对 <FlyqlToken type="operator">!=</FlyqlToken> 和 <FlyqlToken type="operator">not in</FlyqlToken> 也是如此：<FlyqlCode code={`status|int != 500`} inline /> 不会返回值不是数字的记录。
 - <FlyqlCode code={`status|int = null`} inline /> 会找到值缺失或值不是数字的记录。
+- 类型转换会把输入多次写入 SQL，因此转换链会生成很长的 SQL。如果链的 SQL 中该列出现超过 `100` 次，即为错误。一条语句的所有转换器最多生成 `1000000` 个字符的 SQL。只有一个键的条件（`a|float`）和 `not has` 会把链写入两次。一个键最多可以有 `100` 个转换器，参见[解析器限制](/zh/advanced/errors/#解析器限制)。
 
 | 值 | `int` | `float` |
 |-------|-------|---------|

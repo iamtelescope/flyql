@@ -6,7 +6,7 @@ description: Tipos de valores, literais tipados e expressões no FlyQL
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
 import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
-O FlyQL suporta 10 tipos de valores: **Integer**, **BigInt**, **Float**, **String**, **Boolean**, **Null**, **Array**, **Column**, **Function** e **Parameter**. Cada valor na AST possui um campo `value_type` explícito.
+O FlyQL suporta 11 tipos de valores: **Integer**, **BigInt**, **Float**, **String**, **Boolean**, **Null**, **Array**, **Column**, **Date**, **Function** e **Parameter**. Cada valor na AST possui um campo `value_type` explícito. Após `bindParams()`, uma condição também pode ter o tipo `constant`, consulte [Unset](/pt/syntax/parameters/#unset).
 
 ## Tipos de Valores
 
@@ -39,7 +39,7 @@ Números com ponto decimal:
 AST: `value_type: "float"`
 
 :::caution[As strings devem estar entre aspas]
-Um erro frequente: <FlyqlCode code={`level = 'error'`} inline /> corresponde à **string** `error`, mas <FlyqlCode code={`level = error`} inline /> corresponde à **referência de coluna** `error` (isto é, «a coluna chamada `error`»). O FlyQL nunca converte silenciosamente um identificador sem aspas numa string.
+Um erro frequente: <FlyqlCode code={`level = 'error'`} inline /> corresponde à **string** `error`, mas <FlyqlCode code={`level = error`} inline /> corresponde à **referência de coluna** `error` (isto é, «a coluna chamada `error`»). O FlyQL nunca converte silenciosamente um identificador sem aspas numa string. Quando o esquema não tem uma coluna `error`, os geradores SQL e o matcher com um esquema dão o erro `unknown column: error`.
 
 | FlyQL | Significado |
 |-------|-------------|
@@ -47,7 +47,7 @@ Um erro frequente: <FlyqlCode code={`level = 'error'`} inline /> corresponde à 
 | <FlyqlCode code={`level = "error"`} inline /> | `level` é igual à string `error` (as aspas simples e duplas são equivalentes) |
 | <FlyqlCode code={`level = error`} inline /> | `level` é igual ao valor da coluna chamada `error` (comparação entre colunas) |
 
-Se uma consulta devolver silenciosamente zero resultados ou produzir SQL inesperado como `level = error_column_name`, esta é a primeira coisa a verificar. Consulte [Referência de Coluna](#referência-de-coluna) para a forma de comparação entre colunas.
+Se uma consulta der o erro `unknown column`, ou SQL que compara duas colunas, esta é a primeira coisa a verificar. Consulte [Referência de Coluna](#referência-de-coluna) para a forma de comparação entre colunas.
 :::
 
 ### String
@@ -118,9 +118,25 @@ As variantes com maiúsculas (`Null`, `NULL`) são tratadas como referências de
 
 **Valores aninhados:** para uma chave aninhada (um caminho JSON, uma chave de map, um índice de array, um campo de struct), <FlyqlCode code={`data.x = null`} inline /> é verdadeiro quando o valor é null e quando está em falta. <FlyqlCode code={`data.x != null`} inline /> é verdadeiro apenas quando o valor está presente e não é null. Os geradores emitem um teste de null adequado ao dialeto e ao tipo da coluna, por exemplo `"data"->>'x' IS NULL` em PostgreSQL, e o matcher em memória dá o mesmo resultado.
 
+### Data
+
+Uma data ou data e hora ISO-8601, com ou sem aspas:
+
+<FlyqlCode code={`day > 2026-01-31`} />
+<FlyqlCode code={`created_at >= 2026-01-31T10:20:30`} />
+<FlyqlCode code={`day in [2026-01-31, 2026-02-01]`} />
+
+AST: `value_type: "date"`
+
+Sem aspas, as formas são `YYYY-MM-DD` e `YYYY-MM-DDTHH:MM:SS`. A segunda forma pode ter uma fração de 1 a 9 dígitos, e `Z` ou um desvio (`+03:00`, `+0300`).
+
+O valor é o texto da data, e o resultado é o mesmo que com o texto entre aspas. A forma com um espaço, `'2026-01-31 10:20:30'`, precisa de aspas. Uma data que não existe, por exemplo `2026-13-31`, é uma referência de coluna. Consulte [Datas](/pt/syntax/dates/).
+
+Em SQL, é a base de dados que lê o texto. O ClickHouse não lê `Z` nem um desvio para uma coluna `DateTime` ou `DateTime64`, por isso o gerador escreve `parseDateTime64BestEffort(...)` para esse valor. O ClickHouse não aceita uma fração sem `Z` nem desvio para uma coluna `DateTime`.
+
 ### Referência de Coluna
 
-Qualquer valor sem aspas que não seja um número, um booleano, null ou uma função temporal é tratado como uma **referência de coluna** — um apontador para outra coluna, para comparações entre colunas:
+Qualquer valor sem aspas que não seja um número, um booleano, null, uma data ou uma função temporal é tratado como uma **referência de coluna** — um apontador para outra coluna, para comparações entre colunas:
 
 <FlyqlCode code={`price > min_price`} />
 <FlyqlCode code={`updated_at > created_at`} />
@@ -133,6 +149,10 @@ Se pretender corresponder a um valor de string, **tem de** usar aspas:
 <FlyqlCode code={`level = 'error'`} />
 
 Sem aspas, <FlyqlCode code={`level = error`} inline /> trata `error` como uma referência a uma coluna chamada `error`.
+
+O esquema tem de ter a coluna. Se não a tiver, os geradores SQL e o matcher com um esquema dão o erro `unknown column: error`. O mesmo se aplica a um padrão sem aspas: <FlyqlCode code={`host like web%`} inline /> dá `unknown column: web%`. Um matcher sem esquema lê o campo do registo. Num matcher com um esquema, uma coluna do lado direito que o registo não tem é comparada como null: `=`, `!=`, `in`, `not in` e os operadores de padrões não encontram nada, e um `not` antes da comparação torna-a verdadeira, como para qualquer outro null no matcher.
+
+Quando o valor de um [parâmetro](/pt/syntax/parameters/#referências-de-colunas) tem de ser uma coluna, ligue um `ColumnRef`. Um valor do tipo string é sempre uma string.
 
 ### Array
 
@@ -211,21 +231,24 @@ Os valores das expressões analisadas transportam uma etiqueta `LiteralKind`. As
 ```python
 from flyql import LiteralKind
 # LiteralKind.INTEGER, LiteralKind.BIGINT, LiteralKind.FLOAT,
-# LiteralKind.STRING, LiteralKind.BOOLEAN, LiteralKind.NULL, LiteralKind.ARRAY
+# LiteralKind.STRING, LiteralKind.BOOLEAN, LiteralKind.NULL, LiteralKind.ARRAY,
+# LiteralKind.DATE
 ```
 
 **Go:**
 ```go
-import "github.com/iamtelescope/flyql/golang/v2/literal"
+import "github.com/iamtelescope/flyql/golang/v3/literal"
 // literal.Integer, literal.BigInt, literal.Float,
-// literal.String, literal.Boolean, literal.Null, literal.Array
+// literal.String, literal.Boolean, literal.Null, literal.Array,
+// literal.Date
 ```
 
 **JavaScript:**
 ```javascript
 import { LiteralKind } from 'flyql'
 // LiteralKind.INTEGER, LiteralKind.BIGINT, LiteralKind.FLOAT,
-// LiteralKind.STRING, LiteralKind.BOOLEAN, LiteralKind.NULL, LiteralKind.ARRAY
+// LiteralKind.STRING, LiteralKind.BOOLEAN, LiteralKind.NULL, LiteralKind.ARRAY,
+// LiteralKind.DATE
 ```
 
 ## Funções Temporais
@@ -307,10 +330,11 @@ Isto produz `value_type: "column"`, não uma chamada de função.
 
 ## Parameter
 
-Os marcadores de parâmetros (`$name` para nomeados, `$1` para posicionais) ocupam o lugar de valores que serão resolvidos em tempo de execução por `bindParams()`. Podem aparecer em qualquer posição onde um valor literal seja válido — incluindo listas IN, argumentos de funções temporais e argumentos de transformadores.
+Os marcadores de parâmetros (`$name` ou `${name}` para nomeados, `$1` para posicionais) ocupam o lugar de valores que serão resolvidos em tempo de execução por `bindParams()`. Podem aparecer em qualquer posição onde um valor literal seja válido — incluindo listas completas, elementos de listas, argumentos de funções temporais e argumentos de transformadores.
 
 <FlyqlCode code={`status = $code`} />
 <FlyqlCode code={`level in [$primary, 'warn']`} />
+<FlyqlCode code={`level in $levels`} />
 <FlyqlCode code={`created > ago($duration)`} />
 
 AST: `value_type: "parameter"`, o valor é um objeto `Parameter` com os campos `name` e `positional`.

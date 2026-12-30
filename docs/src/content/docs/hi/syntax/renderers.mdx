@@ -50,6 +50,22 @@ url|upper as u|href("https://{{value}}")
 url as link|plain
 ```
 
+## आर्गुमेंट में पैरामीटर
+
+आर्गुमेंट एक [पैरामीटर](/hi/syntax/parameters/#कॉलम-सूचियों-में-पैरामीटर) हो सकता है। कॉलम पैकेज का `bindParams()` फ़ंक्शन उसकी जगह मान रखता है:
+
+```
+url as link|href($base)
+```
+
+`interpolate` विकल्प के साथ, उद्धृत आर्गुमेंट में भी पैरामीटर का संदर्भ हो सकता है:
+
+```
+url as link|href("https://${host}/{{value}}")
+```
+
+`$` से शुरू होने वाले टेक्स्ट को उद्धरण चिह्नों में रखें: उद्धरण चिह्नों के बिना, `$base` एक पैरामीटर है।
+
 ## रेंडरर सक्षम करना
 
 रेंडरर पार्सिंग एक पार्सर क्षमता फ़्लैग के माध्यम से ऑप्ट-इन है:
@@ -63,7 +79,7 @@ cols = parse('url as link|href("/{{value}}")',
 
 **Go**
 ```go
-import "github.com/iamtelescope/flyql/golang/v2/columns"
+import "github.com/iamtelescope/flyql/golang/v3/columns"
 caps := columns.Capabilities{Transformers: true, Renderers: true}
 cols, _ := columns.Parse(`url as link|href("/{{value}}")`, caps)
 ```

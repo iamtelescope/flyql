@@ -6,7 +6,7 @@ description: FlyQL 中的值类型、类型字面量与表达式
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
 import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
-FlyQL 支持 10 种值类型：**Integer**、**BigInt**、**Float**、**String**、**Boolean**、**Null**、**Array**、**Column**、**Function** 和 **Parameter**。AST 中的每个值都携带一个明确的 `value_type` 字段。
+FlyQL 支持 11 种值类型：**Integer**、**BigInt**、**Float**、**String**、**Boolean**、**Null**、**Array**、**Column**、**Date**、**Function** 和 **Parameter**。AST 中的每个值都携带一个明确的 `value_type` 字段。在 `bindParams()` 之后，条件还可以具有类型 `constant`，参见 [Unset](/zh/syntax/parameters/#unset)。
 
 ## 值类型
 
@@ -39,7 +39,7 @@ AST：`value_type: "bigint"`
 AST：`value_type: "float"`
 
 :::caution[字符串必须加引号]
-一个常见错误：<FlyqlCode code={`level = 'error'`} inline /> 匹配**字符串** `error`，而 <FlyqlCode code={`level = error`} inline /> 匹配**列引用** `error`（即“名为 `error` 的列”）。FlyQL 绝不会悄悄把不带引号的标识符转成字符串。
+一个常见错误：<FlyqlCode code={`level = 'error'`} inline /> 匹配**字符串** `error`，而 <FlyqlCode code={`level = error`} inline /> 匹配**列引用** `error`（即“名为 `error` 的列”）。FlyQL 绝不会悄悄把不带引号的标识符转成字符串。当 schema 中没有列 `error` 时，SQL 生成器和带 schema 的匹配器会给出错误 `unknown column: error`。
 
 | FlyQL | 含义 |
 |-------|------|
@@ -47,7 +47,7 @@ AST：`value_type: "float"`
 | <FlyqlCode code={`level = "error"`} inline /> | `level` 等于字符串 `error`（单引号与双引号等价） |
 | <FlyqlCode code={`level = error`} inline /> | `level` 等于名为 `error` 的列的值（列与列的比较） |
 
-如果一条查询悄悄返回零结果，或者生成了形如 `level = error_column_name` 的意外 SQL，这是首先应当检查的地方。列与列的比较形式见[列引用](#列引用)。
+如果一条查询给出错误 `unknown column`，或者生成了比较两个列的 SQL，这是首先应当检查的地方。列与列的比较形式见[列引用](#列引用)。
 :::
 
 ### String
@@ -118,9 +118,25 @@ AST：`value_type: "null"`，值为原生空值。
 
 **嵌套值：** 对于嵌套键（JSON 路径、map 键、数组索引、struct 字段），<FlyqlCode code={`data.x = null`} inline /> 在值为 null 以及值缺失时为 true。<FlyqlCode code={`data.x != null`} inline /> 仅在值存在且不为 null 时为 true。生成器会针对方言和列类型生成相应的 null 检查，例如 PostgreSQL 中的 `"data"->>'x' IS NULL`，内存匹配器给出相同的结果。
 
+### 日期
+
+ISO-8601 日期或日期时间，可以带引号，也可以不带引号：
+
+<FlyqlCode code={`day > 2026-01-31`} />
+<FlyqlCode code={`created_at >= 2026-01-31T10:20:30`} />
+<FlyqlCode code={`day in [2026-01-31, 2026-02-01]`} />
+
+AST：`value_type: "date"`
+
+不带引号时，可用的形式是 `YYYY-MM-DD` 和 `YYYY-MM-DDTHH:MM:SS`。第二种形式可以带 1 到 9 位小数，以及 `Z` 或偏移量（`+03:00`、`+0300`）。
+
+该值是日期的文本，结果与带引号的文本相同。带空格的形式 `'2026-01-31 10:20:30'` 需要引号。不存在的日期（例如 `2026-13-31`）是列引用。参见[日期](/zh/syntax/dates/)。
+
+在 SQL 中，由数据库读取该文本。对于 `DateTime` 或 `DateTime64` 列，ClickHouse 无法读取 `Z` 或偏移量，因此生成器会为这样的值写入 `parseDateTime64BestEffort(...)`。对于 `DateTime` 列，ClickHouse 不接受不带 `Z` 或偏移量的小数。
+
 ### 列引用
 
-任何不带引号、且不是数字、布尔值、null 或时间函数的值，都会被视为**列引用**——指向另一列，用于列与列的比较：
+任何不带引号、且不是数字、布尔值、null、日期或时间函数的值，都会被视为**列引用**——指向另一列，用于列与列的比较：
 
 <FlyqlCode code={`price > min_price`} />
 <FlyqlCode code={`updated_at > created_at`} />
@@ -133,6 +149,10 @@ AST：`value_type: "column"`
 <FlyqlCode code={`level = 'error'`} />
 
 不加引号时，<FlyqlCode code={`level = error`} inline /> 会把 `error` 当作对名为 `error` 的列的引用。
+
+schema 中必须有该列。如果没有，SQL 生成器和带 schema 的匹配器会给出错误 `unknown column: error`。不带引号的模式也是如此：<FlyqlCode code={`host like web%`} inline /> 会给出 `unknown column: web%`。不带 schema 的匹配器会读取记录的字段。在带 schema 的匹配器中，记录中不存在的右侧列按 null 比较：`=`、`!=`、`in`、`not in` 和模式操作符都不匹配，而比较前面的 `not` 会使其为真，与匹配器中其他所有 null 相同。
+
+当[参数](/zh/syntax/parameters/#列引用)的值必须是列时，请绑定 `ColumnRef`。字符串值始终是字符串。
 
 ### Array
 
@@ -211,21 +231,24 @@ FlyQL 对空白字符具有容错性。操作符周围的空格是可选的：
 ```python
 from flyql import LiteralKind
 # LiteralKind.INTEGER, LiteralKind.BIGINT, LiteralKind.FLOAT,
-# LiteralKind.STRING, LiteralKind.BOOLEAN, LiteralKind.NULL, LiteralKind.ARRAY
+# LiteralKind.STRING, LiteralKind.BOOLEAN, LiteralKind.NULL, LiteralKind.ARRAY,
+# LiteralKind.DATE
 ```
 
 **Go：**
 ```go
-import "github.com/iamtelescope/flyql/golang/v2/literal"
+import "github.com/iamtelescope/flyql/golang/v3/literal"
 // literal.Integer, literal.BigInt, literal.Float,
-// literal.String, literal.Boolean, literal.Null, literal.Array
+// literal.String, literal.Boolean, literal.Null, literal.Array,
+// literal.Date
 ```
 
 **JavaScript：**
 ```javascript
 import { LiteralKind } from 'flyql'
 // LiteralKind.INTEGER, LiteralKind.BIGINT, LiteralKind.FLOAT,
-// LiteralKind.STRING, LiteralKind.BOOLEAN, LiteralKind.NULL, LiteralKind.ARRAY
+// LiteralKind.STRING, LiteralKind.BOOLEAN, LiteralKind.NULL, LiteralKind.ARRAY,
+// LiteralKind.DATE
 ```
 
 ## 时间函数
@@ -307,10 +330,11 @@ AST：`value_type: "function"`，`value` 是 `FunctionCall` 对象。
 
 ## Parameter
 
-参数占位符（命名参数 `$name`、位置参数 `$1`）代表将在运行时由 `bindParams()` 解析的值。它们可以出现在任何字面量值有效的位置——包括 IN 列表、时间函数参数和转换器参数。
+参数占位符（命名参数 `$name` 或 `${name}`、位置参数 `$1`）代表将在运行时由 `bindParams()` 解析的值。它们可以出现在任何字面量值有效的位置——包括整个列表、列表的元素、时间函数参数和转换器参数。
 
 <FlyqlCode code={`status = $code`} />
 <FlyqlCode code={`level in [$primary, 'warn']`} />
+<FlyqlCode code={`level in $levels`} />
 <FlyqlCode code={`created > ago($duration)`} />
 
 AST：`value_type: "parameter"`，值是带有 `name` 和 `positional` 字段的 `Parameter` 对象。

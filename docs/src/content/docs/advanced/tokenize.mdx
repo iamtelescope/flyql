@@ -13,7 +13,8 @@ Every token is a plain record with four fields:
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `text` | `string` | The slice of the original input this token covers. |
+| `text` | `flyqlDate` | `2026-01-31`, `2026-01-31T10:20:30Z` | ISO-8601 date or datetime without quotes |
+| `string` | The slice of the original input this token covers. |
 | `type` | `string` | One of the `CharType` values (see [below](#token-types)). |
 | `start` | `int` | Zero-based character offset of the first character in `text`. |
 | `end` | `int` | Zero-based character offset one past the last character — `end == start + len(text)`. |
@@ -73,7 +74,7 @@ tokenize("id", mode="columns")
 ### Go
 
 ```go
-import "github.com/iamtelescope/flyql/golang/v2"
+import "github.com/iamtelescope/flyql/golang/v3"
 
 tokens, err := flyql.Tokenize("status=200 and region='us-east'", "query")
 if err != nil {
@@ -98,6 +99,7 @@ The tokenizer emits `CharType` constants from the core parser. In query mode, th
 | `string` | `'ok'`, `"hello"` | Quoted string literals |
 | `flyqlBoolean` | `true`, `false` | Boolean literals |
 | `flyqlNull` | `null` | Null literal |
+| `flyqlDate` | `2026-01-31` | ISO-8601 date or datetime without quotes |
 | `flyqlColumn` | `alice`, `Infinity` | Unquoted value that is not a literal — treated as a column reference |
 | `flyqlPipe` | `\|` | The transformer-separator pipe |
 | `flyqlTransformer` | `upper`, `chars` | Transformer names |
@@ -118,8 +120,9 @@ The parser initially tags every value character with `flyqlValue`. Before return
 1. `"true"` or `"false"` → `flyqlBoolean`
 2. `"null"` → `flyqlNull`
 3. matches the [canonical numeric rule](#canonical-numeric-rule) → `number`
-4. starts with `'` or `"` → `string`
-5. otherwise → `flyqlColumn`
+4. is an ISO-8601 date or datetime → `flyqlDate`
+5. starts with `'` or `"` → `string`
+6. otherwise → `flyqlColumn`
 
 This logic runs in query mode only. Columns mode has no value concept.
 

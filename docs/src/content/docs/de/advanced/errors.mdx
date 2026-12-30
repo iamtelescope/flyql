@@ -125,7 +125,7 @@ for (const d of diagnose(parse("foo='X'").root, schema)) {
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang/v2"
+    flyql "github.com/iamtelescope/flyql/golang/v3"
 )
 
 result, err := flyql.Parse("a=")
@@ -157,12 +157,14 @@ Beachte die Asymmetrie der Feldnamen: Go verwendet `Entry`; Python und JavaScrip
 
 ## Optionen von diagnose
 
-`diagnose` hat Optionen für zwei Prüfungen eines Werts.
+`diagnose` hat Optionen für zwei Prüfungen eines Werts und für die Prüfung der Parameternamen.
 
 | Option | Go (`DiagnoseOptions`) | Python (Keyword) | JavaScript (4. Argument) | Standard |
 |---|---|---|---|---|
 | Datetime-Literal als Fehler | `StrictDatetimeLiterals: true` | `strict_datetime_literals=True` | `{ strictDatetimeLiterals: true }` | aus |
 | Regex-Prüfung | an; `SkipRegexCheck: true` schaltet sie ab | an mit dem Extra `[re2]`; `check_regex=False` schaltet sie ab | aus; `{ regexEngine }` schaltet sie ein | siehe unten |
+| Bekannte Parameter | `Parameters: names` | `parameters=names` | `{ parameters: names }` | keine Prüfung |
+| Vorlagen in Strings lesen | `Interpolate: true` | `interpolate=True` | `{ interpolate: true }` | aus |
 
 ```go
 diags := flyql.Diagnose(ast.Root, schema, nil, flyql.DiagnoseOptions{StrictDatetimeLiterals: true})
@@ -188,6 +190,8 @@ const diags = diagnose(ast.root, schema, null, { strictDatetimeLiterals: true, r
 
 PostgreSQL akzeptiert Syntax, die RE2 nicht hat, etwa eine Rückwärtsreferenz oder einen Lookahead. Wenn der Host nur PostgreSQL-SQL erzeugt und solche Muster zulässt, schalte die Prüfung ab (Go, Python) oder übergib keine Engine (JavaScript).
 
+**Bekannte Parameter.** Gib die Namen der Parameter an, die der Host definiert. Ein Parameter, der nicht in der Liste steht, ergibt `unknown_parameter` mit dem Schweregrad `warning` und der Meldung `unknown parameter: $name`. Ohne Liste gibt es keine Prüfung. Eine leere Liste bedeutet, dass kein Name bekannt ist. Mit `interpolate` liest die Prüfung auch `${name}` in Strings in Anführungszeichen; setze die Option, wenn der Host mit [`interpolate`](/de/syntax/parameters/#string-vorlagen) bindet. Das `diagnose` einer Spaltenliste hat dieselben zwei Optionen.
+
 ## Werttyp einer Map-Spalte
 
 Eine Map-Spalte hat den Typ `map`, daher kennt der Validator den Typ ihrer Werte nicht. Der Host kann ihn angeben: `ValueType` an `Column` in Go, `value_type` in Python, `valueType` in JavaScript und der Schlüssel `value_type` in der Plain-Object-Form. Wenn er nicht gesetzt ist, ändert sich nichts.
@@ -212,14 +216,17 @@ Vertrag für Consumer:
 
 ## Parser-Limits
 
-Der Abfrage-Parser hat zwei Limits. Sie halten den Baum klein genug für die rekursiven Funktionen, die ihn lesen: SQL-Generierung, `diagnose`, Parameterbindung und Matching.
+Der Abfrage-Parser hat drei Limits. Sie halten den Baum klein genug für die rekursiven Funktionen, die ihn lesen: SQL-Generierung, `diagnose`, Parameterbindung und Matching.
 
 | Limit | Standard | Go | Python | JavaScript | Fehler |
 |---|---|---|---|---|---|
 | Klammerebenen | 128 | `MaxDepth` | `max_depth` | `maxDepth` | errno 78, `ERR_MAX_DEPTH_EXCEEDED` |
 | Bedingungen in einer Abfrage | 512 | `MaxConditions` | `max_conditions` | `maxConditions` | errno 79, `ERR_MAX_CONDITIONS_EXCEEDED` |
+| Transformer eines Schlüssels | 100 | `MaxTransformers` | `max_transformers` | `maxTransformers` | errno 81, `ERR_MAX_TRANSFORMERS_EXCEEDED` |
 
 Eine Bedingung ist ein Vergleich, ein truthy Schlüssel oder ein Listenausdruck: `a=1 or b in [1, 2, 3] or not c` hat drei Bedingungen. Setze ein Limit an einer `Parser`-Instanz, bevor du `parse` aufrufst. Null oder weniger hebt das Limit auf; hebe es nicht für Eingaben von nicht vertrauenswürdigen Benutzern auf. Verwende für viele Werte eines Schlüssels eine Liste (`id in [1, 2, 3]`), die eine einzige Bedingung ist.
+
+Das Limit für Transformer wird beim Erstellen des Parsers gesetzt: `Parser({"max_transformers": 20})` in Python, `new Parser({ maxTransformers: 20 })` in JavaScript, `NewParser(flyql.Capabilities{MaxTransformers: 20})` in Go. Die Funktion `parse` und der Parser für Spaltenlisten akzeptieren dieselbe Option; bei einer Spaltenliste ist es errno 22. In Go bedeutet null in `Capabilities` den Standardwert, und ein negativer Wert hebt das Limit auf. Die `SELECT`-Generatoren verwenden immer den Standardwert.
 
 ## Optionales Feld `error`
 
@@ -271,7 +278,7 @@ if d.Entry.Name != "" {
 |---|---|---|---|
 | `core_parser` | `int` | Parser-Errnos, die über `ParserError` / `*ParseError` gemeldet werden | ja |
 | `columns_parser` | `int` | Errnos des Columns-Parsers | ja |
-| `validator` | `string` | Diagnose-Codes des Validators (17 Einträge) | ja |
+| `validator` | `string` | Diagnose-Codes des Validators (18 Einträge) | ja |
 | `matcher` | `string` | Laufzeitfehler des Matchers (Python `re2_missing`, JavaScript `regex_engine_missing` und `like_work_limit_exceeded`) | nein — der Matcher löst `FlyqlError` aus |
 
 ## Vollständige Code-Liste

@@ -51,6 +51,15 @@
         "root.left.expression.key.transformers[1].range": [11, 16],
         "root.left.expression.key.transformers[1].name_range": [11, 16]
       }
+    },
+    {
+      "name": "parameter_arguments",
+      "input": "a|f($x, ${y}) = 1",
+      "expected_ranges": {
+        "root.left.expression.key.transformers[0].range": [2, 13],
+        "root.left.expression.key.transformers[0].argument_ranges[0]": [4, 6],
+        "root.left.expression.key.transformers[0].argument_ranges[1]": [8, 12]
+      }
     }
   ]
 }

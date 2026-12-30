@@ -5,8 +5,8 @@ import (
 	"regexp"
 	"strings"
 
-	flyql "github.com/iamtelescope/flyql/golang/v2"
-	"github.com/iamtelescope/flyql/golang/v2/flyqltype"
+	flyql "github.com/iamtelescope/flyql/golang/v3"
+	"github.com/iamtelescope/flyql/golang/v3/flyqltype"
 )
 
 var typeRegexes = map[flyqltype.Type]*regexp.Regexp{}

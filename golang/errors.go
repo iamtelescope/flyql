@@ -20,6 +20,9 @@ func (e *ParseError) Error() string {
 type KeyParseError struct {
 	Message string
 	Range   Range
+	// Code is the parser error code, or 0 when the error has no code of its
+	// own.
+	Code int
 }
 
 func (e *KeyParseError) Error() string {

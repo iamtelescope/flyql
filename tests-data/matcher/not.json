@@ -56,6 +56,56 @@
       "query": "active or not error",
       "data": {"active": "", "error": ""},
       "expected": true
+    },
+    {
+      "name": "not_group_not",
+      "query": "not (not b=1)",
+      "data": {
+        "b": 1
+      },
+      "expected": true
+    },
+    {
+      "name": "not_group_not_false",
+      "query": "not (not b=1)",
+      "data": {
+        "b": 2
+      },
+      "expected": false
+    },
+    {
+      "name": "not_group_not_truthy",
+      "query": "not (not active)",
+      "data": {
+        "active": "yes"
+      },
+      "expected": true
+    },
+    {
+      "name": "three_nested_nots",
+      "query": "not (not (not b=1))",
+      "data": {
+        "b": 1
+      },
+      "expected": false
+    },
+    {
+      "name": "not_group_not_and",
+      "query": "a=1 and not (not b=1)",
+      "data": {
+        "a": 1,
+        "b": 1
+      },
+      "expected": true
+    },
+    {
+      "name": "not_group_not_group",
+      "query": "not (not (a=1 and b=1))",
+      "data": {
+        "a": 1,
+        "b": 1
+      },
+      "expected": true
     }
   ]
 }

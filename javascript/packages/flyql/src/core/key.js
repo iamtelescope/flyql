@@ -1,10 +1,18 @@
 import { KeyParseError } from './exceptions.js'
 import { Range } from './range.js'
+import { Parameter, isParameterNameChar } from './parameter.js'
+import {
+    ERR_EMPTY_PARAMETER_NAME,
+    ERR_INVALID_CHAR_IN_PARAMETER_NAME,
+    ERR_INVALID_PARAMETER_NAME,
+    ERR_PARAMETER_ZERO_INDEX,
+    ERR_UNCLOSED_PARAMETER_BRACE,
+} from '../errors_generated.js'
 
 const HAS_SURROGATE = /[\uD800-\uDFFF]/
 
 /** Number of code points in `text`. */
-function codePointLength(text) {
+export function codePointLength(text) {
     if (!HAS_SURROGATE.test(text)) return text.length
     let count = 0
     for (const _ch of text) count++
@@ -52,12 +60,15 @@ export class CodePointOffsets {
  * can map the AST back to the raw input.
  */
 export class Transformer {
-    constructor(name, args, range, nameRange, argumentRanges = []) {
+    constructor(name, args, range, nameRange, argumentRanges = [], quotedArguments = null) {
         this.name = name
         this.arguments = args
         this.range = range
         this.nameRange = nameRange
         this.argumentRanges = argumentRanges
+        // Which arguments are strings in quotes. The parser sets it; it is
+        // null for a transformer that the host built.
+        this.quotedArguments = quotedArguments
     }
 }
 
@@ -259,9 +270,51 @@ export class KeyParser {
     }
 }
 
+// Parses `$name` or `${name}` at `start`. Returns the parameter and the
+// position after it.
+function parseParameterArgument(argsStr, start, baseOffset, offsets) {
+    const error = (message, errno, first, last) =>
+        new KeyParseError(message, new Range(baseOffset + first, baseOffset + last), errno)
+    const size = argsStr.length
+    const first = offsets.at(start)
+    let i = start + 1
+    const braced = argsStr[i] === '{'
+    if (braced) i++
+    const nameStart = i
+    while (i < size && isParameterNameChar(argsStr[i])) i++
+    const name = argsStr.slice(nameStart, i)
+    let closed = !braced
+    if (braced) {
+        if (i >= size) {
+            throw error('unclosed parameter brace', ERR_UNCLOSED_PARAMETER_BRACE, first, offsets.at(i))
+        }
+        if (argsStr[i] === '}') {
+            closed = true
+            i++
+        }
+    }
+    if (!closed || (i < size && argsStr[i] !== ',' && argsStr[i] !== ' ')) {
+        const at = offsets.at(i)
+        throw error('invalid character in parameter name', ERR_INVALID_CHAR_IN_PARAMETER_NAME, at, at + 1)
+    }
+    const end = offsets.at(i)
+    if (!name) {
+        throw error('empty parameter name', ERR_EMPTY_PARAMETER_NAME, first, end)
+    }
+    const positional = name[0] >= '0' && name[0] <= '9'
+    if (positional && !/^\d+$/.test(name)) {
+        throw error('invalid parameter name', ERR_INVALID_PARAMETER_NAME, first, end)
+    }
+    if (positional && /^0+$/.test(name)) {
+        throw error('positional parameters are 1-indexed', ERR_PARAMETER_ZERO_INDEX, first, end)
+    }
+    return { param: new Parameter(name, positional), end: i }
+}
+
 function parseTransformerArguments(argsStr, baseOffset) {
     const args = []
     const ranges = []
+    const quoted = []
     const offsets = new CodePointOffsets(argsStr)
     let i = 0
     while (i < argsStr.length) {
@@ -269,6 +322,7 @@ function parseTransformerArguments(argsStr, baseOffset) {
         if (i >= argsStr.length) break
 
         const argStart = i
+        quoted.push(argsStr[i] === '"' || argsStr[i] === "'")
         if (argsStr[i] === '"' || argsStr[i] === "'") {
             const quote = argsStr[i]
             i++
@@ -295,6 +349,11 @@ function parseTransformerArguments(argsStr, baseOffset) {
             const argEnd = i
             args.push(val)
             ranges.push(new Range(baseOffset + offsets.at(argStart), baseOffset + offsets.at(argEnd)))
+        } else if (argsStr[i] === '$') {
+            const { param, end } = parseParameterArgument(argsStr, i, baseOffset, offsets)
+            i = end
+            args.push(param)
+            ranges.push(new Range(baseOffset + offsets.at(argStart), baseOffset + offsets.at(i)))
         } else {
             let val = ''
             while (i < argsStr.length && argsStr[i] !== ',' && argsStr[i] !== ' ') {
@@ -308,7 +367,7 @@ function parseTransformerArguments(argsStr, baseOffset) {
         }
         while (i < argsStr.length && (argsStr[i] === ' ' || argsStr[i] === ',')) i++
     }
-    return { args, ranges }
+    return { args, ranges, quoted }
 }
 
 function parseTransformerSpec(spec, baseOffset) {
@@ -328,26 +387,28 @@ function parseTransformerSpec(spec, baseOffset) {
     const closeIndex = spec.lastIndexOf(')')
     if (closeIndex === -1) {
         const partialArgsStr = spec.substring(parenIndex + 1)
-        const { args, ranges } =
+        const { args, ranges, quoted } =
             partialArgsStr.length > 0
                 ? parseTransformerArguments(partialArgsStr, baseOffset + nameLength + 1)
-                : { args: [], ranges: [] }
+                : { args: [], ranges: [], quoted: [] }
         return new Transformer(
             name,
             args,
             new Range(baseOffset, baseOffset + specLength),
             new Range(baseOffset, baseOffset + nameLength),
             ranges,
+            quoted,
         )
     }
     const argsStr = spec.substring(parenIndex + 1, closeIndex)
-    const { args, ranges } = parseTransformerArguments(argsStr, baseOffset + nameLength + 1)
+    const { args, ranges, quoted } = parseTransformerArguments(argsStr, baseOffset + nameLength + 1)
     return new Transformer(
         name,
         args,
         new Range(baseOffset, baseOffset + specLength),
         new Range(baseOffset, baseOffset + nameLength),
         ranges,
+        quoted,
     )
 }
 
@@ -428,4 +489,14 @@ export function parseKey(keyString, baseOffset = 0) {
     }
 
     return key
+}
+
+/** The key of a column name with no transformers, or null for an other text. */
+export function parseColumnName(name) {
+    try {
+        const key = parseKey(name)
+        return key.transformers.length === 0 ? key : null
+    } catch {
+        return null
+    }
 }

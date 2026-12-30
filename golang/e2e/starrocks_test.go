@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	_ "github.com/go-sql-driver/mysql"
-	flyql "github.com/iamtelescope/flyql/golang/v2"
-	starrocksgen "github.com/iamtelescope/flyql/golang/v2/generators/starrocks"
+	flyql "github.com/iamtelescope/flyql/golang/v3"
+	starrocksgen "github.com/iamtelescope/flyql/golang/v3/generators/starrocks"
 )
 
 func starRocksDSN() string {
@@ -50,7 +50,7 @@ func TestStarRocksE2E(t *testing.T) {
 				ExpectedIDs: tc.ExpectedIDs,
 			}
 
-			parsed, err := flyql.Parse(tc.FlyQL)
+			parsed, err := parseCase(tc)
 			if err != nil {
 				r.Error = fmt.Sprintf("parse: %v", err)
 				addResult(r)

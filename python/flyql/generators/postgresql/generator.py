@@ -9,7 +9,9 @@ from flyql.core.expression import (
     Expression,
     FunctionCall,
     Parameter,
+    is_allowed_value,
     validate_durations,
+    value_column_names,
 )
 from flyql.core.range import Range
 from flyql.flyql_type import Type
@@ -26,6 +28,7 @@ from flyql.generators._nested import (
     expand_columns,
     group_column_error,
     has_children,
+    longest_prefix,
     resolve_nested_key,
 )
 from flyql.generators._paren import wrap_child
@@ -39,6 +42,8 @@ from flyql.generators.postgresql.helpers import (
     validate_in_list_types,
 )
 from flyql.generators.transformer_helpers import (
+    TransformerBudget,
+    refuse_unbound_arguments,
     apply_transformer_sql,
     falsy_sql,
     falsy_chain_value_sql,
@@ -345,7 +350,7 @@ def expression_to_sql_simple(
             expression.operator in (Operator.EQUALS.value, Operator.NOT_EQUALS.value)
             and expression.value_type != LiteralKind.NULL
             and column.values
-            and str(expression.value) not in column.values
+            and not is_allowed_value(expression.value, column.values)
         ):
             raise FlyqlError(f"unknown value: {expression.value}")
 
@@ -583,7 +588,7 @@ def _validate_in_list_against_allowed_values(
             if expression.values_types[i] == LiteralKind.COLUMN:
                 if _resolve_rhs_column_ref(str(v), columns) is not None:
                     continue
-        if str(v) not in allowed:
+        if not is_allowed_value(v, allowed):
             raise FlyqlError(f"unknown value: {v}")
 
 
@@ -604,13 +609,17 @@ def in_expression_to_sql_where(
     if column.values and not expression.key.is_segmented:
         _validate_in_list_against_allowed_values(expression, column.values, columns)
 
-    is_heterogeneous = (
-        expression.values_types is not None and len(set(expression.values_types)) > 1
-    )
+    # A date has the same result as its text in quotes.
+    kinds = {
+        LiteralKind.STRING if kind == LiteralKind.DATE else kind
+        for kind in expression.values_types or ()
+    }
+    is_heterogeneous = len(kinds) > 1
     if (
         column.flyql_type is not None
         and not expression.key.is_segmented
         and not is_heterogeneous
+        and LiteralKind.COLUMN not in (expression.values_types or ())
         and not expression.key.transformers
     ):
         validate_in_list_types(expression.values, column.flyql_type)
@@ -1003,6 +1012,8 @@ def _expression_to_sql_where(
 ) -> str:
     """Generate the SQL of one expression. ``columns`` must come from
     expand_columns."""
+    if expression.value_type == LiteralKind.CONSTANT:
+        return "TRUE" if expression.value else "FALSE"
     expression = resolve_nested_key(expression, columns)
     if expression.value_type == LiteralKind.PARAMETER:
         if isinstance(expression.value, Parameter):
@@ -1022,6 +1033,9 @@ def _expression_to_sql_where(
         raise FlyqlError(
             f"unbound parameter(s) in function {expression.value.name}() — call bind_params() before generating SQL"
         )
+
+    refuse_unbound_arguments(expression.key.transformers)
+    _check_value_columns(expression, columns)
 
     # Validate the operator before all branches: some branches put the
     # operator text into the SQL.
@@ -1183,9 +1197,11 @@ def to_sql_where_with_options(
     """Returns PostgreSQL WHERE clause honoring ``options`` (formatting + tz)."""
     # The walk gets the expanded map, so that the expansion occurs one time
     # for the tree and not one time for each expression.
+    columns = expand_columns(columns)
+    TransformerBudget("postgresql", registry).add_tree(root, columns)
     text, _ = _walk_where(
         root,
-        expand_columns(columns),
+        columns,
         registry=registry,
         default_timezone=options.default_timezone,
         options=options,
@@ -1232,7 +1248,7 @@ def _resolve_column(
     key: Key, columns: Mapping[str, Column]
 ) -> Tuple[Column, List[str], List[bool]]:
     segments = key.segments
-    for i in range(len(segments), 0, -1):
+    for i in range(longest_prefix(segments, columns), 0, -1):
         candidate_key = ".".join(segments[:i])
         if candidate_key not in columns:
             continue
@@ -1241,6 +1257,20 @@ def _resolve_column(
             raise group_column_error(segments, i, column)
         return column, segments[i:], key.quoted_segments[i:]
     raise FlyqlError(f"unknown column: {key.raw}")
+
+
+def _check_value_columns(expression: Expression, columns: Mapping[str, Column]) -> None:
+    """Raise for a column on the value side that ``columns`` does not have.
+    Without this check the name becomes a string in the SQL."""
+    for name in value_column_names(expression):
+        try:
+            key = parse_key(name)
+        except FlyqlError as err:
+            raise FlyqlError(f"unknown column: {name}") from err
+        if key.transformers:
+            raise FlyqlError(f"unknown column: {name}")
+        column, path, path_quoted = _resolve_column(key, columns)
+        _build_select_expr(get_identifier(column), column, path, path_quoted)
 
 
 def _resolve_rhs_column_ref(value: str, columns: Mapping[str, Column]) -> Optional[str]:
@@ -1316,6 +1346,7 @@ def to_sql_select_with_options(
     )
     select_columns: List[SelectColumn] = []
     exprs: List[str] = []
+    budget = TransformerBudget("postgresql", registry)
 
     for parsed in parsed_cols:
         key = parse_key(parsed.name, 0)
@@ -1330,6 +1361,7 @@ def to_sql_select_with_options(
                 (column.flyql_type == Type.JSON) or column.flyql_type == Type.JSONString
             ):
                 sql_expr = f"({sql_expr})::text"
+            budget.add(len(sql_expr), key.transformers)
             sql_expr = apply_transformer_sql(
                 sql_expr, key.transformers, "postgresql", registry=registry
             )

@@ -6,6 +6,7 @@ class CharType(Enum):
     VALUE = "flyqlValue"
     OPERATOR = "flyqlOperator"
     NUMBER = "number"
+    DATE = "flyqlDate"
     STRING = "string"
     SPACE = "space"
     BOOLEAN = "flyqlBoolean"

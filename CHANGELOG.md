@@ -4,6 +4,83 @@ All notable changes to FlyQL are documented here. The format mirrors the changel
 
 FlyQL follows [Semantic Versioning](VERSIONING.md) starting with `1.0.0`. Versions `0.0.x` were pre-release development iterations and are not individually documented.
 
+## 2026.12.30
+Version: **3.0.0**
+
+Parameters for dashboards: whole lists, names in braces, templates in quoted strings, columns as values, a value for "no filter", and parameters in column lists. The editor completes and checks the names. Some queries that were accepted before are now errors, the most important one is an unquoted word that is not a column. See the changes in behaviour below.
+
+New features:
+
+- **Date literals without quotes** (Python, JavaScript, Go): `day > 2026-01-31`, `ts >= 2026-01-31T10:20:30Z`. The literal kind is `date`, and the result is the same as for the text in quotes. Before, such a value was a column reference, and the validator gave an error. The editor and `highlight()` show a date with the class `flyql-date`, and its color is `--flyql-date-color`. See [Dates](https://docs.flyql.dev/syntax/dates/).
+- **A parameter as a whole list** (Python, JavaScript, Go): `status in $codes` and `status not in $codes`. The value is a list, and the result is the same as for a literal list. See [Parameters](https://docs.flyql.dev/syntax/parameters/#whole-lists).
+- **Braces: `${name}`** is the same as `$name`. A brace that is not closed gives the new errno 80, `unclosed parameter brace`.
+- **List the parameters of a query**: `parameters(node)` in Python and JavaScript, `Parameters(node)` in Go. The result has the name, the location and the range of each use, for example to show an input field for each parameter.
+- **An option that accepts values that the query does not use**: `allow_unused` in Python, `allowUnused` in JavaScript, `AllowUnused` in Go. The default is an error, as before. In Go, the options are in the new function `BindParamsWithOptions`.
+- **Templates in quoted strings** with the option `interpolate`: `host like '${env}-%'`. The value is escaped for the operator, so it is always text in a regular expression and in a `like` pattern. A modifier writes the value in its own way, for example `${hosts:csv}` after the host registers a modifier named `csv`; `raw` is the only built-in modifier. By default a quoted string stays text. See [String Templates](https://docs.flyql.dev/syntax/parameters/#string-templates).
+- **`ColumnRef`**: a parameter value that is the name of a column. `price > $limit` with `ColumnRef("min_price")` compares two columns. A string value is always a string.
+- **`Unset`**: a parameter value that says "no filter". The condition is removed, as if the query did not have it, also with `!=`, `not in` and `not`. See [Unset](https://docs.flyql.dev/syntax/parameters/#unset).
+- **Parameters in column lists**: `tags|split($sep)`, `host as h|href($base)`. The columns package has its own `parameters` and `bindParams` (`bind_params`, `BindParams`), with the same options. The new errnos are 20 and 21.
+- **Validator diagnostic `unknown_parameter`** (Python, JavaScript, Go), severity `warning`, for a parameter that the host does not define. The check runs only when the host gives the list of names to `diagnose`: `parameters` in Python and JavaScript, `Parameters` in Go.
+- **Editor**: completion of parameter names after `$` and `${`, also in lists and in the arguments of functions, transformers and renderers. The new option `interpolate` adds completion, highlight and diagnostics of `${name}` in quoted strings, and `modifiers` gives the names after `${name:`. The Vue and React components have the props `parameters`, `interpolate` and `modifiers`. `highlight()` and `tokenize()` accept `interpolate` too.
+
+Bug fixes:
+
+- **`not (not a = 1)` was read as `not a = 1`** (Python, JavaScript, Go), so the filter found the opposite rows. It is now the same as `a = 1`.
+- **ClickHouse: a datetime with `Z` or an offset gave an error of the database** on a `DateTime` or `DateTime64` column, also in quotes. The generators now write `parseDateTime64BestEffort('2026-01-31T10:20:30Z', 0)`.
+- **A parameter in the argument of a transformer was not bound** (Python, JavaScript, Go). `tags|split($sep)` split by the text `$sep`, and `bindParams` gave the error `unused parameter: sep`.
+- **`diagnose` gave `value_not_allowed` for a parameter** on a column with a `values` allowlist.
+- **The generators refused a list with only column references** on a column that is not text: `count in [status]` gave a type mismatch.
+- **Go and JavaScript: the range of a quoted element of a list did not have its quotes.** It now has them, as in Python.
+- **Go accepted `$00` as a positional parameter.** It is now an error, as in Python and JavaScript.
+- **An error in a key was lost before `)`** (Python, JavaScript, Go): `(a||upper = 1)` parsed as a condition with an empty key. It is now an error.
+- **The matcher and `diagnose` did not check the `values` allowlist of a nested column** (Python, JavaScript, Go). `user.role = 'bad'` is now an error, as in the SQL generators.
+- **The matcher gave a wrong result for a date column and a list with a column** (Python, JavaScript, Go): `day in [other_day]` had no match for equal dates, and `not in` had one.
+- **Go accepted a positional parameter with a very large number**, and Python gave a `ValueError` for thousands of digits. Both now give `unbound parameter: $1`, as in JavaScript.
+- **A path with thousands of segments took quadratic time** in the SQL generators, and on the right side of a comparison in the matcher (Python, JavaScript, Go). The time is now linear.
+- **A chain of casts made very large SQL** (Python, JavaScript, Go). `a|float|float|float|float|float|float = 0` gave 353 KB of SQL for PostgreSQL. A chain that has the column in the SQL more than `100` times is now an error, and so are transformers that make more than `1000000` characters of SQL in one statement.
+- **Go: a `*big.Int` value gave an error in the SQL generators**, and a null in a `[]*big.Int` list stopped the program. Both now work.
+- **Go: a long filter used memory that grew with the square of its length** in the SQL generators. The growth is now linear.
+- **A serialized schema lost the case of the names of nested columns** (Python, JavaScript, Go): the child `Name` became `name`.
+- **Editor: completion after `a = $` did not show the parameters, and `getQueryStatus()` said that `a = $x` is not complete.**
+
+Changes in behaviour:
+
+- **An unquoted value that is not a column of the schema is now the error `unknown column`** in the SQL generators and in the matcher with a schema (Python, JavaScript, Go). Before, it became a string with no warning: `level = error` was the same as `level = 'error'`. The same is true for a pattern with no quotes: `host like web%`. Put such a value in quotes. A matcher with no schema does not change.
+- **In a matcher with a schema, a column on the right side that the record does not have is null**, and a comparison with it has no match, as in SQL. Before, the name of the column was used as a string. `not` in front of such a comparison makes it true.
+- **An unquoted `$` in the argument of a transformer or a renderer starts a parameter.** `split($)` is now an error, and `split($x)` needs a value. Put the text in quotes: `split('$')`.
+- **Vue and React components: the default of `parameters` is `null`, not an empty array.** An empty array now means that no name is known, so each parameter gets a warning.
+- **The value type of an unquoted date in the AST is `date`, not `column`.** A program that reads the AST must know this new kind.
+- **The name of a parameter has only ASCII letters, ASCII digits and `_`**, also in Python and Go. Before, these two accepted letters of all scripts, such as `$имя`. Such a name is now the error `invalid character in parameter name`, errno 5, as in JavaScript.
+- **One bind has limits** (Python, JavaScript, Go): `100000` items in list parameters and `10000000` characters in the strings of the values. A value counts each time the query uses it.
+- **The names of columns are case-sensitive in the schema** (Python, JavaScript, Go), as they always were in the SQL generators. `Host` and `host` are different columns, also for nested columns. With only `host` in the schema, `Host = 'x'` is now `unknown column` in `diagnose` and in the editor. Before, two names that differ only in case became one column, and the `values` allowlist of one of them could be lost. The editor still ignores the case when it filters completions.
+- **One key or column can have at most 100 transformers** (Python, JavaScript, Go). More gives errno 81 in a filter and errno 22 in a column list. A host can change the limit when it creates the parser: the capability `max_transformers`, `maxTransformers`, `MaxTransformers`. See [Parser limits](https://docs.flyql.dev/advanced/errors/#parser-limits).
+- **Go: the module path is now `github.com/iamtelescope/flyql/golang/v3`.** Go requires the `/v3` suffix in the path of a version 3 module. Run `go get github.com/iamtelescope/flyql/golang/v3` and add `/v3` to each import, for example `github.com/iamtelescope/flyql/golang/v3/generators/postgresql`. The package names and the API do not change.
+
+## 2026.12.28
+Version: **2.3.0**
+
+Type casts for values that are text, a serializer for columns expressions, and more checks in the validator. Two changes can give a new diagnostic for an existing query. See the changes in behaviour below.
+
+New features:
+
+- **Type casts `int` and `float`** (Python, JavaScript, Go), with the second names `toint` and `tofloat`. A map column such as `Map(String, String)` holds text, so `log_attributes.status >= 500` compared text with a number. Now `log_attributes.status|int >= 500` compares numbers. A value that is not a number gives null and does not stop the query. `int` does not round: `500.5` gives null. `nan` and `inf` give null. A comparison does not find null, also for `!=` and `not in`, and `status|int = null` finds a value that is missing or is not a number. The rules are the same in ClickHouse, PostgreSQL, StarRocks and the in-memory matcher. See [Transformers](https://docs.flyql.dev/syntax/transformers/#type-casts).
+- **Value type of a map column and the validator diagnostic `number_for_text_value`** (Python, JavaScript, Go), severity `error`. The host can set the type of the values of a `map` column: `ValueType` in Go, `value_type` in Python, `valueType` in JavaScript. When it is `string`, `diagnose` gives the diagnostic for a number against a value of the map, and the message names the cast: `the values of 'attributes' are text; write attributes.status|int to compare as a number`. When it is not set, nothing changes.
+- **Validator diagnostic `invalid_regex`** (Python, JavaScript, Go), severity `error`, for a `~` or `!~` pattern that does not compile as an RE2 regular expression. Go does the check unless the host sets `SkipRegexCheck`. Python does it when the `[re2]` extra is installed, unless the host passes `check_regex=False`. JavaScript does it when the host gives a `regexEngine` option to `diagnose`.
+- **An option of `diagnose` that makes `invalid_datetime_literal` an error**: `StrictDatetimeLiterals` in Go, `strict_datetime_literals` in Python, `strictDatetimeLiterals` in JavaScript. The default is a warning, as before.
+- **Columns serializer** (Python, JavaScript, Go): `serialize(columns)` in Python and JavaScript, `columns.Serialize(cols)` in Go. It is the inverse of the columns parser, for a program that builds or changes a columns expression. A name segment gets quotes when it needs them, and a string argument is put in quotes.
+- **Reference for AI agents**: the examples follow the transformer registry of the host, so the text does not show a transformer that the host does not have. The host can give a second registry for the columns section.
+- **Editor**: a transformer can be a second name for another one (`aliasOf` in JavaScript). The editor suggests a second name only when the typed text fits only that name.
+
+Bug fixes:
+
+- **The generators refused an `in` list on a key with a transformer** (Python, JavaScript, Go) when the type of the values was not the type of the column: `message|len in [1, 2]` was an error. The list is now checked against the column only for a key with no transformer.
+
+Changes in behaviour:
+
+- **`diagnose` now checks a string literal against the output type of a transformer chain.** `message|len = 'abc'` gives `invalid_number_literal`; before, a key with a transformer was not checked.
+- **`diagnose` can give `invalid_regex` for a query that gave no diagnostic before**, in Go by default and in Python when `re2` is installed. A host that stops on a diagnostic of severity `error` now stops such a query before the database does.
+- **The editor shows `int` and `float` for each key**, because they accept input of any type.
+
 ## 2026.12.18
 Version: **2.2.0**
 

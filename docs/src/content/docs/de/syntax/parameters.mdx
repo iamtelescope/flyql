@@ -35,7 +35,7 @@ Ein benannter Parameter besteht aus `$` gefolgt von einem Buchstaben oder Unters
 <FlyqlCode code={`env = $my_env`} />
 <FlyqlCode code={`user = $_internal`} />
 
-Der Parametername enthält das `$`-Präfix **nicht** — `$code` verweist auf einen Parameter namens `code`.
+Der Parametername enthält das `$`-Präfix **nicht** — `$code` verweist auf einen Parameter namens `code`. Ein Name enthält nur ASCII-Buchstaben, ASCII-Ziffern und `_` und beginnt nicht mit einer Ziffer.
 
 ### Positionale Parameter
 
@@ -44,6 +44,14 @@ Ein positionaler Parameter besteht aus `$` gefolgt von ausschließlich Ziffern. 
 <FlyqlCode code={`a = $1 and b = $2`} />
 
 `$0` ist nicht erlaubt. `$1abc` (Ziffern gefolgt von Buchstaben) ist nicht erlaubt.
+
+### Geschweifte Klammern
+
+`${name}` ist dasselbe wie `$name`:
+
+<FlyqlCode code={'env = ${my_env}'} />
+
+Ein String in Anführungszeichen ist Text: `'$name'` und `'${name}'` sind keine Parameter. Der Host kann Vorlagen in Strings einschalten, siehe [String-Vorlagen](#string-vorlagen).
 
 ## Wo Parameter vorkommen können
 
@@ -71,6 +79,19 @@ Parameter können innerhalb von `in`- und `not in`-Listen mit Literalwerten gemi
 <FlyqlCode code={`env in [$current, 'staging', 'dev']`} />
 <FlyqlCode code={`code not in [$banned, 401, 403]`} />
 
+Ein Parameter in eckigen Klammern ist ein einzelnes Element. Eine Liste als Wert ist dort ein Fehler.
+
+### Ganze Listen
+
+Ein Parameter ohne eckige Klammern nach `in` oder `not in` ist die ganze Liste:
+
+<FlyqlCode code={`status in $codes`} />
+<FlyqlCode code={`env not in $hidden`} />
+
+Der Wert muss eine Liste sein, und jedes Element muss ein Skalar sein. Das Ergebnis ist dasselbe wie bei einer literalen Liste, daher verhält sich eine leere Liste wie `[]`: `in` ist falsch und `not in` ist wahr. An allen anderen Stellen ist eine Liste ein Fehler.
+
+Ein Bind akzeptiert höchstens `100000` Elemente in Listenparametern und höchstens `10000000` Zeichen in den Strings aller Werte. Ein Wert zählt bei jeder Verwendung in der Abfrage. Mehr ist ein Fehler. Eine Liste in einer String-Vorlage zählt ebenfalls.
+
 ### Argumente temporaler Funktionen
 
 Parameter können Dauerwerte innerhalb von `ago()` sowie Zeitzonenargumente in `today()` und `startOf()` ersetzen:
@@ -86,6 +107,12 @@ Der gebundene Wert für einen `ago()`-Parameter muss ein Dauer-String wie `"5m"`
 Parameter können an den Argumentpositionen von Transformers auftreten:
 
 <FlyqlCode code={`tags|split($sep) has $needle`} />
+
+Der Wert muss ein String oder eine Zahl sein. Setze Text, der ein `$` enthält, in Anführungszeichen: `split('$')`.
+
+### Spaltenlisten
+
+Parameter können auch Argumente von Transformers und Renderers in einer Spaltenliste sein. Siehe [Parameter in Spaltenlisten](#parameter-in-spaltenlisten).
 
 ## bindParams()
 
@@ -112,7 +139,7 @@ bindParams(ast.root, { code: 200, env: 'prod' })
 ### Go
 
 ```go
-import flyql "github.com/iamtelescope/flyql/golang/v2"
+import flyql "github.com/iamtelescope/flyql/golang/v3"
 
 ast, _ := flyql.Parse(`status = $code and env = $env`)
 err := flyql.BindParams(ast.Root, map[string]any{
@@ -125,13 +152,22 @@ err := flyql.BindParams(ast.Root, map[string]any{
 
 | Sprache | Signatur |
 |---------|----------|
-| Python | `bind_params(node, params: dict) -> Node` |
-| JavaScript | `bindParams(node, params: object): Node` |
+| Python | `bind_params(node, params: dict, *, allow_unused=False, interpolate=False, modifiers=None) -> Node` |
+| JavaScript | `bindParams(node, params: object, { allowUnused, interpolate, modifiers }?): Node` |
 | Go | `BindParams(node *Node, params map[string]any) error` |
+| Go, mit Optionen | `BindParamsWithOptions(node *Node, params map[string]any, opts BindOptions) error` |
 
 - **`node`** — der von `parse()` zurückgegebene Root-`Node`.
 - **`params`** — ein Dict/Objekt/Map, das Parameternamen auf konkrete Werte abbildet. Benannte Parameter verwenden den Namen als Schlüssel (z. B. `"code"`). Positionale Parameter verwenden String-Schlüssel mit Ziffern (z. B. `"1"`, `"2"`). Gemischte Dicts sind erlaubt.
 - **Rückgabewert** — Python und JS geben denselben (in place veränderten) `Node` zurück, um Verkettung zu ermöglichen. Go gibt einen `error` zurück.
+
+### Bindeoptionen
+
+| Python | JavaScript | Go (`BindOptions`) | Standard | Bedeutung |
+|--------|------------|--------------------|----------|-----------|
+| `allow_unused` | `allowUnused` | `AllowUnused` | aus | Einen Wert akzeptieren, den die Abfrage nicht verwendet. Ein Dashboard kann alle seine Variablen an jede Abfrage übergeben |
+| `interpolate` | `interpolate` | `Interpolate` | aus | `${name}` in Strings in Anführungszeichen ersetzen, siehe [String-Vorlagen](#string-vorlagen) |
+| `modifiers` | `modifiers` | `Modifiers` | nur `raw` | Die Modifikatoren für `${name:modifier}`, siehe [Modifikatoren](#modifikatoren) |
 
 ### Typzuordnung
 
@@ -145,6 +181,8 @@ Der native Typ des gebundenen Werts bestimmt den resultierenden `value_type` im 
 | `float` | `"float"` |
 | `bool` | `"bool"` |
 | `null` / `None` / `nil` | `"null"` |
+| `ColumnRef` | `"column"`, siehe [Spaltenreferenzen](#spaltenreferenzen) |
+| `Unset` | `"constant"`, siehe [Unset](#unset) |
 
 Der Typ wird durch den **Laufzeittyp des gebundenen Werts** bestimmt, nicht durch Parsen des Werts als String. Das Binden von `"200"` erzeugt einen String, keine Ganzzahl:
 
@@ -179,7 +217,7 @@ bind_params(parse("a = $x").root, {})
 
 ### Überzählige Parameter
 
-Wenn das Dict einen Parameter enthält, der in der Abfrage nicht referenziert wird, wird ein Fehler ausgelöst:
+Wenn das Dict einen Parameter enthält, der in der Abfrage nicht referenziert wird, wird ein Fehler ausgelöst, sofern `allow_unused` nicht eingeschaltet ist:
 
 ```python
 bind_params(parse("a = $x").root, {"x": 1, "y": 2})
@@ -196,6 +234,233 @@ Bei positionalen Parametern muss jeder Index von `1` bis zum höchsten referenzi
 bind_params(parse("a = $1 and b = $3").root, {"1": 1, "3": 3})
 # FlyqlError: unbound parameter: $2
 ```
+
+## Parameter auflisten
+
+`parameters()` listet die Parameter einer geparsten Abfrage auf, zum Beispiel um für jeden davon ein Eingabefeld anzuzeigen:
+
+```python
+from flyql import parse, parameters
+
+for ref in parameters(parse("env = $env and code in $codes").root):
+    print(ref.name, ref.location)
+# env value
+# codes value
+```
+
+```javascript
+import { parse, parameters } from 'flyql'
+
+parameters(parse('env = $env').root)
+// [ { name: 'env', positional: false, location: 'value', range } ]
+```
+
+```go
+refs := flyql.Parameters(ast.Root)
+refs = flyql.ParametersWithOptions(ast.Root, flyql.ParametersOptions{Interpolate: true})
+```
+
+Die Reihenfolge ist von links nach rechts. Innerhalb einer Bedingung kommt zuerst der Wert, die Argumente der Transformers des Schlüssels kommen zuletzt. Ein Name, den die Abfrage zweimal verwendet, steht zweimal im Ergebnis. Mit `interpolate` enthält das Ergebnis auch die Referenzen in Strings in Anführungszeichen.
+
+| Feld | Bedeutung |
+|------|-----------|
+| `name` | Der Name ohne das `$` |
+| `positional` | `true` für `$1` |
+| `location` | `value`, `list`, `function`, `transformer_argument`, `renderer_argument` oder `template` |
+| `range` | Die Position in der Abfrage, in Codepoints. Sie ist null für das Argument einer Funktion und für eine Vorlage in einem String, der Escape-Sequenzen enthält |
+
+## String-Vorlagen
+
+Standardmäßig ist ein String in Anführungszeichen Text, auch wenn er ein `$` enthält. Mit der Option `interpolate` ersetzt `bindParams()` die Referenzen in Strings in Anführungszeichen:
+
+<FlyqlCode code={"host like '${env}-%' and message ~ '^${service}:'"} interpolate />
+
+```python
+ast = parse("host like '${env}-%'")
+bind_params(ast.root, {"env": "prod"}, interpolate=True)
+```
+
+```javascript
+bindParams(ast.root, { env: 'prod' }, { interpolate: true })
+```
+
+```go
+err := flyql.BindParamsWithOptions(ast.Root, map[string]any{"env": "prod"}, flyql.BindOptions{Interpolate: true})
+```
+
+| In einem String | Ergebnis |
+|-----------------|----------|
+| `${name}` | Der Wert. Er muss ein String sein |
+| `${name:modifier}` | Der Wert, den der [Modifikator](#modifikatoren) schreibt |
+| `$$` | Ein Dollarzeichen |
+| `$` vor einem Zeichen, mit dem kein Name beginnen kann, etwa `$5` oder `$` am Ende | Ein Dollarzeichen |
+| `$name` | Ein Fehler: Schreibe `${name}` oder `$$name` |
+| `${`, `${1}`, `${a b}` | Ein Fehler |
+
+Vorlagen funktionieren im Wert einer Bedingung, in den Elementen einer Liste und in den Transformer-Argumenten in Anführungszeichen. Ein Wert wird nicht erneut gelesen, daher bleibt ein `${x}` in einem Wert Text.
+
+### Escaping
+
+Der Wert ist Text und kein Teil eines Musters. `bindParams()` escapt ihn für den Operator der Bedingung:
+
+| Operator | Escapte Zeichen |
+|----------|-----------------|
+| `~`, `!~` | `\ . + * ? ( ) [ ] { }` `\|` `^ $` |
+| `like`, `not like`, `ilike`, `not ilike` | `%` und `_` |
+| Alle anderen Operatoren, Listenelemente, Transformer-Argumente | Keine. Der SQL-Generator erzeugt das SQL-Literal, wie bei jedem String |
+
+Vier Kombinationen sind Fehler, weil der Text vor der Referenz die Bedeutung des Werts ändert:
+
+- `a backslash before a wildcard changes the like pattern`: Nach der Ersetzung steht ein Backslash unmittelbar vor `%` oder `_`. Das ist eine Grenze des `like`-Musters, das keinen literalen Backslash vor einer Wildcard schreiben kann: `like '${path}%'` ergibt diesen Fehler zum Beispiel für den Wert `C:\`.
+- `a backslash before a template value changes the regex`: Das Muster hat vor der Referenz ein unvollständiges Escape, etwa `'\${name}'`.
+- `a template value cannot be inside [...], {...}, (?...) or an escape sequence of the regex`: An einer solchen Stelle ist der Wert kein Text, zum Beispiel ist `a-z` in `'[${name}]'` ein Bereich. Ein Wert mit `raw` ist dort erlaubt.
+- `a template value cannot be used with the regex options b, e, q and x`: Das Muster hat eine Optionsgruppe von PostgreSQL, die die Syntax ändert, etwa `(?x)`. Ein Wert mit `raw` ist erlaubt.
+
+Ein Bind ersetzt höchstens `1000` Referenzen, und die in die Strings eingesetzten Werte haben zusammen höchstens `1000000` Zeichen. Mehr ist ein Fehler.
+
+### Modifikatoren
+
+Ein Modifikator schreibt einen Wert auf seine eigene Weise in den String. Der eingebaute Modifikator ist `raw`: Er setzt einen String ohne Escaping ein, sodass der Wert Wildcards oder einen regulären Ausdruck enthalten kann. Verwende `raw` nur für einen Wert, dem du vertraust.
+
+Der Host kann eigene Modifikatoren registrieren. Ein Modifikator erhält den Wert so, wie der Host ihn angegeben hat, daher kann der Wert eine Liste sein:
+
+```python
+from flyql import Modifier, default_modifier_registry
+
+modifiers = default_modifier_registry()
+modifiers.register(Modifier("csv", False, ",".join))
+
+ast = parse("path = '/hosts/${hosts:csv}'")
+bind_params(ast.root, {"hosts": ["a", "b"]}, interpolate=True, modifiers=modifiers)
+# path = '/hosts/a,b'
+```
+
+```javascript
+import { Modifier, defaultModifierRegistry } from 'flyql'
+
+const modifiers = defaultModifierRegistry()
+modifiers.register(new Modifier('csv', false, (value) => value.join(',')))
+```
+
+```go
+modifiers := flyql.DefaultModifierRegistry()
+err := modifiers.Register(flyql.Modifier{
+    Name: "csv",
+    Apply: func(value any) (string, error) {
+        return strings.Join(value.([]string), ","), nil
+    },
+})
+```
+
+Das zweite Feld, `raw`, legt fest, wer das Escaping übernimmt. Wenn es false ist, escapt FlyQL das Ergebnis für den Operator. Wenn es true ist, kommt das Ergebnis unverändert in den String, und der Modifikator muss das Escaping übernehmen.
+
+Eine leere Registry (`ModifierRegistry()`) lehnt alle Modifikatoren ab, auch `raw`.
+
+## Spaltenreferenzen
+
+Ein String-Wert ist immer ein String, niemals eine Spalte. Um mit einer Spalte zu vergleichen, die der Benutzer auswählt, binde eine `ColumnRef`:
+
+```python
+from flyql import ColumnRef
+
+bind_params(parse("price > $limit").root, {"limit": ColumnRef("min_price")})
+# the same as: price > min_price
+```
+
+```javascript
+bindParams(ast.root, { limit: new ColumnRef('min_price') })
+```
+
+```go
+err := flyql.BindParams(ast.Root, map[string]any{"limit": flyql.ColumnRef{Name: "min_price"}})
+```
+
+Der Name folgt den Regeln eines Schlüssels, daher ist ein verschachtelter Name korrekt: `ColumnRef("limits.min")`. Ein Name mit einem Transformer ist ein Fehler. Eine `ColumnRef` kann der Wert einer Bedingung oder ein Element einer Liste sein. Die SQL-Generatoren melden den Fehler `unknown column` für einen Namen, den das Schema nicht hat.
+
+## Unset
+
+`Unset` besagt, dass der Parameter keinen Wert hat und dass seine Bedingung nicht filtern darf. Eine typische Verwendung ist die Auswahl „Alle“ in einem Dashboard:
+
+```python
+from flyql import Unset
+
+bind_params(parse("env = $env and status >= 500").root, {"env": Unset})
+# SQL for ClickHouse: status >= 500
+```
+
+```javascript
+import { Unset } from 'flyql'
+
+bindParams(ast.root, { env: Unset })
+```
+
+```go
+err := flyql.BindParams(ast.Root, map[string]any{"env": flyql.Unset})
+```
+
+Die Bedingung wird entfernt, als hätte die Abfrage sie nicht. Ein `not` davor entfällt ebenfalls, genauso eine Gruppe, die leer wird:
+
+| Abfrage | Ergebnis |
+|-------|--------|
+| `n = 1 and env = $env` | `n = 1` |
+| `n = 1 and env != $env` | `n = 1` |
+| `n = 1 and not env = $env` | `n = 1` |
+| `n = 1 or env = $env` | `n = 1` |
+| `env = $env` | kein Filter |
+
+Wenn keine Bedingung übrig bleibt, ist die Abfrage eine einzige wahre Konstante: `1` in ClickHouse, `TRUE` in PostgreSQL und StarRocks. Der Matcher akzeptiert jeden Datensatz.
+
+:::note
+Mit `or` bleibt nur die andere Bedingung: `n = 1 or env = $env` findet die Zeilen mit `n = 1`, nicht alle Zeilen.
+:::
+
+`Unset` muss der ganze Wert sein: `env = $env` oder `env in $envs`. In einer Liste mit eckigen Klammern, in einem Argument und in einer String-Vorlage ist es ein Fehler. `Unset` ist nicht `null`: `null` vergleicht mit null.
+
+## Parameter in Spaltenlisten
+
+Die [Transformers](/de/syntax/transformers/) und [Renderers](/de/syntax/renderers/) einer Spaltenliste akzeptieren dieselben Parameter als Argumente:
+
+<FlyqlCode code={'tags|split($sep) as tag_list, host as h|href(${base})'} mode="columns" />
+
+Das Columns-Paket hat eigene Funktionen `parameters()` und `bindParams()` mit denselben Optionen:
+
+```python
+from flyql.columns import parse, bind_params, serialize
+
+columns = parse("tags|split($sep) as tag_list", capabilities={"transformers": True})
+bind_params(columns, {"sep": ","})
+serialize(columns)
+# tags|split(',') as tag_list
+```
+
+```javascript
+import { parse, bindParams, serialize } from 'flyql/columns'
+
+const columns = parse('tags|split($sep) as tag_list', { transformers: true })
+bindParams(columns, { sep: ',' })
+```
+
+```go
+cols, _ := columns.Parse(`tags|split($sep) as tag_list`, columns.Capabilities{Transformers: true})
+err := columns.BindParams(cols, map[string]any{"sep": ","}, flyql.BindOptions{})
+```
+
+- Der Wert muss ein String oder eine Zahl sein.
+- Die SELECT-Generatoren lesen Text. Binde die Spalten, serialisiere sie und generiere dann das SQL.
+- Mit `interpolate` werden Referenzen in Argumenten in Anführungszeichen ersetzt: `href('https://${host}')`. Es gibt keinen Operator, daher gibt es kein Escaping.
+- Setze Text, der mit einem `$` beginnt, in Anführungszeichen. Ohne Anführungszeichen ist `$name` ein Parameter.
+
+## Namen vor dem Binden prüfen
+
+`diagnose` kann vor einem Namen warnen, den der Host nicht definiert. Übergib die Liste der bekannten Namen:
+
+```python
+diagnose(ast.root, schema, parameters=["env", "host"], interpolate=True)
+```
+
+Ein Parameter, der nicht in der Liste steht, ergibt die Diagnose `unknown_parameter` mit dem Schweregrad `warning`. Ohne Liste gibt es keine Prüfung. Eine leere Liste bedeutet, dass kein Name bekannt ist. Siehe [Optionen von diagnose](/de/advanced/errors/#optionen-von-diagnose).
+
+Der [Editor](/de/editor/#parameter) hat dieselben Optionen und vervollständigt die Namen.
 
 ## In-Memory-Matching
 
@@ -233,6 +498,8 @@ Node (leaf)
     value: { name: "code", positional: false }
     value_type: "parameter"
 ```
+
+Ein Parameter, der die ganze Liste ist, hat dieselbe Form mit dem Operator `in`: `value` ist der `Parameter`, und `values` ist null. Nach dem Binden enthält `values` die Elemente, und `value` ist leer, wie bei einer literalen Liste.
 
 Für Parameter in IN-Listen erscheint das `Parameter`-Objekt innerhalb von `expression.values`:
 
@@ -272,12 +539,23 @@ Nachdem `bindParams()` sie aufgelöst hat, sind diese `Parameter`-Platzhalter du
 | `empty parameter name` | 74 | Abfrage enthält `$` ohne Namen (z. B. `status = $`) |
 | `invalid parameter name` | 75 | Name beginnt mit einer Ziffer, enthält aber Nicht-Ziffern (z. B. `$1abc`) |
 | `positional parameters are 1-indexed` | 76 | Positionales `$0` (z. B. `status = $0`) |
+| `unclosed parameter brace` | 80 | `${name` ohne schließende geschweifte Klammer |
+
+In einer Spaltenliste sind die Errnos `20` für den Namen und `21` für die geschweifte Klammer.
 
 `bindParams()` löst `FlyqlError` aus (oder gibt in Go einen Fehler zurück) für:
 
 - `unbound parameter: $name` — in der Abfrage referenziert, im Dict fehlend
 - `unused parameter: name` — im Dict vorhanden, in der Abfrage nicht referenziert
 - `unsupported parameter value type: <type>` — der gebundene Wert entspricht keinem der unterstützten Typen
+- `list parameter expects an array: $name` — `in $name` mit einem Wert, der keine Liste ist
+- `array value for scalar parameter: $name` — eine Liste an einer Stelle für einen einzelnen Wert
+- `transformer argument parameter must be a scalar: $name` — ein null, ein Boolean oder eine Liste als Argument
+- `invalid column reference: <name>` — der Name einer `ColumnRef` ist kein korrekter Spaltenname
+- `ColumnRef is not allowed here: $name` — eine `ColumnRef` in einem Argument oder in einer String-Vorlage
+- `Unset is allowed only as the whole value: $name` — `Unset` als Element einer Liste
+- `Unset is not allowed here: $name` — `Unset` in einem Argument oder in einer String-Vorlage
+- `template value must be a string: $name`, `unknown template modifier: <name>`, `invalid template reference: <text>`, `bare $name in string: ...`, `unclosed ${ in string template` — siehe [String-Vorlagen](#string-vorlagen)
 
 ## Siehe auch
 

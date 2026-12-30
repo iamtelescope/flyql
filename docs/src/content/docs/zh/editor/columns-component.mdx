@@ -46,6 +46,9 @@ function onParsed(parsed) {
 | `registry` | `TransformerRegistry` | `null` | 自定义转换器注册器（参见[自定义转换器](/zh/advanced/custom-transformers/)） |
 | `rendererRegistry` | `RendererRegistry` | `null` | 自定义渲染器注册器（参见[自定义渲染器](/zh/advanced/custom-renderers/)）。为 `null` 时编辑器会完全禁用渲染器解析；提供任意注册器（即使是空的）都会启用别名之后的 `\|` 语法。 |
 | `onKeyDiscovery` | `Function` | `null` | 远程键发现回调 |
+| `parameters` | `Array` | `null` | 已知参数的名称，不含 `$`，参见[参数](/zh/editor/#参数) |
+| `interpolate` | `Boolean` | `false` | 把带引号的字符串中的 `${name}` 读取为参数 |
+| `modifiers` | `Array` | `null` | 用于补全的模板修饰符名称。默认为 `raw` |
 | `placeholder` | `String` | `''` | 占位文本 |
 | `autofocus` | `Boolean` | `false` | 挂载后自动聚焦 |
 | `debug` | `Boolean` | `false` | 调试日志 |

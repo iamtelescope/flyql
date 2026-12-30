@@ -24,6 +24,7 @@ export const CharType = Object.freeze({
     VALUE: 'flyqlValue',
     OPERATOR: 'flyqlOperator',
     NUMBER: 'number',
+    DATE: 'flyqlDate',
     STRING: 'string',
     BOOLEAN: 'flyqlBoolean',
     NULL: 'flyqlNull',

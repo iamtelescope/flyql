@@ -1,0 +1,1691 @@
+{
+  "version": "1.0",
+  "description": "A column on the right side that the record does not have, in a matcher with a schema. It compares as null: =, !=, in, not in, has and the pattern operators do not match. The matcher has two values, so `not` in front of the comparison makes it true, as for every other null. The names of columns are case-sensitive: a name with a different letter case is an unknown column.",
+  "test_suite": "missing_value_column",
+  "tests": [
+    {
+      "name": "equals",
+      "query": "a = b",
+      "data": {
+        "a": "z",
+        "n": 1
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "n": {
+          "type": "int"
+        },
+        "j": {
+          "type": "json"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "not_equals",
+      "query": "a != b",
+      "data": {
+        "a": "z",
+        "n": 1
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "n": {
+          "type": "int"
+        },
+        "j": {
+          "type": "json"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "not_before_equals",
+      "query": "not a = b",
+      "data": {
+        "a": "z",
+        "n": 1
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "n": {
+          "type": "int"
+        },
+        "j": {
+          "type": "json"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "not_before_not_equals",
+      "query": "not a != b",
+      "data": {
+        "a": "z",
+        "n": 1
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "n": {
+          "type": "int"
+        },
+        "j": {
+          "type": "json"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "in",
+      "query": "a in [b]",
+      "data": {
+        "a": "z",
+        "n": 1
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "n": {
+          "type": "int"
+        },
+        "j": {
+          "type": "json"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "not_in",
+      "query": "a not in [b]",
+      "data": {
+        "a": "z",
+        "n": 1
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "n": {
+          "type": "int"
+        },
+        "j": {
+          "type": "json"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "not_before_in",
+      "query": "not a in [b]",
+      "data": {
+        "a": "z",
+        "n": 1
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "n": {
+          "type": "int"
+        },
+        "j": {
+          "type": "json"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "not_before_not_in",
+      "query": "not a not in [b]",
+      "data": {
+        "a": "z",
+        "n": 1
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "n": {
+          "type": "int"
+        },
+        "j": {
+          "type": "json"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "in_with_a_match",
+      "query": "a in [b, 'z']",
+      "data": {
+        "a": "z",
+        "n": 1
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "n": {
+          "type": "int"
+        },
+        "j": {
+          "type": "json"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "not_in_with_a_match",
+      "query": "a not in [b, 'z']",
+      "data": {
+        "a": "z",
+        "n": 1
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "n": {
+          "type": "int"
+        },
+        "j": {
+          "type": "json"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "not_in_with_no_match",
+      "query": "a not in ['q', b]",
+      "data": {
+        "a": "z",
+        "n": 1
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "n": {
+          "type": "int"
+        },
+        "j": {
+          "type": "json"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "like",
+      "query": "a like b",
+      "data": {
+        "a": "z",
+        "n": 1
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "n": {
+          "type": "int"
+        },
+        "j": {
+          "type": "json"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "not_like",
+      "query": "a not like b",
+      "data": {
+        "a": "z",
+        "n": 1
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "n": {
+          "type": "int"
+        },
+        "j": {
+          "type": "json"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "ilike",
+      "query": "a ilike b",
+      "data": {
+        "a": "z",
+        "n": 1
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "n": {
+          "type": "int"
+        },
+        "j": {
+          "type": "json"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "not_ilike",
+      "query": "a not ilike b",
+      "data": {
+        "a": "z",
+        "n": 1
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "n": {
+          "type": "int"
+        },
+        "j": {
+          "type": "json"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "regex",
+      "query": "a ~ b",
+      "data": {
+        "a": "z",
+        "n": 1
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "n": {
+          "type": "int"
+        },
+        "j": {
+          "type": "json"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "not_regex",
+      "query": "a !~ b",
+      "data": {
+        "a": "z",
+        "n": 1
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "n": {
+          "type": "int"
+        },
+        "j": {
+          "type": "json"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "has",
+      "query": "a has b",
+      "data": {
+        "a": "z",
+        "n": 1
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "n": {
+          "type": "int"
+        },
+        "j": {
+          "type": "json"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "not_has",
+      "query": "a not has b",
+      "data": {
+        "a": "z",
+        "n": 1
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "n": {
+          "type": "int"
+        },
+        "j": {
+          "type": "json"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "greater",
+      "query": "n > b",
+      "data": {
+        "a": "z",
+        "n": 1
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "n": {
+          "type": "int"
+        },
+        "j": {
+          "type": "json"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "nested_path",
+      "query": "a = j.x.y",
+      "data": {
+        "a": "z",
+        "n": 1
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "n": {
+          "type": "int"
+        },
+        "j": {
+          "type": "json"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "nested_path_not_in",
+      "query": "a not in [j.x.y]",
+      "data": {
+        "a": "z",
+        "n": 1
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "n": {
+          "type": "int"
+        },
+        "j": {
+          "type": "json"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "group",
+      "query": "not (a = b or n = 2)",
+      "data": {
+        "a": "z",
+        "n": 1
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "n": {
+          "type": "int"
+        },
+        "j": {
+          "type": "json"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "or",
+      "query": "a = b or n = 1",
+      "data": {
+        "a": "z",
+        "n": 1
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "n": {
+          "type": "int"
+        },
+        "j": {
+          "type": "json"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "and",
+      "query": "a = b and n = 1",
+      "data": {
+        "a": "z",
+        "n": 1
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "n": {
+          "type": "int"
+        },
+        "j": {
+          "type": "json"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "null_field_equals",
+      "query": "a = b",
+      "data": {
+        "a": "z",
+        "b": null
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "n": {
+          "type": "int"
+        },
+        "j": {
+          "type": "json"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "null_field_not_in",
+      "query": "a not in [b]",
+      "data": {
+        "a": "z",
+        "b": null
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "n": {
+          "type": "int"
+        },
+        "j": {
+          "type": "json"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "both_are_missing_equals",
+      "query": "a = b",
+      "data": {},
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "n": {
+          "type": "int"
+        },
+        "j": {
+          "type": "json"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "both_are_missing_in",
+      "query": "a in [b]",
+      "data": {},
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "n": {
+          "type": "int"
+        },
+        "j": {
+          "type": "json"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "present_not_in",
+      "query": "a not in [b]",
+      "data": {
+        "a": "z",
+        "b": "y"
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "n": {
+          "type": "int"
+        },
+        "j": {
+          "type": "json"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "present_not_equals",
+      "query": "a != b",
+      "data": {
+        "a": "z",
+        "b": "y"
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "n": {
+          "type": "int"
+        },
+        "j": {
+          "type": "json"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "null_literal_in_a_list",
+      "query": "a not in ['q', null]",
+      "data": {
+        "a": "z"
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "n": {
+          "type": "int"
+        },
+        "j": {
+          "type": "json"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "allowlist_error_with_a_missing_column",
+      "query": "a not in [b, 'bad']",
+      "data": {
+        "a": "z"
+      },
+      "columns": {
+        "a": {
+          "type": "string",
+          "values": [
+            "z"
+          ]
+        },
+        "b": {
+          "type": "string"
+        }
+      },
+      "expected_error_contains": "unknown value: bad"
+    },
+    {
+      "name": "upper_case_name_that_the_schema_has",
+      "query": "a = B",
+      "data": {
+        "a": "z",
+        "b": "y",
+        "B": "z"
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "B": {
+          "type": "string"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "path_in_a_json_column_keeps_its_case",
+      "query": "a = j.Key",
+      "data": {
+        "a": "z",
+        "j": {
+          "Key": "z",
+          "key": "y"
+        }
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "j": {
+          "type": "json"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "date_equals_a_column",
+      "query": "d = b",
+      "data": {
+        "d": "2024-01-01",
+        "e": "2024-01-02",
+        "t": "2024-01-01T10:00:00Z",
+        "b": "2024-01-01"
+      },
+      "columns": {
+        "d": {
+          "type": "date"
+        },
+        "e": {
+          "type": "date"
+        },
+        "t": {
+          "type": "datetime"
+        },
+        "b": {
+          "type": "string"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "date_in_a_column",
+      "query": "d in [b]",
+      "data": {
+        "d": "2024-01-01",
+        "e": "2024-01-02",
+        "t": "2024-01-01T10:00:00Z",
+        "b": "2024-01-01"
+      },
+      "columns": {
+        "d": {
+          "type": "date"
+        },
+        "e": {
+          "type": "date"
+        },
+        "t": {
+          "type": "datetime"
+        },
+        "b": {
+          "type": "string"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "date_not_in_a_column",
+      "query": "d not in [b]",
+      "data": {
+        "d": "2024-01-01",
+        "e": "2024-01-02",
+        "t": "2024-01-01T10:00:00Z",
+        "b": "2024-01-01"
+      },
+      "columns": {
+        "d": {
+          "type": "date"
+        },
+        "e": {
+          "type": "date"
+        },
+        "t": {
+          "type": "datetime"
+        },
+        "b": {
+          "type": "string"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "date_in_a_different_date_column",
+      "query": "d in [e]",
+      "data": {
+        "d": "2024-01-01",
+        "e": "2024-01-02",
+        "t": "2024-01-01T10:00:00Z",
+        "b": "2024-01-01"
+      },
+      "columns": {
+        "d": {
+          "type": "date"
+        },
+        "e": {
+          "type": "date"
+        },
+        "t": {
+          "type": "datetime"
+        },
+        "b": {
+          "type": "string"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "date_not_in_a_different_date_column",
+      "query": "d not in [e]",
+      "data": {
+        "d": "2024-01-01",
+        "e": "2024-01-02",
+        "t": "2024-01-01T10:00:00Z",
+        "b": "2024-01-01"
+      },
+      "columns": {
+        "d": {
+          "type": "date"
+        },
+        "e": {
+          "type": "date"
+        },
+        "t": {
+          "type": "datetime"
+        },
+        "b": {
+          "type": "string"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "date_in_a_column_and_a_literal",
+      "query": "d in ['2024-01-03', b]",
+      "data": {
+        "d": "2024-01-01",
+        "e": "2024-01-02",
+        "t": "2024-01-01T10:00:00Z",
+        "b": "2024-01-01"
+      },
+      "columns": {
+        "d": {
+          "type": "date"
+        },
+        "e": {
+          "type": "date"
+        },
+        "t": {
+          "type": "datetime"
+        },
+        "b": {
+          "type": "string"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "date_in_a_literal_and_a_column",
+      "query": "d in ['2024-01-01', e]",
+      "data": {
+        "d": "2024-01-01",
+        "e": "2024-01-02",
+        "t": "2024-01-01T10:00:00Z",
+        "b": "2024-01-01"
+      },
+      "columns": {
+        "d": {
+          "type": "date"
+        },
+        "e": {
+          "type": "date"
+        },
+        "t": {
+          "type": "datetime"
+        },
+        "b": {
+          "type": "string"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "date_not_in_a_column_and_a_literal",
+      "query": "d not in [e, '2024-01-03']",
+      "data": {
+        "d": "2024-01-01",
+        "e": "2024-01-02",
+        "t": "2024-01-01T10:00:00Z",
+        "b": "2024-01-01"
+      },
+      "columns": {
+        "d": {
+          "type": "date"
+        },
+        "e": {
+          "type": "date"
+        },
+        "t": {
+          "type": "datetime"
+        },
+        "b": {
+          "type": "string"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "datetime_in_a_column",
+      "query": "t in [b]",
+      "data": {
+        "d": "2024-01-01",
+        "e": "2024-01-02",
+        "t": "2024-01-01T10:00:00Z",
+        "b": "2024-01-01T10:00:00Z"
+      },
+      "columns": {
+        "d": {
+          "type": "date"
+        },
+        "e": {
+          "type": "date"
+        },
+        "t": {
+          "type": "datetime"
+        },
+        "b": {
+          "type": "string"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "datetime_not_in_a_column",
+      "query": "t not in [b]",
+      "data": {
+        "d": "2024-01-01",
+        "e": "2024-01-02",
+        "t": "2024-01-01T10:00:00Z",
+        "b": "2024-01-01T10:00:00Z"
+      },
+      "columns": {
+        "d": {
+          "type": "date"
+        },
+        "e": {
+          "type": "date"
+        },
+        "t": {
+          "type": "datetime"
+        },
+        "b": {
+          "type": "string"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "text_in_a_date_column_and_a_literal",
+      "query": "d not in [e, '2024-01-03']",
+      "data": {
+        "d": "x",
+        "e": "2024-01-02",
+        "t": "2024-01-01T10:00:00Z",
+        "b": "2024-01-01"
+      },
+      "columns": {
+        "d": {
+          "type": "date"
+        },
+        "e": {
+          "type": "date"
+        },
+        "t": {
+          "type": "datetime"
+        },
+        "b": {
+          "type": "string"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "children_that_differ_in_case",
+      "query": "x = s.Id",
+      "data": {
+        "x": "q",
+        "s": {
+          "Id": "q",
+          "id": "r"
+        }
+      },
+      "columns": {
+        "x": {
+          "type": "string"
+        },
+        "s": {
+          "type": "struct",
+          "children": {
+            "Id": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "children_that_differ_in_case_lower",
+      "query": "x = s.id",
+      "data": {
+        "x": "q",
+        "s": {
+          "Id": "r",
+          "id": "q"
+        }
+      },
+      "columns": {
+        "x": {
+          "type": "string"
+        },
+        "s": {
+          "type": "struct",
+          "children": {
+            "id": {
+              "type": "string"
+            },
+            "Id": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "nested_name_before_a_dotted_name",
+      "query": "x = a.b",
+      "data": {
+        "x": "q",
+        "a": {
+          "b": "q"
+        }
+      },
+      "columns": {
+        "x": {
+          "type": "string"
+        },
+        "A.B": {
+          "type": "string"
+        },
+        "a": {
+          "type": "struct",
+          "children": {
+            "b": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "json_path_before_a_dotted_name",
+      "query": "x = a.B",
+      "data": {
+        "x": "q",
+        "a": {
+          "b": "z",
+          "B": "q"
+        }
+      },
+      "columns": {
+        "x": {
+          "type": "string"
+        },
+        "a.b": {
+          "type": "string"
+        },
+        "a": {
+          "type": "json"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "array_in_a_column_on_a_date",
+      "query": "d in [e, '2024-01-02']",
+      "data": {
+        "d": [
+          1
+        ],
+        "e": [
+          2
+        ]
+      },
+      "columns": {
+        "d": {
+          "type": "datetime"
+        },
+        "e": {
+          "type": "array"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "object_not_in_a_column_on_a_date",
+      "query": "d not in [e, '2024-01-02']",
+      "data": {
+        "d": {
+          "a": 1
+        },
+        "e": {
+          "a": 2
+        }
+      },
+      "columns": {
+        "d": {
+          "type": "date"
+        },
+        "e": {
+          "type": "json"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "names_that_differ_in_case_a",
+      "query": "a = 'x'",
+      "data": {
+        "a": "x",
+        "A": "v1"
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "A": {
+          "type": "string",
+          "values": [
+            "v1"
+          ]
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "names_that_differ_in_case_A",
+      "query": "A = 'v1'",
+      "data": {
+        "a": "x",
+        "A": "v1"
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "A": {
+          "type": "string",
+          "values": [
+            "v1"
+          ]
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "other_letter_case_scalar",
+      "query": "a = B",
+      "data": {
+        "a": "z",
+        "b": "z",
+        "B": "z",
+        "x": {
+          "y": "z"
+        },
+        "user": {
+          "Name": "z",
+          "name": "z"
+        }
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "x.y": {
+          "type": "string"
+        },
+        "user": {
+          "type": "struct",
+          "children": {
+            "Name": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "expected_error_contains": "unknown column: B"
+    },
+    {
+      "name": "other_letter_case_negated",
+      "query": "a != B",
+      "data": {
+        "a": "z",
+        "b": "z",
+        "B": "z",
+        "x": {
+          "y": "z"
+        },
+        "user": {
+          "Name": "z",
+          "name": "z"
+        }
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "x.y": {
+          "type": "string"
+        },
+        "user": {
+          "type": "struct",
+          "children": {
+            "Name": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "expected_error_contains": "unknown column: B"
+    },
+    {
+      "name": "other_letter_case_in",
+      "query": "a in [B]",
+      "data": {
+        "a": "z",
+        "b": "z",
+        "B": "z",
+        "x": {
+          "y": "z"
+        },
+        "user": {
+          "Name": "z",
+          "name": "z"
+        }
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "x.y": {
+          "type": "string"
+        },
+        "user": {
+          "type": "struct",
+          "children": {
+            "Name": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "expected_error_contains": "unknown column: B"
+    },
+    {
+      "name": "other_letter_case_not_in",
+      "query": "a not in [b, B]",
+      "data": {
+        "a": "z",
+        "b": "z",
+        "B": "z",
+        "x": {
+          "y": "z"
+        },
+        "user": {
+          "Name": "z",
+          "name": "z"
+        }
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "x.y": {
+          "type": "string"
+        },
+        "user": {
+          "type": "struct",
+          "children": {
+            "Name": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "expected_error_contains": "unknown column: B"
+    },
+    {
+      "name": "other_letter_case_nested_root",
+      "query": "a = USER.Name",
+      "data": {
+        "a": "z",
+        "b": "z",
+        "B": "z",
+        "x": {
+          "y": "z"
+        },
+        "user": {
+          "Name": "z",
+          "name": "z"
+        }
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "x.y": {
+          "type": "string"
+        },
+        "user": {
+          "type": "struct",
+          "children": {
+            "Name": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "expected_error_contains": "unknown column: USER.Name"
+    },
+    {
+      "name": "other_letter_case_nested_child",
+      "query": "a = user.name",
+      "data": {
+        "a": "z",
+        "b": "z",
+        "B": "z",
+        "x": {
+          "y": "z"
+        },
+        "user": {
+          "Name": "z",
+          "name": "z"
+        }
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "x.y": {
+          "type": "string"
+        },
+        "user": {
+          "type": "struct",
+          "children": {
+            "Name": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "expected_error_contains": "unknown column: user.name"
+    },
+    {
+      "name": "other_letter_case_nested_child_in",
+      "query": "a in [b, user.name]",
+      "data": {
+        "a": "z",
+        "b": "z",
+        "B": "z",
+        "x": {
+          "y": "z"
+        },
+        "user": {
+          "Name": "z",
+          "name": "z"
+        }
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "x.y": {
+          "type": "string"
+        },
+        "user": {
+          "type": "struct",
+          "children": {
+            "Name": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "expected_error_contains": "unknown column: user.name"
+    },
+    {
+      "name": "other_letter_case_dotted",
+      "query": "a = X.Y",
+      "data": {
+        "a": "z",
+        "b": "z",
+        "B": "z",
+        "x": {
+          "y": "z"
+        },
+        "user": {
+          "Name": "z",
+          "name": "z"
+        }
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "x.y": {
+          "type": "string"
+        },
+        "user": {
+          "type": "struct",
+          "children": {
+            "Name": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "expected_error_contains": "unknown column: X.Y"
+    },
+    {
+      "name": "exact_letter_case_scalar",
+      "query": "a = b",
+      "data": {
+        "a": "z",
+        "b": "z",
+        "B": "z",
+        "x": {
+          "y": "z"
+        },
+        "user": {
+          "Name": "z",
+          "name": "z"
+        }
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "x.y": {
+          "type": "string"
+        },
+        "user": {
+          "type": "struct",
+          "children": {
+            "Name": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "exact_letter_case_nested",
+      "query": "a = user.Name",
+      "data": {
+        "a": "z",
+        "b": "z",
+        "B": "z",
+        "x": {
+          "y": "z"
+        },
+        "user": {
+          "Name": "z",
+          "name": "z"
+        }
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "x.y": {
+          "type": "string"
+        },
+        "user": {
+          "type": "struct",
+          "children": {
+            "Name": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "exact_letter_case_dotted",
+      "query": "a = x.y",
+      "data": {
+        "a": "z",
+        "b": "z",
+        "B": "z",
+        "x": {
+          "y": "z"
+        },
+        "user": {
+          "Name": "z",
+          "name": "z"
+        }
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "x.y": {
+          "type": "string"
+        },
+        "user": {
+          "type": "struct",
+          "children": {
+            "Name": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "exact_letter_case_list",
+      "query": "a in [user.Name]",
+      "data": {
+        "a": "z",
+        "b": "z",
+        "B": "z",
+        "x": {
+          "y": "z"
+        },
+        "user": {
+          "Name": "z",
+          "name": "z"
+        }
+      },
+      "columns": {
+        "a": {
+          "type": "string"
+        },
+        "b": {
+          "type": "string"
+        },
+        "x.y": {
+          "type": "string"
+        },
+        "user": {
+          "type": "struct",
+          "children": {
+            "Name": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "expected": true
+    }
+  ]
+}

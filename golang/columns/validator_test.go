@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	flyql "github.com/iamtelescope/flyql/golang/v2"
-	"github.com/iamtelescope/flyql/golang/v2/flyqltype"
-	"github.com/iamtelescope/flyql/golang/v2/transformers"
+	flyql "github.com/iamtelescope/flyql/golang/v3"
+	"github.com/iamtelescope/flyql/golang/v3/flyqltype"
+	"github.com/iamtelescope/flyql/golang/v3/transformers"
 )
 
 func validatorDataPath() string {
@@ -38,6 +38,8 @@ type validatorTestCase struct {
 	Columns             []validatorColumnDef    `json:"columns"`
 	ExpectedDiagnostics []validatorExpectedDiag `json:"expected_diagnostics"`
 	EmptyRegistry       bool                    `json:"empty_registry,omitempty"`
+	Parameters          []string                `json:"parameters,omitempty"`
+	Interpolate         bool                    `json:"interpolate,omitempty"`
 }
 
 type validatorTestSuite struct {
@@ -91,7 +93,7 @@ func TestSharedValidatorFixtures(t *testing.T) {
 			if tc.EmptyRegistry {
 				registry = transformers.NewRegistry()
 			}
-			diags := Diagnose(parsed, schema, registry)
+			diags := DiagnoseWithOptions(parsed, schema, DiagnoseOptions{TransformerRegistry: registry, Parameters: tc.Parameters, Interpolate: tc.Interpolate})
 			if diags == nil {
 				diags = []flyql.Diagnostic{}
 			}

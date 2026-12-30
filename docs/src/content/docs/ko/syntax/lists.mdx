@@ -65,7 +65,7 @@ SQL 생성기가 리스트를 처리할 때는, 리스트 값 타입이 대상 �
 
 1. 컬럼이 **선언된 타입**을 가짐 (`column.flyqlType()`이 비어 있지 않고 `Unknown`이 아님).
 2. 키가 **세그먼트로 나뉘지 않음** (`meta.category`가 아니라 `category` 같은 단일 세그먼트 키).
-3. 리스트가 **단일 타입**임 — 모든 요소가 같은 값 타입을 가짐 (Python에서는 `len(set(values_types)) == 1`, JavaScript에서는 `new Set(valuesTypes).size === 1`, Go에서도 이에 해당하는 조건).
+3. 리스트가 **단일 타입**이고 요소가 컬럼 참조가 아님 — 모든 요소가 같은 값 타입을 가짐 (Python에서는 `len(set(values_types)) == 1`, JavaScript에서는 `new Set(valuesTypes).size === 1`, Go에서도 이에 해당하는 조건).
 
 이 조건 중 **하나라도** 거짓이면 검증기는 완전히 건너뛰고 SQL은 그대로 생성됩니다. 타입이 섞인 리스트는 통과합니다. 타입이 없는 컬럼에 대한 리스트도 통과합니다. 세그먼트로 나뉜 키(JSON 경로, 배열 인덱스)에 대한 리스트도 통과합니다.
 
@@ -130,7 +130,11 @@ SQL은 3치 논리를 따릅니다. `col NOT IN (...)`은 `col`이 `NULL`인 행
 <FlyqlCode code={`status in [$x, $y, 200]`} />
 <FlyqlCode code={`env not in [$current, 'dev']`} />
 
-`Parameter` 객체는 `bindParams()`가 해석하기 전까지 `values` 배열에 남아 있습니다. 전체 참조는 [파라미터](/ko/syntax/parameters/)를 참고하세요.
+대괄호가 없는 파라미터는 리스트 전체입니다. 값은 리스트여야 합니다.
+
+<FlyqlCode code={`status in $codes`} />
+
+`Parameter` 객체는 `bindParams()`가 해석하기 전까지 `values` 배열(리스트 전체인 경우 `value`)에 남아 있습니다. 전체 참조는 [파라미터](/ko/syntax/parameters/)를 참고하세요.
 
 ## 다른 연산자와의 조합
 

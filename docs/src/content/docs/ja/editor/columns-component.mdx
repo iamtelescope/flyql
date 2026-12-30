@@ -46,6 +46,9 @@ function onParsed(parsed) {
 | `registry` | `TransformerRegistry` | `null` | カスタム transformer レジストリ（[カスタム Transformers](/ja/advanced/custom-transformers/) を参照） |
 | `rendererRegistry` | `RendererRegistry` | `null` | カスタム renderer レジストリ（[カスタム Renderers](/ja/advanced/custom-renderers/) を参照）。`null` の場合、エディタは renderer の parse を完全に無効にします。レジストリを渡すと（空のレジストリでも）、エイリアスの後ろの `\|` 文法が有効になります。 |
 | `onKeyDiscovery` | `Function` | `null` | リモートキー探索のコールバック |
+| `parameters` | `Array` | `null` | 既知のパラメータの名前（`$` なし）。[パラメータ](/ja/editor/#パラメータ) を参照 |
+| `interpolate` | `Boolean` | `false` | クォートで囲んだ文字列内の `${name}` をパラメータとして読み取る |
+| `modifiers` | `Array` | `null` | 補完に使うテンプレート修飾子の名前。デフォルトは `raw` |
 | `placeholder` | `String` | `''` | プレースホルダ文字列 |
 | `autofocus` | `Boolean` | `false` | マウント時に自動フォーカス |
 | `debug` | `Boolean` | `false` | デバッグログ |

@@ -44,6 +44,8 @@ var generatedCoreParserConstants = map[string]int{
 	"ERR_PARAMETER_ZERO_INDEX":               errParameterZeroIndex,
 	"ERR_MAX_DEPTH_EXCEEDED":                 errMaxDepthExceeded,
 	"ERR_MAX_CONDITIONS_EXCEEDED":            errMaxConditionsExceeded,
+	"ERR_UNCLOSED_PARAMETER_BRACE":           errUnclosedParameterBrace,
+	"ERR_MAX_TRANSFORMERS_EXCEEDED":          errMaxTransformersExceeded,
 }
 
 var generatedCoreParserMessages = map[string]string{
@@ -86,6 +88,8 @@ var generatedCoreParserMessages = map[string]string{
 	"ERR_PARAMETER_ZERO_INDEX":               "positional parameters are 1-indexed",
 	"ERR_MAX_DEPTH_EXCEEDED":                 "maximum nesting depth exceeded",
 	"ERR_MAX_CONDITIONS_EXCEEDED":            "maximum number of conditions exceeded",
+	"ERR_UNCLOSED_PARAMETER_BRACE":           "unclosed parameter brace",
+	"ERR_MAX_TRANSFORMERS_EXCEEDED":          "maximum number of transformers exceeded",
 }
 
 var generatedCoreParserRegistry = map[string]ErrorEntry{
@@ -128,6 +132,8 @@ var generatedCoreParserRegistry = map[string]ErrorEntry{
 	"ERR_PARAMETER_ZERO_INDEX":               {Code: errParameterZeroIndex, Name: "ERR_PARAMETER_ZERO_INDEX", Message: "positional parameters are 1-indexed", Description: "", DynamicMessage: false},
 	"ERR_MAX_DEPTH_EXCEEDED":                 {Code: errMaxDepthExceeded, Name: "ERR_MAX_DEPTH_EXCEEDED", Message: "maximum nesting depth exceeded", Description: "", DynamicMessage: true},
 	"ERR_MAX_CONDITIONS_EXCEEDED":            {Code: errMaxConditionsExceeded, Name: "ERR_MAX_CONDITIONS_EXCEEDED", Message: "maximum number of conditions exceeded", Description: "", DynamicMessage: true},
+	"ERR_UNCLOSED_PARAMETER_BRACE":           {Code: errUnclosedParameterBrace, Name: "ERR_UNCLOSED_PARAMETER_BRACE", Message: "unclosed parameter brace", Description: "A parameter `${name` has no closing brace.", DynamicMessage: false},
+	"ERR_MAX_TRANSFORMERS_EXCEEDED":          {Code: errMaxTransformersExceeded, Name: "ERR_MAX_TRANSFORMERS_EXCEEDED", Message: "maximum number of transformers exceeded", Description: "", DynamicMessage: true},
 }
 
 var generatedValidatorConstants = map[string]string{
@@ -142,6 +148,7 @@ var generatedValidatorConstants = map[string]string{
 	"CODE_NUMBER_FOR_TEXT_VALUE":          CodeNumberForTextValue,
 	"CODE_UNKNOWN_COLUMN":                 CodeUnknownColumn,
 	"CODE_UNKNOWN_COLUMN_VALUE":           CodeUnknownColumnValue,
+	"CODE_UNKNOWN_PARAMETER":              CodeUnknownParameter,
 	"CODE_UNKNOWN_TRANSFORMER":            CodeUnknownTransformer,
 	"CODE_UNKNOWN_TRANSFORMER_ARG_COLUMN": CodeUnknownTransformerArgColumn,
 	"CODE_VALUE_NOT_ALLOWED":              CodeValueNotAllowed,
@@ -159,6 +166,7 @@ var generatedValidatorMessages = map[string]string{
 	"CODE_NUMBER_FOR_TEXT_VALUE":          "number compared with a text value",
 	"CODE_UNKNOWN_COLUMN":                 "unknown column",
 	"CODE_UNKNOWN_COLUMN_VALUE":           "unknown column value",
+	"CODE_UNKNOWN_PARAMETER":              "unknown parameter",
 	"CODE_UNKNOWN_TRANSFORMER":            "unknown transformer",
 	"CODE_UNKNOWN_TRANSFORMER_ARG_COLUMN": "unknown column in transformer argument",
 	"CODE_VALUE_NOT_ALLOWED":              "unknown value",
@@ -176,6 +184,7 @@ var generatedValidatorRegistry = map[string]ErrorEntry{
 	"CODE_NUMBER_FOR_TEXT_VALUE":          {Code: CodeNumberForTextValue, Name: "CODE_NUMBER_FOR_TEXT_VALUE", Message: "number compared with a text value", Description: "Emitted when a number literal is compared with a value of a map column whose values are text, with =, !=, >, >=, <, <=, or as an element of an in/not-in list. The database compares text with text, so the query fails or gives a result in text order. The check runs only when the host set the value type of the map column to string. A key with a transformer is not checked. Severity is error.", DynamicMessage: true},
 	"CODE_UNKNOWN_COLUMN":                 {Code: CodeUnknownColumn, Name: "CODE_UNKNOWN_COLUMN", Message: "unknown column", Description: "The referenced column does not exist in the supplied schema. Check for typos or use a column registered on the schema.", DynamicMessage: false},
 	"CODE_UNKNOWN_COLUMN_VALUE":           {Code: CodeUnknownColumnValue, Name: "CODE_UNKNOWN_COLUMN_VALUE", Message: "unknown column value", Description: "", DynamicMessage: false},
+	"CODE_UNKNOWN_PARAMETER":              {Code: CodeUnknownParameter, Name: "CODE_UNKNOWN_PARAMETER", Message: "unknown parameter", Description: "Emitted when the host gives the list of the known parameters to diagnose, and the query or the column list uses a parameter that is not in the list. With the interpolate option, the references in quoted strings are checked too. Severity is warning.", DynamicMessage: true},
 	"CODE_UNKNOWN_TRANSFORMER":            {Code: CodeUnknownTransformer, Name: "CODE_UNKNOWN_TRANSFORMER", Message: "unknown transformer", Description: "", DynamicMessage: false},
 	"CODE_UNKNOWN_TRANSFORMER_ARG_COLUMN": {Code: CodeUnknownTransformerArgColumn, Name: "CODE_UNKNOWN_TRANSFORMER_ARG_COLUMN", Message: "unknown column in transformer argument", Description: "The argument to a transformer or renderer was a bare identifier interpreted as a field reference, but no column with that name exists in the schema. Either quote the value as a string literal (e.g. `tag('red')`) or use an existing column name.", DynamicMessage: true},
 	"CODE_VALUE_NOT_ALLOWED":              {Code: CodeValueNotAllowed, Name: "CODE_VALUE_NOT_ALLOWED", Message: "unknown value", Description: "The value compared against a column with a Values allowlist is not in that allowlist. Applies to =/!= equality values and in/not-in list elements; null literals, patterns (like/regex) and column references are not domain values and are never checked.", DynamicMessage: true},

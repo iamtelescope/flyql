@@ -232,6 +232,8 @@ describe('Validator (shared fixtures)', () => {
             const diags = diagnose(ast, schema, reg, {
                 regexEngine: RE2JS,
                 strictDatetimeLiterals: tc.strict_datetime_literals || false,
+                parameters: tc.parameters,
+                interpolate: tc.interpolate,
             })
 
             expect(diags).toHaveLength(tc.expected_diagnostics.length)

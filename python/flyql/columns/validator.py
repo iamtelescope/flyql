@@ -4,7 +4,7 @@ Validates parsed column expressions against a column schema and
 transformer registry, returning Diagnostic objects with source ranges.
 """
 
-from typing import Any, List, Optional
+from typing import Any, Collection, List, Optional
 
 from flyql.core.column import Column, ColumnSchema
 from flyql.core.range import Range
@@ -19,6 +19,7 @@ from flyql.core.validator import (
     CODE_UNKNOWN_TRANSFORMER,
     Diagnostic,
     make_diag,
+    unknown_parameter_diag,
 )
 from flyql.flyql_type import Type, type_permits_unknown_children
 from flyql.renderers.registry import (
@@ -28,6 +29,7 @@ from flyql.renderers.registry import (
 from flyql.transformers.registry import TransformerRegistry, default_registry
 
 from .column import ParsedColumn
+from .parameters import parameters as list_parameters
 
 
 def _python_to_flyql_type(v: Any) -> Optional[Type]:
@@ -48,7 +50,15 @@ def diagnose(
     schema: ColumnSchema,
     registry: Optional[TransformerRegistry] = None,
     renderer_registry: Optional[RendererRegistry] = None,
+    *,
+    parameters: Optional[Collection[str]] = None,
+    interpolate: bool = False,
 ) -> List[Diagnostic]:
+    """Return the diagnostics of a parsed column list for a column schema.
+
+    ``parameters`` and ``interpolate`` are the options of ``flyql.diagnose``
+    for the check of the parameter names.
+    """
     if not parsed_columns:
         return []
     if registry is None:
@@ -250,6 +260,13 @@ def diagnose(
             if chain_diags:
                 diags.extend(chain_diags)
 
+    if parameters is not None:
+        for col in parsed_columns:
+            for ref in list_parameters([col], interpolate=interpolate):
+                if ref.name not in parameters:
+                    source_range = ref.range or col.name_range or Range(0, 0)
+                    diags.append(unknown_parameter_diag(ref.name, source_range))
+
     return diags
 
 
@@ -280,7 +297,7 @@ def _find_failing_segment(
         if i == 0:
             current = schema.get(seg)
         elif current is not None and current.children is not None:
-            current = current.children.get(seg.lower())
+            current = current.children.get(seg)
         else:
             current = None
         if current is None:

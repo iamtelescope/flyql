@@ -2,6 +2,12 @@ import { describe, it, expect } from 'vitest'
 import { highlight } from '../src/highlight.js'
 
 describe('highlight', () => {
+    it('highlights a date without quotes', () => {
+        expect(highlight('day > 2026-01-31')).toContain('<span class="flyql-date">2026-01-31</span>')
+        expect(highlight('day in [2026-01-31]')).toContain('<span class="flyql-date">2026-01-31</span>')
+        expect(highlight('day > 2026-13-31')).toContain('<span class="flyql-column">2026-13-31</span>')
+    })
+
     it('returns empty string for empty input', () => {
         expect(highlight('')).toBe('')
         expect(highlight(null)).toBe('')

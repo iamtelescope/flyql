@@ -76,6 +76,9 @@ import 'flyql-vue/flyql.css'
 | `columns` | `Object` | `{}` | 컬럼 [스키마](/ko/editor/schema/) |
 | `onAutocomplete` | `Function` | `null` | 비동기 값 콜백 |
 | `onKeyDiscovery` | `Function` | `null` | 원격 키 탐색 콜백 |
+| `parameters` | `Array` | `null` | 알려진 파라미터의 이름(`$` 제외). [파라미터](#파라미터) 참고 |
+| `interpolate` | `Boolean` | `false` | 따옴표로 감싼 문자열 안의 `${name}`을 파라미터로 읽음 |
+| `modifiers` | `Array` | `null` | 자동 완성에 쓰는 템플릿 수정자의 이름. 기본값은 `raw` |
 | `placeholder` | `String` | `''` | placeholder 텍스트 |
 | `autofocus` | `Boolean` | `false` | 마운트 시 자동 포커스 |
 | `debug` | `Boolean` | `false` | 디버그 로깅 |
@@ -197,6 +200,20 @@ async function onAutocomplete(key, value) {
 서버가 항목을 0개 반환하면 에디터는 "No matching values"를 표시합니다. 완전한 목록에 대한 클라이언트 측 필터링에서 결과가 비면 단순히 제안이 표시되지 않으며, 사용자는 백스페이스로 더 많은 결과를 다시 볼 수 있습니다.
 
 `autocomplete: true`와 정적 `values`를 함께 가진 컬럼은 콜백을 호출하지 않고 해당 값을 직접 사용합니다. `autocomplete: true`지만 `values`가 없는 컬럼은 콜백을 호출합니다.
+
+## 파라미터
+
+호스트가 정의하는 [파라미터](/ko/syntax/parameters/)의 이름을 넘기세요.
+
+```vue
+<template>
+    <FlyqlEditor v-model="query" :columns="columns" :parameters="['env', 'host']" interpolate />
+</template>
+```
+
+- **자동 완성**: 파라미터를 쓸 수 있는 위치에서 `$`와 `${` 뒤에 동작합니다.
+- **진단**: 목록에 없는 파라미터는 경고 `unknown_parameter`를 냅니다. `null`(기본값)이면 검사를 하지 않습니다. 빈 배열은 알려진 이름이 하나도 없다는 뜻입니다.
+- **`interpolate`**: 호스트가 [`interpolate`](/ko/syntax/parameters/#문자열-템플릿) 옵션으로 바인딩할 때 설정하세요. 그러면 따옴표로 감싼 문자열 안의 `${name}`에도 자동 완성, 강조, 진단이 동작합니다. `${name:` 뒤에서 에디터는 `modifiers`의 이름을 제안합니다.
 
 ## 키보드 단축키
 

@@ -35,7 +35,7 @@ Un parámetro con nombre es `$` seguido de una letra o guion bajo y, a continuac
 <FlyqlCode code={`env = $my_env`} />
 <FlyqlCode code={`user = $_internal`} />
 
-El nombre del parámetro **no** incluye el prefijo `$` — `$code` hace referencia a un parámetro llamado `code`.
+El nombre del parámetro **no** incluye el prefijo `$` — `$code` hace referencia a un parámetro llamado `code`. Un nombre solo tiene letras ASCII, dígitos ASCII y `_`, y no empieza por un dígito.
 
 ### Parámetros posicionales
 
@@ -44,6 +44,14 @@ Un parámetro posicional es `$` seguido únicamente de dígitos. Los parámetros
 <FlyqlCode code={`a = $1 and b = $2`} />
 
 `$0` no está permitido. `$1abc` (dígitos seguidos de letras) tampoco está permitido.
+
+### Llaves
+
+`${name}` es lo mismo que `$name`:
+
+<FlyqlCode code={'env = ${my_env}'} />
+
+Un string entre comillas es texto: `'$name'` y `'${name}'` no son parámetros. El anfitrión puede activar las plantillas en strings, consulta [Plantillas en strings](#plantillas-en-strings).
 
 ## Dónde pueden aparecer los parámetros
 
@@ -71,6 +79,19 @@ Los parámetros pueden mezclarse con valores literales dentro de listas `in` y `
 <FlyqlCode code={`env in [$current, 'staging', 'dev']`} />
 <FlyqlCode code={`code not in [$banned, 401, 403]`} />
 
+Un parámetro entre corchetes es un único elemento. Una lista como valor es ahí un error.
+
+### Listas completas
+
+Un parámetro sin corchetes después de `in` o `not in` es la lista completa:
+
+<FlyqlCode code={`status in $codes`} />
+<FlyqlCode code={`env not in $hidden`} />
+
+El valor debe ser una lista, y cada elemento debe ser un escalar. El resultado es el mismo que con una lista literal, así que una lista vacía se comporta como `[]`: `in` es falso y `not in` es verdadero. En todas las demás posiciones, una lista es un error.
+
+Un bind acepta como máximo `100000` elementos en los parámetros de lista y como máximo `10000000` caracteres en los strings de todos los valores. Un valor cuenta cada vez que la consulta lo usa. Más que eso es un error. Una lista en una plantilla de string también cuenta.
+
 ### Argumentos de funciones temporales
 
 Los parámetros pueden sustituir valores de duración dentro de `ago()` y argumentos de zona horaria dentro de `today()` y `startOf()`:
@@ -86,6 +107,12 @@ El valor asociado a un parámetro de `ago()` debe ser un string de duración com
 Los parámetros pueden aparecer dentro de las posiciones de argumentos de los transformers:
 
 <FlyqlCode code={`tags|split($sep) has $needle`} />
+
+El valor debe ser un string o un número. Pon entre comillas el texto que contiene un `$`: `split('$')`.
+
+### Listas de columnas
+
+Los parámetros también pueden ser argumentos de transformers y renderers en una lista de columnas. Consulta [Parámetros en listas de columnas](#parámetros-en-listas-de-columnas).
 
 ## bindParams()
 
@@ -112,7 +139,7 @@ bindParams(ast.root, { code: 200, env: 'prod' })
 ### Go
 
 ```go
-import flyql "github.com/iamtelescope/flyql/golang/v2"
+import flyql "github.com/iamtelescope/flyql/golang/v3"
 
 ast, _ := flyql.Parse(`status = $code and env = $env`)
 err := flyql.BindParams(ast.Root, map[string]any{
@@ -125,13 +152,22 @@ err := flyql.BindParams(ast.Root, map[string]any{
 
 | Lenguaje | Firma |
 |----------|-------|
-| Python | `bind_params(node, params: dict) -> Node` |
-| JavaScript | `bindParams(node, params: object): Node` |
+| Python | `bind_params(node, params: dict, *, allow_unused=False, interpolate=False, modifiers=None) -> Node` |
+| JavaScript | `bindParams(node, params: object, { allowUnused, interpolate, modifiers }?): Node` |
 | Go | `BindParams(node *Node, params map[string]any) error` |
+| Go, con opciones | `BindParamsWithOptions(node *Node, params map[string]any, opts BindOptions) error` |
 
 - **`node`** — el `Node` raíz devuelto por `parse()`.
 - **`params`** — un dict/objeto/map que asocia nombres de parámetros con valores concretos. Los parámetros con nombre usan el nombre como clave (p. ej., `"code"`). Los parámetros posicionales usan como clave un string de dígitos (p. ej., `"1"`, `"2"`). Se permiten diccionarios mixtos.
 - **Valor devuelto** — Python y JS devuelven el mismo `Node` (modificado directamente) para encadenar llamadas. Go devuelve un `error`.
+
+### Opciones de asociación
+
+| Python | JavaScript | Go (`BindOptions`) | Por defecto | Significado |
+|--------|------------|--------------------|---------|---------|
+| `allow_unused` | `allowUnused` | `AllowUnused` | desactivada | Acepta un valor que la consulta no usa. Un panel puede pasar todas sus variables a cada consulta |
+| `interpolate` | `interpolate` | `Interpolate` | desactivada | Reemplaza `${name}` en los strings entre comillas, consulta [Plantillas en strings](#plantillas-en-strings) |
+| `modifiers` | `modifiers` | `Modifiers` | solo `raw` | Los modificadores para `${name:modifier}`, consulta [Modificadores](#modificadores) |
 
 ### Mapeo de tipos
 
@@ -145,6 +181,8 @@ El tipo nativo del valor asociado determina el `value_type` resultante en el AST
 | `float` | `"float"` |
 | `bool` | `"bool"` |
 | `null` / `None` / `nil` | `"null"` |
+| `ColumnRef` | `"column"`, consulta [Referencias a columnas](#referencias-a-columnas) |
+| `Unset` | `"constant"`, consulta [Unset](#unset) |
 
 El tipo se determina por el **tipo en tiempo de ejecución del valor asociado**, no parseando el valor como string. Asociar `"200"` produce un string, no un entero:
 
@@ -179,7 +217,7 @@ bind_params(parse("a = $x").root, {})
 
 ### Parámetros sobrantes
 
-Si el diccionario contiene un parámetro que no se referencia en la consulta, se lanza un error:
+Si el diccionario contiene un parámetro que no se referencia en la consulta, se lanza un error, salvo que `allow_unused` esté activada:
 
 ```python
 bind_params(parse("a = $x").root, {"x": 1, "y": 2})
@@ -196,6 +234,233 @@ Para los parámetros posicionales, debe proporcionarse cada índice desde `1` ha
 bind_params(parse("a = $1 and b = $3").root, {"1": 1, "3": 3})
 # FlyqlError: unbound parameter: $2
 ```
+
+## Enumerar los parámetros
+
+`parameters()` enumera los parámetros de una consulta parseada, por ejemplo para mostrar un campo de entrada para cada uno de ellos:
+
+```python
+from flyql import parse, parameters
+
+for ref in parameters(parse("env = $env and code in $codes").root):
+    print(ref.name, ref.location)
+# env value
+# codes value
+```
+
+```javascript
+import { parse, parameters } from 'flyql'
+
+parameters(parse('env = $env').root)
+// [ { name: 'env', positional: false, location: 'value', range } ]
+```
+
+```go
+refs := flyql.Parameters(ast.Root)
+refs = flyql.ParametersWithOptions(ast.Root, flyql.ParametersOptions{Interpolate: true})
+```
+
+El orden es de izquierda a derecha. Dentro de una condición, primero va el valor y al final los argumentos de los transformers de la clave. Un nombre que la consulta usa dos veces aparece dos veces en el resultado. Con `interpolate`, el resultado incluye también las referencias en los strings entre comillas.
+
+| Campo | Significado |
+|-------|---------|
+| `name` | El nombre sin `$` |
+| `positional` | `true` para `$1` |
+| `location` | `value`, `list`, `function`, `transformer_argument`, `renderer_argument` o `template` |
+| `range` | La posición en la consulta, en puntos de código. Es null para el argumento de una función y para una plantilla en un string que tiene secuencias de escape |
+
+## Plantillas en strings
+
+Por defecto, un string entre comillas es texto, también cuando contiene un `$`. Con la opción `interpolate`, `bindParams()` reemplaza las referencias en los strings entre comillas:
+
+<FlyqlCode code={"host like '${env}-%' and message ~ '^${service}:'"} interpolate />
+
+```python
+ast = parse("host like '${env}-%'")
+bind_params(ast.root, {"env": "prod"}, interpolate=True)
+```
+
+```javascript
+bindParams(ast.root, { env: 'prod' }, { interpolate: true })
+```
+
+```go
+err := flyql.BindParamsWithOptions(ast.Root, map[string]any{"env": "prod"}, flyql.BindOptions{Interpolate: true})
+```
+
+| En un string | Resultado |
+|-------------|--------|
+| `${name}` | El valor. Debe ser un string |
+| `${name:modifier}` | El valor que escribe el [modificador](#modificadores) |
+| `$$` | Un signo de dólar |
+| `$` antes de un carácter que no puede iniciar un nombre, como `$5` o `$` al final | Un signo de dólar |
+| `$name` | Un error: escribe `${name}` o `$$name` |
+| `${`, `${1}`, `${a b}` | Un error |
+
+Las plantillas funcionan en el valor de una condición, en los elementos de una lista y en los argumentos entre comillas de los transformers. Un valor no se vuelve a leer, así que un `${x}` dentro de un valor sigue siendo texto.
+
+### Escapado
+
+El valor es texto, no una parte de un patrón. `bindParams()` lo escapa según el operador de la condición:
+
+| Operador | Caracteres escapados |
+|----------|--------------------|
+| `~`, `!~` | `\ . + * ? ( ) [ ] { }` `\|` `^ $` |
+| `like`, `not like`, `ilike`, `not ilike` | `%` y `_` |
+| Todos los demás operadores, elementos de listas, argumentos de transformers | Ninguno. El generador SQL construye el literal SQL, como para cualquier string |
+
+Cuatro combinaciones son errores, porque el texto anterior a la referencia cambia el significado del valor:
+
+- `a backslash before a wildcard changes the like pattern`: una barra invertida queda inmediatamente antes de `%` o `_` tras el reemplazo. Es un límite del patrón de `like`, que no puede escribir una barra invertida literal seguida de un comodín: por ejemplo, `like '${path}%'` da este error para el valor `C:\`.
+- `a backslash before a template value changes the regex`: el patrón tiene un escape sin terminar antes de la referencia, como `'\${name}'`.
+- `a template value cannot be inside [...], {...}, (?...) or an escape sequence of the regex`: en esa posición el valor no es texto; por ejemplo, `a-z` en `'[${name}]'` es un rango. Un valor con `raw` se acepta ahí.
+- `a template value cannot be used with the regex options b, e, q and x`: el patrón tiene un grupo de opciones de PostgreSQL que cambia la sintaxis, como `(?x)`. Un valor con `raw` se acepta.
+
+Un bind reemplaza como máximo `1000` referencias, y los valores que inserta en los strings tienen como máximo `1000000` caracteres en total. Más que eso es un error.
+
+### Modificadores
+
+Un modificador escribe un valor en el string a su propia manera. El modificador integrado es `raw`: inserta un string sin escaparlo, así que el valor puede contener comodines o una expresión regular. Usa `raw` solo para un valor en el que confías.
+
+El anfitrión puede registrar sus propios modificadores. Un modificador recibe el valor tal como lo dio el anfitrión, así que el valor puede ser una lista:
+
+```python
+from flyql import Modifier, default_modifier_registry
+
+modifiers = default_modifier_registry()
+modifiers.register(Modifier("csv", False, ",".join))
+
+ast = parse("path = '/hosts/${hosts:csv}'")
+bind_params(ast.root, {"hosts": ["a", "b"]}, interpolate=True, modifiers=modifiers)
+# path = '/hosts/a,b'
+```
+
+```javascript
+import { Modifier, defaultModifierRegistry } from 'flyql'
+
+const modifiers = defaultModifierRegistry()
+modifiers.register(new Modifier('csv', false, (value) => value.join(',')))
+```
+
+```go
+modifiers := flyql.DefaultModifierRegistry()
+err := modifiers.Register(flyql.Modifier{
+    Name: "csv",
+    Apply: func(value any) (string, error) {
+        return strings.Join(value.([]string), ","), nil
+    },
+})
+```
+
+El segundo campo, `raw`, indica quién hace el escapado. Cuando es falso, FlyQL escapa el resultado según el operador. Cuando es verdadero, el resultado se inserta en el string tal cual, y el modificador debe hacer el escapado.
+
+Un registro vacío (`ModifierRegistry()`) rechaza todos los modificadores, también `raw`.
+
+## Referencias a columnas
+
+Un valor de tipo string es siempre un string, nunca una columna. Para comparar con una columna que selecciona el usuario, asocia un `ColumnRef`:
+
+```python
+from flyql import ColumnRef
+
+bind_params(parse("price > $limit").root, {"limit": ColumnRef("min_price")})
+# the same as: price > min_price
+```
+
+```javascript
+bindParams(ast.root, { limit: new ColumnRef('min_price') })
+```
+
+```go
+err := flyql.BindParams(ast.Root, map[string]any{"limit": flyql.ColumnRef{Name: "min_price"}})
+```
+
+El nombre sigue las reglas de una clave, así que un nombre anidado es correcto: `ColumnRef("limits.min")`. Un nombre con un transformer es un error. Un `ColumnRef` puede ser el valor de una condición o un elemento de una lista. Los generadores SQL dan el error `unknown column` para un nombre que el esquema no tiene.
+
+## Unset
+
+`Unset` indica que el parámetro no tiene valor y que su condición no debe filtrar. Un uso típico es la opción "Todos" de un panel:
+
+```python
+from flyql import Unset
+
+bind_params(parse("env = $env and status >= 500").root, {"env": Unset})
+# SQL for ClickHouse: status >= 500
+```
+
+```javascript
+import { Unset } from 'flyql'
+
+bindParams(ast.root, { env: Unset })
+```
+
+```go
+err := flyql.BindParams(ast.Root, map[string]any{"env": flyql.Unset})
+```
+
+La condición se elimina, como si la consulta no la tuviera. También se elimina un `not` delante de ella, y un grupo que queda vacío:
+
+| Consulta | Resultado |
+|-------|--------|
+| `n = 1 and env = $env` | `n = 1` |
+| `n = 1 and env != $env` | `n = 1` |
+| `n = 1 and not env = $env` | `n = 1` |
+| `n = 1 or env = $env` | `n = 1` |
+| `env = $env` | sin filtro |
+
+Cuando no queda ninguna condición, la consulta es una sola constante verdadera: `1` en ClickHouse, `TRUE` en PostgreSQL y StarRocks. El matcher acepta cada registro.
+
+:::note
+Con `or`, solo queda la otra condición: `n = 1 or env = $env` encuentra las filas con `n = 1`, no todas las filas.
+:::
+
+`Unset` debe ser el valor completo: `env = $env` o `env in $envs`. En una lista con corchetes, en un argumento y en una plantilla en un string es un error. `Unset` no es `null`: `null` compara con null.
+
+## Parámetros en listas de columnas
+
+Los [transformers](/es/syntax/transformers/) y los [renderers](/es/syntax/renderers/) de una lista de columnas aceptan los mismos parámetros como argumentos:
+
+<FlyqlCode code={'tags|split($sep) as tag_list, host as h|href(${base})'} mode="columns" />
+
+El paquete de columnas tiene sus propios `parameters()` y `bindParams()`, con las mismas opciones:
+
+```python
+from flyql.columns import parse, bind_params, serialize
+
+columns = parse("tags|split($sep) as tag_list", capabilities={"transformers": True})
+bind_params(columns, {"sep": ","})
+serialize(columns)
+# tags|split(',') as tag_list
+```
+
+```javascript
+import { parse, bindParams, serialize } from 'flyql/columns'
+
+const columns = parse('tags|split($sep) as tag_list', { transformers: true })
+bindParams(columns, { sep: ',' })
+```
+
+```go
+cols, _ := columns.Parse(`tags|split($sep) as tag_list`, columns.Capabilities{Transformers: true})
+err := columns.BindParams(cols, map[string]any{"sep": ","}, flyql.BindOptions{})
+```
+
+- El valor debe ser un string o un número.
+- Los generadores de SELECT leen texto. Asocia los valores a las columnas, serialízalas y luego genera el SQL.
+- Con `interpolate`, se reemplazan las referencias en los argumentos entre comillas: `href('https://${host}')`. No hay operador, así que no hay escapado.
+- Pon entre comillas el texto que empieza por `$`. Sin comillas, `$name` es un parámetro.
+
+## Comprobar los nombres antes de asociar
+
+`diagnose` puede advertir de un nombre que el anfitrión no define. Pásale la lista de los nombres conocidos:
+
+```python
+diagnose(ast.root, schema, parameters=["env", "host"], interpolate=True)
+```
+
+Un parámetro que no está en la lista da el diagnóstico `unknown_parameter` con la severidad `warning`. Sin una lista no hay comprobación. Una lista vacía significa que no se conoce ningún nombre. Consulta [Opciones de diagnose](/es/advanced/errors/#opciones-de-diagnose).
+
+El [editor](/es/editor/#parámetros) tiene las mismas opciones y autocompleta los nombres.
 
 ## Evaluación en memoria
 
@@ -233,6 +498,8 @@ Node (leaf)
     value: { name: "code", positional: false }
     value_type: "parameter"
 ```
+
+Un parámetro que es la lista completa tiene la misma forma con el operador `in`: `value` es el `Parameter` y `values` es null. Tras la asociación, `values` contiene los elementos y `value` está vacío, como en una lista literal.
 
 Para los parámetros dentro de listas IN, el objeto `Parameter` aparece dentro de `expression.values`:
 
@@ -272,12 +539,23 @@ Tras la resolución con `bindParams()`, estos marcadores `Parameter` se reemplaz
 | `empty parameter name` | 74 | La consulta contiene `$` sin nombre (p. ej., `status = $`) |
 | `invalid parameter name` | 75 | El nombre empieza por un dígito pero contiene caracteres que no son dígitos (p. ej., `$1abc`) |
 | `positional parameters are 1-indexed` | 76 | Posicional `$0` (p. ej., `status = $0`) |
+| `unclosed parameter brace` | 80 | `${name` sin la llave de cierre |
+
+En una lista de columnas, los errnos son `20` para el nombre y `21` para la llave.
 
 `bindParams()` lanza `FlyqlError` (o devuelve un error en Go) para:
 
 - `unbound parameter: $name` — referenciado en la consulta, ausente en el diccionario
 - `unused parameter: name` — proporcionado en el diccionario, no referenciado en la consulta
 - `unsupported parameter value type: <type>` — el valor asociado no es de uno de los tipos admitidos
+- `list parameter expects an array: $name` — `in $name` con un valor que no es una lista
+- `array value for scalar parameter: $name` — una lista en una posición para un único valor
+- `transformer argument parameter must be a scalar: $name` — un null, un booleano o una lista como argumento
+- `invalid column reference: <name>` — el nombre de un `ColumnRef` no es un nombre de columna correcto
+- `ColumnRef is not allowed here: $name` — un `ColumnRef` en un argumento o en una plantilla en un string
+- `Unset is allowed only as the whole value: $name` — `Unset` como elemento de una lista
+- `Unset is not allowed here: $name` — `Unset` en un argumento o en una plantilla en un string
+- `template value must be a string: $name`, `unknown template modifier: <name>`, `invalid template reference: <text>`, `bare $name in string: ...`, `unclosed ${ in string template` — consulta [Plantillas en strings](#plantillas-en-strings)
 
 ## Ver también
 

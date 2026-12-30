@@ -65,7 +65,7 @@ Avant d'invoquer le validateur, le générateur vérifie trois conditions :
 
 1. La colonne a un **type déclaré** (`column.flyqlType()` n'est pas vide et n'est pas `Unknown`).
 2. La clé **n'est pas segmentée** (une clé à un seul segment comme `category`, pas `meta.category`).
-3. La liste est **homogène** — tous les éléments ont le même type de valeur (`len(set(values_types)) == 1` en Python ; `new Set(valuesTypes).size === 1` en JavaScript ; équivalent en Go).
+3. La liste est **homogène** et ses éléments ne sont pas des références de colonne — tous les éléments ont le même type de valeur (`len(set(values_types)) == 1` en Python ; `new Set(valuesTypes).size === 1` en JavaScript ; équivalent en Go).
 
 Si **l'une** de ces conditions est fausse, le validateur est entièrement ignoré et le SQL est généré tel quel. Les listes hétérogènes passent. Les listes sur des colonnes sans type passent. Les listes sur des clés segmentées (chemins JSON, indices de tableau) passent.
 
@@ -130,7 +130,11 @@ Les espaces réservés de paramètres peuvent apparaître dans les listes IN, m�
 <FlyqlCode code={`status in [$x, $y, 200]`} />
 <FlyqlCode code={`env not in [$current, 'dev']`} />
 
-Les objets `Parameter` se trouvent dans le tableau `values` jusqu'à ce que `bindParams()` les résolve. Voir [Paramètres](/fr/syntax/parameters/) pour la référence complète.
+Un paramètre sans crochets est la liste entière. Sa valeur doit être une liste :
+
+<FlyqlCode code={`status in $codes`} />
+
+Les objets `Parameter` se trouvent dans le tableau `values` (ou dans `value`, pour une liste entière) jusqu'à ce que `bindParams()` les résolve. Voir [Paramètres](/fr/syntax/parameters/) pour la référence complète.
 
 ## Combinaison avec d'autres opérateurs
 

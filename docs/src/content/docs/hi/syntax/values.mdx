@@ -6,7 +6,7 @@ description: FlyQL में मान प्रकार, टाइप कि�
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
 import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
-FlyQL 10 मान प्रकारों का समर्थन करता है: **Integer**, **BigInt**, **Float**, **String**, **Boolean**, **Null**, **Array**, **Column**, **Function**, और **Parameter**। AST में प्रत्येक मान एक स्पष्ट `value_type` फ़ील्ड रखता है।
+FlyQL 11 मान प्रकारों का समर्थन करता है: **Integer**, **BigInt**, **Float**, **String**, **Boolean**, **Null**, **Array**, **Column**, **Date**, **Function**, और **Parameter**। AST में प्रत्येक मान एक स्पष्ट `value_type` फ़ील्ड रखता है। `bindParams()` के बाद, किसी शर्त का प्रकार `constant` भी हो सकता है, [Unset](/hi/syntax/parameters/#unset) देखें।
 
 ## मान प्रकार
 
@@ -39,7 +39,7 @@ AST: `value_type: "bigint"`
 AST: `value_type: "float"`
 
 :::caution[स्ट्रिंग को उद्धृत करना आवश्यक है]
-एक सामान्य गलती: <FlyqlCode code={`level = 'error'`} inline /> **स्ट्रिंग** `error` से मेल खाता है, लेकिन <FlyqlCode code={`level = error`} inline /> **कॉलम संदर्भ** `error` से मेल खाता है (यानी "`error` नामक कॉलम")। FlyQL कभी भी अनउद्धृत आइडेंटिफ़ायर को चुपचाप स्ट्रिंग में परिवर्तित नहीं करता।
+एक सामान्य गलती: <FlyqlCode code={`level = 'error'`} inline /> **स्ट्रिंग** `error` से मेल खाता है, लेकिन <FlyqlCode code={`level = error`} inline /> **कॉलम संदर्भ** `error` से मेल खाता है (यानी "`error` नामक कॉलम")। FlyQL कभी भी अनउद्धृत आइडेंटिफ़ायर को चुपचाप स्ट्रिंग में परिवर्तित नहीं करता। जब स्कीमा में `error` कॉलम नहीं होता, तो SQL जनरेटर और स्कीमा वाला मैचर त्रुटि `unknown column: error` देते हैं।
 
 | FlyQL | अर्थ |
 |-------|------|
@@ -47,7 +47,7 @@ AST: `value_type: "float"`
 | <FlyqlCode code={`level = "error"`} inline /> | `level` स्ट्रिंग `error` के बराबर है (सिंगल और डबल उद्धरण चिह्न समतुल्य हैं) |
 | <FlyqlCode code={`level = error`} inline /> | `level` `error` नामक कॉलम के मान के बराबर है (कॉलम-से-कॉलम तुलना) |
 
-यदि कोई क्वेरी चुपचाप शून्य परिणाम लौटाती है या `level = error_column_name` जैसा अप्रत्याशित SQL उत्पन्न करती है, तो यह जाँचने वाली पहली चीज़ है। कॉलम-से-कॉलम तुलना रूप के लिए [कॉलम संदर्भ](#कॉलम-संदर्भ) देखें।
+यदि कोई क्वेरी त्रुटि `unknown column` देती है, या ऐसा SQL देती है जो दो कॉलम की तुलना करता है, तो यह जाँचने वाली पहली चीज़ है। कॉलम-से-कॉलम तुलना रूप के लिए [कॉलम संदर्भ](#कॉलम-संदर्भ) देखें।
 :::
 
 ### String
@@ -118,9 +118,25 @@ AST: `value_type: "null"`, मान नेटिव null है।
 
 **नेस्टेड मान:** नेस्टेड कुंजी (JSON पथ, मैप कुंजी, ऐरे इंडेक्स, struct फ़ील्ड) के लिए, <FlyqlCode code={`data.x = null`} inline /> तब true है जब मान null हो और तब भी जब वह अनुपस्थित हो। <FlyqlCode code={`data.x != null`} inline /> केवल तभी true है जब मान मौजूद हो और null न हो। जनरेटर डायलेक्ट और कॉलम प्रकार के अनुसार null जाँच उत्पन्न करते हैं, उदाहरण के लिए PostgreSQL में `"data"->>'x' IS NULL`, और इन-मेमोरी मैचर वही परिणाम देता है।
 
+### दिनांक
+
+ISO-8601 दिनांक या दिनांक-समय, उद्धरण चिह्नों के साथ या बिना:
+
+<FlyqlCode code={`day > 2026-01-31`} />
+<FlyqlCode code={`created_at >= 2026-01-31T10:20:30`} />
+<FlyqlCode code={`day in [2026-01-31, 2026-02-01]`} />
+
+AST: `value_type: "date"`
+
+बिना उद्धरण चिह्नों के रूप `YYYY-MM-DD` और `YYYY-MM-DDTHH:MM:SS` हैं। दूसरे रूप में 1 से 9 अंकों का भिन्नांश, और `Z` या ऑफ़सेट (`+03:00`, `+0300`) हो सकता है।
+
+मान दिनांक का टेक्स्ट है, और परिणाम वही है जो उद्धरण चिह्नों वाले टेक्स्ट का होता है। स्पेस वाले रूप, `'2026-01-31 10:20:30'`, को उद्धरण चिह्न चाहिए। जो दिनांक मौजूद नहीं है, जैसे `2026-13-31`, वह कॉलम संदर्भ है। देखें [दिनांक](/hi/syntax/dates/)।
+
+SQL में टेक्स्ट को डेटाबेस पढ़ता है। ClickHouse `DateTime` या `DateTime64` कॉलम के लिए `Z` या ऑफ़सेट नहीं पढ़ता, इसलिए ऐसे मान के लिए जनरेटर `parseDateTime64BestEffort(...)` लिखता है। `DateTime` कॉलम के लिए ClickHouse `Z` या ऑफ़सेट के बिना भिन्नांश स्वीकार नहीं करता।
+
 ### कॉलम संदर्भ
 
-कोई भी अनउद्धृत मान जो संख्या, बूलियन, null, या टेम्पोरल फ़ंक्शन नहीं है, उसे **कॉलम संदर्भ** के रूप में माना जाता है — कॉलम-से-कॉलम तुलना के लिए किसी अन्य कॉलम के लिए एक पॉइंटर:
+कोई भी अनउद्धृत मान जो संख्या, बूलियन, null, दिनांक, या टेम्पोरल फ़ंक्शन नहीं है, उसे **कॉलम संदर्भ** के रूप में माना जाता है — कॉलम-से-कॉलम तुलना के लिए किसी अन्य कॉलम के लिए एक पॉइंटर:
 
 <FlyqlCode code={`price > min_price`} />
 <FlyqlCode code={`updated_at > created_at`} />
@@ -133,6 +149,10 @@ AST: `value_type: "column"`
 <FlyqlCode code={`level = 'error'`} />
 
 उद्धरण चिह्नों के बिना, <FlyqlCode code={`level = error`} inline /> `error` को `error` नामक कॉलम के संदर्भ के रूप में मानता है।
+
+स्कीमा में वह कॉलम होना चाहिए। यदि नहीं है, तो SQL जनरेटर और स्कीमा वाला मैचर त्रुटि `unknown column: error` देते हैं। यही बात बिना उद्धरण चिह्नों वाले पैटर्न पर भी लागू होती है: <FlyqlCode code={`host like web%`} inline /> `unknown column: web%` देता है। बिना स्कीमा वाला मैचर रिकॉर्ड का फ़ील्ड पढ़ता है। स्कीमा वाले मैचर में, दाईं ओर का जो कॉलम रिकॉर्ड में नहीं है, उसकी तुलना null की तरह होती है: `=`, `!=`, `in`, `not in` और पैटर्न ऑपरेटर मैच नहीं करते, और तुलना के आगे `not` उसे सत्य बना देता है, जैसा मैचर में हर दूसरे null के लिए होता है।
+
+जब किसी [पैरामीटर](/hi/syntax/parameters/#कॉलम-संदर्भ) का मान कॉलम होना चाहिए, तो `ColumnRef` बाइंड करें। स्ट्रिंग मान हमेशा स्ट्रिंग होता है।
 
 ### Array
 
@@ -211,21 +231,24 @@ FlyQL व्हाइटस्पेस-सहिष्णु है। ऑप�
 ```python
 from flyql import LiteralKind
 # LiteralKind.INTEGER, LiteralKind.BIGINT, LiteralKind.FLOAT,
-# LiteralKind.STRING, LiteralKind.BOOLEAN, LiteralKind.NULL, LiteralKind.ARRAY
+# LiteralKind.STRING, LiteralKind.BOOLEAN, LiteralKind.NULL, LiteralKind.ARRAY,
+# LiteralKind.DATE
 ```
 
 **Go:**
 ```go
-import "github.com/iamtelescope/flyql/golang/v2/literal"
+import "github.com/iamtelescope/flyql/golang/v3/literal"
 // literal.Integer, literal.BigInt, literal.Float,
-// literal.String, literal.Boolean, literal.Null, literal.Array
+// literal.String, literal.Boolean, literal.Null, literal.Array,
+// literal.Date
 ```
 
 **JavaScript:**
 ```javascript
 import { LiteralKind } from 'flyql'
 // LiteralKind.INTEGER, LiteralKind.BIGINT, LiteralKind.FLOAT,
-// LiteralKind.STRING, LiteralKind.BOOLEAN, LiteralKind.NULL, LiteralKind.ARRAY
+// LiteralKind.STRING, LiteralKind.BOOLEAN, LiteralKind.NULL, LiteralKind.ARRAY,
+// LiteralKind.DATE
 ```
 
 ## टेम्पोरल फ़ंक्शन
@@ -307,10 +330,11 @@ AST: `value_type: "function"`, `value` एक `FunctionCall` ऑब्जेक�
 
 ## Parameter
 
-पैरामीटर प्लेसहोल्डर (`$name` नामित के लिए, `$1` स्थितीय के लिए) रनटाइम पर `bindParams()` द्वारा हल किए जाने वाले मानों की जगह खड़े होते हैं। वे हर उस जगह दिखाई दे सकते हैं जहाँ एक लिटरल मान मान्य है — IN-सूचियों, टेम्पोरल फ़ंक्शन आर्गुमेंट, और ट्रांसफ़ॉर्मर आर्गुमेंट सहित।
+पैरामीटर प्लेसहोल्डर (`$name` या `${name}` नामित के लिए, `$1` स्थितीय के लिए) रनटाइम पर `bindParams()` द्वारा हल किए जाने वाले मानों की जगह खड़े होते हैं। वे हर उस जगह दिखाई दे सकते हैं जहाँ एक लिटरल मान मान्य है — पूरी सूचियों, सूचियों के तत्वों, टेम्पोरल फ़ंक्शन आर्गुमेंट, और ट्रांसफ़ॉर्मर आर्गुमेंट सहित।
 
 <FlyqlCode code={`status = $code`} />
 <FlyqlCode code={`level in [$primary, 'warn']`} />
+<FlyqlCode code={`level in $levels`} />
 <FlyqlCode code={`created > ago($duration)`} />
 
 AST: `value_type: "parameter"`, मान `name` और `positional` फ़ील्ड वाला एक `Parameter` ऑब्जेक्ट है।

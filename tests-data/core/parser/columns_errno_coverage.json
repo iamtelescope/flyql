@@ -277,6 +277,72 @@
         "message_contains": "invalid character",
         "range": [15, 16]
       }
+    },
+    {
+      "name": "COLUMNS_ERR_INVALID_PARAMETER_NAME",
+      "input": "col|foo($1a)",
+      "capabilities": {"transformers": true, "renderers": false},
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 20,
+        "message_contains": "invalid parameter name",
+        "range": [8, 11]
+      }
+    },
+    {
+      "name": "COLUMNS_ERR_UNCLOSED_PARAMETER_BRACE",
+      "input": "col|foo(${a)",
+      "capabilities": {"transformers": true, "renderers": false},
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 21,
+        "message_contains": "unclosed parameter brace",
+        "range": [8, 11]
+      }
+    },
+    {
+      "name": "position_parameter_after_astral_argument",
+      "input": "col|foo('😀', $a-b )",
+      "capabilities": {"transformers": true, "renderers": false},
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 20,
+        "message_contains": "invalid parameter name",
+        "range": [13, 17]
+      }
+    },
+    {
+      "name": "position_unclosed_parameter_brace_at_the_end",
+      "input": "col|foo(${a",
+      "capabilities": {"transformers": true, "renderers": false},
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 21,
+        "message_contains": "unclosed parameter brace",
+        "range": [8, 11]
+      }
+    },
+    {
+      "name": "position_parameter_with_an_escape",
+      "input": "col|foo($a\\n)",
+      "capabilities": {"transformers": true, "renderers": false},
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 20,
+        "message_contains": "invalid parameter name",
+        "range": [8, 12]
+      }
+    },
+    {
+      "name": "COLUMNS_ERR_MAX_TRANSFORMERS_EXCEEDED",
+      "input": "a|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f|f",
+      "capabilities": {"transformers": true, "renderers": false},
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 22,
+        "message_contains": "maximum number of transformers exceeded",
+        "range": [202, 203]
+      }
     }
   ]
 }

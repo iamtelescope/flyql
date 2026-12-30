@@ -5,6 +5,14 @@ import { resolve } from 'path'
 const jsxContent = readFileSync(resolve(import.meta.dirname, '../src/FlyqlColumns.jsx'), 'utf-8')
 
 describe('FlyqlColumns component', () => {
+    describe('parameters', () => {
+        it('does nothing when the options have the same contents', () => {
+            expect(jsxContent).toContain(
+                'if (!engine.setReferenceOptions({ parameters, interpolate, modifiers })) return',
+            )
+        })
+    })
+
     describe('props (parity with FlyqlColumns.vue)', () => {
         it('accepts value/onChange', () => {
             expect(jsxContent).toContain('value = ')

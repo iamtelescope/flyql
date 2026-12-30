@@ -24,6 +24,15 @@ Verkette mehrere Transformers mit weiteren Pipes:
 
 Transformers werden von links nach rechts angewendet: zuerst <FlyqlToken type="transformer">lower</FlyqlToken> (String zu String), dann <FlyqlToken type="transformer">len</FlyqlToken> (String zu int). Das Ergebnis wird anschließend mit `> 100` verglichen.
 
+## Argumente
+
+Ein Argument ist ein String in Anführungszeichen, eine Zahl oder ein [Parameter](/de/syntax/parameters/):
+
+<FlyqlCode code={`tags|split(",") has "urgent"`} />
+<FlyqlCode code={`tags|split($sep) has "urgent"`} />
+
+`bindParams()` setzt den Wert des Parameters an seine Stelle. Der Wert muss ein String oder eine Zahl sein. Setze Text, der ein `$` enthält, in Anführungszeichen: `split('$')`.
+
 ## Typsystem
 
 Jeder Transformer deklariert einen Eingabetyp und einen Ausgabetyp. Verkettete Transformers müssen typkompatibel sein — der Ausgabetyp des einen muss dem Eingabetyp des nächsten entsprechen.
@@ -92,6 +101,7 @@ Die Regeln sind in SQL und im In-Memory-Matcher dieselben:
 - Ein fehlender Schlüssel ergibt null.
 - Ein Vergleich findet null nicht. Das gilt auch für <FlyqlToken type="operator">!=</FlyqlToken> und <FlyqlToken type="operator">not in</FlyqlToken>: <FlyqlCode code={`status|int != 500`} inline /> gibt keinen Datensatz zurück, in dem der Wert keine Zahl ist.
 - <FlyqlCode code={`status|int = null`} inline /> findet die Datensätze, in denen der Wert fehlt oder keine Zahl ist.
+- Ein Cast schreibt seine Eingabe mehrmals in das SQL, daher erzeugt eine Kette von Casts langes SQL. Eine Kette, in deren SQL die Spalte mehr als `100` Mal vorkommt, ist ein Fehler. Alle Transformer einer Anweisung erzeugen zusammen höchstens `1000000` Zeichen SQL. Eine Bedingung, die nur aus einem Schlüssel besteht (`a|float`), und `not has` schreiben die Kette zweimal. Ein Schlüssel kann höchstens `100` Transformer haben, siehe [Parser-Limits](/de/advanced/errors/#parser-limits).
 
 | Wert | `int` | `float` |
 |------|-------|---------|

@@ -2,11 +2,11 @@ package columns
 
 import (
 	"fmt"
-	"strings"
+	"slices"
 
-	flyql "github.com/iamtelescope/flyql/golang/v2"
-	"github.com/iamtelescope/flyql/golang/v2/flyqltype"
-	"github.com/iamtelescope/flyql/golang/v2/transformers"
+	flyql "github.com/iamtelescope/flyql/golang/v3"
+	"github.com/iamtelescope/flyql/golang/v3/flyqltype"
+	"github.com/iamtelescope/flyql/golang/v3/transformers"
 )
 
 // makeDiagRenderer constructs a flyql.Diagnostic for a renderer-category
@@ -48,12 +48,19 @@ func goToFlyQLType(v any) (flyqltype.Type, bool) {
 	}
 }
 
-// DiagnoseOptions groups registries for DiagnoseWithOptions. Both fields
-// are optional; nil values are resolved to their respective default
+// DiagnoseOptions changes the checks of DiagnoseWithOptions. All fields
+// are optional; nil registries are resolved to their respective default
 // registries (transformers ships built-ins, renderers is empty by design).
 type DiagnoseOptions struct {
 	TransformerRegistry *transformers.TransformerRegistry
 	RendererRegistry    *RendererRegistry
+	// Parameters has the names of the known parameters, without $. When it
+	// is not nil, a parameter with a different name gives the warning
+	// unknown_parameter.
+	Parameters []string
+	// Interpolate adds the references in quoted strings to the check of
+	// Parameters.
+	Interpolate bool
 }
 
 // Diagnose validates parsed columns against a column schema and transformer
@@ -254,6 +261,21 @@ func DiagnoseWithOptions(parsedColumns []ParsedColumn, schema *flyql.ColumnSchem
 		}
 	}
 
+	if opts.Parameters != nil {
+		for i, col := range parsedColumns {
+			for _, ref := range Parameters(parsedColumns[i:i+1], flyql.ParametersOptions{Interpolate: opts.Interpolate}) {
+				if slices.Contains(opts.Parameters, ref.Name) {
+					continue
+				}
+				source := col.NameRange
+				if ref.Range != nil {
+					source = *ref.Range
+				}
+				diags = append(diags, flyql.MakeDiag(source, flyql.CodeUnknownParameter, flyql.SeverityWarning, "unknown parameter: $"+ref.Name))
+			}
+		}
+	}
+
 	return diags
 }
 
@@ -277,7 +299,7 @@ func findFailingSegment(col ParsedColumn, schema *flyql.ColumnSchema, segments [
 		if i == 0 {
 			current = schema.Get(seg)
 		} else if current != nil && current.Children != nil {
-			current = current.Children[strings.ToLower(seg)]
+			current = current.Children[seg]
 		} else {
 			current = nil
 		}

@@ -23,13 +23,14 @@ edit to fix the error):
 """
 
 import re
-from dataclasses import dataclass
+from copy import copy
+from dataclasses import dataclass, replace
 from datetime import date, datetime
-from typing import Any, List, Literal, Optional, Tuple
+from typing import Any, Collection, List, Literal, Optional, Tuple
 
 from flyql.core.column import Column, ColumnSchema
 from flyql.core.constants import Operator
-from flyql.core.expression import Expression
+from flyql.core.expression import Expression, is_allowed_value
 from flyql.core.range import Range
 from flyql.core.tree import Node
 from flyql.flyql_type import Type, type_permits_unknown_children
@@ -53,6 +54,7 @@ from flyql.errors_generated import (
     CODE_RENDERER_ARG_TYPE,
     CODE_UNKNOWN_COLUMN,
     CODE_UNKNOWN_COLUMN_VALUE,
+    CODE_UNKNOWN_PARAMETER,
     CODE_UNKNOWN_RENDERER,
     CODE_UNKNOWN_TRANSFORMER,
     CODE_VALUE_NOT_ALLOWED,
@@ -86,6 +88,9 @@ _ISO8601_FULL_RE = re.compile(
 _NUMBER_LITERAL_RE = re.compile(
     r"^[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?\Z"
 )
+
+# The literals whose value is text: a string, and a date without quotes.
+_TEXT_KINDS = frozenset({LiteralKind.STRING, LiteralKind.DATE})
 
 _NUMBER_COMPARISON_OPERATORS = frozenset(
     {
@@ -170,6 +175,7 @@ __all__ = [
     "CODE_INVALID_NUMBER_LITERAL",
     "CODE_INVALID_REGEX",
     "CODE_NUMBER_FOR_TEXT_VALUE",
+    "CODE_UNKNOWN_PARAMETER",
     "CODE_UNKNOWN_RENDERER",
     "CODE_RENDERER_ARG_COUNT",
     "CODE_RENDERER_ARG_TYPE",
@@ -183,6 +189,8 @@ def diagnose(
     *,
     strict_datetime_literals: bool = False,
     check_regex: bool = True,
+    parameters: Optional[Collection[str]] = None,
+    interpolate: bool = False,
 ) -> List[Diagnostic]:
     """Return the diagnostics of a parsed query for a column schema.
 
@@ -197,6 +205,11 @@ def diagnose(
     ``[re2]`` extra; without it, the pattern is not checked. PostgreSQL
     accepts syntax that RE2 does not have, such as a backreference or a
     lookahead: pass ``False`` for a host that permits such patterns.
+
+    ``parameters`` has the names of the known parameters, without ``$``. When
+    it is not ``None``, a parameter with a different name gives the warning
+    ``unknown_parameter``. With ``interpolate``, the check includes the
+    references in quoted strings.
     """
     if ast is None:
         return []
@@ -205,7 +218,45 @@ def diagnose(
     datetime_severity: DiagnosticSeverity = (
         "error" if strict_datetime_literals else "warning"
     )
-    return _walk(ast, schema, registry, datetime_severity, check_regex)
+    diags = _walk(ast, schema, registry, datetime_severity, check_regex)
+    if parameters is not None:
+        diags.extend(_diagnose_parameters(ast, parameters, interpolate))
+    return diags
+
+
+def _diagnose_parameters(
+    node: Node, known: Collection[str], interpolate: bool
+) -> List[Diagnostic]:
+    # flyql.bind imports flyql.core.
+    from flyql.bind import parameters
+
+    if node.expression is None:
+        return [
+            diag
+            for child in (node.left, node.right)
+            if child is not None
+            for diag in _diagnose_parameters(child, known, interpolate)
+        ]
+    expression = node.expression
+    return [
+        unknown_parameter_diag(
+            ref.name,
+            ref.range
+            or (ref.location == "function" and expression.value_range)
+            or expression.range,
+        )
+        for ref in parameters(node, interpolate=interpolate)
+        if ref.name not in known
+    ]
+
+
+def unknown_parameter_diag(name: str, source_range: Range) -> Diagnostic:
+    return make_diag(
+        range=source_range,
+        code=CODE_UNKNOWN_PARAMETER,
+        severity="warning",
+        message=f"unknown parameter: ${name}",
+    )
 
 
 def _walk(
@@ -216,6 +267,10 @@ def _walk(
     check_regex: bool,
 ) -> List[Diagnostic]:
     if node.expression is not None:
+        if _is_bound_list(node.expression):
+            return _diagnose_bound_list(
+                node.expression, schema, registry, datetime_severity, check_regex
+            )
         return _diagnose_expression(
             node.expression, schema, registry, datetime_severity, check_regex
         )
@@ -229,6 +284,48 @@ def _walk(
     return diags
 
 
+def _is_bound_list(expression: Expression) -> bool:
+    """Report if a parameter was the whole list: its elements have no ranges."""
+    return bool(
+        expression.values
+        and not expression.value_ranges
+        and expression.value_range is not None
+    )
+
+
+def _diagnose_bound_list(
+    expression: Expression,
+    schema: ColumnSchema,
+    registry: TransformerRegistry,
+    datetime_severity: DiagnosticSeverity,
+    check_regex: bool,
+) -> List[Diagnostic]:
+    """Check each element of a list that came from a parameter. The range is
+    the parameter, so there is one diagnostic for each code."""
+    source = expression.value_range
+    if source is None:
+        return []
+    condition = copy(expression)
+    # A different range for each element, because a second problem in one range
+    # has no diagnostic. These ranges are after the end of the condition.
+    condition.value_ranges = [
+        Range(source.end + i, source.end + i)
+        for i in range(1, len(expression.values or []) + 1)
+    ]
+    diags: List[Diagnostic] = []
+    seen = set()
+    for diag in _diagnose_expression(
+        condition, schema, registry, datetime_severity, check_regex
+    ):
+        if diag.range.start > source.end:
+            if diag.code in seen:
+                continue
+            seen.add(diag.code)
+            diag = replace(diag, range=source)
+        diags.append(diag)
+    return diags
+
+
 def _diagnose_expression(
     expression: Expression,
     schema: ColumnSchema,
@@ -236,6 +333,10 @@ def _diagnose_expression(
     datetime_severity: DiagnosticSeverity = "warning",
     check_regex: bool = True,
 ) -> List[Diagnostic]:
+    if expression.value_type == LiteralKind.CONSTANT:
+        # bind_params replaced the condition: the database does not read the key.
+        return []
+
     diags: List[Diagnostic] = []
 
     if (
@@ -287,7 +388,7 @@ def _diagnose_expression(
                 )
                 col = None
                 break
-            child = col.children.get(seg.lower())
+            child = col.children.get(seg)
             if child is None:
                 if type_permits_unknown_children(col.type):
                     col = None
@@ -533,7 +634,7 @@ def _diagnose_expression(
     if number_subject:
         candidates: List[Tuple[Any, Optional[Range]]] = []
         if expression.operator in _NUMBER_COMPARISON_OPERATORS:
-            if expression.value_type == LiteralKind.STRING:
+            if expression.value_type in _TEXT_KINDS:
                 candidates.append((expression.value, expression.value_range))
         elif (
             expression.operator in (Operator.IN.value, Operator.NOT_IN.value)
@@ -542,7 +643,7 @@ def _diagnose_expression(
             and expression.value_ranges is not None
         ):
             for i, vt in enumerate(expression.values_types):
-                if vt != LiteralKind.STRING:
+                if vt not in _TEXT_KINDS:
                     continue
                 if i >= len(expression.values) or i >= len(expression.value_ranges):
                     continue
@@ -634,20 +735,28 @@ def _diagnose_expression(
                 emitted_ranges.add(key)
 
     # Values allowlist: applies to =/!= equality values and in/not-in list
-    # elements on non-segmented keys, mirroring the generators. Null
-    # literals, patterns (like/regex) and column references are not domain
+    # elements, mirroring the generators. A nested column has its own list; a
+    # path inside a column has none. Null literals, patterns (like/regex) and column references are not domain
     # values and are never checked. Precedence: suppress when another
     # diagnostic already fired for the range.
-    if col is not None and col.values and len(expression.key.segments) == 1:
+    # A path that is not complete, `user.`, has an empty segment.
+    if col is not None and col.values and "" not in expression.key.segments:
         if (
             expression.operator in (Operator.EQUALS.value, Operator.NOT_EQUALS.value)
             and expression.value_type
-            not in (LiteralKind.NULL, LiteralKind.COLUMN, LiteralKind.FUNCTION)
+            not in (
+                LiteralKind.NULL,
+                LiteralKind.COLUMN,
+                LiteralKind.FUNCTION,
+                LiteralKind.PARAMETER,
+            )
             and expression.value_range is not None
         ):
             value_str = str(expression.value)
             key = (expression.value_range.start, expression.value_range.end)
-            if key not in emitted_ranges and value_str not in col.values:
+            if key not in emitted_ranges and not is_allowed_value(
+                expression.value, col.values
+            ):
                 diags.append(
                     make_diag(
                         range=expression.value_range,
@@ -667,13 +776,17 @@ def _diagnose_expression(
                     expression.values_types is not None
                     and i < len(expression.values_types)
                     and expression.values_types[i]
-                    in (LiteralKind.NULL, LiteralKind.COLUMN)
+                    in (
+                        LiteralKind.NULL,
+                        LiteralKind.COLUMN,
+                        LiteralKind.PARAMETER,
+                    )
                 ):
                     continue
                 if i >= len(expression.value_ranges):
                     continue
                 value_str = str(v)
-                if value_str in col.values:
+                if is_allowed_value(v, col.values):
                     continue
                 r = expression.value_ranges[i]
                 key = (r.start, r.end)
@@ -711,7 +824,7 @@ def _walk_and_check_permissive(
     for i in range(1, len(segments)):
         if col.children is None:
             return False, type_permits_unknown_children(col.type)
-        child = col.children.get(segments[i].lower())
+        child = col.children.get(segments[i])
         if child is None:
             return False, type_permits_unknown_children(col.type)
         col = child

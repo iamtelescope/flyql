@@ -50,6 +50,22 @@ url|upper as u|href("https://{{value}}")
 url as link|plain
 ```
 
+## 渲染器参数中的占位符
+
+渲染器的参数可以是[参数占位符](/zh/syntax/parameters/#列列表中的参数)。columns 包的 `bindParams()` 函数会把它替换为对应的值：
+
+```
+url as link|href($base)
+```
+
+使用 `interpolate` 选项时，带引号的参数中也可以有引用：
+
+```
+url as link|href("https://${host}/{{value}}")
+```
+
+以 `$` 开头的文本请放在引号中：不加引号时，`$base` 是参数占位符。
+
 ## 启用渲染器
 
 渲染器解析需要通过解析器能力标志显式启用：
@@ -63,7 +79,7 @@ cols = parse('url as link|href("/{{value}}")',
 
 **Go**
 ```go
-import "github.com/iamtelescope/flyql/golang/v2/columns"
+import "github.com/iamtelescope/flyql/golang/v3/columns"
 caps := columns.Capabilities{Transformers: true, Renderers: true}
 cols, _ := columns.Parse(`url as link|href("/{{value}}")`, caps)
 ```

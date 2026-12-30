@@ -7,7 +7,14 @@ import { loadTestData } from './helpers.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const CAPABILITIES = { transformers: true, renderers: true }
-const PARSER_FILES = ['basic.json', 'transformers.json', 'renderers.json', 'errors.json', 'renderers_errors.json']
+const PARSER_FILES = [
+    'basic.json',
+    'transformers.json',
+    'renderers.json',
+    'errors.json',
+    'renderers_errors.json',
+    'parameters.json',
+]
 
 const suite = JSON.parse(readFileSync(resolve(__dirname, '../../../../../tests-data/columns/serializer.json'), 'utf-8'))
 

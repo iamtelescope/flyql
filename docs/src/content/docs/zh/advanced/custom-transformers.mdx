@@ -23,6 +23,8 @@ FlyQL 的转换器系统是可扩展的。你可以注册自定义转换器，�
 
 `sql()` 方法接收 SQL 方言名（`"clickhouse"`、`"postgresql"`、`"starrocks"`）、列引用字符串和已解析的参数列表，返回包裹该引用的 SQL 表达式。`apply()` 方法接收运行时值和参数列表，返回转换后的值。对于 null 或缺失的值，内存匹配器不会调用 `apply()`：结果为 null，与 SQL 中相同。
 
+生成器还会用短名称 `a` 和 `aa` 调用 `sql()`，以便在构建链的 SQL 之前测量其长度。结果必须只取决于该方法的参数。
+
 ### ArgSpec
 
 `argSchema` 中的每个条目声明一个期望的参数：
@@ -197,8 +199,8 @@ import (
     "fmt"
     "strconv"
     "strings"
-    "github.com/iamtelescope/flyql/golang/v2/flyqltype"
-    "github.com/iamtelescope/flyql/golang/v2/transformers"
+    "github.com/iamtelescope/flyql/golang/v3/flyqltype"
+    "github.com/iamtelescope/flyql/golang/v3/transformers"
 )
 
 type FirstOctet struct{}
@@ -236,8 +238,8 @@ func (s Substring) ArgSchema() []transformers.ArgSpec {
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang/v2"
-    postgresqlgen "github.com/iamtelescope/flyql/golang/v2/generators/postgresql"
+    flyql "github.com/iamtelescope/flyql/golang/v3"
+    postgresqlgen "github.com/iamtelescope/flyql/golang/v3/generators/postgresql"
 )
 
 registry := transformers.DefaultRegistry()
@@ -254,7 +256,7 @@ sql, _ := postgresqlgen.ToSQLWhere(result.Root, columns, registry)
 用于内存匹配：
 
 ```go
-import "github.com/iamtelescope/flyql/golang/v2/matcher"
+import "github.com/iamtelescope/flyql/golang/v3/matcher"
 
 matched, _ := matcher.Match("src_ip|firstoctet > 192", map[string]any{"src_ip": "193.0.0.1"}, registry)
 // matched == true
@@ -320,8 +322,8 @@ class TypeTransformer extends Transformer {
 import (
     "fmt"
     "reflect"
-    "github.com/iamtelescope/flyql/golang/v2/flyqltype"
-    "github.com/iamtelescope/flyql/golang/v2/transformers"
+    "github.com/iamtelescope/flyql/golang/v3/flyqltype"
+    "github.com/iamtelescope/flyql/golang/v3/transformers"
 )
 
 type TypeTransformer struct{}
@@ -388,7 +390,7 @@ const diags = diagnose(ast, columns)  // columns is a ColumnSchema
 
 ```go
 // Go
-import flyql "github.com/iamtelescope/flyql/golang/v2"
+import flyql "github.com/iamtelescope/flyql/golang/v3"
 
 result, _ := flyql.Parse("hstt|upper=X")
 schema := flyql.FromColumns([]flyql.Column{flyql.NewColumn("host", flyql.TypeString)})

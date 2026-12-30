@@ -65,7 +65,7 @@ import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
 1. कॉलम का **घोषित प्रकार** है (`column.flyqlType()` खाली नहीं और `Unknown` नहीं)।
 2. कुंजी **खंडित नहीं** है (`category` जैसी एकल-खंड कुंजी, `meta.category` नहीं)।
-3. सूची **सजातीय** है — हर तत्व का एक ही मान प्रकार है (Python में `len(set(values_types)) == 1`; JavaScript में `new Set(valuesTypes).size === 1`; Go में समतुल्य)।
+3. सूची **सजातीय** है और उसके तत्व कॉलम संदर्भ नहीं हैं — हर तत्व का एक ही मान प्रकार है (Python में `len(set(values_types)) == 1`; JavaScript में `new Set(valuesTypes).size === 1`; Go में समतुल्य)।
 
 यदि **इनमें से कोई भी** शर्त गलत है, तो वैलिडेटर पूरी तरह से छोड़ दिया जाता है, और SQL यथारूप उत्पन्न होता है। विषम सूचियाँ पास हो जाती हैं। बिना प्रकार वाले कॉलम के विरुद्ध सूचियाँ पास होती हैं। खंडित कुंजियों (JSON पथ, ऐरे इंडेक्स) के विरुद्ध सूचियाँ पास होती हैं।
 
@@ -130,7 +130,11 @@ SQL त्रि-मान लॉजिक (three-valued logic) का पाल
 <FlyqlCode code={`status in [$x, $y, 200]`} />
 <FlyqlCode code={`env not in [$current, 'dev']`} />
 
-`Parameter` ऑब्जेक्ट `values` ऐरे में बैठे रहते हैं जब तक `bindParams()` उन्हें हल नहीं कर देता। पूर्ण संदर्भ के लिए [पैरामीटर](/hi/syntax/parameters/) देखें।
+बिना वर्गाकार कोष्ठक वाला पैरामीटर पूरी सूची होता है। उसका मान एक सूची होना चाहिए:
+
+<FlyqlCode code={`status in $codes`} />
+
+`Parameter` ऑब्जेक्ट `values` ऐरे में (या पूरी सूची के लिए `value` में) बैठे रहते हैं जब तक `bindParams()` उन्हें हल नहीं कर देता। पूर्ण संदर्भ के लिए [पैरामीटर](/hi/syntax/parameters/) देखें।
 
 ## अन्य ऑपरेटर के साथ संयोजन
 

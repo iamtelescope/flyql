@@ -46,6 +46,9 @@ function onParsed(parsed) {
 | `registry` | `TransformerRegistry` | `null` | Registro de transformadores customizados (veja [Transformadores Customizados](/pt-br/advanced/custom-transformers/)) |
 | `rendererRegistry` | `RendererRegistry` | `null` | Registro de renderizadores customizados (veja [Renderizadores Customizados](/pt-br/advanced/custom-renderers/)). Com `null`, o editor desabilita por completo o parse de renderizadores; fornecer qualquer registro (mesmo vazio) habilita a gramática `\|` pós-alias. |
 | `onKeyDiscovery` | `Function` | `null` | Callback de descoberta remota de chaves |
+| `parameters` | `Array` | `null` | Nomes dos parâmetros conhecidos, sem `$`, veja [Parâmetros](/pt-br/editor/#parâmetros) |
+| `interpolate` | `Boolean` | `false` | Ler `${name}` em strings entre aspas como um parâmetro |
+| `modifiers` | `Array` | `null` | Nomes dos modificadores de template para o autocomplete. Padrão `raw` |
 | `placeholder` | `String` | `''` | Texto do placeholder |
 | `autofocus` | `Boolean` | `false` | Foco automático ao montar |
 | `debug` | `Boolean` | `false` | Log de depuração |

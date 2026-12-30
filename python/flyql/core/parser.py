@@ -4,7 +4,6 @@ from flyql.core.tree import Node
 from flyql.core.expression import (
     Expression,
     FunctionCall,
-    Parameter,
     Duration,
     DURATION_UNIT_SECONDS,
     MAX_DURATION_SECONDS,
@@ -12,6 +11,7 @@ from flyql.core.expression import (
     convert_unquoted_value,
     duration_too_large_message,
 )
+from flyql.core.parameter import Parameter, is_parameter_name_char
 from flyql.core.char import Char
 from flyql.core._token_buffer import TokenBuffer
 from flyql.literal import LiteralKind
@@ -52,9 +52,11 @@ from flyql.errors_generated import (
     ERR_INVALID_PARAMETER_NAME,
     ERR_KEY_PARSE_FAILED,
     ERR_MAX_CONDITIONS_EXCEEDED,
+    ERR_MAX_TRANSFORMERS_EXCEEDED,
     ERR_MAX_DEPTH_EXCEEDED,
     ERR_NULL_NOT_ALLOWED_WITH_OPERATOR,
     ERR_PARAMETER_ZERO_INDEX,
+    ERR_UNCLOSED_PARAMETER_BRACE,
     ERR_UNCLOSED_STRING,
     ERR_UNEXPECTED_CHAR_IN_LIST_VALUE,
     ERR_UNEXPECTED_EOF,
@@ -129,7 +131,6 @@ class Parser:
     _function_param_buf = TokenBuffer()
 
     def __init__(self, capabilities: Optional[Dict[str, Any]] = None) -> None:
-        del capabilities
         self.pos: int = 0
         self.line = 0
         self.line_pos = 0
@@ -151,6 +152,11 @@ class Parser:
         self._pipe_seen_in_key: bool = False
         self._transformer_paren_depth: int = 0
         self._transformer_quote: Optional[str] = None
+        # True while the parser reads a parameter in the arguments of a
+        # transformer.
+        self._transformer_parameter: bool = False
+        # The last brace of the current `${name}`: "", "{" or "}".
+        self._parameter_brace: str = ""
         self.pending_negation: bool = False
         self.negation_stack: List[bool] = []
         self.in_list_values: List[Any] = []
@@ -159,6 +165,8 @@ class Parser:
         self.in_list_values_type: Optional[str] = None
         self.in_list_values_types: List[LiteralKind] = []
         self.is_not_in: bool = False
+        # True after `not in`; `is_not_in` is also true after `not` alone.
+        self._not_in_complete: bool = False
         self.is_not_has: bool = False
         self.is_not_like: bool = False
         self.is_not_ilike: bool = False
@@ -180,6 +188,9 @@ class Parser:
         self._in_list_value_end: int = -1
         self._in_list_value_ranges: List[Range] = []
         self._error_range: Optional[Range] = None
+        # The error of a key. The states can change after the key is read, so
+        # it is applied at the end of the step.
+        self._key_error: Optional[KeyParseError] = None
         self._function_name: str = ""
         self._function_duration_buf = ""
         self._function_args: List[str] = []
@@ -198,6 +209,15 @@ class Parser:
         # Values `<= 0` disable the limit.
         self.max_conditions: int = 512
         self._conditions: int = 0
+        # Maximum number of transformers of one key. The capability
+        # `max_transformers` sets it when the parser is created. Values
+        # `<= 0` disable the limit.
+        self.max_transformers: int = 100
+        self._set_capabilities(capabilities)
+
+    def _set_capabilities(self, capabilities: Optional[Dict[str, Any]]) -> None:
+        if capabilities and capabilities.get("max_transformers") is not None:
+            self.max_transformers = capabilities["max_transformers"]
 
     def set_state(self, state: State) -> None:
         self.state = state
@@ -236,6 +256,12 @@ class Parser:
         else:
             self._error_range = None
 
+    def _apply_key_error(self) -> None:
+        error = self._key_error
+        if error is not None:
+            errno = ERR_KEY_PARSE_FAILED if error.errno is None else error.errno
+            self.set_error_state(error.message, errno, range=error.range)
+
     def _check_condition_limit(self) -> None:
         if self.state == State.ERROR:
             return
@@ -253,6 +279,7 @@ class Parser:
         self._pipe_seen_in_key = False
         self._transformer_paren_depth = 0
         self._transformer_quote = None
+        self._transformer_parameter = False
         self._key_start = -1
         self._key_end = -1
 
@@ -284,6 +311,7 @@ class Parser:
         self.in_list_values_type = None
         self.in_list_values_types = []
         self.is_not_in = False
+        self._not_in_complete = False
         self.is_not_has = False
         self.is_not_like = False
         self.is_not_ilike = False
@@ -425,14 +453,24 @@ class Parser:
         try:
             parsed = parse_key(self.key, key_range.start)
         except KeyParseError as e:
-            self.set_error_state(e.message, ERR_KEY_PARSE_FAILED, range=e.range)
+            self._key_error = e
+            self._apply_key_error()
             # Return an empty Key sentinel; extend_tree won't be called
             # because new_expression checks state afterwards.
             return Key([""], range=key_range, segment_ranges=[key_range])
         if not parsed.segments:
             # A key such as "|upper" has a transformer and no name.
-            self.set_error_state("empty key", ERR_KEY_PARSE_FAILED, range=key_range)
+            self._key_error = KeyParseError("empty key", range=key_range)
+            self._apply_key_error()
             return Key([""], range=key_range, segment_ranges=[key_range])
+        if 0 < self.max_transformers < len(parsed.transformers):
+            extra = parsed.transformers[self.max_transformers].name_range
+            self._key_error = KeyParseError(
+                f"maximum number of transformers exceeded ({self.max_transformers})",
+                range=Range(extra.start, key_range.end),
+                errno=ERR_MAX_TRANSFORMERS_EXCEEDED,
+            )
+            self._apply_key_error()
         return parsed
 
     def new_expression(self) -> Expression:
@@ -748,9 +786,10 @@ class Parser:
             and node.left.expression is not None
             and node.right is None
         ):
-            node.left.negated = negated
+            # The leaf can have its own `not`: `not (not a = 1)` is `a = 1`.
+            node.left.negated = not node.left.negated
         else:
-            node.negated = negated
+            node.negated = not node.negated
 
     def _unwrap_trivial_leaf_wrapper(self, node: Optional[Node]) -> Optional[Node]:
         """If `node` is a trivial single-leaf wrapper — a non-negated
@@ -833,6 +872,14 @@ class Parser:
             self.store_typed_char(CharType.ARGUMENT_STRING)
             return
 
+        if self._transformer_parameter:
+            # The key parser examines the name and the braces.
+            if self.char.value not in " ,()|\"'":
+                self.extend_key()
+                self.store_typed_char(CharType.PARAMETER)
+                return
+            self._transformer_parameter = False
+
         if self.char.is_delimiter():
             if self._transformer_paren_depth > 0:
                 self.extend_key()
@@ -857,6 +904,8 @@ class Parser:
             else:
                 self.store_typed_char(CharType.KEY)
         elif self._transformer_paren_depth > 0 and self.char.is_parameter_start():
+            # A `$` in the middle of an unquoted argument is text.
+            self._transformer_parameter = self.text[self.char.pos - 1] in "(, \n"
             self.extend_key()
             self.store_typed_char(CharType.PARAMETER)
         elif self._pipe_seen_in_key and self.char.value in "(),\"'":
@@ -1067,6 +1116,9 @@ class Parser:
                 self.key_value_operator = ""
                 self.is_not_in = False
                 self.set_state(State.EXPECT_LIST_VALUE)
+            elif self.char.is_parameter_start():
+                self.is_not_in = False
+                self._start_list_parameter()
             else:
                 self.set_error_state(
                     "expected '[' after 'in'", ERR_EXPECTED_LIST_START_AFTER_IN
@@ -1204,6 +1256,38 @@ class Parser:
             self.set_error_state("invalid character", ERR_INVALID_CHAR_IN_VALUE)
             return
 
+    def _take_parameter_brace(self, name_is_empty: bool) -> bool:
+        """Read a brace of ``${name}``. ``name_is_empty`` tells if the name has
+        no characters up to now. Report if the character was read, or if it is
+        an error."""
+        assert self.char is not None
+        char = self.char.value
+        if not self._parameter_brace:
+            if char != "{" or not name_is_empty:
+                return False
+        elif is_parameter_name_char(char):
+            if self._parameter_brace == "{":
+                return False
+            self._set_parameter_char_error()
+            return True
+        elif self._parameter_brace == "}":
+            return False
+        elif char != "}":
+            self._set_parameter_char_error()
+            return True
+        elif name_is_empty:
+            self.set_error_state("empty parameter name", ERR_EMPTY_PARAMETER_NAME)
+            return True
+        self._parameter_brace = char
+        self.store_typed_char(CharType.PARAMETER)
+        return True
+
+    def _set_parameter_char_error(self) -> None:
+        self.set_error_state(
+            "invalid character in parameter name",
+            ERR_INVALID_CHAR_IN_PARAMETER_NAME,
+        )
+
     def _finalize_parameter(self) -> None:
         """Validate and create a Parameter expression from accumulated value."""
         name = self.value
@@ -1246,12 +1330,15 @@ class Parser:
         )
         self.extend_tree(expression)
         self.reset_data()
+        self._parameter_brace = ""
 
     def in_state_parameter(self) -> None:
         if not self.char:
             return
 
-        if self.char.value.isalnum() or self.char.value == "_":
+        if self._take_parameter_brace(Parser.value.is_empty(self)):
+            self._value_end = self.char.pos + 1
+        elif is_parameter_name_char(self.char.value):
             self.extend_value()
             self.store_typed_char(CharType.PARAMETER)
         elif self.char.is_delimiter():
@@ -1275,10 +1362,7 @@ class Parser:
                 self.set_state(State.EXPECT_BOOL_OP)
                 self.store_typed_char(CharType.OPERATOR)
         else:
-            self.set_error_state(
-                "invalid character in parameter name",
-                ERR_INVALID_CHAR_IN_PARAMETER_NAME,
-            )
+            self._set_parameter_char_error()
 
     def in_state_single_quoted_value(self) -> None:
         if not self.char:
@@ -1632,8 +1716,27 @@ class Parser:
         elif self.char.value == "[":
             self.store_typed_char(CharType.OPERATOR)
             self.set_state(State.EXPECT_LIST_VALUE)
+        elif (
+            self.char.is_parameter_start()
+            and not self.key_value_operator
+            and self.is_not_in == self._not_in_complete
+        ):
+            self._start_list_parameter()
         else:
             self.set_error_state("expected '['", ERR_EXPECTED_LIST_START)
+
+    def _start_list_parameter(self) -> None:
+        """Start a parameter that is the whole list: ``in $name``."""
+        assert self.char is not None
+        self.key_value_operator = (
+            Operator.NOT_IN.value if self.is_not_in else Operator.IN.value
+        )
+        # Like `in [...]`, the expression has no operator range.
+        self._operator_start = -1
+        self._operator_end = -1
+        self._value_start = self.char.pos
+        self.set_state(State.PARAMETER)
+        self.store_typed_char(CharType.PARAMETER)
 
     def in_state_expect_has_keyword(self) -> None:
         """After 'not ' in the not-has path, build 'has' keyword char by char."""
@@ -1728,6 +1831,7 @@ class Parser:
         elif self.key_value_operator == "i" and self.char.value == "n":
             self.key_value_operator = ""
             self.is_not_in = True
+            self._not_in_complete = True
             self.store_typed_char(CharType.OPERATOR)
             self.set_state(State.EXPECT_LIST_START)
         elif self.key_value_operator == "i" and self.char.value == "l":
@@ -1862,6 +1966,7 @@ class Parser:
         param = Parameter(name=name, positional=name[0].isdigit())
         self.in_list_values.append(param)
         self.in_list_values_types.append(LiteralKind.PARAMETER)
+        self._parameter_brace = ""
         if self._in_list_value_start >= 0:
             self._in_list_value_ranges.append(
                 Range(self._in_list_value_start, self._in_list_value_end)
@@ -1878,7 +1983,9 @@ class Parser:
             return
 
         c = self.char.value
-        if c.isalnum() or c == "_":
+        if self._take_parameter_brace(Parser.in_list_current_value.is_empty(self)):
+            self._in_list_value_end = self.char.pos + 1
+        elif is_parameter_name_char(c):
             Parser.in_list_current_value.append(self, c)
             self._in_list_value_end = self.char.pos + 1
             self.store_typed_char(CharType.PARAMETER)
@@ -1898,10 +2005,7 @@ class Parser:
             self.store_typed_char(CharType.OPERATOR)
             self.finish_in_expression()
         else:
-            self.set_error_state(
-                "invalid character in parameter name",
-                ERR_INVALID_CHAR_IN_PARAMETER_NAME,
-            )
+            self._set_parameter_char_error()
 
     def in_state_in_list_single_quoted_value(self) -> None:
         """Parsing a single-quoted value inside a list."""
@@ -2280,6 +2384,7 @@ class Parser:
         param = Parameter(name=name, positional=name[0].isdigit())
         self._function_parameter_args.append(param)
         self._function_param_buf = ""
+        self._parameter_brace = ""
         return True
 
     def in_state_function_parameter(self) -> None:
@@ -2287,7 +2392,9 @@ class Parser:
             return
 
         c = self.char.value
-        if c.isalnum() or c == "_":
+        if self._take_parameter_brace(Parser._function_param_buf.is_empty(self)):
+            return
+        if is_parameter_name_char(c):
             Parser._function_param_buf.append(self, c)
             self.store_typed_char(CharType.PARAMETER)
         elif self.char.is_group_close():
@@ -2306,14 +2413,15 @@ class Parser:
             self.set_state(State.FUNCTION_EXPECT_COMMA_OR_CLOSE)
             self.store_typed_char(CharType.SPACE)
         else:
-            self.set_error_state(
-                "invalid character in parameter name",
-                ERR_INVALID_CHAR_IN_PARAMETER_NAME,
-            )
+            self._set_parameter_char_error()
 
     def in_state_last_char(self) -> None:
         if self.state == State.INITIAL and not self.nodes_stack:
             self.set_error_state("empty input", ERR_EMPTY_INPUT)
+        elif self._parameter_brace == "{":
+            self.set_error_state(
+                "unclosed parameter brace", ERR_UNCLOSED_PARAMETER_BRACE
+            )
         elif self.state in (
             State.FUNCTION_ARGS,
             State.FUNCTION_DURATION,
@@ -2383,9 +2491,9 @@ class Parser:
             text: The text to parse
             raise_error: If True, raise ParserError on error. If False, set error state and return.
             ignore_last_char: If True, skip final state validation (inStateLastChar)
-            capabilities: Reserved for future parser feature flags. Currently a no-op stub.
+            capabilities: `max_transformers` is the maximum number of transformers of one key.
         """
-        del capabilities
+        self._set_capabilities(capabilities)
         self._depth = 0
         self._conditions = 0
         self.set_text(text)
@@ -2468,6 +2576,7 @@ class Parser:
                     )
 
             self._check_condition_limit()
+            self._apply_key_error()
             if self.state == State.ERROR:  # type: ignore[comparison-overlap]
                 break  # type: ignore[unreachable]
 
@@ -2488,12 +2597,14 @@ class Parser:
         if not ignore_last_char:
             self.in_state_last_char()
             self._check_condition_limit()
+            self._apply_key_error()
 
         if self.state == State.ERROR:  # type: ignore[comparison-overlap]
             if raise_error:  # type: ignore[unreachable]
                 raise ParserError(
                     message=self.error_text,
                     errno=self.errno,
+                    range=self._error_range,
                     error=CORE_PARSER_REGISTRY.get(self.errno),
                 )
             else:
@@ -2522,9 +2633,8 @@ def parse(
         text: The text to parse
         raise_error: If True, raise ParserError on error. If False, set error state and return.
         ignore_last_char: If True, skip final state validation
-        capabilities: Reserved for future parser feature flags. Currently a no-op stub.
+        capabilities: `max_transformers` is the maximum number of transformers of one key.
     """
-    del capabilities
-    parser = Parser()
+    parser = Parser(capabilities)
     parser.parse(text, raise_error, ignore_last_char)
     return ParseResult(root=parser.root)

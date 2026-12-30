@@ -46,6 +46,9 @@ function onParsed(parsed) {
 | `registry` | `TransformerRegistry` | `null` | Custom transformer registry (see [Custom Transformers](/advanced/custom-transformers/)) |
 | `rendererRegistry` | `RendererRegistry` | `null` | Custom renderer registry (see [Custom Renderers](/advanced/custom-renderers/)). When `null` the editor disables renderer parsing entirely; supplying any registry (even an empty one) enables the post-alias `\|` grammar. |
 | `onKeyDiscovery` | `Function` | `null` | Remote key discovery callback |
+| `parameters` | `Array` | `null` | Names of the known parameters, without `$`, see [Parameters](/editor/#parameters) |
+| `interpolate` | `Boolean` | `false` | Read `${name}` in quoted strings as a parameter |
+| `modifiers` | `Array` | `null` | Names of the template modifiers for completion. The default is `raw` |
 | `placeholder` | `String` | `''` | Placeholder text |
 | `autofocus` | `Boolean` | `false` | Auto-focus on mount |
 | `debug` | `Boolean` | `false` | Debug logging |

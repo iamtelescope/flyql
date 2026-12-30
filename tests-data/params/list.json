@@ -1,0 +1,208 @@
+{
+  "version": "1.0",
+  "description": "A parameter as the whole list of `in` and `not in`",
+  "test_suite": "params_list",
+  "tests": [
+    {
+      "name": "strings",
+      "input": "host in $hosts",
+      "params": {
+        "hosts": [
+          "a",
+          "b"
+        ]
+      },
+      "expected_result": "success",
+      "expected_values": [
+        "a",
+        "b"
+      ],
+      "expected_values_types": [
+        "string",
+        "string"
+      ]
+    },
+    {
+      "name": "not_in",
+      "input": "host not in $hosts",
+      "params": {
+        "hosts": [
+          "a"
+        ]
+      },
+      "expected_result": "success",
+      "expected_values": [
+        "a"
+      ],
+      "expected_values_types": [
+        "string"
+      ]
+    },
+    {
+      "name": "braced",
+      "input": "host in ${hosts}",
+      "params": {
+        "hosts": [
+          "a"
+        ]
+      },
+      "expected_result": "success",
+      "expected_values": [
+        "a"
+      ],
+      "expected_values_types": [
+        "string"
+      ]
+    },
+    {
+      "name": "positional",
+      "input": "host in $1",
+      "params": {
+        "1": [
+          1,
+          2
+        ]
+      },
+      "expected_result": "success",
+      "expected_values": [
+        1,
+        2
+      ],
+      "expected_values_types": [
+        "int",
+        "int"
+      ]
+    },
+    {
+      "name": "mixed",
+      "input": "a in $x",
+      "params": {
+        "x": [
+          "a",
+          1,
+          2.5,
+          true,
+          null
+        ]
+      },
+      "expected_result": "success",
+      "expected_values": [
+        "a",
+        1,
+        2.5,
+        true,
+        null
+      ],
+      "expected_values_types": [
+        "string",
+        "int",
+        "float",
+        "bool",
+        "null"
+      ]
+    },
+    {
+      "name": "empty",
+      "input": "a in $x",
+      "params": {
+        "x": []
+      },
+      "expected_result": "success",
+      "expected_values": [],
+      "expected_values_types": []
+    },
+    {
+      "name": "text_with_a_dollar_stays_text",
+      "input": "a in $x",
+      "params": {
+        "x": [
+          "$y"
+        ]
+      },
+      "expected_result": "success",
+      "expected_values": [
+        "$y"
+      ],
+      "expected_values_types": [
+        "string"
+      ]
+    },
+    {
+      "name": "scalar_is_an_error",
+      "input": "host in $hosts",
+      "params": {
+        "hosts": "a"
+      },
+      "expected_result": "error",
+      "expected_error_contains": "list parameter expects an array: $hosts"
+    },
+    {
+      "name": "null_is_an_error",
+      "input": "host in $hosts",
+      "params": {
+        "hosts": null
+      },
+      "expected_result": "error",
+      "expected_error_contains": "list parameter expects an array: $hosts"
+    },
+    {
+      "name": "array_for_a_scalar_value",
+      "input": "a = $x",
+      "params": {
+        "x": [
+          1
+        ]
+      },
+      "expected_result": "error",
+      "expected_error_contains": "array value for scalar parameter: $x"
+    },
+    {
+      "name": "array_for_a_list_element",
+      "input": "a in [$x, 1]",
+      "params": {
+        "x": [
+          1
+        ]
+      },
+      "expected_result": "error",
+      "expected_error_contains": "array value for scalar parameter: $x"
+    },
+    {
+      "name": "array_for_a_function_argument",
+      "input": "a > ago($x)",
+      "params": {
+        "x": [
+          "5m"
+        ]
+      },
+      "expected_result": "error",
+      "expected_error_contains": "array value for scalar parameter: $x"
+    },
+    {
+      "name": "nested_array",
+      "input": "a in $x",
+      "params": {
+        "x": [
+          [
+            1
+          ]
+        ]
+      },
+      "expected_result": "error",
+      "expected_error_contains": "unsupported parameter value type"
+    },
+    {
+      "name": "nested_object",
+      "input": "a in $x",
+      "params": {
+        "x": [
+          {
+            "b": 1
+          }
+        ]
+      },
+      "expected_result": "error",
+      "expected_error_contains": "unsupported parameter value type"
+    }
+  ]
+}

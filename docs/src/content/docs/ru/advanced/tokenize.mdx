@@ -13,7 +13,8 @@ description: Превращает выражение FlyQL в плоский с�
 
 | Поле | Тип | Описание |
 |------|-----|----------|
-| `text` | `string` | Фрагмент исходного входа, который покрывает этот токен. |
+| `text` | `flyqlDate` | `2026-01-31`, `2026-01-31T10:20:30Z` | Дата или дата-время ISO-8601 без кавычек |
+| `string` | Фрагмент исходного входа, который покрывает этот токен. |
 | `type` | `string` | Одно из значений `CharType` (см. [ниже](#типы-токенов)). |
 | `start` | `int` | Символьное смещение (с нуля) первого символа `text`. |
 | `end` | `int` | Символьное смещение (с нуля), следующее сразу за последним символом — `end == start + len(text)`. |
@@ -73,7 +74,7 @@ tokenize("id", mode="columns")
 ### Go
 
 ```go
-import "github.com/iamtelescope/flyql/golang/v2"
+import "github.com/iamtelescope/flyql/golang/v3"
 
 tokens, err := flyql.Tokenize("status=200 and region='us-east'", "query")
 if err != nil {
@@ -98,6 +99,7 @@ for _, t := range tokens {
 | `string` | `'ok'`, `"hello"` | Строковые литералы в кавычках |
 | `flyqlBoolean` | `true`, `false` | Булевы литералы |
 | `flyqlNull` | `null` | Литерал null |
+| `flyqlDate` | `2026-01-31` | Дата или дата-время ISO-8601 без кавычек |
 | `flyqlColumn` | `alice`, `Infinity` | Значение без кавычек, которое не является литералом, — трактуется как ссылка на колонку |
 | `flyqlPipe` | `\|` | Пайп — разделитель трансформеров |
 | `flyqlTransformer` | `upper`, `chars` | Имена трансформеров |
@@ -118,8 +120,9 @@ for _, t := range tokens {
 1. `"true"` или `"false"` → `flyqlBoolean`
 2. `"null"` → `flyqlNull`
 3. соответствует [каноническому правилу чисел](#каноническое-правило-чисел) → `number`
-4. начинается с `'` или `"` → `string`
-5. иначе → `flyqlColumn`
+4. дата или дата-время ISO-8601 → `flyqlDate`
+5. начинается с `'` или `"` → `string`
+6. иначе → `flyqlColumn`
 
 Эта логика работает только в режиме query. В режиме columns понятия «значение» нет.
 

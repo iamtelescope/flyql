@@ -5,10 +5,14 @@ package flyql
 // that this slice exactly matches errors/public_api_surface.json's `golang.flyql`
 // entry; any change here must land alongside the JSON update in the same commit.
 var PublicSymbols = []string{
+	"BindOptions",
 	"BindParams",
+	"BindParamsWithOptions",
 	"Capabilities",
 	"Column",
+	"ColumnRef",
 	"ColumnSchema",
+	"DefaultModifierRegistry",
 	"Diagnose",
 	"Diagnostic",
 	"Duration",
@@ -22,6 +26,8 @@ var PublicSymbols = []string{
 	"Key",
 	"KeyParseError",
 	"MakeDiag",
+	"Modifier",
+	"ModifierRegistry",
 	"NewBranchNode",
 	"NewColumn",
 	"NewColumnSchema",
@@ -35,6 +41,10 @@ var PublicSymbols = []string{
 	"NewParser",
 	"Node",
 	"Parameter",
+	"ParameterRef",
+	"Parameters",
+	"ParametersOptions",
+	"ParametersWithOptions",
 	"Parse",
 	"ParseError",
 	"ParseKey",
@@ -52,4 +62,5 @@ var PublicSymbols = []string{
 	"Type",
 	"TypePermitsUnknownChildren",
 	"TypedChar",
+	"Unset",
 }

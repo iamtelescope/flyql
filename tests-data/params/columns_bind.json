@@ -1,0 +1,451 @@
+{
+  "version": "1.0",
+  "description": "Bind of a column list. Parse with transformers and renderers enabled. expected_columns has the dict form of the bound columns.",
+  "test_suite": "params_columns_bind",
+  "tests": [
+    {
+      "name": "transformer",
+      "input": "a|chars($n)",
+      "params": {
+        "n": 25
+      },
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "a",
+          "transformers": [
+            {
+              "name": "chars",
+              "arguments": [
+                25
+              ]
+            }
+          ],
+          "alias": null,
+          "segments": [
+            "a"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        }
+      ]
+    },
+    {
+      "name": "braced",
+      "input": "a|chars(${n})",
+      "params": {
+        "n": 25
+      },
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "a",
+          "transformers": [
+            {
+              "name": "chars",
+              "arguments": [
+                25
+              ]
+            }
+          ],
+          "alias": null,
+          "segments": [
+            "a"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        }
+      ]
+    },
+    {
+      "name": "positional",
+      "input": "a|chars($1)",
+      "params": {
+        "1": 25
+      },
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "a",
+          "transformers": [
+            {
+              "name": "chars",
+              "arguments": [
+                25
+              ]
+            }
+          ],
+          "alias": null,
+          "segments": [
+            "a"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        }
+      ]
+    },
+    {
+      "name": "renderer",
+      "input": "a as b|tag($c, 1)",
+      "params": {
+        "c": "red"
+      },
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "a",
+          "transformers": [],
+          "alias": "b",
+          "segments": [
+            "a"
+          ],
+          "is_segmented": false,
+          "display_name": "b",
+          "renderers": [
+            {
+              "name": "tag",
+              "arguments": [
+                "red",
+                1
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "two_columns",
+      "input": "a|chars($n), b|chars($n) as c|tag($s)",
+      "params": {
+        "n": 5,
+        "s": 1.5
+      },
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "a",
+          "transformers": [
+            {
+              "name": "chars",
+              "arguments": [
+                5
+              ]
+            }
+          ],
+          "alias": null,
+          "segments": [
+            "a"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        },
+        {
+          "name": "b",
+          "transformers": [
+            {
+              "name": "chars",
+              "arguments": [
+                5
+              ]
+            }
+          ],
+          "alias": "c",
+          "segments": [
+            "b"
+          ],
+          "is_segmented": false,
+          "display_name": "c",
+          "renderers": [
+            {
+              "name": "tag",
+              "arguments": [
+                1.5
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "boolean",
+      "input": "a|f($x)",
+      "params": {
+        "x": true
+      },
+      "expected_result": "error",
+      "expected_error_contains": "transformer argument parameter must be a scalar: $x"
+    },
+    {
+      "name": "renderer_boolean",
+      "input": "a as b|tag($x)",
+      "params": {
+        "x": true
+      },
+      "expected_result": "error",
+      "expected_error_contains": "renderer argument parameter must be a scalar: $x"
+    },
+    {
+      "name": "no_parameters",
+      "input": "a, b",
+      "params": {},
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "a",
+          "transformers": [],
+          "alias": null,
+          "segments": [
+            "a"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        },
+        {
+          "name": "b",
+          "transformers": [],
+          "alias": null,
+          "segments": [
+            "b"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        }
+      ]
+    },
+    {
+      "name": "quoted_is_text",
+      "input": "a|f('$x')",
+      "params": {},
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "a",
+          "transformers": [
+            {
+              "name": "f",
+              "arguments": [
+                "$x"
+              ]
+            }
+          ],
+          "alias": null,
+          "segments": [
+            "a"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        }
+      ]
+    },
+    {
+      "name": "unused_permitted",
+      "input": "a",
+      "params": {
+        "x": 1
+      },
+      "allow_unused": true,
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "a",
+          "transformers": [],
+          "alias": null,
+          "segments": [
+            "a"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        }
+      ]
+    },
+    {
+      "name": "template",
+      "input": "host as h|href(\"https://${env}.example.com/${value}\")",
+      "params": {
+        "env": "dev",
+        "value": "a.b"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "host",
+          "transformers": [],
+          "alias": "h",
+          "segments": [
+            "host"
+          ],
+          "is_segmented": false,
+          "display_name": "h",
+          "renderers": [
+            {
+              "name": "href",
+              "arguments": [
+                "https://dev.example.com/a.b"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "template_transformer",
+      "input": "a|f('${x}$$', $x)",
+      "params": {
+        "x": "${y}"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "a",
+          "transformers": [
+            {
+              "name": "f",
+              "arguments": [
+                "${y}$",
+                "${y}"
+              ]
+            }
+          ],
+          "alias": null,
+          "segments": [
+            "a"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        }
+      ]
+    },
+    {
+      "name": "template_unquoted_is_not_read",
+      "input": "a|f(x$$)",
+      "params": {},
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "a",
+          "transformers": [
+            {
+              "name": "f",
+              "arguments": [
+                "x$$"
+              ]
+            }
+          ],
+          "alias": null,
+          "segments": [
+            "a"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        }
+      ]
+    },
+    {
+      "name": "template_off",
+      "input": "host as h|href(\"https://${env}.example.com/${value}\")",
+      "params": {},
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "host",
+          "transformers": [],
+          "alias": "h",
+          "segments": [
+            "host"
+          ],
+          "is_segmented": false,
+          "display_name": "h",
+          "renderers": [
+            {
+              "name": "href",
+              "arguments": [
+                "https://${env}.example.com/${value}"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "unbound",
+      "input": "a|chars($n)",
+      "params": {},
+      "expected_result": "error",
+      "expected_error_contains": "unbound parameter: $n"
+    },
+    {
+      "name": "unbound_positional",
+      "input": "a|f($1, $3)",
+      "params": {
+        "1": 1,
+        "3": 1
+      },
+      "expected_result": "error",
+      "expected_error_contains": "unbound parameter: $2"
+    },
+    {
+      "name": "unused",
+      "input": "a|chars($n)",
+      "params": {
+        "n": 1,
+        "m": 2
+      },
+      "expected_result": "error",
+      "expected_error_contains": "unused parameter: m"
+    },
+    {
+      "name": "null",
+      "input": "a|chars($n)",
+      "params": {
+        "n": null
+      },
+      "expected_result": "error",
+      "expected_error_contains": "transformer argument parameter must be a scalar: $n"
+    },
+    {
+      "name": "array",
+      "input": "a|chars($n)",
+      "params": {
+        "n": [
+          1
+        ]
+      },
+      "expected_result": "error",
+      "expected_error_contains": "transformer argument parameter must be a scalar: $n"
+    },
+    {
+      "name": "renderer_array",
+      "input": "a as b|tag($n)",
+      "params": {
+        "n": [
+          1
+        ]
+      },
+      "expected_result": "error",
+      "expected_error_contains": "renderer argument parameter must be a scalar: $n"
+    },
+    {
+      "name": "template_unbound",
+      "input": "host as h|href(\"https://${env}.example.com/${value}\")",
+      "params": {
+        "env": "dev"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "unbound parameter: $value"
+    },
+    {
+      "name": "template_bare_name",
+      "input": "a|f('$x')",
+      "params": {
+        "x": "b"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "bare $x in string: write ${x} or $$x"
+    }
+  ]
+}

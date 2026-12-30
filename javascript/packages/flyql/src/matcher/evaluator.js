@@ -1,8 +1,8 @@
 import { Operator, BoolOperator } from '../core/constants.js'
 import { FlyqlError } from '../core/exceptions.js'
 import { LiteralKind } from '../literal/literal_kind.js'
-import { FunctionCall, Parameter } from '../core/expression.js'
-import { parseKey } from '../core/key.js'
+import { FunctionCall, Parameter, valueColumnNames } from '../core/expression.js'
+import { parseColumnName, parseKey } from '../core/key.js'
 import { defaultRegistry } from '../transformers/index.js'
 import { Type } from '../flyql_type.js'
 import { regexEngineMissingError, resolveRegexEngine } from './regex_engine.js'
@@ -24,6 +24,7 @@ const DATETIME_SHAPED_STR_RE = /\d[T ]\d{2}:\d{2}/
 
 const TEMPORAL_ELIGIBLE_KINDS = new Set([
     LiteralKind.STRING,
+    LiteralKind.DATE,
     LiteralKind.FUNCTION,
     LiteralKind.INTEGER,
     LiteralKind.FLOAT,
@@ -71,6 +72,7 @@ function compareEqual(a, b) {
             return false
         }
     }
+    if (a instanceof Date && b instanceof Date) return a.getTime() === b.getTime()
     return a === b
 }
 
@@ -339,42 +341,73 @@ export class Evaluator {
         return result
     }
 
+    // The value of a column on the value side. With a schema, a field that the
+    // record does not have is null. With no schema, its name is a string.
     _resolveColumnValue(rawValue, record) {
         try {
-            const key = parseKey(String(rawValue))
-            const rootKey = key.segments[0]
-            if (record.data[rootKey] !== undefined) {
-                return record.getValue(String(rawValue))
+            const { segments } = parseKey(String(rawValue))
+            if (this._columns) {
+                return this._columns.hasPath(segments) ? record.getPath(segments) : null
             }
+            if (record.data[segments[0]] !== undefined) return record.getPath(segments)
         } catch {
             // not a valid key, fall through
         }
         return rawValue
     }
 
-    _resolveInValues(expr, record, col, isDateCol, isDateTimeCol) {
-        if (!expr.valuesTypes) return expr.values
-        const out = []
+    // Reports if a list has the value. The result is null when the value is not a
+    // date and the list has values that are compared as dates. A column in the
+    // list compares as in `a = b`: with no conversion.
+    _isInList(value, expr, record, col, isDateCol, isDateTimeCol) {
+        const temporal = isDateCol || isDateTimeCol
+        const columns = []
+        const others = []
+        let hasOthers = false
         for (let i = 0; i < expr.values.length; i++) {
-            const v = expr.values[i]
-            const vt = expr.valuesTypes[i]
-            if (vt === LiteralKind.COLUMN && typeof v === 'string') {
-                out.push(this._resolveColumnValue(v, record))
+            let v = expr.values[i]
+            const kind = expr.valuesTypes ? expr.valuesTypes[i] : undefined
+            if (kind === LiteralKind.COLUMN && typeof v === 'string') {
+                v = this._resolveColumnValue(v, record)
+                // As in SQL, nothing is equal to a null column.
+                if (!this._columns || (v !== null && v !== undefined)) columns.push(v)
                 continue
             }
-            if ((isDateCol || isDateTimeCol) && TEMPORAL_ELIGIBLE_KINDS.has(vt)) {
-                const coerced = isDateTimeCol
-                    ? this._coerceLiteralToMs(v, vt, col)
-                    : this._coerceLiteralToDate(v, vt, col)
-                if (coerced !== null) out.push(coerced)
-                continue
+            hasOthers = true
+            if (temporal && TEMPORAL_ELIGIBLE_KINDS.has(kind)) {
+                v = isDateTimeCol ? this._coerceLiteralToMs(v, kind, col) : this._coerceLiteralToDate(v, kind, col)
+                if (v === null) continue
             }
-            out.push(v)
+            others.push(v)
         }
-        return out
+        if (valueInList(value, columns)) return true
+        if (hasOthers && temporal) {
+            value = isDateTimeCol ? this._coerceToMs(value, col) : this._coerceToDate(value, col)
+            if (value === null) return null
+        }
+        return valueInList(value, others)
+    }
+
+    // Throws for a column on the value side that the schema does not have. With
+    // no schema, a name that the record does not have is a string.
+    _checkValueColumns(expr) {
+        if (!this._columns) return
+        for (const name of valueColumnNames(expr)) {
+            const key = parseColumnName(name)
+            if (key === null || !this._columns.hasPath(key.segments)) {
+                throw new FlyqlError(`unknown column: ${name}`)
+            }
+        }
+    }
+
+    // Report if a list has a column of the schema that is null.
+    _hasNullColumn(expr, record) {
+        if (!this._columns) return false
+        return valueColumnNames(expr).some((name) => (this._resolveColumnValue(name, record) ?? null) === null)
     }
 
     evalExpression(expr, record) {
+        if (expr.valueType === LiteralKind.CONSTANT) return Boolean(expr.value)
         if (expr.valueType === LiteralKind.PARAMETER) {
             if (expr.value instanceof Parameter) {
                 throw new FlyqlError(`unbound parameter '$${expr.value.name}' — call bindParams() before evaluating`)
@@ -395,7 +428,16 @@ export class Evaluator {
                 `unbound parameter(s) in function ${expr.value.name}() — call bindParams() before evaluating`,
             )
         }
-        let value = record.getValue(expr.key.raw)
+        for (const t of expr.key.transformers || []) {
+            for (const arg of t.arguments || []) {
+                if (arg instanceof Parameter) {
+                    throw new FlyqlError(
+                        `unbound parameter '$${arg.name}' in transformer argument — call bindParams() before evaluating`,
+                    )
+                }
+            }
+        }
+        let value = record.getPath(parseKey(expr.key.raw).segments)
 
         if (expr.key.transformers && expr.key.transformers.length) {
             for (const tDict of expr.key.transformers) {
@@ -409,20 +451,23 @@ export class Evaluator {
             }
         }
 
+        this._checkValueColumns(expr)
         // Resolve COLUMN-typed RHS values from the record
         let exprValue = expr.value
         if (expr.valueType === LiteralKind.COLUMN && typeof exprValue === 'string') {
             exprValue = this._resolveColumnValue(exprValue, record)
+            // As in SQL, a comparison with a null column has no match.
+            if (this._columns && (exprValue === null || exprValue === undefined)) return false
         }
 
         // Determine temporal context (Decision 11/20)
         const col = this._resolveColumnForExpression(expr)
 
         // Values allowlist: applies to =/!= equality values and in/not-in
-        // list elements on non-segmented keys, mirroring the generators.
-        // Null literals, patterns (like/regex) and column references are
+        // list elements, mirroring the generators. A nested column has its
+        // own list; a path inside a column has none. Null literals, patterns (like/regex) and column references are
         // not domain values and are never checked.
-        if (col !== null && col.values && col.values.length > 0 && !expr.key.isSegmented) {
+        if (col !== null && col.values && col.values.length > 0) {
             if (
                 (expr.operator === Operator.EQUALS || expr.operator === Operator.NOT_EQUALS) &&
                 expr.valueType !== LiteralKind.NULL &&
@@ -525,22 +570,12 @@ export class Evaluator {
                 return compareLess(value, exprValue) || compareEqual(value, exprValue)
             case Operator.IN: {
                 if (!expr.values || expr.values.length === 0) return false
-                const resolvedValues = this._resolveInValues(expr, record, col, isDateCol, isDateTimeCol)
-                if (temporal) {
-                    value = isDateTimeCol ? this._coerceToMs(value, col) : this._coerceToDate(value, col)
-                    if (value === null) return false
-                }
-                return valueInList(value, resolvedValues)
+                return this._isInList(value, expr, record, col, isDateCol, isDateTimeCol) === true
             }
             case Operator.NOT_IN: {
                 if (!expr.values || expr.values.length === 0) return true
-                if (value === null || value === undefined) return false
-                const resolvedValues = this._resolveInValues(expr, record, col, isDateCol, isDateTimeCol)
-                if (temporal) {
-                    value = isDateTimeCol ? this._coerceToMs(value, col) : this._coerceToDate(value, col)
-                    if (value === null) return false
-                }
-                return !valueInList(value, resolvedValues)
+                if (value === null || value === undefined || this._hasNullColumn(expr, record)) return false
+                return this._isInList(value, expr, record, col, isDateCol, isDateTimeCol) === false
             }
             case Operator.HAS:
                 return evalHas(value, exprValue)

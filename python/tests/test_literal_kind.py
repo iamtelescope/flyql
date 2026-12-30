@@ -16,8 +16,10 @@ class TestLiteralKind:
             (LiteralKind.NULL, "null"),
             (LiteralKind.ARRAY, "array"),
             (LiteralKind.COLUMN, "column"),
+            (LiteralKind.DATE, "date"),
             (LiteralKind.FUNCTION, "function"),
             (LiteralKind.PARAMETER, "parameter"),
+            (LiteralKind.CONSTANT, "constant"),
         ],
     )
     def test_literal_kind_values(
@@ -26,7 +28,7 @@ class TestLiteralKind:
         assert member.value == expected_value
 
     def test_literal_kind_count(self) -> None:
-        assert len(LiteralKind) == 10
+        assert len(LiteralKind) == 12
 
     @pytest.mark.parametrize(
         "member, expected_value",

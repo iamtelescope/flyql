@@ -11,6 +11,11 @@ class FlyqlError(Exception):
 
 
 class KeyParseError(FlyqlError):
-    def __init__(self, message: str, range: "Range") -> None:
+    """``errno`` is the parser error code, when the error has its own code."""
+
+    def __init__(
+        self, message: str, range: "Range", errno: Optional[int] = None
+    ) -> None:
         super().__init__(message)
         self.range = range
+        self.errno = errno

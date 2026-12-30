@@ -52,8 +52,8 @@ Eine `DateTime`-Spaltendeklaration kann optionale Metadaten tragen:
 }
 ```
 
-:::note[Strings müssen in Anführungszeichen stehen]
-Datumsliterale sind Strings und **müssen in Anführungszeichen** stehen. Ohne Anführungszeichen interpretiert FlyQL den Wert als Spaltenreferenz. <FlyqlCode code={`due_date < 2023-12-31`} inline /> würde <FlyqlCode code={`2023-12-31`} inline /> als Arithmetik auf einer Spalte namens `2023` parsen, nicht als Datumsliteral. Siehe [Werte und Typen — String](/de/syntax/values/#string).
+:::note[Anführungszeichen sind optional]
+Ein korrektes ISO-8601-Datum ist auch ohne Anführungszeichen ein Literal: <FlyqlCode code={`due_date < 2023-12-31`} inline /> ist dasselbe wie <FlyqlCode code={`due_date < '2023-12-31'`} inline />. Die Form mit einem Leerzeichen zwischen Datum und Uhrzeit braucht Anführungszeichen. Ein Datum, das es nicht gibt, zum Beispiel `2023-13-31`, ist kein Literal: FlyQL liest es als Spalte. Siehe [Werte und Typen — Datum](/de/syntax/values/#datum).
 :::
 
 ## Temporale Funktionen
@@ -113,7 +113,7 @@ Das ist bewusst streng: Eine Heuristik zur automatischen Erkennung (z. B. `value
 
 | Absicht | Verwendung | Beispiel |
 |---------|----------|----------|
-| Vergleich mit festem Kalenderdatum oder Zeitstempel | String-Literal | <FlyqlCode code={`due_date < '2023-12-31'`} inline /> |
+| Vergleich mit festem Kalenderdatum oder Zeitstempel | Datumsliteral | <FlyqlCode code={`due_date < 2023-12-31`} inline /> |
 | Vergleich mit gleitendem Zeitfenster | <FlyqlCode code={`ago()`} inline /> | <FlyqlCode code={`created_at > ago(1h)`} inline /> |
 | Vergleich mit dem aktuellen Moment | <FlyqlCode code={`now()`} inline /> | <FlyqlCode code={`expires_at < now()`} inline /> |
 | Vergleich mit heute (zeitzonenbewusst) | <FlyqlCode code={`today()`} inline /> | <FlyqlCode code={`scheduled_for = today('UTC')`} inline /> |

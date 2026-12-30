@@ -2,8 +2,16 @@ from dataclasses import dataclass, field
 from typing import Any, List, Optional, Tuple
 
 from flyql.core.exceptions import FlyqlError, KeyParseError
+from flyql.core.parameter import Parameter
 from flyql.core.range import Range
 from flyql.core._token_buffer import TokenBuffer
+from flyql.errors_generated import (
+    ERR_EMPTY_PARAMETER_NAME,
+    ERR_INVALID_CHAR_IN_PARAMETER_NAME,
+    ERR_INVALID_PARAMETER_NAME,
+    ERR_PARAMETER_ZERO_INDEX,
+    ERR_UNCLOSED_PARAMETER_BRACE,
+)
 
 
 @dataclass
@@ -18,6 +26,9 @@ class KeyTransformer:
     range: Range
     name_range: Range
     argument_ranges: List[Range] = field(default_factory=list)
+    # Which arguments are strings in quotes. The parser sets it; it is None
+    # for a transformer that the host built.
+    quoted_arguments: Optional[List[bool]] = None
 
 
 class Key:
@@ -226,11 +237,65 @@ class KeyParser:
         )
 
 
+_PARAMETER_NAME_CHARS = frozenset(
+    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
+)
+
+
+def _parse_parameter_argument(
+    args_str: str, start: int, base_offset: int
+) -> Tuple[Parameter, int]:
+    """Parse ``$name`` or ``${name}`` at ``start``. Return the parameter and
+    the position after it."""
+
+    def error(message: str, errno: int, first: int, last: int) -> KeyParseError:
+        return KeyParseError(
+            message, Range(base_offset + first, base_offset + last), errno
+        )
+
+    size = len(args_str)
+    i = start + 1
+    braced = i < size and args_str[i] == "{"
+    if braced:
+        i += 1
+    name_start = i
+    while i < size and args_str[i] in _PARAMETER_NAME_CHARS:
+        i += 1
+    name = args_str[name_start:i]
+    closed = not braced
+    if braced:
+        if i >= size:
+            raise error(
+                "unclosed parameter brace", ERR_UNCLOSED_PARAMETER_BRACE, start, i
+            )
+        if args_str[i] == "}":
+            closed = True
+            i += 1
+    if not closed or (i < size and args_str[i] not in (",", " ")):
+        raise error(
+            "invalid character in parameter name",
+            ERR_INVALID_CHAR_IN_PARAMETER_NAME,
+            i,
+            i + 1,
+        )
+    if not name:
+        raise error("empty parameter name", ERR_EMPTY_PARAMETER_NAME, start, i)
+    positional = name[0].isdigit()
+    if positional and not name.isdigit():
+        raise error("invalid parameter name", ERR_INVALID_PARAMETER_NAME, start, i)
+    if positional and not name.strip("0"):
+        raise error(
+            "positional parameters are 1-indexed", ERR_PARAMETER_ZERO_INDEX, start, i
+        )
+    return Parameter(name=name, positional=positional), i
+
+
 def _parse_transformer_arguments(
     args_str: str, base_offset: int
-) -> Tuple[List[Any], List[Range]]:
+) -> Tuple[List[Any], List[Range], List[bool]]:
     args: List[Any] = []
     ranges: List[Range] = []
+    quoted: List[bool] = []
     i = 0
     while i < len(args_str):
         # Skip leading whitespace BEFORE capturing the argument start.
@@ -239,6 +304,7 @@ def _parse_transformer_arguments(
         if i >= len(args_str):
             break
         arg_start = i
+        quoted.append(args_str[i] in ('"', "'"))
         if args_str[i] in ('"', "'"):
             quote = args_str[i]
             i += 1
@@ -265,6 +331,10 @@ def _parse_transformer_arguments(
             arg_end = i
             args.append(val)
             ranges.append(Range(base_offset + arg_start, base_offset + arg_end))
+        elif args_str[i] == "$":
+            param, i = _parse_parameter_argument(args_str, i, base_offset)
+            args.append(param)
+            ranges.append(Range(base_offset + arg_start, base_offset + i))
         else:
             val = ""
             while i < len(args_str) and args_str[i] not in (",", " "):
@@ -281,7 +351,7 @@ def _parse_transformer_arguments(
             ranges.append(Range(base_offset + arg_start, base_offset + arg_end))
         while i < len(args_str) and args_str[i] in (" ", ","):
             i += 1
-    return args, ranges
+    return args, ranges, quoted
 
 
 def _parse_transformer_spec(spec: str, base_offset: int) -> KeyTransformer:
@@ -299,7 +369,7 @@ def _parse_transformer_spec(spec: str, base_offset: int) -> KeyTransformer:
     if close_index == -1:
         partial_args_str = spec[paren_index + 1 :]
         if partial_args_str:
-            arg_values, arg_ranges = _parse_transformer_arguments(
+            arg_values, arg_ranges, quoted = _parse_transformer_arguments(
                 partial_args_str, base_offset + paren_index + 1
             )
             return KeyTransformer(
@@ -308,6 +378,7 @@ def _parse_transformer_spec(spec: str, base_offset: int) -> KeyTransformer:
                 range=Range(base_offset, base_offset + len(spec)),
                 name_range=Range(base_offset, base_offset + paren_index),
                 argument_ranges=arg_ranges,
+                quoted_arguments=quoted,
             )
         return KeyTransformer(
             name=name,
@@ -317,7 +388,7 @@ def _parse_transformer_spec(spec: str, base_offset: int) -> KeyTransformer:
             argument_ranges=[],
         )
     args_str = spec[paren_index + 1 : close_index]
-    arg_values, arg_ranges = _parse_transformer_arguments(
+    arg_values, arg_ranges, quoted = _parse_transformer_arguments(
         args_str, base_offset + paren_index + 1
     )
     return KeyTransformer(
@@ -326,6 +397,7 @@ def _parse_transformer_spec(spec: str, base_offset: int) -> KeyTransformer:
         range=Range(base_offset, base_offset + len(spec)),
         name_range=Range(base_offset, base_offset + paren_index),
         argument_ranges=arg_ranges,
+        quoted_arguments=quoted,
     )
 
 

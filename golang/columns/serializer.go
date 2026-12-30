@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode"
 
-	flyql "github.com/iamtelescope/flyql/golang/v2"
+	flyql "github.com/iamtelescope/flyql/golang/v3"
 )
 
 // Serialize returns the text of a columns expression for the given columns.
@@ -18,12 +18,12 @@ import (
 // Segments is empty), so the text that the user wrote stays as it is. In all
 // other cases the name is built from Segments, and each segment gets quotes
 // when it needs them. A string argument is put in quotes. A number argument
-// is written as a number.
+// is written as a number, and a *flyql.Parameter as $name.
 //
 // Serialize returns an error for a column that no columns expression can
 // give: no name, a transformer or renderer name with a character that is not
 // permitted, an alias with a character that is not permitted, renderers with
-// no alias, an argument that is not a string or a finite number, a string
+// no alias, an argument that is not a string, a finite number or a parameter, a string
 // argument that no quoting can express.
 func Serialize(cols []ParsedColumn) (string, error) {
 	parts := make([]string, len(cols))
@@ -148,6 +148,8 @@ func serializeArgument(arg any) (string, error) {
 	switch v := arg.(type) {
 	case string:
 		return serializeStringArgument(v)
+	case *flyql.Parameter:
+		return serializeParameter(v)
 	case int:
 		return strconv.Itoa(v), nil
 	case int8, int16, int32, int64:
@@ -160,6 +162,17 @@ func serializeArgument(arg any) (string, error) {
 		return serializeFloatArgument(v)
 	}
 	return "", fmt.Errorf("value of type %T is not a string or a number", arg)
+}
+
+func serializeParameter(param *flyql.Parameter) (string, error) {
+	if param == nil {
+		return "", fmt.Errorf("parameter is nil")
+	}
+	text := "$" + param.Name
+	if parsed, _, _ := parseParameter(text); parsed == nil || *parsed != *param {
+		return "", fmt.Errorf("parameter name %q is not correct", param.Name)
+	}
+	return text, nil
 }
 
 // serializeFloatArgument writes a float so that the parser reads a float
@@ -231,7 +244,7 @@ func isBareArgument(value string) bool {
 		return false
 	}
 	switch value[0] {
-	case ' ', '\'', '"':
+	case ' ', '\'', '"', '$':
 		return false
 	}
 	if _, err := strconv.Atoi(value); err == nil {

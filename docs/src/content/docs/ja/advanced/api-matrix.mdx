@@ -24,11 +24,18 @@ FlyQL は Go、Python、JavaScript で同一の機能を提供します。この
 | セグメントからキーを構築する | `FormatKey(segments)` | `format_key(segments)` | `formatKey(segments)` |
 | キーセグメントを 1 つ構築する | `FormatKeySegment(segment)` | `format_key_segment(segment)` | `formatKeySegment(segment)` |
 | パラメータをバインドする | `BindParams(node, params)` | `bind_params(node, params)` | `bindParams(node, params)` |
+| オプション付きでバインドする | `BindParamsWithOptions(node, params, BindOptions{...})` | `bind_params(node, params, allow_unused=, interpolate=, modifiers=)` | `bindParams(node, params, { allowUnused, interpolate, modifiers })` |
+| パラメータを列挙する | `Parameters(node)`, `ParametersWithOptions(node, opts)` | `parameters(node, interpolate=)` | `parameters(node, { interpolate })` |
+| 組み込みのテンプレート修飾子を持つレジストリ | `DefaultModifierRegistry()` | `default_modifier_registry()` | `defaultModifierRegistry()` |
 | **型** | | | |
 | AST ノード | `Node` | `Node` | `Node` |
 | 式 | `Expression` | `Expression` | `Expression` |
 | キー | `Key` | `Key` | `Key` |
 | パラメータ | `Parameter` | `Parameter` | `Parameter` |
+| パラメータの 1 回の使用 | `ParameterRef` | `ParameterRef` | `ParameterRef` |
+| パラメータの値: カラム | `ColumnRef{Name: name}` | `ColumnRef(name)` | `new ColumnRef(name)` |
+| パラメータの値: フィルタなし | `Unset` | `Unset` | `Unset` |
+| テンプレート修飾子 | `Modifier`, `ModifierRegistry` | `Modifier`, `ModifierRegistry` | `Modifier`, `ModifierRegistry` |
 | 関数呼び出し | `FunctionCall` | `FunctionCall` | `FunctionCall` |
 | カラム | `Column` | `Column` | `Column` |
 | カラムスキーマ | `ColumnSchema` | `ColumnSchema` | `ColumnSchema` |
@@ -75,6 +82,8 @@ FlyQL は Go、Python、JavaScript で同一の機能を提供します。この
 | エバリュエータ | `NewEvaluator()` | `Evaluator()` | `Evaluator()` |
 | レコード | `NewRecord(data)` | `Record(data=data)` | `Record(data)` |
 
+スキーマ付きの matcher では、レコードにない右辺のカラムは null として比較されます。`=`、`!=`、`in`、`not in` とパターン演算子は一致せず、matcher のほかの null と同じく、比較の前に `not` を付けると真になります。
+
 ## カラム（スキーマ parser）
 
 | 操作 | Go | Python | JavaScript |
@@ -83,6 +92,8 @@ FlyQL は Go、Python、JavaScript で同一の機能を提供します。この
 | dict にパースする | _（該当なし）_ | `parse_to_dicts(text)` | `parseToDicts(text)` |
 | JSON にパースする | `ParseToJSON(text)` | `parse_to_json(text)` | `parseToJson(text)` |
 | カラムをテキストにシリアライズする | `Serialize(cols)` | `serialize(columns)` | `serialize(columns)` |
+| パラメータをバインドする | `BindParams(cols, params, flyql.BindOptions{})` | `bind_params(columns, params)` | `bindParams(columns, params)` |
+| パラメータを列挙する | `Parameters(cols, flyql.ParametersOptions{})` | `parameters(columns)` | `parameters(columns)` |
 | 検証する | `Diagnose(parsed, schema)` | `diagnose(parsed, schema)` | `diagnose(parsed, schema)` |
 | **型** | | | |
 | パース済みカラム | `ParsedColumn` | `ParsedColumn` | `ParsedColumn` |
@@ -128,6 +139,7 @@ transformer の SQL メソッドは、引数をクエリ文字列から受け取
 | AST を診断する | `Diagnose(root, schema)` | `diagnose(root, schema)` | `diagnose(root, schema)` |
 | 日時リテラルをエラーにする | `DiagnoseOptions{StrictDatetimeLiterals: true}` | `strict_datetime_literals=True` | `{ strictDatetimeLiterals: true }` |
 | Regex チェック（`invalid_regex`） | 有効。`DiagnoseOptions{SkipRegexCheck: true}` で停止 | `[re2]` extra があれば有効。`check_regex=False` で停止 | `{ regexEngine }` で開始 |
+| 既知のパラメータ（`unknown_parameter`） | `DiagnoseOptions{Parameters: names}` | `parameters=names` | `{ parameters: names }` |
 | map カラムの値の型 | `Column.ValueType` | `Column.value_type` | `Column.valueType` |
 | カラムからスキーマを構築する | `FromColumns(cols)` | `ColumnSchema.from_columns(cols)` | `ColumnSchema.fromColumns(cols)` |
 | プレーンオブジェクトからスキーマを構築する | `FromPlainObject(obj)` | `ColumnSchema.from_plain_object(obj)` | `ColumnSchema.fromPlainObject(obj)` |
@@ -148,8 +160,8 @@ transformer の SQL メソッドは、引数をクエリ文字列から受け取
 
 ## トップレベルパッケージのインポート
 
-**Python** — `from flyql import parse, bind_params, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Diagnostic, diagnose, Type, LiteralKind`
+**Python** — `from flyql import parse, bind_params, parameters, ColumnRef, Unset, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Diagnostic, diagnose, Type, LiteralKind`
 
-**JavaScript** — `import { parse, bindParams, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Type, LiteralKind } from 'flyql'`
+**JavaScript** — `import { parse, bindParams, parameters, ColumnRef, Unset, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Type, LiteralKind } from 'flyql'`
 
-**Go** — `import "github.com/iamtelescope/flyql/golang/v2"`（コア。`flyql.Type` と `flyql.Type*` 定数をエクスポートします）。方言ごとの generator は別途インポートします
+**Go** — `import "github.com/iamtelescope/flyql/golang/v3"`（コア。`flyql.Type` と `flyql.Type*` 定数をエクスポートします）。方言ごとの generator は別途インポートします

@@ -1,0 +1,239 @@
+{
+  "version": "1.0",
+  "description": "Unset removes its condition. After the binding, the tree must be the tree of expected_query (null: one constant that is true). Compare the boolean operators, the negation, and the expressions.",
+  "test_suite": "params_unset_tree",
+  "tests": [
+    {
+      "name": "and_left",
+      "input": "a = $x and b = 1",
+      "params": {
+        "x": "__flyql_unset__"
+      },
+      "expected_query": "b = 1"
+    },
+    {
+      "name": "and_right",
+      "input": "b = 1 and a = $x",
+      "params": {
+        "x": "__flyql_unset__"
+      },
+      "expected_query": "b = 1"
+    },
+    {
+      "name": "and_not_equals",
+      "input": "b = 1 and a != $x",
+      "params": {
+        "x": "__flyql_unset__"
+      },
+      "expected_query": "b = 1"
+    },
+    {
+      "name": "and_not",
+      "input": "b = 1 and not a = $x",
+      "params": {
+        "x": "__flyql_unset__"
+      },
+      "expected_query": "b = 1"
+    },
+    {
+      "name": "and_not_in",
+      "input": "b = 1 and a not in $x",
+      "params": {
+        "x": "__flyql_unset__"
+      },
+      "expected_query": "b = 1"
+    },
+    {
+      "name": "or",
+      "input": "b = 1 or a = $x",
+      "params": {
+        "x": "__flyql_unset__"
+      },
+      "expected_query": "b = 1"
+    },
+    {
+      "name": "or_not_equals",
+      "input": "a != $x or b = 1",
+      "params": {
+        "x": "__flyql_unset__"
+      },
+      "expected_query": "b = 1"
+    },
+    {
+      "name": "two_uses",
+      "input": "a = $x and b = 1 and c = $x",
+      "params": {
+        "x": "__flyql_unset__"
+      },
+      "expected_query": "b = 1"
+    },
+    {
+      "name": "middle",
+      "input": "b = 1 and a = $x and c = 2",
+      "params": {
+        "x": "__flyql_unset__"
+      },
+      "expected_query": "b = 1 and c = 2"
+    },
+    {
+      "name": "middle_mixed",
+      "input": "b = 1 and a = $x or c = 2",
+      "params": {
+        "x": "__flyql_unset__"
+      },
+      "expected_query": "b = 1 or c = 2"
+    },
+    {
+      "name": "group",
+      "input": "b = 1 and (a = $x or c = 2)",
+      "params": {
+        "x": "__flyql_unset__"
+      },
+      "expected_query": "b = 1 and c = 2"
+    },
+    {
+      "name": "group_removed",
+      "input": "b = 1 and (a = $x or c != $x)",
+      "params": {
+        "x": "__flyql_unset__"
+      },
+      "expected_query": "b = 1"
+    },
+    {
+      "name": "group_stays",
+      "input": "b = 1 and (a = $x or b = 2 or c = 2)",
+      "params": {
+        "x": "__flyql_unset__"
+      },
+      "expected_query": "b = 1 and (b = 2 or c = 2)"
+    },
+    {
+      "name": "negated_group",
+      "input": "not (b = 1 and a != $x)",
+      "params": {
+        "x": "__flyql_unset__"
+      },
+      "expected_query": "not b = 1"
+    },
+    {
+      "name": "negated_group_with_not",
+      "input": "not (a = $x and not b = 1)",
+      "params": {
+        "x": "__flyql_unset__"
+      },
+      "expected_query": "b = 1"
+    },
+    {
+      "name": "negated_group_removed",
+      "input": "b = 1 and not (a = $x and c = $x)",
+      "params": {
+        "x": "__flyql_unset__"
+      },
+      "expected_query": "b = 1"
+    },
+    {
+      "name": "negated_group_stays",
+      "input": "not (a = $x and b = 1 and c = 2)",
+      "params": {
+        "x": "__flyql_unset__"
+      },
+      "expected_query": "not (b = 1 and c = 2)"
+    },
+    {
+      "name": "nested_negated_groups",
+      "input": "c = 2 and not (a = $x and not (b = 1 and a != $x))",
+      "params": {
+        "x": "__flyql_unset__"
+      },
+      "expected_query": "c = 2 and b = 1"
+    },
+    {
+      "name": "last_of_three",
+      "input": "b = 1 and c = 2 and a = $x",
+      "params": {
+        "x": "__flyql_unset__"
+      },
+      "expected_query": "b = 1 and c = 2"
+    },
+    {
+      "name": "last_after_or",
+      "input": "b = 1 or c = 2 or a = $x",
+      "params": {
+        "x": "__flyql_unset__"
+      },
+      "expected_query": "b = 1 or c = 2"
+    },
+    {
+      "name": "only_group_stays",
+      "input": "a = $x and (b = 1 or c = 2)",
+      "params": {
+        "x": "__flyql_unset__"
+      },
+      "expected_query": "b = 1 or c = 2"
+    },
+    {
+      "name": "only_negated_group_stays",
+      "input": "a = $x or not (b = 1 or c = 2)",
+      "params": {
+        "x": "__flyql_unset__"
+      },
+      "expected_query": "not (b = 1 or c = 2)"
+    },
+    {
+      "name": "double_negated_group",
+      "input": "not (a = $x and not (b = 1 or c = 2))",
+      "params": {
+        "x": "__flyql_unset__"
+      },
+      "expected_query": "b = 1 or c = 2"
+    },
+    {
+      "name": "truthy_stays",
+      "input": "b and a = $x",
+      "params": {
+        "x": "__flyql_unset__"
+      },
+      "expected_query": "b"
+    },
+    {
+      "name": "nothing_changes_in_other_conditions",
+      "input": "a = $x and c in [1, 2] and not b",
+      "params": {
+        "x": "__flyql_unset__"
+      },
+      "expected_query": "c in [1, 2] and not b"
+    },
+    {
+      "name": "all_removed",
+      "input": "a = $x",
+      "params": {
+        "x": "__flyql_unset__"
+      },
+      "expected_query": null
+    },
+    {
+      "name": "all_removed_not",
+      "input": "not a = $x",
+      "params": {
+        "x": "__flyql_unset__"
+      },
+      "expected_query": null
+    },
+    {
+      "name": "all_removed_group",
+      "input": "not (a = $x or b != $x) and c in $x",
+      "params": {
+        "x": "__flyql_unset__"
+      },
+      "expected_query": null
+    },
+    {
+      "name": "not_group_not",
+      "input": "b = 1 and not (not a = $x)",
+      "params": {
+        "x": "__flyql_unset__"
+      },
+      "expected_query": "b = 1"
+    }
+  ]
+}

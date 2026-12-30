@@ -3,6 +3,8 @@ package flyql
 import (
 	"fmt"
 	"strings"
+
+	"github.com/iamtelescope/flyql/golang/v3/flyqltype"
 )
 
 // Column is the canonical, schema-aware column type used by the validator
@@ -52,74 +54,66 @@ func NewNestedColumn(name string, t Type, children map[string]*Column) Column {
 	}
 }
 
-// ColumnSchema wraps a set of columns with case-insensitive lookup and
-// nested path resolution.
+// ColumnSchema wraps a set of columns with lookup by name and by nested path.
+// The names are case-sensitive, as in the SQL generators: `Name` and `name` are
+// different columns.
 type ColumnSchema struct {
-	columns     map[string]*Column // original-cased
-	byLowerName map[string]*Column // lowercased keys for O(1) lookup
+	columns map[string]*Column
 }
 
-// NewColumnSchema builds a ColumnSchema from a map of columns (original-cased keys).
+// NewColumnSchema builds a ColumnSchema from a map of columns.
 func NewColumnSchema(columns map[string]*Column) *ColumnSchema {
-	cs := &ColumnSchema{
-		columns:     columns,
-		byLowerName: make(map[string]*Column, len(columns)),
-	}
-	for k, v := range columns {
-		cs.byLowerName[strings.ToLower(k)] = v
-		if v != nil && v.Children != nil {
-			lowercaseChildren(v)
-		}
-	}
-	return cs
+	return &ColumnSchema{columns: columns}
 }
 
-// lowercaseChildren recursively builds lowercased lookup maps for children.
-// Children maps on each Column are replaced with lowercased keys.
-func lowercaseChildren(col *Column) {
-	if col.Children == nil {
-		return
-	}
-	lowered := make(map[string]*Column, len(col.Children))
-	for k, child := range col.Children {
-		lowered[strings.ToLower(k)] = child
-		if child != nil && child.Children != nil {
-			lowercaseChildren(child)
-		}
-	}
-	col.Children = lowered
-}
-
-// Columns returns the original-cased column map.
+// Columns returns the column map.
 func (cs *ColumnSchema) Columns() map[string]*Column {
 	return cs.columns
 }
 
-// Get performs a case-insensitive single-level lookup.
+// Get returns a top-level column, or nil.
 func (cs *ColumnSchema) Get(name string) *Column {
-	return cs.byLowerName[strings.ToLower(name)]
+	return cs.columns[name]
 }
 
-// Resolve walks the nested column tree by segments (case-insensitive).
+// Resolve walks the nested column tree by segments.
 // Returns nil if any segment is unresolvable. Does NOT filter by Suggest.
 func (cs *ColumnSchema) Resolve(segments []string) *Column {
 	if len(segments) == 0 {
 		return nil
 	}
-	col := cs.byLowerName[strings.ToLower(segments[0])]
-	if col == nil {
-		return nil
-	}
-	for i := 1; i < len(segments); i++ {
-		if col.Children == nil {
-			return nil
-		}
-		col = col.Children[strings.ToLower(segments[i])]
+	col := cs.Get(segments[0])
+	for _, segment := range segments[1:] {
 		if col == nil {
 			return nil
 		}
+		col = col.Children[segment]
 	}
 	return col
+}
+
+// HasPath reports if a record of this schema can have the path. A column that
+// has no list of its children accepts any path below it.
+func (cs *ColumnSchema) HasPath(segments []string) bool {
+	if len(segments) == 0 {
+		return false
+	}
+	if cs.Get(strings.Join(segments, ".")) != nil {
+		return true
+	}
+	col := cs.Get(segments[0])
+	for _, segment := range segments[1:] {
+		if col == nil {
+			return false
+		}
+		child := col.Children[segment]
+		if child == nil {
+			return flyqltype.TypePermitsUnknownChildren(col.Type) ||
+				(col.Type == TypeArray || col.Type == TypeStruct) && len(col.Children) == 0
+		}
+		col = child
+	}
+	return col != nil
 }
 
 // FromColumns builds a ColumnSchema from a flat Column slice, keyed by MatchName.

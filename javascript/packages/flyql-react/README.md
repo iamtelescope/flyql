@@ -92,9 +92,11 @@ function App() {
 
 ## Component API
 
-`FlyqlEditor` props: `value`, `onChange`, `columns`, `parameters`, `onAutocomplete`, `onKeyDiscovery`, `placeholder`, `autofocus`, `debug`, `debounceMs` (default 150), `dark`, `registry`, `label`, `multiline`, `hasClear`, `panelContainer`, plus callbacks `onSubmit`, `onParseError`, `onFocus`, `onBlur`, `onDiagnostics` and an `icon` render prop. A `ref` exposes `focus()`, `blur()`, `getQueryStatus()`, and `flushDiagnostics()`.
+`FlyqlEditor` props: `value`, `onChange`, `columns`, `parameters`, `interpolate`, `modifiers`, `onAutocomplete`, `onKeyDiscovery`, `placeholder`, `autofocus`, `debug`, `debounceMs` (default 150), `dark`, `registry`, `label`, `multiline`, `hasClear`, `panelContainer`, plus callbacks `onSubmit`, `onParseError`, `onFocus`, `onBlur`, `onDiagnostics` and an `icon` render prop. A `ref` exposes `focus()`, `blur()`, `getQueryStatus()`, and `flushDiagnostics()`.
 
-`FlyqlColumns` props: `value`, `onChange`, `columns`, `capabilities`, `onKeyDiscovery`, `placeholder`, `autofocus`, `debug`, `dark`, `registry`, `rendererRegistry`, `label`, `icon`, `multiline`, `hasClear`, `panelContainer`, plus callbacks `onSubmit`, `onParseError`, `onParsedChange`, `onFocus`, `onBlur`, `onDiagnostics` and a `loading` render prop. A `ref` additionally exposes `getParsedColumns()`.
+`FlyqlColumns` props: `value`, `onChange`, `columns`, `capabilities`, `parameters`, `interpolate`, `modifiers`, `onKeyDiscovery`, `placeholder`, `autofocus`, `debug`, `dark`, `registry`, `rendererRegistry`, `label`, `icon`, `multiline`, `hasClear`, `panelContainer`, plus callbacks `onSubmit`, `onParseError`, `onParsedChange`, `onFocus`, `onBlur`, `onDiagnostics` and a `loading` render prop. A `ref` additionally exposes `getParsedColumns()`.
+
+`parameters` is an array with the names of the known parameters, without `$`. The editor completes them and shows a warning for a name that is not in the array; with `null` (the default) there is no check. Set `interpolate` when the host binds with the `interpolate` option, so that `${name}` in a quoted string is a parameter too. `modifiers` is an array with the names to suggest after `${name:`. See [Parameters](https://docs.flyql.dev/syntax/parameters/).
 
 `label` and `icon` share the slot on the left of the field, ahead of the query text. `label` takes a string or any node; `icon` takes a node, a render function, or `false` to drop the built-in glyph. Clicking either focuses the input, and a text `label` becomes the input's accessible name. The label renders in the UI font (`--flyql-font-family`), baseline-corrected to sit on the query text's baseline.
 

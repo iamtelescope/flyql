@@ -1,12 +1,12 @@
 // Code generated from reference/reference.md.tmpl — DO NOT EDIT.
 // Run `make generate-reference` at the repo root to regenerate.
 
-export const REFERENCE_VERSION = '2.3.0'
+export const REFERENCE_VERSION = '3.0.0'
 
 export const TRANSFORMERS_TOKEN = '@@TRANSFORMERS@@'
 
 export const REFERENCE_HEADER = [
-    '# FlyQL 2.3.0 reference',
+    '# FlyQL 3.0.0 reference',
     '',
     'FlyQL is a small query language. It is not SQL, LogQL or Lucene. A filter selects rows; a columns expression selects the columns to return. Write only what this reference shows.',
 ].join('\n')
@@ -33,7 +33,8 @@ export const REFERENCE_SECTIONS = Object.freeze({
         '- `true`, `false`, `null`: lowercase only. `null` only with `=` and `!=`.',
         '- A word without quotes is a reference to another column: `updated_at > created_at`.',
         '- Date functions: see section `dates`.',
-        '- Parameter `$name` or `$1`: only if the host supplies values for it.',
+        '- Parameter `$name`, `${name}` or `$1`: only if the host supplies values for it. A name has ASCII letters, digits and `_`, and does not start with a digit. `in $name` with no brackets is a whole list.',
+        "- Template `'text ${name}'` in a quoted string: only if the host supports it. If it does not, the string is text.",
         '',
         'Keys:',
         '- Letters, digits and `_` `-` `:` `/` `@` need no quotes.',
@@ -48,6 +49,7 @@ export const REFERENCE_SECTIONS = Object.freeze({
         'message ~ "(?i)timeout|refused"',
         "host like 'prod-%' and path not like '/health%'",
         "status in [500, 502, 503] and method not in ['GET', 'HEAD']",
+        "env = $env and status in $codes and region in [${region}, 'eu']",
         "tags has 'urgent' and message not has 'test'",
         'user.email = null or not user.active',
         'request.headers."content.type" != "text/html"',
@@ -80,7 +82,6 @@ export const REFERENCE_SECTIONS = Object.freeze({
         "level = error        =>  level = 'error'",
         'a = NULL             =>  a = null',
         'a = True             =>  a = true',
-        "day > 2026-01-31     =>  day > '2026-01-31'",
         'ts > now-15m         =>  ts > ago(15m)',
         '```',
     ].join('\n'),
@@ -120,10 +121,10 @@ export const REFERENCE_SECTIONS = Object.freeze({
     dates: [
         '## dates',
         '',
-        'A fixed date or time is a quoted ISO-8601 string: `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM:SS` (a space in place of `T` is permitted), with optional `.fff` and optional `Z` or `+HH:MM`.',
+        'A fixed date or time is ISO-8601, with or without quotes: `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM:SS`, with optional `.fff` and optional `Z` or `+HH:MM`. A space in place of `T` needs quotes.',
         '',
         '```flyql',
-        "created_at >= '2026-01-31'",
+        'created_at >= 2026-01-31',
         "created_at >= '2026-01-31T12:00:00Z' and created_at < '2026-02-01 00:00:00'",
         '```',
         '',
@@ -185,7 +186,7 @@ export const REFERENCE_SECTIONS = Object.freeze({
         '- `arg_type`: Give the argument in the type that the transformer accepts.',
         '- `chain_type`: The transformer cannot take the type that the column or the step before it gives. Change the order or remove the step.',
         '- `unknown_column_value`: A value without quotes is a column reference. Quote it if you want a string.',
-        "- `invalid_datetime_literal`: Use a quoted ISO-8601 string, for example `'2026-01-31T12:00:00Z'`.",
+        '- `invalid_datetime_literal`: Use an ISO-8601 date, for example `2026-01-31T12:00:00Z`.',
         '- `value_not_allowed`: The column accepts only a fixed set of values. Use one of them.',
         '- `invalid_number_literal`: The left side is a number. Give a number, for example `status = 500`.',
         '- `number_for_text_value`: The map values are text. Add a cast: `attrs.status|int >= 500`.',

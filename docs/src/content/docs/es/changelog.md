@@ -2,6 +2,58 @@
 title: Registro de cambios
 ---
 
+## 2026.12.30
+Versión: **3.0.0**
+
+Parámetros para paneles: listas completas, nombres entre llaves, plantillas en strings entre comillas, columnas como valores, un valor para "sin filtro" y parámetros en listas de columnas. El editor autocompleta y comprueba los nombres. Algunas consultas que antes se aceptaban son ahora errores; el caso más importante es una palabra sin comillas que no es una columna. Consulta los cambios de comportamiento más abajo.
+
+Nuevas funcionalidades:
+
+- **Literales de fecha sin comillas** (Python, JavaScript, Go): `day > 2026-01-31`, `ts >= 2026-01-31T10:20:30Z`. El tipo de literal es `date`, y el resultado es el mismo que con el texto entre comillas. Antes, un valor así era una referencia a columna y el validador daba un error. El editor y `highlight()` muestran una fecha con la clase `flyql-date`, y su color es `--flyql-date-color`. Consulta [Fechas](/es/syntax/dates/).
+- **Un parámetro como lista completa** (Python, JavaScript, Go): `status in $codes` y `status not in $codes`. El valor es una lista, y el resultado es el mismo que con una lista literal. Consulta [Parámetros](/es/syntax/parameters/#listas-completas).
+- **Llaves: `${name}`** es lo mismo que `$name`. Una llave que no se cierra da el nuevo errno 80, `unclosed parameter brace`.
+- **Enumerar los parámetros de una consulta**: `parameters(node)` en Python y JavaScript, `Parameters(node)` en Go. El resultado contiene el nombre, la ubicación y el rango de cada uso, por ejemplo para mostrar un campo de entrada para cada parámetro.
+- **Una opción que acepta valores que la consulta no usa**: `allow_unused` en Python, `allowUnused` en JavaScript, `AllowUnused` en Go. Por defecto es un error, como antes. En Go, las opciones están en la nueva función `BindParamsWithOptions`.
+- **Plantillas en strings entre comillas** con la opción `interpolate`: `host like '${env}-%'`. El valor se escapa según el operador, así que siempre es texto en una expresión regular y en un patrón de `like`. Un modificador escribe el valor a su propia manera, por ejemplo `${hosts:csv}` después de que el anfitrión registre un modificador llamado `csv`; `raw` es el único modificador integrado. Por defecto, un string entre comillas sigue siendo texto. Consulta [Plantillas en strings](/es/syntax/parameters/#plantillas-en-strings).
+- **`ColumnRef`**: un valor de parámetro que es el nombre de una columna. `price > $limit` con `ColumnRef("min_price")` compara dos columnas. Un valor de tipo string es siempre un string.
+- **`Unset`**: un valor de parámetro que indica "sin filtro". La condición se elimina, como si la consulta no la tuviera, también con `!=`, `not in` y `not`. Consulta [Unset](/es/syntax/parameters/#unset).
+- **Parámetros en listas de columnas**: `tags|split($sep)`, `host as h|href($base)`. El paquete de columnas tiene sus propios `parameters` y `bindParams` (`bind_params`, `BindParams`), con las mismas opciones. Los nuevos errnos son 20 y 21.
+- **Diagnóstico del validador `unknown_parameter`** (Python, JavaScript, Go), severidad `warning`, para un parámetro que el anfitrión no define. La comprobación se ejecuta solo cuando el anfitrión da la lista de nombres a `diagnose`: `parameters` en Python y JavaScript, `Parameters` en Go.
+- **Editor**: autocompletado de nombres de parámetros después de `$` y `${`, también en listas y en los argumentos de funciones, transformers y renderers. La nueva opción `interpolate` añade autocompletado, resaltado y diagnósticos de `${name}` en strings entre comillas, y `modifiers` da los nombres que van después de `${name:`. Los componentes de Vue y React tienen las props `parameters`, `interpolate` y `modifiers`. `highlight()` y `tokenize()` también aceptan `interpolate`.
+
+Correcciones de errores:
+
+- **`not (not a = 1)` se leía como `not a = 1`** (Python, JavaScript, Go), y el filtro encontraba las filas contrarias. Ahora es lo mismo que `a = 1`.
+- **ClickHouse: una fecha y hora con `Z` o un desplazamiento daba un error de la base de datos** en una columna `DateTime` o `DateTime64`, también entre comillas. Ahora los generadores escriben `parseDateTime64BestEffort('2026-01-31T10:20:30Z', 0)`.
+- **Un parámetro en el argumento de un transformer no se asociaba** (Python, JavaScript, Go). `tags|split($sep)` dividía por el texto `$sep`, y `bindParams` daba el error `unused parameter: sep`.
+- **`diagnose` daba `value_not_allowed` para un parámetro** en una columna con una lista de valores permitidos `values`.
+- **Los generadores rechazaban una lista con solo referencias a columnas** en una columna que no es de texto: `count in [status]` daba un error de incompatibilidad de tipos.
+- **Go y JavaScript: el rango de un elemento entre comillas de una lista no incluía sus comillas.** Ahora las incluye, como en Python.
+- **Go aceptaba `$00` como parámetro posicional.** Ahora es un error, como en Python y JavaScript.
+- **Un error en una clave se perdía antes de `)`** (Python, JavaScript, Go): `(a||upper = 1)` se leía como una condición con una clave vacía. Ahora es un error.
+- **El matcher y `diagnose` no comprobaban la lista `values` de una columna anidada** (Python, JavaScript, Go). `user.role = 'bad'` ahora es un error, como en los generadores SQL.
+- **El matcher daba un resultado incorrecto para una columna de fecha y una lista con una columna** (Python, JavaScript, Go): `day in [other_day]` no encontraba fechas iguales, y `not in` sí.
+- **Go aceptaba un parámetro posicional con un número muy grande**, y Python daba un `ValueError` con miles de dígitos. Ahora ambos dan `unbound parameter: $1`, como JavaScript.
+- **Una ruta con miles de segmentos necesitaba un tiempo cuadrático** en los generadores SQL y, en el matcher, en el lado derecho de una comparación (Python, JavaScript, Go). Ahora el tiempo es lineal.
+- **Una cadena de conversiones generaba un SQL muy grande** (Python, JavaScript, Go). `a|float|float|float|float|float|float = 0` daba 353 KB de SQL para PostgreSQL. Una cadena cuyo SQL contiene la columna más de `100` veces ahora es un error, igual que los transformadores que generan más de `1000000` caracteres de SQL en una sentencia.
+- **Go: un valor `*big.Int` daba un error en los generadores SQL**, y un null en una lista `[]*big.Int` detenía el programa. Ahora ambos funcionan.
+- **Go: la memoria de los generadores SQL crecía con el cuadrado de la longitud del filtro.** Ahora el crecimiento es lineal.
+- **Un esquema serializado perdía las mayúsculas de los nombres de columnas anidadas** (Python, JavaScript, Go): `Name` pasaba a ser `name`.
+- **Editor: el autocompletado después de `a = $` no mostraba los parámetros, y `getQueryStatus()` indicaba que `a = $x` no está completa.**
+
+Cambios de comportamiento:
+
+- **Un valor sin comillas que no es una columna del esquema es ahora el error `unknown column`** en los generadores SQL y en el matcher con un esquema (Python, JavaScript, Go). Antes se convertía en un string sin ninguna advertencia: `level = error` era lo mismo que `level = 'error'`. Lo mismo ocurre con un patrón sin comillas: `host like web%`. Pon un valor así entre comillas. Un matcher sin esquema no cambia.
+- **En un matcher con un esquema, una columna del lado derecho que el registro no tiene es null**, y una comparación con ella no encuentra nada, como en SQL. Antes, el nombre de la columna se usaba como un string. Un `not` delante de esa comparación la hace verdadera.
+- **Un `$` sin comillas en el argumento de un transformer o de un renderer inicia un parámetro.** `split($)` es ahora un error, y `split($x)` necesita un valor. Pon el texto entre comillas: `split('$')`.
+- **Componentes de Vue y React: el valor por defecto de `parameters` es `null`, no un array vacío.** Un array vacío significa ahora que no se conoce ningún nombre, así que cada parámetro recibe una advertencia.
+- **El tipo de valor de una fecha sin comillas en el AST es ahora `date`, no `column`.** Un programa que lee el AST debe conocer este nuevo tipo.
+- **El nombre de un parámetro solo tiene letras ASCII, dígitos ASCII y `_`**, ahora también en Python y Go. Antes, ambos aceptaban letras de cualquier alfabeto, como `$имя`. Un nombre así ahora da el error `invalid character in parameter name`, errno 5, como en JavaScript.
+- **Un bind tiene límites** (Python, JavaScript, Go): `100000` elementos en los parámetros de lista y `10000000` caracteres en los strings de los valores. Un valor cuenta cada vez que la consulta lo usa.
+- **Los nombres de columnas del esquema ahora distinguen mayúsculas y minúsculas** (Python, JavaScript, Go), como siempre ha sido en los generadores SQL. `Host` y `host` son columnas diferentes, también en columnas anidadas. Si el esquema solo tiene `host`, `Host = 'x'` ahora da `unknown column` en `diagnose` y en el editor. Antes, dos nombres que solo se diferencian en mayúsculas y minúsculas se convertían en una sola columna, y la lista `values` de una de ellas podía perderse. El editor sigue ignorando las mayúsculas al filtrar las sugerencias.
+- **Una clave o columna puede tener como máximo 100 transformadores** (Python, JavaScript, Go). Más da el errno 81 en un filtro y el errno 22 en una lista de columnas. Un anfitrión puede cambiar el límite al crear el parser: la opción `max_transformers`, `maxTransformers`, `MaxTransformers`. Consulta [Límites del parser](/es/advanced/errors/#límites-del-parser).
+- **Go: la ruta del módulo ahora es `github.com/iamtelescope/flyql/golang/v3`.** Go exige el sufijo `/v3` en la ruta de un módulo de versión 3. Ejecuta `go get github.com/iamtelescope/flyql/golang/v3` y añade `/v3` a cada importación, por ejemplo `github.com/iamtelescope/flyql/golang/v3/generators/postgresql`. Los nombres de los paquetes y la API no cambian.
+
 ## 2026.12.28
 Versión: **2.3.0**
 

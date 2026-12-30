@@ -2,9 +2,10 @@ package flyql
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 
-	"github.com/iamtelescope/flyql/golang/v2/literal"
+	"github.com/iamtelescope/flyql/golang/v3/literal"
 )
 
 type Duration struct {
@@ -95,11 +96,6 @@ type FunctionCall struct {
 	ParameterArgs []*Parameter
 }
 
-type Parameter struct {
-	Name       string
-	Positional bool
-}
-
 type Expression struct {
 	Key           Key
 	Operator      string
@@ -114,6 +110,35 @@ type Expression struct {
 	ValueRanges   []Range
 }
 
+var daysInMonth = [...]int{31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31}
+
+var dateLiteralRE = regexp.MustCompile(`^([0-9]{4})-([0-9]{2})-([0-9]{2})(?:T([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.[0-9]{1,9})?(?:Z|[+-]([0-9]{2}):?([0-9]{2}))?)?$`)
+
+// isDateLiteral reports if text is a correct ISO-8601 date or datetime: the
+// form of a date without quotes. The same rule in the three languages.
+func isDateLiteral(text string) bool {
+	match := dateLiteralRE.FindStringSubmatch(text)
+	if match == nil {
+		return false
+	}
+	var part [8]int
+	for i := range part {
+		// The pattern permits only digits, or no text for an absent part.
+		part[i], _ = strconv.Atoi(match[i+1])
+	}
+	year, month, day := part[0], part[1], part[2]
+	if year < 1 || month < 1 || month > 12 {
+		return false
+	}
+	days := daysInMonth[month-1]
+	if month == 2 && year%4 == 0 && (year%100 != 0 || year%400 == 0) {
+		days = 29
+	}
+	return day >= 1 && day <= days &&
+		part[3] <= 23 && part[4] <= 59 && part[5] <= 59 &&
+		part[6] <= 23 && part[7] <= 59
+}
+
 func convertUnquotedValue(value string) (any, literal.LiteralKind) {
 	if i, err := strconv.ParseInt(value, 10, 64); err == nil {
 		return i, literal.Integer
@@ -123,6 +148,9 @@ func convertUnquotedValue(value string) (any, literal.LiteralKind) {
 	}
 	if f, err := strconv.ParseFloat(value, 64); err == nil {
 		return f, literal.Float
+	}
+	if isDateLiteral(value) {
+		return value, literal.Date
 	}
 	return value, literal.Column
 }

@@ -6,10 +6,11 @@ interface Props {
   code: string
   mode?: 'query' | 'columns'
   inline?: boolean
+  interpolate?: boolean
 }
 
-const { code, mode = 'query', inline = false } = Astro.props
-const html = highlight(code, { mode })
+const { code, mode = 'query', inline = false, interpolate = false } = Astro.props
+const html = highlight(code, { mode, interpolate })
 ---
 
 {

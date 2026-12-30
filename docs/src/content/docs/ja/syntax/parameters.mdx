@@ -35,7 +35,7 @@ bind_params(ast.root, {"code": 200, "env": "prod"})
 <FlyqlCode code={`env = $my_env`} />
 <FlyqlCode code={`user = $_internal`} />
 
-パラメータ名には `$` プレフィックスは **含まれません**。`$code` は `code` という名前のパラメータを参照します。
+パラメータ名には `$` プレフィックスは **含まれません**。`$code` は `code` という名前のパラメータを参照します。名前に使えるのは ASCII の英字、ASCII の数字、`_` だけで、数字で始めることはできません。
 
 ### 位置パラメータ
 
@@ -44,6 +44,14 @@ bind_params(ast.root, {"code": 200, "env": "prod"})
 <FlyqlCode code={`a = $1 and b = $2`} />
 
 `$0` は使えません。`$1abc`（数字の後に英字が続く形）も使えません。
+
+### 波括弧
+
+`${name}` は `$name` と同じです。
+
+<FlyqlCode code={'env = ${my_env}'} />
+
+クォートで囲んだ文字列はテキストです。`'$name'` と `'${name}'` はパラメータではありません。ホストは文字列内のテンプレートを有効にできます。[文字列テンプレート](#文字列テンプレート) を参照してください。
 
 ## パラメータを使える場所
 
@@ -71,6 +79,19 @@ bind_params(ast.root, {"code": 200, "env": "prod"})
 <FlyqlCode code={`env in [$current, 'staging', 'dev']`} />
 <FlyqlCode code={`code not in [$banned, 401, 403]`} />
 
+角括弧の中のパラメータは 1 つの要素です。そこにリストの値を渡すとエラーになります。
+
+### リスト全体
+
+`in` または `not in` の後に角括弧なしで書いたパラメータは、リスト全体を表します。
+
+<FlyqlCode code={`status in $codes`} />
+<FlyqlCode code={`env not in $hidden`} />
+
+値はリストでなければならず、各要素はスカラーでなければなりません。結果はリテラルのリストの場合と同じなので、空のリストは `[]` と同じ動作になります。`in` は false、`not in` は true です。それ以外の位置では、リストはエラーになります。
+
+1 回の bind で受け付けるのは、リストパラメータの要素が最大 `100000` 個、すべての値の文字列が合計で最大 `10000000` 文字です。値はクエリで使われるたびに数えられます。これを超えるとエラーになります。文字列テンプレート内のリストも数えられます。
+
 ### テンポラル関数の引数
 
 パラメータは `ago()` の duration 値、`today()` や `startOf()` のタイムゾーン引数の位置でも使えます。
@@ -86,6 +107,12 @@ bind_params(ast.root, {"code": 200, "env": "prod"})
 パラメータは transformer の引数位置にも使えます。
 
 <FlyqlCode code={`tags|split($sep) has $needle`} />
+
+値は文字列または数値でなければなりません。`$` を含むテキストはクォートで囲んでください: `split('$')`。
+
+### カラムリスト
+
+パラメータは、カラムリスト内の transformer と renderer の引数にも使えます。[カラムリスト内のパラメータ](#カラムリスト内のパラメータ) を参照してください。
 
 ## bindParams()
 
@@ -112,7 +139,7 @@ bindParams(ast.root, { code: 200, env: 'prod' })
 ### Go
 
 ```go
-import flyql "github.com/iamtelescope/flyql/golang/v2"
+import flyql "github.com/iamtelescope/flyql/golang/v3"
 
 ast, _ := flyql.Parse(`status = $code and env = $env`)
 err := flyql.BindParams(ast.Root, map[string]any{
@@ -125,13 +152,22 @@ err := flyql.BindParams(ast.Root, map[string]any{
 
 | 言語 | シグネチャ |
 |------|-----------|
-| Python | `bind_params(node, params: dict) -> Node` |
-| JavaScript | `bindParams(node, params: object): Node` |
+| Python | `bind_params(node, params: dict, *, allow_unused=False, interpolate=False, modifiers=None) -> Node` |
+| JavaScript | `bindParams(node, params: object, { allowUnused, interpolate, modifiers }?): Node` |
 | Go | `BindParams(node *Node, params map[string]any) error` |
+| Go（オプション付き） | `BindParamsWithOptions(node *Node, params map[string]any, opts BindOptions) error` |
 
 - **`node`**: `parse()` が返すルート `Node`
 - **`params`**: パラメータ名を具体的な値にマップする dict / object / map。名前付きパラメータはその名前をキーにします（例: `"code"`）。位置パラメータは数字のみの文字列キーを使います（例: `"1"`、`"2"`）。名前付きと位置の混在も可能です。
 - **戻り値**: Python と JS は同じ `Node`（インプレースで変更）を返し、チェーン呼び出しが可能です。Go は `error` を返します。
+
+### バインドのオプション
+
+| Python | JavaScript | Go（`BindOptions`） | デフォルト | 意味 |
+|--------|------------|--------------------|---------|---------|
+| `allow_unused` | `allowUnused` | `AllowUnused` | 無効 | クエリが使わない値を受け入れます。ダッシュボードは、すべての変数を各クエリに渡せます |
+| `interpolate` | `interpolate` | `Interpolate` | 無効 | クォートで囲んだ文字列内の `${name}` を置き換えます。[文字列テンプレート](#文字列テンプレート) を参照 |
+| `modifiers` | `modifiers` | `Modifiers` | `raw` のみ | `${name:modifier}` で使う修飾子。[修飾子](#修飾子) を参照 |
 
 ### 型のマッピング
 
@@ -145,6 +181,8 @@ err := flyql.BindParams(ast.Root, map[string]any{
 | `float` | `"float"` |
 | `bool` | `"bool"` |
 | `null` / `None` / `nil` | `"null"` |
+| `ColumnRef` | `"column"`。[カラム参照](#カラム参照) を参照 |
+| `Unset` | `"constant"`。[Unset](#unset) を参照 |
 
 型はバインドした値の **実行時の型** によって決まります。値を文字列としてパースして決めるわけではありません。`"200"` をバインドすると string になり、integer にはなりません。
 
@@ -179,7 +217,7 @@ bind_params(parse("a = $x").root, {})
 
 ### 余分なパラメータ
 
-クエリで参照されていないパラメータが dict に含まれている場合も、エラーになります。
+クエリで参照されていないパラメータが dict に含まれている場合も、`allow_unused` が有効でない限り、エラーになります。
 
 ```python
 bind_params(parse("a = $x").root, {"x": 1, "y": 2})
@@ -196,6 +234,233 @@ bind_params(parse("a = $x").root, {"x": 1, "y": 2})
 bind_params(parse("a = $1 and b = $3").root, {"1": 1, "3": 3})
 # FlyqlError: unbound parameter: $2
 ```
+
+## パラメータの列挙
+
+`parameters()` は、パース済みクエリのパラメータを一覧にします。たとえば、パラメータごとに入力欄を表示する場合に使います。
+
+```python
+from flyql import parse, parameters
+
+for ref in parameters(parse("env = $env and code in $codes").root):
+    print(ref.name, ref.location)
+# env value
+# codes value
+```
+
+```javascript
+import { parse, parameters } from 'flyql'
+
+parameters(parse('env = $env').root)
+// [ { name: 'env', positional: false, location: 'value', range } ]
+```
+
+```go
+refs := flyql.Parameters(ast.Root)
+refs = flyql.ParametersWithOptions(ast.Root, flyql.ParametersOptions{Interpolate: true})
+```
+
+順序は左から右です。1 つの条件の中では、値が最初で、キーの transformer の引数が最後です。クエリが 2 回使う名前は、結果にも 2 回現れます。`interpolate` を指定すると、クォートで囲んだ文字列内の参照も結果に含まれます。
+
+| フィールド | 意味 |
+|-------|---------|
+| `name` | `$` を除いた名前 |
+| `positional` | `$1` の場合は `true` |
+| `location` | `value`、`list`、`function`、`transformer_argument`、`renderer_argument`、`template` のいずれか |
+| `range` | クエリ内の位置（コードポイント単位）。関数の引数の場合と、エスケープシーケンスを含む文字列内のテンプレートの場合は null です |
+
+## 文字列テンプレート
+
+デフォルトでは、クォートで囲んだ文字列は、`$` を含んでいてもテキストです。オプション `interpolate` を指定すると、`bindParams()` はクォートで囲んだ文字列内の参照を置き換えます。
+
+<FlyqlCode code={"host like '${env}-%' and message ~ '^${service}:'"} interpolate />
+
+```python
+ast = parse("host like '${env}-%'")
+bind_params(ast.root, {"env": "prod"}, interpolate=True)
+```
+
+```javascript
+bindParams(ast.root, { env: 'prod' }, { interpolate: true })
+```
+
+```go
+err := flyql.BindParamsWithOptions(ast.Root, map[string]any{"env": "prod"}, flyql.BindOptions{Interpolate: true})
+```
+
+| 文字列内の表記 | 結果 |
+|-------------|--------|
+| `${name}` | 値。文字列でなければなりません |
+| `${name:modifier}` | [修飾子](#修飾子) が書き出す値 |
+| `$$` | ドル記号 1 つ |
+| 名前の先頭になれない文字の前の `$`（例: `$5`）、または末尾の `$` | ドル記号 |
+| `$name` | エラー。`${name}` または `$$name` と書いてください |
+| `${`, `${1}`, `${a b}` | エラー |
+
+テンプレートは、条件の値、リストの要素、transformer のクォート付き引数で使えます。値が再び読み取られることはないため、値の中の `${x}` はテキストのままです。
+
+### エスケープ
+
+値はテキストであり、パターンの一部ではありません。`bindParams()` は、条件の演算子に合わせて値をエスケープします。
+
+| 演算子 | エスケープされる文字 |
+|----------|--------------------|
+| `~`, `!~` | `\ . + * ? ( ) [ ] { }` `\|` `^ $` |
+| `like`, `not like`, `ilike`, `not ilike` | `%` と `_` |
+| その他すべての演算子、リストの要素、transformer の引数 | なし。ほかの文字列と同じく、SQL generator が SQL リテラルを作ります |
+
+次の 4 つの組み合わせは、参照の前のテキストが値の意味を変えてしまうため、エラーになります。
+
+- `a backslash before a wildcard changes the like pattern`: 置き換えの後、`%` または `_` の直前にバックスラッシュが来る場合。これは `like` パターンの制限です。ワイルドカードの直前にリテラルのバックスラッシュを書く方法がないため、たとえば `like '${path}%'` は値 `C:\` に対してこのエラーになります。
+- `a backslash before a template value changes the regex`: `'\${name}'` のように、パターンの参照の前に未完了のエスケープがある場合。
+- `a template value cannot be inside [...], {...}, (?...) or an escape sequence of the regex`: この位置では値がテキストになりません。たとえば `'[${name}]'` の中の `a-z` は範囲です。`raw` の値は使えます。
+- `a template value cannot be used with the regex options b, e, q and x`: `(?x)` のように構文を変える PostgreSQL のオプショングループがパターンにある場合。`raw` の値は使えます。
+
+1 回の bind で置き換えられる参照は最大 `1000` 個で、文字列に入れる値は合計で最大 `1000000` 文字です。これを超えるとエラーになります。
+
+### 修飾子
+
+修飾子は、独自の方法で値を文字列に書き込みます。組み込みの修飾子は `raw` です。文字列をエスケープせずに入れるため、値にワイルドカードや正規表現を含めることができます。`raw` は、信頼できる値にだけ使ってください。
+
+ホストは独自の修飾子を登録できます。修飾子はホストが渡した値をそのまま受け取るため、値はリストでもかまいません。
+
+```python
+from flyql import Modifier, default_modifier_registry
+
+modifiers = default_modifier_registry()
+modifiers.register(Modifier("csv", False, ",".join))
+
+ast = parse("path = '/hosts/${hosts:csv}'")
+bind_params(ast.root, {"hosts": ["a", "b"]}, interpolate=True, modifiers=modifiers)
+# path = '/hosts/a,b'
+```
+
+```javascript
+import { Modifier, defaultModifierRegistry } from 'flyql'
+
+const modifiers = defaultModifierRegistry()
+modifiers.register(new Modifier('csv', false, (value) => value.join(',')))
+```
+
+```go
+modifiers := flyql.DefaultModifierRegistry()
+err := modifiers.Register(flyql.Modifier{
+    Name: "csv",
+    Apply: func(value any) (string, error) {
+        return strings.Join(value.([]string), ","), nil
+    },
+})
+```
+
+2 番目のフィールド `raw` は、どちらがエスケープを行うかを示します。false の場合、FlyQL が演算子に合わせて結果をエスケープします。true の場合、結果はそのまま文字列に入るため、修飾子がエスケープを行わなければなりません。
+
+空のレジストリ（`ModifierRegistry()`）は、`raw` を含むすべての修飾子を拒否します。
+
+## カラム参照
+
+文字列の値は常に文字列であり、カラムになることはありません。ユーザーが選んだカラムと比較するには、`ColumnRef` をバインドします。
+
+```python
+from flyql import ColumnRef
+
+bind_params(parse("price > $limit").root, {"limit": ColumnRef("min_price")})
+# the same as: price > min_price
+```
+
+```javascript
+bindParams(ast.root, { limit: new ColumnRef('min_price') })
+```
+
+```go
+err := flyql.BindParams(ast.Root, map[string]any{"limit": flyql.ColumnRef{Name: "min_price"}})
+```
+
+名前はキーのルールに従うため、ネストした名前も使えます: `ColumnRef("limits.min")`。transformer を付けた名前はエラーになります。`ColumnRef` は、条件の値またはリストの要素に使えます。スキーマにない名前に対して、SQL generator はエラー `unknown column` を返します。
+
+## Unset
+
+`Unset` は、パラメータに値がなく、その条件でフィルタしてはならないことを示します。典型的な用途は、ダッシュボードの選択肢「すべて」です。
+
+```python
+from flyql import Unset
+
+bind_params(parse("env = $env and status >= 500").root, {"env": Unset})
+# SQL for ClickHouse: status >= 500
+```
+
+```javascript
+import { Unset } from 'flyql'
+
+bindParams(ast.root, { env: Unset })
+```
+
+```go
+err := flyql.BindParams(ast.Root, map[string]any{"env": flyql.Unset})
+```
+
+条件は、クエリに存在しなかったかのように削除されます。その前にある `not` と、空になったグループも削除されます。
+
+| クエリ | 結果 |
+|-------|--------|
+| `n = 1 and env = $env` | `n = 1` |
+| `n = 1 and env != $env` | `n = 1` |
+| `n = 1 and not env = $env` | `n = 1` |
+| `n = 1 or env = $env` | `n = 1` |
+| `env = $env` | フィルタなし |
+
+条件が 1 つも残らない場合、クエリは真の定数 1 つになります。ClickHouse では `1`、PostgreSQL と StarRocks では `TRUE` です。matcher はすべてのレコードを受け入れます。
+
+:::note
+`or` の場合は、もう一方の条件だけが残ります。`n = 1 or env = $env` は、すべての行ではなく `n = 1` の行を見つけます。
+:::
+
+`Unset` は値全体でなければなりません: `env = $env` または `env in $envs`。角括弧付きのリスト、引数、文字列テンプレートの中ではエラーになります。`Unset` は `null` とは異なります。`null` は null との比較になります。
+
+## カラムリスト内のパラメータ
+
+カラムリストの [transformers](/ja/syntax/transformers/) と [renderers](/ja/syntax/renderers/) は、同じパラメータを引数として受け付けます。
+
+<FlyqlCode code={'tags|split($sep) as tag_list, host as h|href(${base})'} mode="columns" />
+
+columns パッケージには独自の `parameters()` と `bindParams()` があり、オプションは同じです。
+
+```python
+from flyql.columns import parse, bind_params, serialize
+
+columns = parse("tags|split($sep) as tag_list", capabilities={"transformers": True})
+bind_params(columns, {"sep": ","})
+serialize(columns)
+# tags|split(',') as tag_list
+```
+
+```javascript
+import { parse, bindParams, serialize } from 'flyql/columns'
+
+const columns = parse('tags|split($sep) as tag_list', { transformers: true })
+bindParams(columns, { sep: ',' })
+```
+
+```go
+cols, _ := columns.Parse(`tags|split($sep) as tag_list`, columns.Capabilities{Transformers: true})
+err := columns.BindParams(cols, map[string]any{"sep": ","}, flyql.BindOptions{})
+```
+
+- 値は文字列または数値でなければなりません。
+- SELECT generator はテキストを読み取ります。カラムをバインドし、シリアライズしてから、SQL を生成してください。
+- `interpolate` を指定すると、クォート付き引数内の参照が置き換えられます: `href('https://${host}')`。演算子がないため、エスケープは行われません。
+- `$` で始まるテキストはクォートで囲んでください。クォートがない場合、`$name` はパラメータになります。
+
+## バインド前の名前のチェック
+
+`diagnose` は、ホストが定義していない名前について警告できます。既知の名前のリストを渡してください。
+
+```python
+diagnose(ast.root, schema, parameters=["env", "host"], interpolate=True)
+```
+
+リストにないパラメータは、重大度 `warning` の診断 `unknown_parameter` を返します。リストを渡さない場合、チェックは行われません。空のリストは、既知の名前が 1 つもないことを意味します。[diagnose のオプション](/ja/advanced/errors/#diagnose-のオプション) を参照してください。
+
+[エディタ](/ja/editor/#パラメータ) にも同じオプションがあり、名前を補完します。
 
 ## メモリ上のマッチング
 
@@ -233,6 +498,8 @@ Node (leaf)
     value: { name: "code", positional: false }
     value_type: "parameter"
 ```
+
+リスト全体を表すパラメータも、演算子 `in` で同じ形になります。`value` は `Parameter`、`values` は null です。バインド後は、リテラルのリストの場合と同じく、`values` に要素が入り、`value` は空になります。
 
 IN リスト内のパラメータの場合、`Parameter` オブジェクトは `expression.values` 配列内に現れます。
 
@@ -272,12 +539,23 @@ Node (leaf)
 | `empty parameter name` | 74 | クエリに名前のない `$` が含まれる場合（例: `status = $`） |
 | `invalid parameter name` | 75 | 数字で始まり、数字以外が続く名前（例: `$1abc`） |
 | `positional parameters are 1-indexed` | 76 | 位置パラメータに `$0` を使った場合（例: `status = $0`） |
+| `unclosed parameter brace` | 80 | `${name` に閉じ波括弧がない場合 |
+
+カラムリストでは、errno は名前については `20`、波括弧については `21` です。
 
 `bindParams()` は次の場合に `FlyqlError` を送出します（Go では error を返します）。
 
 - `unbound parameter: $name`: クエリから参照されているが dict に存在しない
 - `unused parameter: name`: dict に存在するがクエリから参照されていない
 - `unsupported parameter value type: <type>`: バインドした値がサポートされていない型
+- `list parameter expects an array: $name`: `in $name` に対する値がリストではない
+- `array value for scalar parameter: $name`: 値を 1 つだけ取る位置にリストがある
+- `transformer argument parameter must be a scalar: $name`: 引数の値が null、真偽値、またはリストである
+- `invalid column reference: <name>`: `ColumnRef` の名前が正しいカラム名ではない
+- `ColumnRef is not allowed here: $name`: 引数または文字列テンプレートに `ColumnRef` がある
+- `Unset is allowed only as the whole value: $name`: リストの要素に `Unset` がある
+- `Unset is not allowed here: $name`: 引数または文字列テンプレートに `Unset` がある
+- `template value must be a string: $name`, `unknown template modifier: <name>`, `invalid template reference: <text>`, `bare $name in string: ...`, `unclosed ${ in string template`: [文字列テンプレート](#文字列テンプレート) を参照
 
 ## 関連項目
 

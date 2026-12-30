@@ -9,7 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	flyql "github.com/iamtelescope/flyql/golang/v2"
+	flyql "github.com/iamtelescope/flyql/golang/v3"
 )
 
 // ParserError represents a parsing error with an error code.
@@ -30,8 +30,13 @@ func (e *ParserError) Error() string { return e.Message }
 
 // Transformer represents a column transformer (e.g., upper, chars(25)).
 type Transformer struct {
-	Name      string `json:"name"`
-	Arguments []any  `json:"arguments"`
+	Name string `json:"name"`
+	// An argument is a string, an int, a float64, a bool (after BindParams)
+	// or a *flyql.Parameter.
+	Arguments []any `json:"arguments"`
+	// QuotedArguments reports for each argument if it was in quotes. The
+	// parser sets it; it is nil when the host built the arguments.
+	QuotedArguments []bool `json:"-"`
 }
 
 // TransformerRange holds source ranges for a transformer name and its arguments.
@@ -43,8 +48,13 @@ type TransformerRange struct {
 // Renderer represents a post-alias renderer descriptor (e.g., href("/x")).
 // Renderers are parsed/validated metadata; they never affect SQL.
 type Renderer struct {
-	Name      string `json:"name"`
-	Arguments []any  `json:"arguments"`
+	Name string `json:"name"`
+	// An argument is a string, an int, a float64, a bool (after BindParams)
+	// or a *flyql.Parameter.
+	Arguments []any `json:"arguments"`
+	// QuotedArguments reports for each argument if it was in quotes. The
+	// parser sets it; it is nil when the host built the arguments.
+	QuotedArguments []bool `json:"-"`
 }
 
 // RendererRange holds source ranges for a renderer name and its arguments.
@@ -132,6 +142,9 @@ type columnData struct {
 type Capabilities struct {
 	Transformers bool
 	Renderers    bool
+	// MaxTransformers is the maximum number of transformers of one column.
+	// Zero means the default, 100. A negative value disables the limit.
+	MaxTransformers int
 }
 
 type parser struct {
@@ -170,15 +183,21 @@ type parser struct {
 	columnStart             int
 	transformerStart        int
 	transformerArgStart     int
+	transformerQuotedArgs   []bool
 	transformerArgRanges    []flyql.Range
 	transformerRanges       []transformerRangeData
+	extraTransformer        *flyql.Range // the first transformer above the limit
 	rendererStart           int
 	rendererArgStart        int
+	rendererQuotedArgs      []bool
 	rendererArgRanges       []flyql.Range
 	rendererRanges          []rendererRangeData
 }
 
 func newParser(capabilities Capabilities) *parser {
+	if capabilities.MaxTransformers == 0 {
+		capabilities.MaxTransformers = 100
+	}
 	return &parser{
 		capabilities:            capabilities,
 		state:                   stateExpectColumn,
@@ -219,8 +238,9 @@ func (p *parser) storeColumn() {
 
 func (p *parser) storeRenderer() {
 	p.renderers = append(p.renderers, Renderer{
-		Name:      p.renderer.String(),
-		Arguments: p.rendererArguments,
+		Name:            p.renderer.String(),
+		Arguments:       p.rendererArguments,
+		QuotedArguments: p.rendererQuotedArgs,
 	})
 	var nameRange flyql.Range
 	if p.rendererStart >= 0 {
@@ -237,23 +257,48 @@ func (p *parser) storeRenderer() {
 	p.resetRendererData()
 }
 
-func (p *parser) storeRendererArgument() {
-	var value any = p.rendererArgument.String()
-	if p.rendererArgumentType == "auto" {
-		if iv, err := strconv.Atoi(p.rendererArgument.String()); err == nil {
-			value = iv
-		} else if fv, err := strconv.ParseFloat(p.rendererArgument.String(), 64); err == nil {
-			value = fv
+// convertArgument returns the value of an argument and the end of its range.
+// For a parameter that is not correct, it sets the error state.
+func (p *parser) convertArgument(text string, start int, quoted bool) (value any, end int, ok bool) {
+	if quoted {
+		return text, p.charPos + 1, true
+	}
+	if strings.HasPrefix(text, "$") {
+		// The name is the source text: the collected text does not have the
+		// characters that the parser ignores.
+		sourceEnd := len(p.text)
+		if p.charValue == "," || p.charValue == ")" {
+			sourceEnd = p.charPos
 		}
+		text = strings.TrimRight(string(p.text[start:sourceEnd]), " \n")
+		end = start + utf8.RuneCountInString(text)
+		param, message, errno := parseParameter(text)
+		if param == nil {
+			p.setErrorState(message, errno)
+			p.errorRange = flyql.Range{Start: start, End: end}
+			return nil, end, false
+		}
+		return param, end, true
+	}
+	end = start + utf8.RuneCountInString(text)
+	if iv, err := strconv.Atoi(text); err == nil {
+		return iv, end, true
+	}
+	if fv, err := strconv.ParseFloat(text, 64); err == nil {
+		return fv, end, true
+	}
+	return text, end, true
+}
+
+func (p *parser) storeRendererArgument() {
+	quoted := p.rendererArgumentType == "str"
+	value, end, ok := p.convertArgument(p.rendererArgument.String(), p.rendererArgStart, quoted)
+	if !ok {
+		return
 	}
 	p.rendererArguments = append(p.rendererArguments, value)
+	p.rendererQuotedArgs = append(p.rendererQuotedArgs, quoted)
 	if p.rendererArgStart >= 0 {
-		var end int
-		if p.rendererArgumentType == "str" {
-			end = p.charPos + 1
-		} else {
-			end = p.rendererArgStart + utf8.RuneCountInString(p.rendererArgument.String())
-		}
 		p.rendererArgRanges = append(p.rendererArgRanges, flyql.Range{Start: p.rendererArgStart, End: end})
 	}
 	p.resetRendererArgument()
@@ -266,6 +311,7 @@ func (p *parser) resetRendererData() {
 	p.rendererStart = -1
 	p.rendererArgStart = -1
 	p.rendererArgRanges = []flyql.Range{}
+	p.rendererQuotedArgs = nil
 }
 
 func (p *parser) resetRendererArgument() {
@@ -276,8 +322,9 @@ func (p *parser) resetRendererArgument() {
 
 func (p *parser) storeTransformer() {
 	p.transformers = append(p.transformers, Transformer{
-		Name:      p.transformer.String(),
-		Arguments: p.transformerArguments,
+		Name:            p.transformer.String(),
+		Arguments:       p.transformerArguments,
+		QuotedArguments: p.transformerQuotedArgs,
 	})
 	var nameRange flyql.Range
 	if p.transformerStart >= 0 {
@@ -291,26 +338,21 @@ func (p *parser) storeTransformer() {
 		nameRange:      nameRange,
 		argumentRanges: argRanges,
 	})
+	if limit := p.capabilities.MaxTransformers; limit > 0 && len(p.transformers) > limit && p.extraTransformer == nil {
+		p.extraTransformer = &nameRange
+	}
 	p.resetTransformerData()
 }
 
 func (p *parser) storeArgument() {
-	var value any = p.transformerArgument.String()
-	if p.transformerArgumentType == "auto" {
-		if iv, err := strconv.Atoi(p.transformerArgument.String()); err == nil {
-			value = iv
-		} else if fv, err := strconv.ParseFloat(p.transformerArgument.String(), 64); err == nil {
-			value = fv
-		}
+	quoted := p.transformerArgumentType == "str"
+	value, end, ok := p.convertArgument(p.transformerArgument.String(), p.transformerArgStart, quoted)
+	if !ok {
+		return
 	}
 	p.transformerArguments = append(p.transformerArguments, value)
+	p.transformerQuotedArgs = append(p.transformerQuotedArgs, quoted)
 	if p.transformerArgStart >= 0 {
-		var end int
-		if p.transformerArgumentType == "str" {
-			end = p.charPos + 1
-		} else {
-			end = p.transformerArgStart + utf8.RuneCountInString(p.transformerArgument.String())
-		}
 		p.transformerArgRanges = append(p.transformerArgRanges, flyql.Range{Start: p.transformerArgStart, End: end})
 	}
 	p.resetTransformerArgument()
@@ -323,6 +365,7 @@ func (p *parser) resetTransformerData() {
 	p.transformerStart = -1
 	p.transformerArgStart = -1
 	p.transformerArgRanges = []flyql.Range{}
+	p.transformerQuotedArgs = nil
 }
 
 func (p *parser) resetTransformerArgument() {
@@ -346,6 +389,7 @@ func (p *parser) resetData() {
 	p.transformerStart = -1
 	p.transformerArgStart = -1
 	p.transformerArgRanges = []flyql.Range{}
+	p.transformerQuotedArgs = nil
 	p.transformerRanges = []transformerRangeData{}
 	p.renderer.Reset()
 	p.renderers = []Renderer{}
@@ -355,6 +399,7 @@ func (p *parser) resetData() {
 	p.rendererStart = -1
 	p.rendererArgStart = -1
 	p.rendererArgRanges = []flyql.Range{}
+	p.rendererQuotedArgs = nil
 	p.rendererRanges = []rendererRangeData{}
 }
 
@@ -364,6 +409,13 @@ func (p *parser) setErrorState(errorText string, errno int) {
 	p.errno = errno
 	p.errorText += fmt.Sprintf(" [char %s at pos %d], errno=%d", p.charValue, p.charPos, errno)
 	p.errorRange = flyql.Range{Start: p.charPos, End: p.charEnd}
+}
+
+func (p *parser) checkTransformerLimit() {
+	if p.extraTransformer != nil && p.state != stateError {
+		p.setErrorState(fmt.Sprintf("maximum number of transformers exceeded (%d)", p.capabilities.MaxTransformers), columnsErrMaxTransformersExceeded)
+		p.errorRange = *p.extraTransformer
+	}
 }
 
 func (p *parser) newError() *ParserError {
@@ -556,6 +608,7 @@ func (p *parser) parse(input string) error {
 			panic(fmt.Sprintf("unreachable: unexpected columns parser state %d", p.state))
 		}
 
+		p.checkTransformerLimit()
 		i++
 		linePos++
 	}
@@ -565,6 +618,7 @@ func (p *parser) parse(input string) error {
 	}
 
 	p.inStateLastChar()
+	p.checkTransformerLimit()
 
 	if p.state == stateError {
 		return p.newError()
@@ -615,6 +669,11 @@ func (p *parser) inStateLastChar() {
 	case stateExpectTransformerArgument:
 		p.setErrorState("expected closing parenthesis", columnsErrExpectedClosingParen)
 	case stateTransformerArgument:
+		if strings.HasPrefix(p.transformerArgument.String(), "${") {
+			if p.storeArgument(); p.state == stateError {
+				return
+			}
+		}
 		p.setErrorState("expected closing parenthesis", columnsErrExpectedClosingParen)
 	case stateExpectTransformer:
 		p.setErrorState("expected transformer after operator", columnsErrInvalidTransformerOrRenderer)
@@ -635,6 +694,11 @@ func (p *parser) inStateLastChar() {
 	case stateExpectRendererArgument:
 		p.setErrorState("expected closing parenthesis", columnsErrExpectedClosingParen)
 	case stateRendererArgument:
+		if strings.HasPrefix(p.rendererArgument.String(), "${") {
+			if p.storeRendererArgument(); p.state == stateError {
+				return
+			}
+		}
 		p.setErrorState("expected closing parenthesis", columnsErrExpectedClosingParen)
 	case stateExpectRenderer:
 		p.setErrorState("expected renderer after operator", columnsErrInvalidTransformerOrRenderer)
@@ -742,7 +806,9 @@ func (p *parser) inStateExpectTransformerArgument() {
 func (p *parser) inStateTransformerArgument() {
 	if p.charValue == "," {
 		p.storeArgument()
-		p.state = stateExpectTransformerArgument
+		if p.state != stateError {
+			p.state = stateExpectTransformerArgument
+		}
 	} else if isTransformerArgumentValue(p.charValue) {
 		if p.transformerArgStart < 0 {
 			p.transformerArgStart = p.charPos
@@ -750,7 +816,9 @@ func (p *parser) inStateTransformerArgument() {
 		p.transformerArgument.WriteString(p.charValue)
 	} else if p.charValue == ")" {
 		p.storeArgument()
-		p.state = stateTransformerComplete
+		if p.state != stateError {
+			p.state = stateTransformerComplete
+		}
 	}
 }
 
@@ -967,7 +1035,9 @@ func (p *parser) inStateExpectRendererArgument() {
 func (p *parser) inStateRendererArgument() {
 	if p.charValue == "," {
 		p.storeRendererArgument()
-		p.state = stateExpectRendererArgument
+		if p.state != stateError {
+			p.state = stateExpectRendererArgument
+		}
 	} else if isTransformerArgumentValue(p.charValue) {
 		if p.rendererArgStart < 0 {
 			p.rendererArgStart = p.charPos
@@ -975,7 +1045,9 @@ func (p *parser) inStateRendererArgument() {
 		p.rendererArgument.WriteString(p.charValue)
 	} else if p.charValue == ")" {
 		p.storeRendererArgument()
-		p.state = stateRendererComplete
+		if p.state != stateError {
+			p.state = stateRendererComplete
+		}
 	}
 }
 
@@ -1128,7 +1200,7 @@ func Parse(text string, capabilities Capabilities) ([]ParsedColumn, error) {
 				if args == nil {
 					args = []any{}
 				}
-				renderers[i] = Renderer{Name: r.Name, Arguments: args}
+				renderers[i] = Renderer{Name: r.Name, Arguments: args, QuotedArguments: r.QuotedArguments}
 			}
 		}
 		rRanges := make([]RendererRange, len(col.rendererRanges))

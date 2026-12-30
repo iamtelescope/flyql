@@ -403,6 +403,525 @@
         "errno": 76,
         "message_contains": "positional parameters are 1-indexed"
       }
+    },
+    {
+      "name": "whole_list",
+      "input": "host in $hosts",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "expression": {
+          "key": "host",
+          "operator": "in",
+          "value": {"name": "hosts", "positional": false},
+          "value_type": "parameter"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "whole_list_not_in",
+      "input": "host not in $hosts",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "expression": {
+          "key": "host",
+          "operator": "not in",
+          "value": {"name": "hosts", "positional": false},
+          "value_type": "parameter"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "whole_list_positional",
+      "input": "host in $1",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "expression": {
+          "key": "host",
+          "operator": "in",
+          "value": {"name": "1", "positional": true},
+          "value_type": "parameter"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "whole_list_braced",
+      "input": "host in ${hosts}",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "expression": {
+          "key": "host",
+          "operator": "in",
+          "value": {"name": "hosts", "positional": false},
+          "value_type": "parameter"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "whole_list_no_space",
+      "input": "host in$hosts",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "expression": {
+          "key": "host",
+          "operator": "in",
+          "value": {"name": "hosts", "positional": false},
+          "value_type": "parameter"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "error_whole_list_empty_name",
+      "input": "host in $",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 74,
+        "message_contains": "empty parameter name"
+      }
+    },
+    {
+      "name": "error_whole_list_with_bracket",
+      "input": "host in $hosts]",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 5,
+        "message_contains": "invalid character in parameter name"
+      }
+    },
+    {
+      "name": "error_not_without_in",
+      "input": "host not $hosts",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 42,
+        "message_contains": "expected '['"
+      }
+    },
+    {
+      "name": "braced_value",
+      "input": "status=${code}",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "expression": {
+          "key": "status",
+          "operator": "=",
+          "value": {"name": "code", "positional": false},
+          "value_type": "parameter"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "braced_positional",
+      "input": "status=${1}",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "expression": {
+          "key": "status",
+          "operator": "=",
+          "value": {"name": "1", "positional": true},
+          "value_type": "parameter"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "braced_in_list_item",
+      "input": "status in [${x}, 200]",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "expression": {
+          "key": "status",
+          "operator": "in",
+          "value": "",
+          "value_type": null,
+          "values": [
+            {"name": "x", "positional": false},
+            200
+          ],
+          "values_type": null,
+          "values_types": ["parameter", "int"]
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "braced_in_function",
+      "input": "created=ago(${duration})",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "expression": {
+          "key": "created",
+          "operator": "=",
+          "value": {
+            "name": "ago",
+            "duration_args": [],
+            "unit": "",
+            "timezone": "",
+            "parameter_args": [
+              {"name": "duration", "positional": false}
+            ]
+          },
+          "value_type": "function"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "error_brace_unclosed",
+      "input": "a = ${code",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 80,
+        "message_contains": "unclosed parameter brace"
+      }
+    },
+    {
+      "name": "error_brace_unclosed_no_name",
+      "input": "a = ${",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 80,
+        "message_contains": "unclosed parameter brace"
+      }
+    },
+    {
+      "name": "error_brace_unclosed_in_list",
+      "input": "a in [${code",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 80,
+        "message_contains": "unclosed parameter brace"
+      }
+    },
+    {
+      "name": "error_brace_unclosed_in_function",
+      "input": "a > ago(${code",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 80,
+        "message_contains": "unclosed parameter brace"
+      }
+    },
+    {
+      "name": "error_brace_unclosed_whole_list",
+      "input": "a in ${code",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 80,
+        "message_contains": "unclosed parameter brace"
+      }
+    },
+    {
+      "name": "error_brace_empty",
+      "input": "a = ${}",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 74,
+        "message_contains": "empty parameter name"
+      }
+    },
+    {
+      "name": "error_brace_modifier",
+      "input": "a = ${code:raw}",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 5,
+        "message_contains": "invalid character in parameter name"
+      }
+    },
+    {
+      "name": "error_brace_space",
+      "input": "a = ${co de}",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 5,
+        "message_contains": "invalid character in parameter name"
+      }
+    },
+    {
+      "name": "error_brace_text_after",
+      "input": "a = ${code}x",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 5,
+        "message_contains": "invalid character in parameter name"
+      }
+    },
+    {
+      "name": "error_brace_in_the_name",
+      "input": "a = $co{de}",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 5,
+        "message_contains": "invalid character in parameter name"
+      }
+    },
+    {
+      "name": "error_brace_twice",
+      "input": "a = ${{code}}",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 5,
+        "message_contains": "invalid character in parameter name"
+      }
+    },
+    {
+      "name": "error_brace_zero_index",
+      "input": "a = ${0}",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 76,
+        "message_contains": "1-indexed"
+      }
+    },
+    {
+      "name": "error_brace_invalid_positional",
+      "input": "a = ${1abc}",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 75,
+        "message_contains": "invalid parameter name"
+      }
+    },
+    {
+      "name": "error_transformer_argument_empty",
+      "input": "a|split($) = 1",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 74,
+        "message_contains": "empty parameter name"
+      }
+    },
+    {
+      "name": "error_transformer_argument_invalid_char",
+      "input": "a|split($x-y) = 1",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 5,
+        "message_contains": "invalid character in parameter name"
+      }
+    },
+    {
+      "name": "error_transformer_argument_zero_index",
+      "input": "a|split($0) = 1",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 76,
+        "message_contains": "1-indexed"
+      }
+    },
+    {
+      "name": "error_transformer_argument_brace_unclosed",
+      "input": "a|split(${x) = 1",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 80,
+        "message_contains": "unclosed parameter brace"
+      }
+    },
+    {
+      "name": "error_transformer_argument_brace_empty",
+      "input": "a|split(${}) = 1",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 74,
+        "message_contains": "empty parameter name"
+      }
+    },
+    {
+      "name": "error_transformer_argument_brace_modifier",
+      "input": "a|split(${x:raw}) = 1",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 5,
+        "message_contains": "invalid character in parameter name"
+      }
+    },
+    {
+      "name": "named_underscore_letter_digit",
+      "input": "a = $_x1",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "expression": {
+          "key": "a",
+          "operator": "=",
+          "value": {
+            "name": "_x1",
+            "positional": false
+          },
+          "value_type": "parameter"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "error_non_ascii_name",
+      "input": "a = $имя",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 5,
+        "message_contains": "invalid character in parameter name"
+      }
+    },
+    {
+      "name": "error_non_ascii_digit",
+      "input": "a = $١",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 5,
+        "message_contains": "invalid character in parameter name"
+      }
+    },
+    {
+      "name": "error_non_ascii_letter_in_name",
+      "input": "a = $xé",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 5,
+        "message_contains": "invalid character in parameter name"
+      }
+    },
+    {
+      "name": "error_non_ascii_digit_in_position",
+      "input": "a = $1١",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 5,
+        "message_contains": "invalid character in parameter name"
+      }
+    },
+    {
+      "name": "error_brace_non_ascii_name",
+      "input": "a = ${имя}",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 5,
+        "message_contains": "invalid character in parameter name"
+      }
+    },
+    {
+      "name": "error_list_non_ascii_name",
+      "input": "a in [$имя]",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 5,
+        "message_contains": "invalid character in parameter name"
+      }
+    },
+    {
+      "name": "error_function_non_ascii_name",
+      "input": "a > ago($имя)",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 5,
+        "message_contains": "invalid character in parameter name"
+      }
+    },
+    {
+      "name": "error_transformer_argument_non_ascii_name",
+      "input": "a|split($имя) = 1",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 5,
+        "message_contains": "invalid character in parameter name"
+      }
+    },
+    {
+      "name": "error_transformer_argument_non_ascii_digit",
+      "input": "a|split($١) = 1",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 5,
+        "message_contains": "invalid character in parameter name"
+      }
+    },
+    {
+      "name": "error_argument_name_in_a_group",
+      "input": "(a|split($a-b) = 1)",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 5,
+        "message_contains": "invalid character in parameter name"
+      }
+    },
+    {
+      "name": "error_argument_non_ascii_name_in_a_group",
+      "input": "(a|split($имя) = 1)",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 5,
+        "message_contains": "invalid character in parameter name"
+      }
+    },
+    {
+      "name": "error_argument_name_in_a_negated_group",
+      "input": "not (a|split($a-b) = 1)",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 5,
+        "message_contains": "invalid character in parameter name"
+      }
+    },
+    {
+      "name": "error_argument_name_without_a_value",
+      "input": "a|split($a-b) and b = 1",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 5,
+        "message_contains": "invalid character in parameter name"
+      }
+    },
+    {
+      "name": "error_argument_name_before_null_in_a_group",
+      "input": "(a|split($a-b) = null)",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 5,
+        "message_contains": "invalid character in parameter name"
+      }
+    },
+    {
+      "name": "error_argument_name_before_a_function_in_a_group",
+      "input": "(a|split($a-b) = now())",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 5,
+        "message_contains": "invalid character in parameter name"
+      }
+    },
+    {
+      "name": "error_key_of_a_transformer_in_a_group",
+      "input": "(a||upper = 1)",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 60,
+        "message_contains": ""
+      }
     }
   ]
 }

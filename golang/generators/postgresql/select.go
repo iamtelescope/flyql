@@ -2,13 +2,14 @@ package postgresql
 
 import (
 	"fmt"
-	"github.com/iamtelescope/flyql/golang/v2/flyqltype"
+	"github.com/iamtelescope/flyql/golang/v3/flyqltype"
 	"strings"
+	"unicode/utf8"
 
-	flyql "github.com/iamtelescope/flyql/golang/v2"
-	"github.com/iamtelescope/flyql/golang/v2/columns"
-	"github.com/iamtelescope/flyql/golang/v2/generators/common"
-	"github.com/iamtelescope/flyql/golang/v2/transformers"
+	flyql "github.com/iamtelescope/flyql/golang/v3"
+	"github.com/iamtelescope/flyql/golang/v3/columns"
+	"github.com/iamtelescope/flyql/golang/v3/generators/common"
+	"github.com/iamtelescope/flyql/golang/v3/transformers"
 )
 
 // SelectColumn represents a single parsed and validated column in a SELECT list.
@@ -52,7 +53,7 @@ func toKeyTransformers(cts []columns.Transformer) []flyql.Transformer {
 //  3. "a"     — root column, path ["b","c"]
 func resolveColumn(key flyql.Key, columns map[string]*Column) (*Column, []string, []bool, error) {
 	segments := key.Segments
-	for i := len(segments); i > 0; i-- {
+	for i := common.LongestPrefix(segments, columns); i > 0; i-- {
 		candidateKey := strings.Join(segments[:i], ".")
 		col, ok := columns[candidateKey]
 		if !ok {
@@ -149,6 +150,7 @@ func ToSQLSelectWithOptions(text string, cols map[string]*Column, options *Gener
 		Columns: make([]*SelectColumn, 0, len(parsedCols)),
 	}
 	exprs := make([]string, 0, len(parsedCols))
+	budget := common.NewTransformerBudget("postgresql")
 
 	for _, parsed := range parsedCols {
 		key, err := flyql.ParseKey(parsed.Name, 0)
@@ -180,6 +182,9 @@ func ToSQLSelectWithOptions(text string, cols map[string]*Column, options *Gener
 			}
 			if len(path) > 0 && ((col.FlyQLType() == flyqltype.JSON) || col.FlyQLType() == flyqltype.JSONString) {
 				sqlExpr = fmt.Sprintf("(%s)::text", sqlExpr)
+			}
+			if err := budget.Add(utf8.RuneCountInString(sqlExpr), key.Transformers, reg); err != nil {
+				return nil, fmt.Errorf("column %q: %w", parsed.Name, err)
 			}
 			sqlExpr, err = applyTransformerSQL(sqlExpr, key.Transformers, "postgresql", reg)
 			if err != nil {

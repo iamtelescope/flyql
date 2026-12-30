@@ -1,5 +1,6 @@
 from typing import List, Dict, Any, Optional
 from .char import Char
+from .parameters import parse_parameter
 from .state import State
 from .exceptions import ParserError
 from .constants import (
@@ -23,6 +24,7 @@ from flyql.errors_generated import (
     COLUMNS_ERR_INVALID_CHAR_IN_COLUMN,
     COLUMNS_ERR_INVALID_COLUMN_NAME,
     COLUMNS_ERR_INVALID_TRANSFORMER_OR_RENDERER,
+    COLUMNS_ERR_MAX_TRANSFORMERS_EXCEEDED,
     COLUMNS_ERR_RENDERER_REQUIRES_ALIAS,
     COLUMNS_ERR_RENDERERS_NOT_ENABLED,
     COLUMNS_ERR_TRANSFORMERS_NOT_ENABLED,
@@ -43,9 +45,17 @@ class Parser:
     renderer_argument = TokenBuffer()
 
     def __init__(self, capabilities: Optional[Dict[str, Any]] = None) -> None:
-        defaults: Dict[str, Any] = {"transformers": False, "renderers": False}
+        # `max_transformers` is the maximum number of transformers of one
+        # column. Values `<= 0` disable the limit.
+        defaults: Dict[str, Any] = {
+            "transformers": False,
+            "renderers": False,
+            "max_transformers": 100,
+        }
         if capabilities is not None:
             defaults.update(capabilities)
+        if defaults["max_transformers"] is None:
+            defaults["max_transformers"] = 100
         self.capabilities = defaults
         self.line = 0
         self.line_pos = 0
@@ -81,9 +91,13 @@ class Parser:
         self._transformer_start: int = -1
         self._transformer_arg_start: int = -1
         self._transformer_arg_ranges: List[Range] = []
+        self._transformer_quoted_args: List[bool] = []
+        # The first transformer above the limit.
+        self._extra_transformer: Optional[Range] = None
         self._renderer_start: int = -1
         self._renderer_arg_start: int = -1
         self._renderer_arg_ranges: List[Range] = []
+        self._renderer_quoted_args: List[bool] = []
 
     def set_text(self, text: str) -> None:
         self.text = text
@@ -105,6 +119,32 @@ class Parser:
         )
         self.reset_data()
 
+    def source_text(self, start: int) -> str:
+        """Return the source of an argument that is not in quotes, with no
+        spaces at the end. The collected text of an argument does not have the
+        characters that the parser ignores."""
+        end = len(self.text)
+        if self.char and self.char.value in ",)":
+            end = self.char.pos
+        return self.text[start:end].rstrip(" \n")
+
+    def convert_unquoted_argument(self, text: str, start: int) -> Any:
+        """Return the value of an argument that is not in quotes. For a
+        parameter that is not correct, set the error state."""
+        if text.startswith("$"):
+            param, message, errno = parse_parameter(text)
+            if param is None:
+                self.set_error_state(message, errno)
+                self.error_range = Range(start, start + len(text))
+            return param
+        try:
+            return int(text)
+        except ValueError:
+            try:
+                return float(text)
+            except ValueError:
+                return text
+
     def store_transformer(self) -> None:
         name_range = (
             Range(
@@ -120,34 +160,37 @@ class Parser:
                 "arguments": self.transformer_arguments,
                 "name_range": name_range,
                 "argument_ranges": list(self._transformer_arg_ranges),
+                "quoted_arguments": self._transformer_quoted_args,
             }
         )
+        limit = self.capabilities["max_transformers"]
+        if self._extra_transformer is None and 0 < limit < len(self.transformers):
+            self._extra_transformer = name_range
         self.reset_transformer()
 
-    def store_argument(self) -> None:
-        value: Any = self.transformer_argument
-        if self.transformer_argument_type == "auto":
-            try:
-                value = int(value)
-            except ValueError:
-                try:
-                    value = float(value)
-                except ValueError:
-                    pass
+    def store_argument(self) -> bool:
+        """Return False for a parameter that is not correct."""
+        text = self.transformer_argument
+        start = self._transformer_arg_start
+        quoted = self.transformer_argument_type == "str"
+        if quoted:
+            end = self.char.pos + 1 if self.char else start + len(text) + 2
+        elif text.startswith("$"):
+            text = self.source_text(start)
+            end = start + len(text)
+        else:
+            end = start + len(text)
+        value: Any = text
+        if not quoted:
+            value = self.convert_unquoted_argument(text, start)
+            if self.state == State.ERROR:
+                return False
         self.transformer_arguments.append(value)
-        if self._transformer_arg_start >= 0:
-            if self.transformer_argument_type == "str":
-                end = (
-                    self.char.pos + 1
-                    if self.char
-                    else self._transformer_arg_start
-                    + len(self.transformer_argument)
-                    + 2
-                )
-            else:
-                end = self._transformer_arg_start + len(self.transformer_argument)
-            self._transformer_arg_ranges.append(Range(self._transformer_arg_start, end))
+        self._transformer_quoted_args.append(quoted)
+        if start >= 0:
+            self._transformer_arg_ranges.append(Range(start, end))
         self.reset_transformer_argument()
+        return True
 
     def store_renderer(self) -> None:
         name_range = (
@@ -164,32 +207,34 @@ class Parser:
                 "arguments": self.renderer_arguments,
                 "name_range": name_range,
                 "argument_ranges": list(self._renderer_arg_ranges),
+                "quoted_arguments": self._renderer_quoted_args,
             }
         )
         self.reset_renderer()
 
-    def store_renderer_argument(self) -> None:
-        value: Any = self.renderer_argument
-        if self.renderer_argument_type == "auto":
-            try:
-                value = int(value)
-            except ValueError:
-                try:
-                    value = float(value)
-                except ValueError:
-                    pass
+    def store_renderer_argument(self) -> bool:
+        """Return False for a parameter that is not correct."""
+        text = self.renderer_argument
+        start = self._renderer_arg_start
+        quoted = self.renderer_argument_type == "str"
+        if quoted:
+            end = self.char.pos + 1 if self.char else start + len(text) + 2
+        elif text.startswith("$"):
+            text = self.source_text(start)
+            end = start + len(text)
+        else:
+            end = start + len(text)
+        value: Any = text
+        if not quoted:
+            value = self.convert_unquoted_argument(text, start)
+            if self.state == State.ERROR:
+                return False
         self.renderer_arguments.append(value)
-        if self._renderer_arg_start >= 0:
-            if self.renderer_argument_type == "str":
-                end = (
-                    self.char.pos + 1
-                    if self.char
-                    else self._renderer_arg_start + len(self.renderer_argument) + 2
-                )
-            else:
-                end = self._renderer_arg_start + len(self.renderer_argument)
-            self._renderer_arg_ranges.append(Range(self._renderer_arg_start, end))
+        self._renderer_quoted_args.append(quoted)
+        if start >= 0:
+            self._renderer_arg_ranges.append(Range(start, end))
         self.reset_renderer_argument()
+        return True
 
     def set_char(self, char: Char) -> None:
         self.char = char
@@ -204,6 +249,7 @@ class Parser:
         self._transformer_start = -1
         self._transformer_arg_start = -1
         self._transformer_arg_ranges = []
+        self._transformer_quoted_args = []
 
     def reset_column(self) -> None:
         self.column = ""
@@ -229,6 +275,7 @@ class Parser:
         self._renderer_start = -1
         self._renderer_arg_start = -1
         self._renderer_arg_ranges = []
+        self._renderer_quoted_args = []
 
     def reset_renderers(self) -> None:
         self.renderers = []
@@ -261,6 +308,15 @@ class Parser:
             )
         else:
             self.error_range = Range(0, 0)
+
+    def check_transformer_limit(self) -> None:
+        if self._extra_transformer is not None and self.state != State.ERROR:
+            self.set_error_state(
+                "maximum number of transformers exceeded "
+                f"({self.capabilities['max_transformers']})",
+                COLUMNS_ERR_MAX_TRANSFORMERS_EXCEEDED,
+            )
+            self.error_range = self._extra_transformer
 
     def extend_column(self) -> None:
         if self.char:
@@ -411,6 +467,7 @@ class Parser:
                 raise AssertionError(
                     f"unreachable: unexpected columns parser state {self.state!r}"
                 )
+            self.check_transformer_limit()
             i += 1
             self.line_pos += 1
 
@@ -423,6 +480,7 @@ class Parser:
             )
 
         self.in_state_last_char()
+        self.check_transformer_limit()
 
         # in_state_last_char() may set state to ERROR
         if self.state == State.ERROR:  # type: ignore[comparison-overlap]
@@ -497,6 +555,8 @@ class Parser:
             )
         elif self.state == State.TRANSFORMER_ARGUMENT:
             # Ended in middle of reading argument
+            if self.transformer_argument.startswith("${") and not self.store_argument():
+                return
             self.set_error_state(
                 "expected closing parenthesis", COLUMNS_ERR_EXPECTED_CLOSING_PAREN
             )
@@ -532,6 +592,11 @@ class Parser:
                 "expected closing parenthesis", COLUMNS_ERR_EXPECTED_CLOSING_PAREN
             )
         elif self.state == State.RENDERER_ARGUMENT:
+            if (
+                self.renderer_argument.startswith("${")
+                and not self.store_renderer_argument()
+            ):
+                return
             self.set_error_state(
                 "expected closing parenthesis", COLUMNS_ERR_EXPECTED_CLOSING_PAREN
             )
@@ -643,13 +708,13 @@ class Parser:
         if not self.char:
             return
         if self.char.is_transformer_argument_delimiter():
-            self.store_argument()
-            self.set_state(State.EXPECT_TRANSFORMER_ARGUMENT)
+            if self.store_argument():
+                self.set_state(State.EXPECT_TRANSFORMER_ARGUMENT)
         elif self.char.is_transformer_argument_value():
             self.extend_transformer_argument()
         elif self.char.is_bracket_close():
-            self.store_argument()
-            self.set_state(State.TRANSFORMER_COMPLETE)
+            if self.store_argument():
+                self.set_state(State.TRANSFORMER_COMPLETE)
 
     def in_state_expect_transformer_argument_delimiter(self) -> None:
         if not self.char:
@@ -863,13 +928,13 @@ class Parser:
         if not self.char:
             return
         if self.char.is_transformer_argument_delimiter():
-            self.store_renderer_argument()
-            self.set_state(State.EXPECT_RENDERER_ARGUMENT)
+            if self.store_renderer_argument():
+                self.set_state(State.EXPECT_RENDERER_ARGUMENT)
         elif self.char.is_transformer_argument_value():
             self.extend_renderer_argument()
         elif self.char.is_bracket_close():
-            self.store_renderer_argument()
-            self.set_state(State.RENDERER_COMPLETE)
+            if self.store_renderer_argument():
+                self.set_state(State.RENDERER_COMPLETE)
 
     def in_state_expect_renderer_argument_delimiter(self) -> None:
         if not self.char:

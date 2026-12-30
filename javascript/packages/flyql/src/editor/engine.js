@@ -16,6 +16,7 @@ import {
     diagnose,
     CODE_INVALID_AST,
     CODE_UNKNOWN_COLUMN,
+    CODE_UNKNOWN_PARAMETER,
     CODE_UNKNOWN_TRANSFORMER,
     ERR_INVALID_CHAR_IN_EXPECT_BOOL,
     Range,
@@ -32,6 +33,15 @@ import {
     STATE_LABELS,
 } from './suggestions.js'
 import { computeOutsideQuoteMask, renderWithDotMask } from './path-dot.js'
+import {
+    applyReferenceOptions,
+    findReferencePrefix,
+    getReferenceSuggestions,
+    isReferenceContext,
+    isUnfinishedParameter,
+    referenceFilterPrefix,
+} from './parameters.js'
+import { defaultModifierRegistry } from '../template.js'
 
 /**
  * Maps editor-input raw-type strings (as appearing in user schema definitions)
@@ -82,6 +92,7 @@ const CHAR_TYPE_CLASS = {
     [CharType.OPERATOR]: 'flyql-operator',
     [CharType.VALUE]: 'flyql-value',
     [CharType.NUMBER]: 'flyql-number',
+    [CharType.DATE]: 'flyql-date',
     [CharType.STRING]: 'flyql-string',
     [CharType.BOOLEAN]: 'flyql-boolean',
     [CharType.NULL]: 'flyql-null',
@@ -131,6 +142,14 @@ function extractParentPathFromText(text, segmentStart) {
     return text.substring(start, segmentStart - 1)
 }
 
+const PARAMETER_STATES = new Set([State.PARAMETER, State.IN_LIST_PARAMETER, State.FUNCTION_PARAMETER])
+const QUOTED_VALUE_STATES = new Set([
+    State.SINGLE_QUOTED_VALUE,
+    State.DOUBLE_QUOTED_VALUE,
+    State.IN_LIST_SINGLE_QUOTED_VALUE,
+    State.IN_LIST_DOUBLE_QUOTED_VALUE,
+])
+
 /**
  * Normalize newlines to spaces for parser consumption.
  * The editor supports multiline visually, but the parser only recognizes spaces as delimiters.
@@ -174,7 +193,7 @@ export class EditorEngine {
         this.onKeyDiscovery = options.onKeyDiscovery || null
         this.onLoadingChange = options.onLoadingChange || null
         this.registry = options.registry || defaultRegistry()
-        this.parameters = options.parameters || []
+        this.setReferenceOptions(options)
         this.debounceMs = options.debounceMs ?? 300
         this.state = new EditorState()
         this.context = null
@@ -229,10 +248,37 @@ export class EditorEngine {
     }
 
     /**
-     * Set the list of available parameter names (without `$` prefix).
+     * Set `parameters`, `interpolate` and `modifiers`. Return true when their
+     * contents changed.
+     */
+    setReferenceOptions(options) {
+        return applyReferenceOptions(this, options)
+    }
+
+    /**
+     * Set the list of available parameter names (without `$` prefix). With
+     * null, the names are not known: there is no completion and no
+     * `unknown_parameter` diagnostic.
      */
     setParameters(params) {
-        this.parameters = params || []
+        this.parameters = params ?? null
+    }
+
+    /**
+     * Set to true when the host binds with `interpolate`: `${name}` in a quoted
+     * string is a parameter for the completion, the highlight and the
+     * diagnostics.
+     */
+    setInterpolate(interpolate) {
+        this.interpolate = interpolate === true
+    }
+
+    /**
+     * Set the names of the template modifiers for the completion after
+     * `${name:`. The default is the names of the default modifier registry.
+     */
+    setModifiers(modifiers) {
+        this.modifiers = modifiers ?? defaultModifierRegistry().names()
     }
 
     setRegistry(registry) {
@@ -303,6 +349,7 @@ export class EditorEngine {
         if (
             parser.state !== State.EXPECT_BOOL_OP &&
             parser.state !== State.VALUE &&
+            parser.state !== State.PARAMETER &&
             parser.state !== State.KEY &&
             parser.state !== State.KEY_OR_BOOL_OP
         ) {
@@ -316,7 +363,10 @@ export class EditorEngine {
         const columns = this._validatorColumns || this._buildValidatorColumns()
         const reg = this.registry
         try {
-            this.diagnostics = diagnose(parser.root, columns, reg)
+            this.diagnostics = diagnose(parser.root, columns, reg, {
+                parameters: this.parameters,
+                interpolate: this.interpolate,
+            })
         } catch (e) {
             // A failure of the check is not "no problems". Report it, so that
             // the editor does not show an unchecked query as a good query.
@@ -332,11 +382,15 @@ export class EditorEngine {
         }
         // Suppress unknown_transformer/unknown_column at query end when name is a prefix of a known one
         if (this.diagnostics.length > 0) {
-            const queryLen = normalized.length
+            // The ranges are in code points.
+            const queryLen = [...normalized].length
             const transformerNames = reg.names()
             const columnNames = Object.keys(this.columns.columns).map((n) => n.toLowerCase())
             this.diagnostics = this.diagnostics.filter((d) => {
                 if (d.range.end < queryLen) return true
+                if (d.code === CODE_UNKNOWN_PARAMETER) {
+                    return !isUnfinishedParameter(d, normalized, this.parameters)
+                }
                 if (d.code === CODE_UNKNOWN_TRANSFORMER) {
                     const match = d.message.match(/^unknown transformer: '(.+)'$/)
                     if (!match) return true
@@ -353,20 +407,9 @@ export class EditorEngine {
                     // diagnostic's range, walk the schema to that parent, and check siblings.
                     const parentPath = extractParentPathFromText(normalized, d.range.start)
                     if (parentPath) {
-                        const parentSegments = parentPath.toLowerCase().split('.')
-                        let cur = this.columns.columns
-                        let reached = true
-                        for (const seg of parentSegments) {
-                            const keys = Object.keys(cur)
-                            const k = keys.find((kk) => kk.toLowerCase() === seg)
-                            if (!k || !cur[k] || !cur[k].children) {
-                                reached = false
-                                break
-                            }
-                            cur = cur[k].children
-                        }
-                        if (reached) {
-                            const childNames = Object.keys(cur).map((n) => n.toLowerCase())
+                        const parent = this.columns.resolve(parentPath.split('.'))
+                        if (parent && parent.children) {
+                            const childNames = Object.keys(parent.children).map((n) => n.toLowerCase())
                             if (childNames.some((n) => n.startsWith(partial) && n !== partial)) return false
                         }
                     }
@@ -454,15 +497,19 @@ export class EditorEngine {
 
         // Detect transformer context: key contains pipe character
         const keyStr = ctx.key
-        const pipeIndex = keyStr.indexOf('|')
-        if (pipeIndex >= 0) {
-            const lastPipeIndex = keyStr.lastIndexOf('|')
+        // A pipe or a parenthesis in quotes is text.
+        const keyMask = keyStr.includes('|') ? computeOutsideQuoteMask(keyStr) : []
+        const pipes = keyMask.flatMap((outside, i) => (outside && keyStr[i] === '|' ? [i] : []))
+        if (pipes.length > 0) {
+            const pipeIndex = pipes[0]
+            const lastPipeIndex = pipes[pipes.length - 1]
             ctx.transformerBaseKey = keyStr.substring(0, pipeIndex)
             let rawPrefix = keyStr.substring(lastPipeIndex + 1)
             ctx.transformerChain = pipeIndex < lastPipeIndex ? keyStr.substring(pipeIndex + 1, lastPipeIndex) : ''
             // Strip argument portion from prefix: "upper(1,2" → "upper"
             const parenIdx = rawPrefix.indexOf('(')
-            if (parenIdx >= 0 && !rawPrefix.endsWith(')')) {
+            const argsClosed = rawPrefix.endsWith(')') && keyMask[keyStr.length - 1]
+            if (parenIdx >= 0 && !argsClosed) {
                 ctx.transformerPrefix = rawPrefix.substring(0, parenIdx)
                 ctx.transformerInArgs = true
             } else if (parenIdx >= 0) {
@@ -474,9 +521,23 @@ export class EditorEngine {
             }
             // Normalize key to base column for all downstream lookups
             ctx.key = ctx.transformerBaseKey
+            if (parser.state === State.KEY && ctx.transformerInArgs) {
+                const quoted = !computeOutsideQuoteMask(normalized)[normalized.length - 1]
+                const reference = findReferencePrefix(normalized, { quoted, interpolate: this.interpolate })
+                if (reference) return Object.assign(ctx, reference)
+            }
             if (parser.state === State.KEY) {
                 ctx.expecting = 'transformer'
                 return ctx
+            }
+        }
+
+        const quoted = QUOTED_VALUE_STATES.has(parser.state)
+        if (quoted || PARAMETER_STATES.has(parser.state)) {
+            const reference = findReferencePrefix(normalized, { quoted, interpolate: this.interpolate })
+            if (reference) {
+                ctx.appendSpace = parser.state === State.PARAMETER
+                return Object.assign(ctx, reference)
             }
         }
 
@@ -524,6 +585,9 @@ export class EditorEngine {
             ctx.expecting = 'boolOp'
         } else if (parser.state === State.EXPECT_NOT_TARGET) {
             ctx.expecting = 'column'
+        } else if (PARAMETER_STATES.has(parser.state)) {
+            // A finished `${name}`.
+            ctx.expecting = 'none'
         } else if (parser.state === State.EXPECT_IN_KEYWORD) {
             ctx.expecting = 'none'
         } else if (parser.state === State.EXPECT_HAS_KEYWORD) {
@@ -568,26 +632,13 @@ export class EditorEngine {
             this.columnSuggestions = getColumnSuggestionsForValue(this.columns, ctx.value || '', ctx.key || '')
         }
 
-        // Parameter autocomplete short-circuit: when value starts with `$`, show
-        // parameter suggestions regardless of column async state.
-        if (ctx && ctx.expecting === 'value' && ctx.value && ctx.value.startsWith('$')) {
-            const prefix = ctx.value.slice(1).toLowerCase()
-            const paramSuggestions = (this.parameters || [])
-                .filter((n) => !prefix || n.toLowerCase().startsWith(prefix))
-                .map((n) => ({
-                    label: '$' + n,
-                    insertText: '$' + n,
-                    type: 'value',
-                    detail: 'parameter',
-                }))
-            this.valueSuggestions = paramSuggestions
-            this.valueMessage = paramSuggestions.length === 0 ? 'No matching parameters' : ''
-            this.suggestionType = 'value'
+        if (isReferenceContext(ctx)) {
+            const textAfterCursor = this.state.query.slice(textBeforeCursor.length)
+            this.suggestions = getReferenceSuggestions(ctx, textAfterCursor, this)
+            this.message = this.suggestions.length === 0 ? `No matching ${ctx.expecting}s` : ''
             this.incomplete = false
             this.isLoading = false
             if (this.onLoadingChange) this.onLoadingChange(false)
-            this.suggestions = this.activeTab === 'values' ? this.valueSuggestions : this.columnSuggestions
-            this.message = this.activeTab === 'values' ? this.valueMessage : ''
             this.state.selectedIndex = 0
             return ctx
         }
@@ -608,7 +659,12 @@ export class EditorEngine {
 
         // Complete list: client-side filter, no server call
         if (_needsAsyncValue && this._valueState && !this._valueState.incomplete) {
-            this.valueSuggestions = prepareSuggestionValues(this._valueState.items, ctx.quoteChar, ctx.value)
+            this.valueSuggestions = prepareSuggestionValues(
+                this._valueState.items,
+                ctx.quoteChar,
+                ctx.value,
+                this.interpolate,
+            )
             this.suggestions = this.activeTab === 'values' ? this.valueSuggestions : this.columnSuggestions
             this.incomplete = false
             this.isLoading = false
@@ -640,7 +696,8 @@ export class EditorEngine {
                     if (this.onLoadingChange) this.onLoadingChange(loading)
                 },
                 this.registry,
-                this.parameters,
+                [],
+                this.interpolate,
             )
 
             if (seq !== this._suggestionSeq) return ctx
@@ -685,7 +742,8 @@ export class EditorEngine {
                     if (this.onLoadingChange) this.onLoadingChange(loading)
                 },
                 this.registry,
-                this.parameters,
+                [],
+                this.interpolate,
             )
 
             if (seq !== this._suggestionSeq) return ctx
@@ -727,6 +785,8 @@ export class EditorEngine {
                 if (this.onLoadingChange) this.onLoadingChange(loading)
             },
             this.registry,
+            [],
+            this.interpolate,
         )
 
         if (seq !== this._suggestionSeq) return ctx
@@ -780,7 +840,7 @@ export class EditorEngine {
         const normalized = normalizeForParser(value)
         let tokens
         try {
-            tokens = tokenize(normalized)
+            tokens = tokenize(normalized, { interpolate: this.interpolate })
         } catch (err) {
             // tokenize() is designed not to throw — the parser runs with
             // raiseError=false and a trailing ERROR token is appended for
@@ -960,6 +1020,7 @@ export class EditorEngine {
         if (
             parser.state === State.EXPECT_BOOL_OP ||
             parser.state === State.VALUE ||
+            parser.state === State.PARAMETER ||
             parser.state === State.KEY ||
             parser.state === State.KEY_OR_BOOL_OP
         ) {
@@ -1013,6 +1074,7 @@ export class EditorEngine {
      * Get filter prefix for highlighting matched text in suggestions.
      */
     getFilterPrefix() {
+        if (isReferenceContext(this.context)) return referenceFilterPrefix(this.context)
         return this.state.getFilterPrefix(this.context)
     }
 

@@ -34,8 +34,8 @@ Uma `Expression` representa uma única condição — uma chave, um operador e u
 |-------|------|-------------|
 | `key` | `Key` | O campo sendo testado (ex.: <FlyqlToken type="key">status</FlyqlToken>, <FlyqlToken type="key">user.metadata.role</FlyqlToken>). |
 | `operator` | `string` | Um dos seguintes: <FlyqlToken type="operator">=</FlyqlToken>, <FlyqlToken type="operator">!=</FlyqlToken>, <FlyqlToken type="operator">{'~'}</FlyqlToken>, <FlyqlToken type="operator">{'!~'}</FlyqlToken>, <FlyqlToken type="operator">{'>'}</FlyqlToken>, <FlyqlToken type="operator">{'<'}</FlyqlToken>, <FlyqlToken type="operator">{'>='}</FlyqlToken>, <FlyqlToken type="operator">{'<='}</FlyqlToken>, <FlyqlToken type="operator">truthy</FlyqlToken>, <FlyqlToken type="operator">in</FlyqlToken>, <FlyqlToken type="operator">not in</FlyqlToken>, <FlyqlToken type="operator">has</FlyqlToken>, <FlyqlToken type="operator">not has</FlyqlToken>. |
-| `value` | `any` | O valor de comparação. Uma string, número, booleano, null, `FunctionCall` ou `Parameter` para operadores escalares. Vazio para <FlyqlToken type="operator">in</FlyqlToken> e <FlyqlToken type="operator">not in</FlyqlToken>. |
-| `valueType` | `string` ou `null` | O tipo explícito de `value`: `"int"`, `"bigint"`, `"float"`, `"string"`, `"bool"`, `"null"`, `"function"` ou `"parameter"`. `null` para <FlyqlToken type="operator">in</FlyqlToken>/<FlyqlToken type="operator">not in</FlyqlToken>. |
+| `value` | `any` | O valor de comparação. Uma string, número, booleano, null, `FunctionCall` ou `Parameter` para operadores escalares. Para <FlyqlToken type="operator">in</FlyqlToken> e <FlyqlToken type="operator">not in</FlyqlToken>, é um `Parameter` quando um parâmetro é a lista completa, e vazio em todos os outros casos. |
+| `valueType` | `string` ou `null` | O tipo explícito de `value`: `"int"`, `"bigint"`, `"float"`, `"string"`, `"bool"`, `"null"`, `"column"`, `"date"`, `"function"`, `"parameter"` ou `"constant"` (após `bindParams()` com `Unset`). `null` para <FlyqlToken type="operator">in</FlyqlToken>/<FlyqlToken type="operator">not in</FlyqlToken> com uma lista. |
 | `values` | `array` ou `null` | Lista de valores para operadores <FlyqlToken type="operator">in</FlyqlToken> e <FlyqlToken type="operator">not in</FlyqlToken>. Pode ser heterogênea e pode conter entradas `Parameter`. `null` para outros operadores. |
 | `valuesTypes` | `string[]` ou `null` | Array de tipos por elemento, paralelo a `values`. Cada elemento é uma das constantes de tipo (incluindo `"parameter"`). `null` quando `values` não é usado. |
 
@@ -51,7 +51,7 @@ Uma `Key` representa o caminho do campo sendo consultado.
 
 ### Parameter
 
-Um `Parameter` representa um placeholder não resolvido (`$name` ou `$1`) que será substituído por `bindParams()` antes da geração de SQL ou do matching.
+Um `Parameter` representa um placeholder não resolvido (`$name`, `${name}` ou `$1`) que será substituído por `bindParams()` antes da geração de SQL ou do matching.
 
 | Campo | Tipo | Descrição |
 |-------|------|-------------|
@@ -59,9 +59,10 @@ Um `Parameter` representa um placeholder não resolvido (`$name` ou `$1`) que se
 | `positional` | `boolean` | `true` se o parâmetro é posicional (nome apenas com dígitos). |
 
 Um `Parameter` pode aparecer como:
-- `expression.value` com `valueType === "parameter"` (posição escalar)
+- `expression.value` com `valueType === "parameter"` (posição escalar, ou a lista completa de `in` e `not in`)
 - Uma entrada dentro de `expression.values` (posição em lista IN)
 - Uma entrada dentro de `FunctionCall.parameterArgs` (posição de argumento de função temporal)
+- Uma entrada dentro de `arguments` de um transformador da chave, ou de um transformador ou renderizador de uma coluna parseada
 
 Após `bindParams()` resolvê-los, nenhuma instância de `Parameter` permanece na AST.
 
@@ -109,7 +110,7 @@ BoolOperator.OR       // "or"
 
 ```go
 // Go
-import flyql "github.com/iamtelescope/flyql/golang/v2"
+import flyql "github.com/iamtelescope/flyql/golang/v3"
 
 flyql.OpEquals          // "="
 flyql.OpNotEquals       // "!="
@@ -290,6 +291,39 @@ Node (leaf)
     valuesTypes: ["parameter", "string"]
 ```
 
+### Parâmetro como lista completa
+
+Consulta: <FlyqlCode code="status in $codes" inline />
+
+```
+Node (leaf)
+  expression:
+    key: { segments: ["status"], raw: "status" }
+    operator: "in"
+    value: { name: "codes", positional: false }
+    valueType: "parameter"
+    values: null
+```
+
+Após `bindParams(node, { codes: [200, 201] })`, a expressão é a mesma de `status in [200, 201]`.
+
+### Condição constante
+
+`bindParams()` com o valor `Unset` remove a condição da árvore. Quando não resta nenhuma condição, a árvore tem uma única constante. A chave e o operador da primeira condição permanecem:
+
+Consulta: <FlyqlCode code="status = $code" inline />
+
+```
+Node (leaf)
+  expression:
+    key: { segments: ["status"], raw: "status" }
+    operator: "="
+    value: true
+    valueType: "constant"
+```
+
+`value` é sempre `true`. Um gerador customizado deve verificar `valueType === "constant"` antes de ler o operador, e escrever uma condição que é sempre verdadeira. Os geradores SQL escrevem `1` para o ClickHouse e `TRUE` para o PostgreSQL e o StarRocks.
+
 ### Parâmetro dentro de uma função temporal
 
 Consulta: <FlyqlCode code="created > ago($d)" inline />
@@ -365,6 +399,8 @@ function generateElasticsearch(node) {
 }
 
 function expressionToES(expr) {
+  if (expr.valueType === 'constant') return { match_all: {} }
+
   const field = expr.key.raw
 
   switch (expr.operator) {
@@ -426,7 +462,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	flyql "github.com/iamtelescope/flyql/golang/v2"
+	flyql "github.com/iamtelescope/flyql/golang/v3"
 )
 
 func generateElasticsearch(node *flyql.Node) map[string]any {
@@ -466,6 +502,10 @@ func generateElasticsearch(node *flyql.Node) map[string]any {
 }
 
 func expressionToES(expr *flyql.Expression) map[string]any {
+	if expr.ValueType == "constant" {
+		return map[string]any{"match_all": map[string]any{}}
+	}
+
 	field := expr.Key.Raw
 
 	switch expr.Operator {
@@ -532,6 +572,9 @@ def generate_elasticsearch(node):
     return result
 
 def expression_to_es(expr):
+    if expr.value_type == "constant":
+        return {"match_all": {}}
+
     field = expr.key.raw
     op = expr.operator  # operator is stored as a string value, e.g. "=", "!=", "~"
 
@@ -585,11 +628,14 @@ A diferença principal em relação a um gerador customizado é que os geradores
 ```javascript
 import {
   parse,               // Parse a query string into an AST
-  bindParams,          // Resolve parameter placeholders: bindParams(node, params)
+  bindParams,          // Resolve parameter placeholders: bindParams(node, params, options?)
+  parameters,          // List the parameters: parameters(node, options?)
   Parser,              // Parser class (advanced usage)
   Node,                // AST branch/leaf node
   Expression,          // Leaf condition
   Parameter,           // Parameter placeholder ($name / $1)
+  ColumnRef,           // Parameter value: a column name
+  Unset,               // Parameter value: no value, the condition does not filter
   FunctionCall,        // Temporal function value (ago, now, today, startOf)
   Key,                 // Field path
   Range,               // Source position range [start, end)
@@ -607,13 +653,17 @@ import {
 ### Go
 
 ```go
-import flyql "github.com/iamtelescope/flyql/golang/v2"
+import flyql "github.com/iamtelescope/flyql/golang/v3"
 
 // flyql.Parse(query string) (*ParseResult, error)
 // flyql.BindParams(node *Node, params map[string]any) error — resolve parameter placeholders
+// flyql.BindParamsWithOptions(node, params, flyql.BindOptions{...}) error — the same, with options
+// flyql.Parameters(node *Node) []ParameterRef — list the parameters
 // flyql.Node         — AST node struct
 // flyql.Expression   — leaf condition struct
 // flyql.Parameter    — parameter placeholder struct ($name / $1)
+// flyql.ColumnRef    — parameter value: a column name
+// flyql.Unset        — parameter value: no value, the condition does not filter
 // flyql.FunctionCall — temporal function value struct
 // flyql.Key          — field path struct
 // flyql.Range        — source position range [Start, End)
@@ -630,7 +680,7 @@ import flyql "github.com/iamtelescope/flyql/golang/v2"
 ### Python
 
 ```python
-from flyql import parse, bind_params, Parser, Parameter, FunctionCall
+from flyql import parse, bind_params, parameters, Parser, Parameter, FunctionCall, ColumnRef, Unset
 from flyql.core.tree import Node
 from flyql.core.expression import Expression
 from flyql.core.key import Key

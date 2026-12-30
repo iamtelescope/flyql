@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	flyql "github.com/iamtelescope/flyql/golang/v2"
-	"github.com/iamtelescope/flyql/golang/v2/matcher"
+	flyql "github.com/iamtelescope/flyql/golang/v3"
+	"github.com/iamtelescope/flyql/golang/v3/matcher"
 )
 
 type dtMatcherFixture struct {

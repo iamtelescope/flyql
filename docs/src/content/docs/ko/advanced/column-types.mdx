@@ -46,7 +46,7 @@ import { Tabs, TabItem } from '@astrojs/starlight/components'
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang/v2"
+    flyql "github.com/iamtelescope/flyql/golang/v3"
 )
 
 // Use the prefixed names from the top-level flyql package:
@@ -183,8 +183,8 @@ AST 검증기, columns 검증기, 또는 런타임 체인 헬퍼가 `input_type 
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang/v2"
-    clickhouse "github.com/iamtelescope/flyql/golang/v2/generators/clickhouse"
+    flyql "github.com/iamtelescope/flyql/golang/v3"
+    clickhouse "github.com/iamtelescope/flyql/golang/v3/generators/clickhouse"
 )
 
 cols := []*clickhouse.Column{

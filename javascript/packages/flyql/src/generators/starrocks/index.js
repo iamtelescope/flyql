@@ -1,9 +1,9 @@
 import { Operator, BoolOperator, VALID_KEY_VALUE_OPERATORS, VALID_BOOL_OPERATORS } from '../../core/constants.js'
 import { Type } from '../../flyql_type.js'
 import { LiteralKind } from '../../literal/literal_kind.js'
-import { FunctionCall, Parameter, validateDurations } from '../../core/expression.js'
+import { FunctionCall, Parameter, validateDurations, valueColumnNames } from '../../core/expression.js'
 import { FlyqlError } from '../../core/exceptions.js'
-import { parseKey } from '../../core/key.js'
+import { codePointLength, parseColumnName, parseKey } from '../../core/key.js'
 import { parse as parseColumns } from '../../columns/index.js'
 import { validateOperation, validateInListTypes } from './helpers.js'
 import {
@@ -15,10 +15,20 @@ import {
     truthySQL,
     truthyValueSQL,
     validateTransformerChain,
+    refuseUnboundArguments,
+    TransformerBudget,
 } from '../transformerHelpers.js'
 import { wrapChild } from '../paren.js'
 import { parseArrayIndex } from '../arrayIndex.js'
-import { assertNotGroup, expandColumns, getColumn, hasChildren, resolveNestedKey, toFlyQLColumn } from '../nested.js'
+import {
+    assertNotGroup,
+    expandColumns,
+    getColumn,
+    longestPrefix,
+    hasChildren,
+    resolveNestedKey,
+    toFlyQLColumn,
+} from '../nested.js'
 import { defaultRegistry } from '../../transformers/index.js'
 import { Column, newColumn, normalizeStarRocksType } from './column.js'
 import { Column as FCol, ColumnSchema } from '../../core/column.js'
@@ -457,11 +467,14 @@ function inExpressionToSQL(expr, columns) {
         validateInListAgainstAllowedValues(expr, column.values, columns)
     }
 
-    const isHeterogeneous = expr.valuesTypes && new Set(expr.valuesTypes).size > 1
+    // A date has the same result as its text in quotes.
+    const kinds = expr.valuesTypes?.map((kind) => (kind === LiteralKind.DATE ? LiteralKind.STRING : kind))
+    const isHeterogeneous = kinds && new Set(kinds).size > 1
     // The chain sets the type of the value, so the type of the column does
     // not apply to the list.
     const hasKeyTransformers = expr.key.transformers && expr.key.transformers.length > 0
-    if (column.flyqlType() && !expr.key.isSegmented && !isHeterogeneous && !hasKeyTransformers) {
+    const hasColumns = expr.valuesTypes?.includes(LiteralKind.COLUMN)
+    if (column.flyqlType() && !expr.key.isSegmented && !isHeterogeneous && !hasColumns && !hasKeyTransformers) {
         validateInListTypes(expr.values, column.flyqlType())
     }
 
@@ -924,6 +937,7 @@ function likeExpressionToSQL(expr, columns, registry = null) {
 
 // Generates the SQL of one expression. `columns` must come from expandColumns.
 function expressionToSQL(sourceExpr, columns, registry = null, options = {}) {
+    if (sourceExpr.valueType === LiteralKind.CONSTANT) return sourceExpr.value ? 'TRUE' : 'FALSE'
     const expr = resolveNestedKey(sourceExpr, columns)
     if (expr.valueType === LiteralKind.PARAMETER) {
         if (expr.value instanceof Parameter) {
@@ -947,6 +961,8 @@ function expressionToSQL(sourceExpr, columns, registry = null, options = {}) {
             `unbound parameter(s) in function ${expr.value.name}() \u2014 call bindParams() before generating SQL`,
         )
     }
+    refuseUnboundArguments(expr.key.transformers)
+    checkValueColumns(expr, columns)
     if (expr.operator === Operator.TRUTHY) return truthyExpressionToSQL(expr, columns)
     if (expr.operator === Operator.IN || expr.operator === Operator.NOT_IN) return inExpressionToSQL(expr, columns)
     if (expr.operator === Operator.HAS || expr.operator === Operator.NOT_HAS) return hasExpressionToSQL(expr, columns)
@@ -1053,14 +1069,16 @@ function normalizeOptions(options) {
 export function generateWhere(root, columns, registry = null, options = {}) {
     if (!root) return ''
     // The nested columns are expanded one time here, not for each expression.
-    const [text] = walkWhere(root, expandColumns(columns), registry, normalizeOptions(options))
+    const expandedColumns = expandColumns(columns)
+    new TransformerBudget('starrocks', registry).addTree(root, expandedColumns)
+    const [text] = walkWhere(root, expandedColumns, registry, normalizeOptions(options))
     return text
 }
 
 // SELECT clause generation
 
 function resolveColumn(key, columns) {
-    for (let i = key.segments.length; i > 0; i--) {
+    for (let i = longestPrefix(key.segments, columns); i > 0; i--) {
         const candidateKey = key.segments.slice(0, i).join('.')
         const col = getColumn(columns, candidateKey)
         if (col) {
@@ -1069,6 +1087,17 @@ function resolveColumn(key, columns) {
         }
     }
     throw new Error(`unknown column: ${key.raw}`)
+}
+
+// Throws for a column on the value side that `columns` does not have. Without
+// this check the name becomes a string in the SQL.
+function checkValueColumns(expr, columns) {
+    for (const name of valueColumnNames(expr)) {
+        const key = parseColumnName(name)
+        if (key === null) throw new FlyqlError(`unknown column: ${name}`)
+        const { column, path } = resolveColumn(key, columns)
+        buildSelectExpr(column, path)
+    }
 }
 
 function resolveRhsColumnRef(value, columns) {
@@ -1115,6 +1144,7 @@ export function generateSelect(text, columns, registry = null, options = {}) {
     const expandedColumns = expandColumns(columns)
     const selectColumns = []
     const exprs = []
+    const budget = new TransformerBudget('starrocks', registry)
 
     for (const parsed of parsedCols) {
         const key = parsed.key
@@ -1123,6 +1153,7 @@ export function generateSelect(text, columns, registry = null, options = {}) {
         let sqlExpr = buildSelectExpr(column, path)
         if (key.transformers.length) {
             validateTransformerChain(key.transformers, registry)
+            budget.add(codePointLength(sqlExpr), key.transformers)
             sqlExpr = applyTransformerSQL(sqlExpr, key.transformers, 'starrocks', registry)
         }
 

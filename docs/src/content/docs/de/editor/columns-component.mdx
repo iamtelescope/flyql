@@ -46,6 +46,9 @@ function onParsed(parsed) {
 | `registry` | `TransformerRegistry` | `null` | Benutzerdefinierte Transformer-Registry (siehe [Benutzerdefinierte Transformers](/de/advanced/custom-transformers/)) |
 | `rendererRegistry` | `RendererRegistry` | `null` | Benutzerdefinierte Renderer-Registry (siehe [Benutzerdefinierte Renderers](/de/advanced/custom-renderers/)). Bei `null` deaktiviert der Editor das Parsen von Renderers vollständig; jede übergebene Registry (auch eine leere) aktiviert die `\|`-Grammatik nach dem Alias. |
 | `onKeyDiscovery` | `Function` | `null` | Callback für die Remote-Schlüsselerkennung |
+| `parameters` | `Array` | `null` | Namen der bekannten Parameter, ohne `$`, siehe [Parameter](/de/editor/#parameter) |
+| `interpolate` | `Boolean` | `false` | `${name}` in Strings in Anführungszeichen als Parameter lesen |
+| `modifiers` | `Array` | `null` | Namen der Vorlagen-Modifikatoren für die Autovervollständigung. Der Standard ist `raw` |
 | `placeholder` | `String` | `''` | Platzhaltertext |
 | `autofocus` | `Boolean` | `false` | Beim Mounten automatisch fokussieren |
 | `debug` | `Boolean` | `false` | Debug-Logging |

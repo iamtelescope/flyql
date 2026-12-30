@@ -23,8 +23,10 @@ export class ParserError extends FlyqlError {
 }
 
 export class KeyParseError extends FlyqlError {
-    constructor(message, range) {
+    // `errno` is the parser error code, when the error has its own code.
+    constructor(message, range, errno = null) {
         super(message)
         this.range = range
+        this.errno = errno
     }
 }

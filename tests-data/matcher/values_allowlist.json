@@ -116,6 +116,413 @@
       "query": "status='bogus'",
       "data": { "status": "bogus" },
       "expected": true
+    },
+    {
+      "name": "nested_equals_errors",
+      "query": "user.role = 'bad'",
+      "data": {
+        "user": {
+          "role": "bad",
+          "j": {
+            "k": "bad"
+          }
+        },
+        "b": "bad"
+      },
+      "columns": {
+        "user": {
+          "type": "struct",
+          "children": {
+            "role": {
+              "type": "string",
+              "values": [
+                "ok"
+              ]
+            },
+            "j": {
+              "type": "json",
+              "values": [
+                "ok"
+              ]
+            }
+          }
+        },
+        "b": {
+          "type": "string"
+        }
+      },
+      "expected_error_contains": "unknown value: bad"
+    },
+    {
+      "name": "nested_not_equals_errors",
+      "query": "user.role != 'bad'",
+      "data": {
+        "user": {
+          "role": "bad",
+          "j": {
+            "k": "bad"
+          }
+        },
+        "b": "bad"
+      },
+      "columns": {
+        "user": {
+          "type": "struct",
+          "children": {
+            "role": {
+              "type": "string",
+              "values": [
+                "ok"
+              ]
+            },
+            "j": {
+              "type": "json",
+              "values": [
+                "ok"
+              ]
+            }
+          }
+        },
+        "b": {
+          "type": "string"
+        }
+      },
+      "expected_error_contains": "unknown value: bad"
+    },
+    {
+      "name": "nested_in_errors",
+      "query": "user.role in ['ok', 'bad']",
+      "data": {
+        "user": {
+          "role": "bad",
+          "j": {
+            "k": "bad"
+          }
+        },
+        "b": "bad"
+      },
+      "columns": {
+        "user": {
+          "type": "struct",
+          "children": {
+            "role": {
+              "type": "string",
+              "values": [
+                "ok"
+              ]
+            },
+            "j": {
+              "type": "json",
+              "values": [
+                "ok"
+              ]
+            }
+          }
+        },
+        "b": {
+          "type": "string"
+        }
+      },
+      "expected_error_contains": "unknown value: bad"
+    },
+    {
+      "name": "nested_not_in_errors",
+      "query": "user.role not in ['bad']",
+      "data": {
+        "user": {
+          "role": "bad",
+          "j": {
+            "k": "bad"
+          }
+        },
+        "b": "bad"
+      },
+      "columns": {
+        "user": {
+          "type": "struct",
+          "children": {
+            "role": {
+              "type": "string",
+              "values": [
+                "ok"
+              ]
+            },
+            "j": {
+              "type": "json",
+              "values": [
+                "ok"
+              ]
+            }
+          }
+        },
+        "b": {
+          "type": "string"
+        }
+      },
+      "expected_error_contains": "unknown value: bad"
+    },
+    {
+      "name": "nested_allowed",
+      "query": "user.role != 'ok'",
+      "data": {
+        "user": {
+          "role": "bad",
+          "j": {
+            "k": "bad"
+          }
+        },
+        "b": "bad"
+      },
+      "columns": {
+        "user": {
+          "type": "struct",
+          "children": {
+            "role": {
+              "type": "string",
+              "values": [
+                "ok"
+              ]
+            },
+            "j": {
+              "type": "json",
+              "values": [
+                "ok"
+              ]
+            }
+          }
+        },
+        "b": {
+          "type": "string"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "nested_null_exempt",
+      "query": "user.role = null",
+      "data": {
+        "user": {
+          "role": "bad",
+          "j": {
+            "k": "bad"
+          }
+        },
+        "b": "bad"
+      },
+      "columns": {
+        "user": {
+          "type": "struct",
+          "children": {
+            "role": {
+              "type": "string",
+              "values": [
+                "ok"
+              ]
+            },
+            "j": {
+              "type": "json",
+              "values": [
+                "ok"
+              ]
+            }
+          }
+        },
+        "b": {
+          "type": "string"
+        }
+      },
+      "expected": false
+    },
+    {
+      "name": "nested_like_exempt",
+      "query": "user.role like 'b%'",
+      "data": {
+        "user": {
+          "role": "bad",
+          "j": {
+            "k": "bad"
+          }
+        },
+        "b": "bad"
+      },
+      "columns": {
+        "user": {
+          "type": "struct",
+          "children": {
+            "role": {
+              "type": "string",
+              "values": [
+                "ok"
+              ]
+            },
+            "j": {
+              "type": "json",
+              "values": [
+                "ok"
+              ]
+            }
+          }
+        },
+        "b": {
+          "type": "string"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "nested_column_exempt",
+      "query": "user.role = b",
+      "data": {
+        "user": {
+          "role": "bad",
+          "j": {
+            "k": "bad"
+          }
+        },
+        "b": "bad"
+      },
+      "columns": {
+        "user": {
+          "type": "struct",
+          "children": {
+            "role": {
+              "type": "string",
+              "values": [
+                "ok"
+              ]
+            },
+            "j": {
+              "type": "json",
+              "values": [
+                "ok"
+              ]
+            }
+          }
+        },
+        "b": {
+          "type": "string"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "path_in_a_nested_column_exempt",
+      "query": "user.j.k = 'bad'",
+      "data": {
+        "user": {
+          "role": "bad",
+          "j": {
+            "k": "bad"
+          }
+        },
+        "b": "bad"
+      },
+      "columns": {
+        "user": {
+          "type": "struct",
+          "children": {
+            "role": {
+              "type": "string",
+              "values": [
+                "ok"
+              ]
+            },
+            "j": {
+              "type": "json",
+              "values": [
+                "ok"
+              ]
+            }
+          }
+        },
+        "b": {
+          "type": "string"
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "nested_boolean_allowed",
+      "query": "s.f = true",
+      "data": {
+        "s": {
+          "f": true
+        }
+      },
+      "columns": {
+        "s": {
+          "type": "struct",
+          "children": {
+            "f": {
+              "type": "bool",
+              "values": [
+                "true"
+              ]
+            }
+          }
+        },
+        "g": {
+          "type": "bool",
+          "values": [
+            "true"
+          ]
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "boolean_allowed",
+      "query": "g = true",
+      "data": {
+        "g": true
+      },
+      "columns": {
+        "s": {
+          "type": "struct",
+          "children": {
+            "f": {
+              "type": "bool",
+              "values": [
+                "true"
+              ]
+            }
+          }
+        },
+        "g": {
+          "type": "bool",
+          "values": [
+            "true"
+          ]
+        }
+      },
+      "expected": true
+    },
+    {
+      "name": "boolean_in_allowed",
+      "query": "g in [true]",
+      "data": {
+        "g": true
+      },
+      "columns": {
+        "s": {
+          "type": "struct",
+          "children": {
+            "f": {
+              "type": "bool",
+              "values": [
+                "true"
+              ]
+            }
+          }
+        },
+        "g": {
+          "type": "bool",
+          "values": [
+            "true"
+          ]
+        }
+      },
+      "expected": true
     }
   ]
 }

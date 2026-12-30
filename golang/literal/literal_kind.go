@@ -12,14 +12,20 @@ package literal
 type LiteralKind string
 
 const (
-	Integer   LiteralKind = "int"
-	BigInt    LiteralKind = "bigint"
-	Float     LiteralKind = "float"
-	String    LiteralKind = "string"
-	Boolean   LiteralKind = "bool"
-	Null      LiteralKind = "null"
-	Array     LiteralKind = "array"
-	Column    LiteralKind = "column"
+	Integer LiteralKind = "int"
+	BigInt  LiteralKind = "bigint"
+	Float   LiteralKind = "float"
+	String  LiteralKind = "string"
+	Boolean LiteralKind = "bool"
+	Null    LiteralKind = "null"
+	Array   LiteralKind = "array"
+	Column  LiteralKind = "column"
+	// Date is an ISO-8601 date or datetime without quotes. The value is its
+	// text.
+	Date      LiteralKind = "date"
 	Function  LiteralKind = "function"
 	Parameter LiteralKind = "parameter"
+	// Constant is a query in which BindParams removed all conditions (see
+	// flyql.Unset). Its value is true.
+	Constant LiteralKind = "constant"
 )

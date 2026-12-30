@@ -50,6 +50,22 @@ Los renderers sin argumentos se parsean igual que los transformers sin argumento
 url as link|plain
 ```
 
+## Parámetros en los argumentos
+
+Un argumento puede ser un [parámetro](/es/syntax/parameters/#parámetros-en-listas-de-columnas). La función `bindParams()` del paquete de columnas pone el valor en su lugar:
+
+```
+url as link|href($base)
+```
+
+Con la opción `interpolate`, un argumento entre comillas también puede contener una referencia:
+
+```
+url as link|href("https://${host}/{{value}}")
+```
+
+Pon entre comillas el texto que empieza por `$`: sin comillas, `$base` es un parámetro.
+
 ## Activar renderers
 
 El parseo de renderers es opcional y se activa mediante un indicador de capacidad del parser:
@@ -63,7 +79,7 @@ cols = parse('url as link|href("/{{value}}")',
 
 **Go**
 ```go
-import "github.com/iamtelescope/flyql/golang/v2/columns"
+import "github.com/iamtelescope/flyql/golang/v3/columns"
 caps := columns.Capabilities{Transformers: true, Renderers: true}
 cols, _ := columns.Parse(`url as link|href("/{{value}}")`, caps)
 ```

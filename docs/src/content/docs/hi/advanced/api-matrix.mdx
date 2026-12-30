@@ -24,11 +24,18 @@ FlyQL Go, Python, और JavaScript में समान कार्यक्
 | खंडों से कुंजी बनाना | `FormatKey(segments)` | `format_key(segments)` | `formatKey(segments)` |
 | एक कुंजी खंड बनाना | `FormatKeySegment(segment)` | `format_key_segment(segment)` | `formatKeySegment(segment)` |
 | पैरामीटर बाइंड करना | `BindParams(node, params)` | `bind_params(node, params)` | `bindParams(node, params)` |
+| विकल्पों के साथ बाइंड करना | `BindParamsWithOptions(node, params, BindOptions{...})` | `bind_params(node, params, allow_unused=, interpolate=, modifiers=)` | `bindParams(node, params, { allowUnused, interpolate, modifiers })` |
+| पैरामीटर की सूची बनाना | `Parameters(node)`, `ParametersWithOptions(node, opts)` | `parameters(node, interpolate=)` | `parameters(node, { interpolate })` |
+| अंतर्निहित टेम्पलेट मॉडिफ़ायर वाली रजिस्ट्री | `DefaultModifierRegistry()` | `default_modifier_registry()` | `defaultModifierRegistry()` |
 | **प्रकार** | | | |
 | AST नोड | `Node` | `Node` | `Node` |
 | अभिव्यक्ति | `Expression` | `Expression` | `Expression` |
 | कुंजी | `Key` | `Key` | `Key` |
 | पैरामीटर | `Parameter` | `Parameter` | `Parameter` |
+| पैरामीटर का एक उपयोग | `ParameterRef` | `ParameterRef` | `ParameterRef` |
+| पैरामीटर मान: एक कॉलम | `ColumnRef{Name: name}` | `ColumnRef(name)` | `new ColumnRef(name)` |
+| पैरामीटर मान: कोई फ़िल्टर नहीं | `Unset` | `Unset` | `Unset` |
+| टेम्पलेट मॉडिफ़ायर | `Modifier`, `ModifierRegistry` | `Modifier`, `ModifierRegistry` | `Modifier`, `ModifierRegistry` |
 | FunctionCall | `FunctionCall` | `FunctionCall` | `FunctionCall` |
 | कॉलम | `Column` | `Column` | `Column` |
 | कॉलम स्कीमा | `ColumnSchema` | `ColumnSchema` | `ColumnSchema` |
@@ -75,6 +82,8 @@ FlyQL Go, Python, और JavaScript में समान कार्यक्
 | Evaluator | `NewEvaluator()` | `Evaluator()` | `Evaluator()` |
 | Record | `NewRecord(data)` | `Record(data=data)` | `Record(data)` |
 
+स्कीमा वाले मैचर में, दाईं ओर का जो कॉलम रिकॉर्ड में नहीं है, उसकी तुलना null की तरह होती है: `=`, `!=`, `in`, `not in` और पैटर्न ऑपरेटर मैच नहीं करते, और तुलना के आगे `not` उसे सत्य बना देता है, जैसा मैचर में हर दूसरे null के लिए होता है।
+
 ## कॉलम (स्कीमा पार्सर)
 
 | ऑपरेशन | Go | Python | JavaScript |
@@ -83,6 +92,8 @@ FlyQL Go, Python, और JavaScript में समान कार्यक्
 | dict में पार्स करना | _(लागू नहीं)_ | `parse_to_dicts(text)` | `parseToDicts(text)` |
 | JSON में पार्स करना | `ParseToJSON(text)` | `parse_to_json(text)` | `parseToJson(text)` |
 | कॉलम को टेक्स्ट में सीरियलाइज़ करना | `Serialize(cols)` | `serialize(columns)` | `serialize(columns)` |
+| पैरामीटर बाइंड करना | `BindParams(cols, params, flyql.BindOptions{})` | `bind_params(columns, params)` | `bindParams(columns, params)` |
+| पैरामीटर की सूची बनाना | `Parameters(cols, flyql.ParametersOptions{})` | `parameters(columns)` | `parameters(columns)` |
 | मान्य करना | `Diagnose(parsed, schema)` | `diagnose(parsed, schema)` | `diagnose(parsed, schema)` |
 | **प्रकार** | | | |
 | पार्स किया गया कॉलम | `ParsedColumn` | `ParsedColumn` | `ParsedColumn` |
@@ -128,6 +139,7 @@ Columns मोड केवल JavaScript में है। Python `ValueError
 | AST का डायग्नोसिस | `Diagnose(root, schema)` | `diagnose(root, schema)` | `diagnose(root, schema)` |
 | डेटटाइम लिटरल को त्रुटि मानना | `DiagnoseOptions{StrictDatetimeLiterals: true}` | `strict_datetime_literals=True` | `{ strictDatetimeLiterals: true }` |
 | रेगेक्स जाँच (`invalid_regex`) | चालू; `DiagnoseOptions{SkipRegexCheck: true}` इसे रोकता है | `[re2]` extra के साथ चालू; `check_regex=False` इसे रोकता है | `{ regexEngine }` इसे शुरू करता है |
+| ज्ञात पैरामीटर (`unknown_parameter`) | `DiagnoseOptions{Parameters: names}` | `parameters=names` | `{ parameters: names }` |
 | map कॉलम का मान प्रकार | `Column.ValueType` | `Column.value_type` | `Column.valueType` |
 | कॉलम से स्कीमा बनाना | `FromColumns(cols)` | `ColumnSchema.from_columns(cols)` | `ColumnSchema.fromColumns(cols)` |
 | सादे ऑब्जेक्ट से स्कीमा बनाना | `FromPlainObject(obj)` | `ColumnSchema.from_plain_object(obj)` | `ColumnSchema.fromPlainObject(obj)` |
@@ -148,8 +160,8 @@ Columns मोड केवल JavaScript में है। Python `ValueError
 
 ## शीर्ष-स्तरीय पैकेज इम्पोर्ट
 
-**Python** — `from flyql import parse, bind_params, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Diagnostic, diagnose, Type, LiteralKind`
+**Python** — `from flyql import parse, bind_params, parameters, ColumnRef, Unset, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Diagnostic, diagnose, Type, LiteralKind`
 
-**JavaScript** — `import { parse, bindParams, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Type, LiteralKind } from 'flyql'`
+**JavaScript** — `import { parse, bindParams, parameters, ColumnRef, Unset, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Type, LiteralKind } from 'flyql'`
 
-**Go** — `import "github.com/iamtelescope/flyql/golang/v2"` (कोर, `flyql.Type` और `flyql.Type*` स्थिरांक एक्सपोर्ट करता है), डायलेक्ट-विशिष्ट जनरेटर अलग से इम्पोर्ट किए जाते हैं
+**Go** — `import "github.com/iamtelescope/flyql/golang/v3"` (कोर, `flyql.Type` और `flyql.Type*` स्थिरांक एक्सपोर्ट करता है), डायलेक्ट-विशिष्ट जनरेटर अलग से इम्पोर्ट किए जाते हैं

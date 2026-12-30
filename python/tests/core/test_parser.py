@@ -1,4 +1,6 @@
 import pytest
+from flyql.columns import parse as parse_columns
+from flyql.columns.exceptions import ParserError as ColumnsParserError
 from flyql.core.parser import parse, Parser, ParserError
 from flyql.errors_generated import (
     CORE_PARSER_REGISTRY,
@@ -241,6 +243,35 @@ def test_max_conditions_fixture(test_case):
             parser.errno == 0
         ), f"unexpected error for {test_case['name']}: {parser.error_text}"
         assert parser.root is not None
+
+
+@pytest.mark.parametrize("test_case", load_test_data("max_transformers.json")["tests"])
+def test_max_transformers_fixture(test_case):
+    chain = "a" + "|f" * test_case["count"]
+    capabilities = {"transformers": True}
+    if "max_transformers" in test_case:
+        capabilities["max_transformers"] = test_case["max_transformers"]
+    parsers = [
+        lambda: Parser(capabilities).parse(f"b = 1 or {chain} = 1"),
+        lambda: Parser().parse(f"b = 1 or {chain} = 1", capabilities=capabilities),
+        lambda: parse(f"b = 1 or {chain} = 1", capabilities=capabilities),
+        lambda: parse_columns(f"b, {chain}, c", capabilities),
+        lambda: parse_columns(f"b, {chain}", capabilities),
+        lambda: parse_columns(f"b, {chain} as c", capabilities),
+    ]
+    for i, run in enumerate(parsers):
+        if "exceeded" not in test_case:
+            run()
+            continue
+        limit = test_case["exceeded"]
+        with pytest.raises((ParserError, ColumnsParserError)) as exc_info:
+            run()
+        error = exc_info.value
+        assert f"maximum number of transformers exceeded ({limit})" in str(error)
+        assert error.errno == (81 if i < 3 else 22)
+        start = (11 if i < 3 else 5) + 2 * limit
+        assert error.range.start == start
+        assert error.range.end == (9 + len(chain) if i < 3 else start + 1)
 
 
 def test_max_conditions_error_is_raised():

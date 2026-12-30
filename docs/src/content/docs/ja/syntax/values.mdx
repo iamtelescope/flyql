@@ -6,7 +6,7 @@ description: FlyQL の値型、型付きリテラル、式
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
 import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
-FlyQL は 10 個の値型をサポートします。**Integer**、**BigInt**、**Float**、**String**、**Boolean**、**Null**、**Array**、**Column**、**Function**、**Parameter** です。AST 内の各値には明示的な `value_type` フィールドが付きます。
+FlyQL は 11 個の値型をサポートします。**Integer**、**BigInt**、**Float**、**String**、**Boolean**、**Null**、**Array**、**Column**、**Date**、**Function**、**Parameter** です。AST 内の各値には明示的な `value_type` フィールドが付きます。`bindParams()` の後は、条件が型 `constant` を持つこともあります。[Unset](/ja/syntax/parameters/#unset) を参照してください。
 
 ## 値型
 
@@ -39,7 +39,7 @@ AST: `value_type: "bigint"`
 AST: `value_type: "float"`
 
 :::caution[文字列はクォートが必須]
-よくある間違い: <FlyqlCode code={`level = 'error'`} inline /> は**文字列** `error` にマッチしますが、<FlyqlCode code={`level = error`} inline /> は**カラム参照** `error`（つまり「`error` という名前のカラム」）にマッチします。FlyQL はクォート無しの識別子を黙って文字列に変換することはありません。
+よくある間違い: <FlyqlCode code={`level = 'error'`} inline /> は**文字列** `error` にマッチしますが、<FlyqlCode code={`level = error`} inline /> は**カラム参照** `error`（つまり「`error` という名前のカラム」）にマッチします。FlyQL はクォート無しの識別子を黙って文字列に変換することはありません。スキーマにカラム `error` がない場合、SQL generator とスキーマ付きの matcher はエラー `unknown column: error` を返します。
 
 | FlyQL | 意味 |
 |-------|------|
@@ -47,7 +47,7 @@ AST: `value_type: "float"`
 | <FlyqlCode code={`level = "error"`} inline /> | `level` が文字列 `error` と等しい（シングルクォートとダブルクォートは等価） |
 | <FlyqlCode code={`level = error`} inline /> | `level` が `error` という名前のカラムの値と等しい（カラム同士の比較） |
 
-クエリがエラーを出さずに 0 件の結果を返す、または `level = error_column_name` のような予期しない SQL が生成される場合は、最初にこの点を確認してください。カラム同士の比較形式については [カラム参照](#カラム参照) を参照してください。
+クエリがエラー `unknown column` を返す、または 2 つのカラムを比較する SQL が生成される場合は、最初にこの点を確認してください。カラム同士の比較形式については [カラム参照](#カラム参照) を参照してください。
 :::
 
 ### String
@@ -118,9 +118,25 @@ AST: `value_type: "null"`。値はネイティブ null です。
 
 **ネストした値:** ネストしたキー（JSON パス、Map のキー、配列インデックス、struct フィールド）では、<FlyqlCode code={`data.x = null`} inline /> は、値が null の場合と値が存在しない場合に true になります。<FlyqlCode code={`data.x != null`} inline /> は、値が存在し、かつ null でない場合にのみ true になります。generator は方言とカラム型に応じた null 判定を出力し（たとえば PostgreSQL では `"data"->>'x' IS NULL`）、メモリ上の matcher も同じ結果を返します。
 
+### 日付
+
+ISO-8601 の日付または日時です。クォートはあってもなくてもかまいません。
+
+<FlyqlCode code={`day > 2026-01-31`} />
+<FlyqlCode code={`created_at >= 2026-01-31T10:20:30`} />
+<FlyqlCode code={`day in [2026-01-31, 2026-02-01]`} />
+
+AST: `value_type: "date"`
+
+クォートなしの形式は `YYYY-MM-DD` と `YYYY-MM-DDTHH:MM:SS` です。2 番目の形式には、1〜9 桁の小数部と、`Z` またはオフセット（`+03:00`、`+0300`）を付けられます。
+
+値は日付のテキストで、結果はクォートで囲んだテキストと同じです。空白を使う形式 `'2026-01-31 10:20:30'` にはクォートが必要です。`2026-13-31` のように存在しない日付は、カラム参照になります。[日付](/ja/syntax/dates/) を参照してください。
+
+SQL では、データベースがテキストを読み取ります。ClickHouse は `DateTime` または `DateTime64` カラムに対して `Z` やオフセットを読み取れないため、generator はそのような値に `parseDateTime64BestEffort(...)` を書き出します。`DateTime` カラムでは、`Z` もオフセットもない小数部を ClickHouse は受け付けません。
+
 ### カラム参照
 
-数値、boolean、null、テンポラル関数のいずれでもないクォートなしの値は、**カラム参照**として扱われます。カラム参照は、カラム同士を比較するために別のカラムを指すものです。
+数値、boolean、null、日付、テンポラル関数のいずれでもないクォートなしの値は、**カラム参照**として扱われます。カラム参照は、カラム同士を比較するために別のカラムを指すものです。
 
 <FlyqlCode code={`price > min_price`} />
 <FlyqlCode code={`updated_at > created_at`} />
@@ -133,6 +149,10 @@ AST: `value_type: "column"`
 <FlyqlCode code={`level = 'error'`} />
 
 クォートがない場合、<FlyqlCode code={`level = error`} inline /> は `error` を `error` という名前のカラムへの参照として扱います。
+
+そのカラムはスキーマに存在しなければなりません。存在しない場合、SQL generator とスキーマ付きの matcher はエラー `unknown column: error` を返します。クォートのないパターンも同様です。<FlyqlCode code={`host like web%`} inline /> は `unknown column: web%` を返します。スキーマなしの matcher は、レコードのフィールドを読み取ります。スキーマ付きの matcher では、レコードにない右辺のカラムは null として比較されます。`=`、`!=`、`in`、`not in` とパターン演算子は一致せず、matcher のほかの null と同じく、比較の前に `not` を付けると真になります。
+
+[パラメータ](/ja/syntax/parameters/#カラム参照) の値をカラムにする必要がある場合は、`ColumnRef` をバインドしてください。文字列の値は常に文字列です。
 
 ### Array
 
@@ -211,21 +231,24 @@ FlyQL は空白に寛容です。演算子の前後のスペースは省略で�
 ```python
 from flyql import LiteralKind
 # LiteralKind.INTEGER, LiteralKind.BIGINT, LiteralKind.FLOAT,
-# LiteralKind.STRING, LiteralKind.BOOLEAN, LiteralKind.NULL, LiteralKind.ARRAY
+# LiteralKind.STRING, LiteralKind.BOOLEAN, LiteralKind.NULL, LiteralKind.ARRAY,
+# LiteralKind.DATE
 ```
 
 **Go:**
 ```go
-import "github.com/iamtelescope/flyql/golang/v2/literal"
+import "github.com/iamtelescope/flyql/golang/v3/literal"
 // literal.Integer, literal.BigInt, literal.Float,
-// literal.String, literal.Boolean, literal.Null, literal.Array
+// literal.String, literal.Boolean, literal.Null, literal.Array,
+// literal.Date
 ```
 
 **JavaScript:**
 ```javascript
 import { LiteralKind } from 'flyql'
 // LiteralKind.INTEGER, LiteralKind.BIGINT, LiteralKind.FLOAT,
-// LiteralKind.STRING, LiteralKind.BOOLEAN, LiteralKind.NULL, LiteralKind.ARRAY
+// LiteralKind.STRING, LiteralKind.BOOLEAN, LiteralKind.NULL, LiteralKind.ARRAY,
+// LiteralKind.DATE
 ```
 
 ## テンポラル関数
@@ -307,10 +330,11 @@ AST: `value_type: "function"`、`value` は `FunctionCall` オブジェクトで
 
 ## Parameter
 
-パラメータプレースホルダ（名前付きは `$name`、位置指定は `$1`）は、実行時に `bindParams()` で解決される値の代わりになります。リテラル値が有効な場所であればどこにでも記述でき、IN リスト、テンポラル関数の引数、transformer の引数にも使えます。
+パラメータプレースホルダ（名前付きは `$name` または `${name}`、位置指定は `$1`）は、実行時に `bindParams()` で解決される値の代わりになります。リテラル値が有効な場所であればどこにでも記述でき、リスト全体、リストの要素、テンポラル関数の引数、transformer の引数にも使えます。
 
 <FlyqlCode code={`status = $code`} />
 <FlyqlCode code={`level in [$primary, 'warn']`} />
+<FlyqlCode code={`level in $levels`} />
 <FlyqlCode code={`created > ago($duration)`} />
 
 AST: `value_type: "parameter"`、値は `name` と `positional` フィールドを持つ `Parameter` オブジェクトです。

@@ -452,6 +452,114 @@
             "expected_tokens": [
                 { "text": "#плохо", "type": "flyqlError", "start": 0, "end": 6 }
             ]
+        },
+        {
+            "name": "parameter_list",
+            "input": "a in $xs",
+            "expected_tokens": [
+                { "text": "a", "type": "flyqlKey", "start": 0, "end": 1 },
+                { "text": " ", "type": "space", "start": 1, "end": 2 },
+                { "text": "in", "type": "flyqlOperator", "start": 2, "end": 4 },
+                { "text": " ", "type": "space", "start": 4, "end": 5 },
+                { "text": "$xs", "type": "flyqlParameter", "start": 5, "end": 8 }
+            ]
+        },
+        {
+            "name": "parameter_braced",
+            "input": "a=${x}",
+            "expected_tokens": [
+                { "text": "a", "type": "flyqlKey", "start": 0, "end": 1 },
+                { "text": "=", "type": "flyqlOperator", "start": 1, "end": 2 },
+                { "text": "${x}", "type": "flyqlParameter", "start": 2, "end": 6 }
+            ]
+        },
+        {
+            "name": "parameter_transformer_argument",
+            "input": "a|f($x, ${y})=$z",
+            "expected_tokens": [
+                { "text": "a", "type": "flyqlKey", "start": 0, "end": 1 },
+                { "text": "|", "type": "flyqlPipe", "start": 1, "end": 2 },
+                { "text": "f", "type": "flyqlTransformer", "start": 2, "end": 3 },
+                { "text": "(", "type": "flyqlArgument", "start": 3, "end": 4 },
+                { "text": "$x", "type": "flyqlParameter", "start": 4, "end": 6 },
+                { "text": ", ", "type": "flyqlArgument", "start": 6, "end": 8 },
+                { "text": "${y}", "type": "flyqlParameter", "start": 8, "end": 12 },
+                { "text": ")", "type": "flyqlArgument", "start": 12, "end": 13 },
+                { "text": "=", "type": "flyqlOperator", "start": 13, "end": 14 },
+                { "text": "$z", "type": "flyqlParameter", "start": 14, "end": 16 }
+            ]
+        },
+        {
+          "name": "date_literal",
+          "input": "day>2026-01-31",
+          "expected_tokens": [
+            {
+              "text": "day",
+              "type": "flyqlKey",
+              "start": 0,
+              "end": 3
+            },
+            {
+              "text": ">",
+              "type": "flyqlOperator",
+              "start": 3,
+              "end": 4
+            },
+            {
+              "text": "2026-01-31",
+              "type": "flyqlDate",
+              "start": 4,
+              "end": 14
+            }
+          ]
+        },
+        {
+          "name": "datetime_literal",
+          "input": "ts=2026-01-31T10:20:30Z",
+          "expected_tokens": [
+            {
+              "text": "ts",
+              "type": "flyqlKey",
+              "start": 0,
+              "end": 2
+            },
+            {
+              "text": "=",
+              "type": "flyqlOperator",
+              "start": 2,
+              "end": 3
+            },
+            {
+              "text": "2026-01-31T10:20:30Z",
+              "type": "flyqlDate",
+              "start": 3,
+              "end": 23
+            }
+          ]
+        },
+        {
+          "name": "not_a_date",
+          "input": "day>2026-13-31",
+          "expected_tokens": [
+            {
+              "text": "day",
+              "type": "flyqlKey",
+              "start": 0,
+              "end": 3
+            },
+            {
+              "text": ">",
+              "type": "flyqlOperator",
+              "start": 3,
+              "end": 4
+            },
+            {
+              "text": "2026-13-31",
+              "type": "flyqlColumn",
+              "start": 4,
+              "end": 14
+            }
+          ]
         }
     ]
 }

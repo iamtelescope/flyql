@@ -6,7 +6,7 @@ description: Value types, typed literals, and expressions in FlyQL
 import FlyqlCode from '../../../components/FlyqlCode.astro'
 import FlyqlToken from '../../../components/FlyqlToken.astro'
 
-FlyQL supports 10 value types: **Integer**, **BigInt**, **Float**, **String**, **Boolean**, **Null**, **Array**, **Column**, **Function**, and **Parameter**. Each value in the AST carries an explicit `value_type` field.
+FlyQL supports 11 value types: **Integer**, **BigInt**, **Float**, **String**, **Boolean**, **Null**, **Array**, **Column**, **Date**, **Function**, and **Parameter**. Each value in the AST carries an explicit `value_type` field. After `bindParams()`, a condition can also have the type `constant`, see [Unset](/syntax/parameters/#unset).
 
 ## Value Types
 
@@ -39,7 +39,7 @@ Numbers with a decimal point:
 AST: `value_type: "float"`
 
 :::caution[Strings must be quoted]
-A common mistake: <FlyqlCode code={`level = 'error'`} inline /> matches the **string** `error`, but <FlyqlCode code={`level = error`} inline /> matches the **column reference** `error` (i.e. "the column named `error`"). FlyQL never silently coerces an unquoted identifier into a string.
+A common mistake: <FlyqlCode code={`level = 'error'`} inline /> matches the **string** `error`, but <FlyqlCode code={`level = error`} inline /> matches the **column reference** `error` (i.e. "the column named `error`"). FlyQL never silently coerces an unquoted identifier into a string. When the schema has no column `error`, the SQL generators and the matcher with a schema give the error `unknown column: error`.
 
 | FlyQL | What it means |
 |-------|---------------|
@@ -47,7 +47,7 @@ A common mistake: <FlyqlCode code={`level = 'error'`} inline /> matches the **st
 | <FlyqlCode code={`level = "error"`} inline /> | `level` equals the string `error` (single and double quotes are equivalent) |
 | <FlyqlCode code={`level = error`} inline /> | `level` equals the value of the column named `error` (column-to-column comparison) |
 
-If a query is silently producing zero results or unexpected SQL like `level = error_column_name`, this is the first thing to check. See [Column Reference](#column-reference) for the column-to-column comparison form.
+If a query gives the error `unknown column`, or SQL that compares two columns, this is the first thing to check. See [Column Reference](#column-reference) for the column-to-column comparison form.
 :::
 
 ### String
@@ -118,9 +118,25 @@ Capitalized variants (`Null`, `NULL`) are treated as column references, not null
 
 **Nested values:** for a nested key (a JSON path, a map key, an array index, a struct field), <FlyqlCode code={`data.x = null`} inline /> is true when the value is null and when it is missing. <FlyqlCode code={`data.x != null`} inline /> is true only when the value is present and not null. The generators emit a null test for the dialect and the column type, for example `"data"->>'x' IS NULL` in PostgreSQL, and the in-memory matcher gives the same result.
 
+### Date
+
+An ISO-8601 date or datetime, with or without quotes:
+
+<FlyqlCode code={`day > 2026-01-31`} />
+<FlyqlCode code={`created_at >= 2026-01-31T10:20:30`} />
+<FlyqlCode code={`day in [2026-01-31, 2026-02-01]`} />
+
+AST: `value_type: "date"`
+
+Without quotes, the forms are `YYYY-MM-DD` and `YYYY-MM-DDTHH:MM:SS`. The second form can have a fraction of 1 to 9 digits, and `Z` or an offset (`+03:00`, `+0300`).
+
+The value is the text of the date, and it has the same result as the text in quotes. A form with a space, `'2026-01-31 10:20:30'`, needs quotes. A date that does not exist, for example `2026-13-31`, is a column reference. See [Dates](/syntax/dates/).
+
+In SQL, the database reads the text. ClickHouse does not read `Z` or an offset for a `DateTime` or `DateTime64` column, so the generator writes `parseDateTime64BestEffort(...)` for such a value. ClickHouse does not accept a fraction without `Z` or an offset for a `DateTime` column.
+
 ### Column Reference
 
-Any unquoted value that is not a number, boolean, null, or temporal function is treated as a **column reference** — a pointer to another column for column-to-column comparisons:
+Any unquoted value that is not a number, boolean, null, date, or temporal function is treated as a **column reference** — a pointer to another column for column-to-column comparisons:
 
 <FlyqlCode code={`price > min_price`} />
 <FlyqlCode code={`updated_at > created_at`} />
@@ -133,6 +149,10 @@ If you intend to match a string value, you **must** use quotes:
 <FlyqlCode code={`level = 'error'`} />
 
 Without quotes, <FlyqlCode code={`level = error`} inline /> treats `error` as a reference to a column named `error`.
+
+The schema must have the column. If it does not, the SQL generators and the matcher with a schema give the error `unknown column: error`. The same is true for a pattern with no quotes: <FlyqlCode code={`host like web%`} inline /> gives `unknown column: web%`. A matcher with no schema reads the field of the record. In a matcher with a schema, a column on the right side that the record does not have compares as null: `=`, `!=`, `in`, `not in` and the pattern operators do not match, and `not` in front of the comparison makes it true, as for every other null in the matcher.
+
+When the value of a [parameter](/syntax/parameters/#column-references) must be a column, bind a `ColumnRef`. A string value is always a string.
 
 ### Array
 
@@ -211,21 +231,24 @@ Parsed expression values carry a `LiteralKind` tag. The constants are exported f
 ```python
 from flyql import LiteralKind
 # LiteralKind.INTEGER, LiteralKind.BIGINT, LiteralKind.FLOAT,
-# LiteralKind.STRING, LiteralKind.BOOLEAN, LiteralKind.NULL, LiteralKind.ARRAY
+# LiteralKind.STRING, LiteralKind.BOOLEAN, LiteralKind.NULL, LiteralKind.ARRAY,
+# LiteralKind.DATE
 ```
 
 **Go:**
 ```go
-import "github.com/iamtelescope/flyql/golang/v2/literal"
+import "github.com/iamtelescope/flyql/golang/v3/literal"
 // literal.Integer, literal.BigInt, literal.Float,
-// literal.String, literal.Boolean, literal.Null, literal.Array
+// literal.String, literal.Boolean, literal.Null, literal.Array,
+// literal.Date
 ```
 
 **JavaScript:**
 ```javascript
 import { LiteralKind } from 'flyql'
 // LiteralKind.INTEGER, LiteralKind.BIGINT, LiteralKind.FLOAT,
-// LiteralKind.STRING, LiteralKind.BOOLEAN, LiteralKind.NULL, LiteralKind.ARRAY
+// LiteralKind.STRING, LiteralKind.BOOLEAN, LiteralKind.NULL, LiteralKind.ARRAY,
+// LiteralKind.DATE
 ```
 
 ## Temporal Functions
@@ -307,10 +330,11 @@ This produces `value_type: "column"`, not a function call.
 
 ## Parameter
 
-Parameter placeholders (`$name` for named, `$1` for positional) stand in for values to be resolved at runtime by `bindParams()`. They can appear anywhere a literal value is valid — including IN-lists, temporal function arguments, and transformer arguments.
+Parameter placeholders (`$name` or `${name}` for named, `$1` for positional) stand in for values to be resolved at runtime by `bindParams()`. They can appear anywhere a literal value is valid — including whole lists, elements of lists, temporal function arguments, and transformer arguments.
 
 <FlyqlCode code={`status = $code`} />
 <FlyqlCode code={`level in [$primary, 'warn']`} />
+<FlyqlCode code={`level in $levels`} />
 <FlyqlCode code={`created > ago($duration)`} />
 
 AST: `value_type: "parameter"`, value is a `Parameter` object with `name` and `positional` fields.

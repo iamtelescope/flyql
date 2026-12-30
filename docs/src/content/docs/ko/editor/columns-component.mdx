@@ -46,6 +46,9 @@ function onParsed(parsed) {
 | `registry` | `TransformerRegistry` | `null` | 사용자 정의 transformer 레지스트리 ([사용자 정의 Transformers](/ko/advanced/custom-transformers/) 참고) |
 | `rendererRegistry` | `RendererRegistry` | `null` | 사용자 정의 renderer 레지스트리 ([사용자 정의 Renderers](/ko/advanced/custom-renderers/) 참고). `null`이면 에디터가 renderer 파싱을 완전히 비활성화합니다. 레지스트리를 하나라도 넘기면(비어 있어도) 별칭 뒤 `\|` 구문이 활성화됩니다. |
 | `onKeyDiscovery` | `Function` | `null` | 원격 키 탐색 콜백 |
+| `parameters` | `Array` | `null` | 알려진 파라미터의 이름(`$` 제외). [파라미터](/ko/editor/#파라미터) 참고 |
+| `interpolate` | `Boolean` | `false` | 따옴표로 감싼 문자열 안의 `${name}`을 파라미터로 읽음 |
+| `modifiers` | `Array` | `null` | 자동 완성에 쓰는 템플릿 수정자의 이름. 기본값은 `raw` |
 | `placeholder` | `String` | `''` | placeholder 텍스트 |
 | `autofocus` | `Boolean` | `false` | 마운트 시 자동 포커스 |
 | `debug` | `Boolean` | `false` | 디버그 로깅 |

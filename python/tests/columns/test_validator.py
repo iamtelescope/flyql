@@ -75,7 +75,13 @@ def test_shared_fixtures(tc):
         parsed = []
     schema = make_schema(tc["columns"])
     registry = TransformerRegistry() if tc.get("empty_registry") else None
-    diags = diagnose(parsed, schema, registry=registry)
+    diags = diagnose(
+        parsed,
+        schema,
+        registry=registry,
+        parameters=tc.get("parameters"),
+        interpolate=tc.get("interpolate", False),
+    )
     assert len(diags) == len(
         tc["expected_diagnostics"]
     ), f"Expected {len(tc['expected_diagnostics'])} diagnostics, got {len(diags)}"

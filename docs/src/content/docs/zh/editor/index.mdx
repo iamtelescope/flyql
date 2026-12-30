@@ -76,6 +76,9 @@ import 'flyql-vue/flyql.css'
 | `columns` | `Object` | `{}` | 列 [schema](/zh/editor/schema/) |
 | `onAutocomplete` | `Function` | `null` | 异步值回调 |
 | `onKeyDiscovery` | `Function` | `null` | 远程键发现回调 |
+| `parameters` | `Array` | `null` | 已知参数的名称，不含 `$`，参见[参数](#参数) |
+| `interpolate` | `Boolean` | `false` | 把带引号的字符串中的 `${name}` 读取为参数 |
+| `modifiers` | `Array` | `null` | 用于补全的模板修饰符名称。默认为 `raw` |
 | `placeholder` | `String` | `''` | 占位文本 |
 | `autofocus` | `Boolean` | `false` | 挂载后自动聚焦 |
 | `debug` | `Boolean` | `false` | 调试日志 |
@@ -197,6 +200,20 @@ async function onAutocomplete(key, value) {
 如果服务器返回 0 个条目，编辑器会显示“No matching values”。对完整列表进行客户端过滤时，空结果只是不显示任何建议（用户可以退格以看到更多）。
 
 带有 `autocomplete: true` 和静态 `values` 的列会直接使用这些值，不调用回调。带有 `autocomplete: true` 但没有 `values` 的列会触发回调。
+
+## 参数
+
+提供宿主所定义[参数](/zh/syntax/parameters/)的名称：
+
+```vue
+<template>
+    <FlyqlEditor v-model="query" :columns="columns" :parameters="['env', 'host']" interpolate />
+</template>
+```
+
+- **补全**：在允许使用参数的位置，于 `$` 和 `${` 之后提供。
+- **诊断**：不在列表中的参数会给出警告 `unknown_parameter`。为 `null`（默认值）时，不进行检查。空数组表示没有任何已知名称。
+- **`interpolate`**：当宿主使用 [`interpolate`](/zh/syntax/parameters/#字符串模板) 选项进行绑定时，请设置它。这样，带引号的字符串中的 `${name}` 也会有补全、高亮和诊断。在 `${name:` 之后，编辑器会建议 `modifiers` 中的名称。
 
 ## 键盘快捷键
 

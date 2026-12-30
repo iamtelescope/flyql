@@ -52,8 +52,8 @@ Uma declaração de coluna `DateTime` pode conter metadados opcionais:
 }
 ```
 
-:::note[As strings têm de estar entre aspas]
-Os literais de data são strings e **têm de estar entre aspas**. Sem aspas, o FlyQL interpreta o valor como uma referência de coluna. <FlyqlCode code={`due_date < 2023-12-31`} inline /> analisaria <FlyqlCode code={`2023-12-31`} inline /> como aritmética sobre uma coluna chamada `2023`, e não como um literal de data. Consulte [Valores e Tipos — String](/pt/syntax/values/#string).
+:::note[As aspas são opcionais]
+Uma data ISO-8601 correta também é um literal sem aspas: <FlyqlCode code={`due_date < 2023-12-31`} inline /> é o mesmo que <FlyqlCode code={`due_date < '2023-12-31'`} inline />. A forma com um espaço entre a data e a hora precisa de aspas. Uma data que não existe, por exemplo `2023-13-31`, não é um literal: o FlyQL lê-a como uma coluna. Consulte [Valores e Tipos — Data](/pt/syntax/values/#data).
 :::
 
 ## Funções temporais
@@ -113,7 +113,7 @@ Este rigor é intencional: uma heurística de autodeteção (por exemplo, `value
 
 | Intenção | Use | Exemplo |
 |----------|-----|---------|
-| Comparar com uma data de calendário ou um timestamp fixos | Literal de string | <FlyqlCode code={`due_date < '2023-12-31'`} inline /> |
+| Comparar com uma data de calendário ou um timestamp fixos | Literal de data | <FlyqlCode code={`due_date < 2023-12-31`} inline /> |
 | Comparar com uma janela temporal deslizante | <FlyqlCode code={`ago()`} inline /> | <FlyqlCode code={`created_at > ago(1h)`} inline /> |
 | Comparar com o momento atual | <FlyqlCode code={`now()`} inline /> | <FlyqlCode code={`expires_at < now()`} inline /> |
 | Comparar com o dia de hoje (tendo em conta o fuso horário) | <FlyqlCode code={`today()`} inline /> | <FlyqlCode code={`scheduled_for = today('UTC')`} inline /> |

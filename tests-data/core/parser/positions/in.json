@@ -13,6 +13,52 @@
         "root.left.expression.value_ranges[1]": [16, 19],
         "root.left.expression.value_ranges[2]": [21, 24]
       }
+    },
+    {
+      "name": "whole_list_parameter",
+      "input": "host in $hosts",
+      "expected_ranges": {
+        "root.range": [0, 14],
+        "root.left.expression.range": [0, 14],
+        "root.left.expression.key.range": [0, 4],
+        "root.left.expression.value_range": [8, 14]
+      }
+    },
+    {
+      "name": "whole_list_parameter_braced_not_in",
+      "input": "host not in ${hosts} and a=1",
+      "expected_ranges": {
+        "root.left.expression.value_range": [12, 20],
+        "root.left.expression.range": [0, 20]
+      }
+    },
+    {
+      "name": "braced_parameter_items",
+      "input": "a in [${x}, $y]",
+      "expected_ranges": {
+        "root.left.expression.value_ranges[0]": [6, 10],
+        "root.left.expression.value_ranges[1]": [12, 14]
+      }
+    },
+    {
+      "name": "braced_parameter_value",
+      "input": "a = ${x}",
+      "expected_ranges": {
+        "root.left.expression.value_range": [4, 8],
+        "root.left.expression.range": [0, 8]
+      }
+    },
+    {
+      "name": "in_list_quoted_elements",
+      "input": "a in ['b', '', \"c\", 'it\\'s', 1]",
+      "expected_result": "success",
+      "expected_ranges": {
+        "root.left.expression.value_ranges[0]": [6, 9],
+        "root.left.expression.value_ranges[1]": [11, 13],
+        "root.left.expression.value_ranges[2]": [15, 18],
+        "root.left.expression.value_ranges[3]": [20, 27],
+        "root.left.expression.value_ranges[4]": [29, 30]
+      }
     }
   ]
 }

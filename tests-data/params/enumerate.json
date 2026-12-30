@@ -1,0 +1,381 @@
+{
+  "version": "1.0",
+  "description": "parameters() returns the parameters of a query in source order. expected_ranges, when present, has [start, end] or null for each parameter.",
+  "test_suite": "params_enumerate",
+  "tests": [
+    {
+      "name": "no_parameters",
+      "input": "a = 1 and b",
+      "expected": []
+    },
+    {
+      "name": "single_value",
+      "input": "status = $code",
+      "expected": [
+        {
+          "name": "code",
+          "positional": false,
+          "location": "value"
+        }
+      ],
+      "expected_ranges": [
+        [
+          9,
+          14
+        ]
+      ]
+    },
+    {
+      "name": "braced_value",
+      "input": "status = ${code}",
+      "expected": [
+        {
+          "name": "code",
+          "positional": false,
+          "location": "value"
+        }
+      ],
+      "expected_ranges": [
+        [
+          9,
+          16
+        ]
+      ]
+    },
+    {
+      "name": "in_list_items",
+      "input": "status in [$a, 200, ${b}]",
+      "expected": [
+        {
+          "name": "a",
+          "positional": false,
+          "location": "list"
+        },
+        {
+          "name": "b",
+          "positional": false,
+          "location": "list"
+        }
+      ],
+      "expected_ranges": [
+        [
+          11,
+          13
+        ],
+        [
+          20,
+          24
+        ]
+      ]
+    },
+    {
+      "name": "whole_list",
+      "input": "host in $hosts",
+      "expected": [
+        {
+          "name": "hosts",
+          "positional": false,
+          "location": "value"
+        }
+      ],
+      "expected_ranges": [
+        [
+          8,
+          14
+        ]
+      ]
+    },
+    {
+      "name": "function_ago",
+      "input": "t > ago($d)",
+      "expected": [
+        {
+          "name": "d",
+          "positional": false,
+          "location": "function"
+        }
+      ],
+      "expected_ranges": [
+        null
+      ]
+    },
+    {
+      "name": "function_start_of",
+      "input": "t > startOf($u, $tz)",
+      "expected": [
+        {
+          "name": "u",
+          "positional": false,
+          "location": "function"
+        },
+        {
+          "name": "tz",
+          "positional": false,
+          "location": "function"
+        }
+      ],
+      "expected_ranges": [
+        null,
+        null
+      ]
+    },
+    {
+      "name": "transformer_argument",
+      "input": "tags|split($sep) has $needle",
+      "expected": [
+        {
+          "name": "needle",
+          "positional": false,
+          "location": "value"
+        },
+        {
+          "name": "sep",
+          "positional": false,
+          "location": "transformer_argument"
+        }
+      ],
+      "expected_ranges": [
+        [
+          21,
+          28
+        ],
+        [
+          11,
+          15
+        ]
+      ]
+    },
+    {
+      "name": "transformer_argument_truthy_key",
+      "input": "tags|split(${sep})",
+      "expected": [
+        {
+          "name": "sep",
+          "positional": false,
+          "location": "transformer_argument"
+        }
+      ],
+      "expected_ranges": [
+        [
+          11,
+          17
+        ]
+      ]
+    },
+    {
+      "name": "quoted_transformer_argument_is_text",
+      "input": "tags|split('$sep') has 'x'",
+      "expected": []
+    },
+    {
+      "name": "quoted_value_is_text",
+      "input": "a = '$x'",
+      "expected": []
+    },
+    {
+      "name": "repeated_name",
+      "input": "a = $x or b = $x",
+      "expected": [
+        {
+          "name": "x",
+          "positional": false,
+          "location": "value"
+        },
+        {
+          "name": "x",
+          "positional": false,
+          "location": "value"
+        }
+      ],
+      "expected_ranges": [
+        [
+          4,
+          6
+        ],
+        [
+          14,
+          16
+        ]
+      ]
+    },
+    {
+      "name": "positional_and_named",
+      "input": "a = $2 and b = $name and c = $1",
+      "expected": [
+        {
+          "name": "2",
+          "positional": true,
+          "location": "value"
+        },
+        {
+          "name": "name",
+          "positional": false,
+          "location": "value"
+        },
+        {
+          "name": "1",
+          "positional": true,
+          "location": "value"
+        }
+      ]
+    },
+    {
+      "name": "nested_groups_keep_the_order",
+      "input": "(a = $p1 or (b = $p2 and not c = $p3)) and (d in [$p4] or e > ago($p5)) and f = $p6",
+      "expected": [
+        {
+          "name": "p1",
+          "positional": false,
+          "location": "value"
+        },
+        {
+          "name": "p2",
+          "positional": false,
+          "location": "value"
+        },
+        {
+          "name": "p3",
+          "positional": false,
+          "location": "value"
+        },
+        {
+          "name": "p4",
+          "positional": false,
+          "location": "list"
+        },
+        {
+          "name": "p5",
+          "positional": false,
+          "location": "function"
+        },
+        {
+          "name": "p6",
+          "positional": false,
+          "location": "value"
+        }
+      ]
+    },
+    {
+      "name": "template_value",
+      "input": "a = 'x ${v}${w:raw}'",
+      "interpolate": true,
+      "expected": [
+        {
+          "name": "v",
+          "positional": false,
+          "location": "template"
+        },
+        {
+          "name": "w",
+          "positional": false,
+          "location": "template"
+        }
+      ],
+      "expected_ranges": [
+        [
+          7,
+          11
+        ],
+        [
+          11,
+          19
+        ]
+      ]
+    },
+    {
+      "name": "template_non_ascii",
+      "input": "é = '😀${v}'",
+      "interpolate": true,
+      "expected": [
+        {
+          "name": "v",
+          "positional": false,
+          "location": "template"
+        }
+      ],
+      "expected_ranges": [
+        [
+          6,
+          10
+        ]
+      ]
+    },
+    {
+      "name": "template_after_an_escape_has_no_range",
+      "input": "a = 'it\\'s ${v}'",
+      "interpolate": true,
+      "expected": [
+        {
+          "name": "v",
+          "positional": false,
+          "location": "template"
+        }
+      ],
+      "expected_ranges": [
+        null
+      ]
+    },
+    {
+      "name": "template_list_and_key_argument",
+      "input": "a|f('${x}', $y) in ['${v}', $w]",
+      "interpolate": true,
+      "expected": [
+        {
+          "name": "v",
+          "positional": false,
+          "location": "template"
+        },
+        {
+          "name": "w",
+          "positional": false,
+          "location": "list"
+        },
+        {
+          "name": "x",
+          "positional": false,
+          "location": "template"
+        },
+        {
+          "name": "y",
+          "positional": false,
+          "location": "transformer_argument"
+        }
+      ],
+      "expected_ranges": [
+        [
+          21,
+          25
+        ],
+        [
+          28,
+          30
+        ],
+        [
+          5,
+          9
+        ],
+        [
+          12,
+          14
+        ]
+      ]
+    },
+    {
+      "name": "template_skips_text_and_errors",
+      "input": "a = '$$ $5 $b ${} ${v} ${1} ${'",
+      "interpolate": true,
+      "expected": [
+        {
+          "name": "v",
+          "positional": false,
+          "location": "template"
+        }
+      ]
+    },
+    {
+      "name": "template_off",
+      "input": "a = '${v}'",
+      "expected": []
+    }
+  ]
+}

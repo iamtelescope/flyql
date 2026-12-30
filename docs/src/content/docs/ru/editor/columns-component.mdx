@@ -46,6 +46,9 @@ function onParsed(parsed) {
 | `registry` | `TransformerRegistry` | `null` | Пользовательский реестр трансформеров (см. [Пользовательские трансформеры](/ru/advanced/custom-transformers/)) |
 | `rendererRegistry` | `RendererRegistry` | `null` | Пользовательский реестр рендереров (см. [Пользовательские рендереры](/ru/advanced/custom-renderers/)). При `null` редактор полностью отключает разбор рендереров; передача любого реестра (даже пустого) включает грамматику `\|` после алиаса. |
 | `onKeyDiscovery` | `Function` | `null` | Обратный вызов для удалённого обнаружения ключей |
+| `parameters` | `Array` | `null` | Имена известных параметров без `$`, см. [Параметры](/ru/editor/#параметры) |
+| `interpolate` | `Boolean` | `false` | Читать `${name}` в строках в кавычках как параметр |
+| `modifiers` | `Array` | `null` | Имена модификаторов шаблонов для дополнения. По умолчанию — `raw` |
 | `placeholder` | `String` | `''` | Текст плейсхолдера |
 | `autofocus` | `Boolean` | `false` | Автофокус при монтировании |
 | `debug` | `Boolean` | `false` | Отладочное логирование |

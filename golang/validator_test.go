@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/iamtelescope/flyql/golang/v2/flyqltype"
-	"github.com/iamtelescope/flyql/golang/v2/transformers"
+	"github.com/iamtelescope/flyql/golang/v3/flyqltype"
+	"github.com/iamtelescope/flyql/golang/v3/transformers"
 )
 
 // ---------------------------------------------------------------------------
@@ -175,6 +175,8 @@ type validatorTestCase struct {
 	UseDefaultRegistry  bool                     `json:"use_default_registry,omitempty"`
 	EmptyRegistry       bool                     `json:"empty_registry,omitempty"`
 	StrictDatetime      bool                     `json:"strict_datetime_literals,omitempty"`
+	Parameters          []string                 `json:"parameters,omitempty"`
+	Interpolate         bool                     `json:"interpolate,omitempty"`
 }
 
 type validatorFixtureFile struct {
@@ -244,8 +246,8 @@ func TestValidatorShared(t *testing.T) {
 				ast = result.Root
 			}
 
-			diags := Diagnose(ast, FromColumns(cols), registry, DiagnoseOptions{StrictDatetimeLiterals: tc.StrictDatetime})
-			if !tc.StrictDatetime {
+			diags := Diagnose(ast, FromColumns(cols), registry, DiagnoseOptions{StrictDatetimeLiterals: tc.StrictDatetime, Parameters: tc.Parameters, Interpolate: tc.Interpolate})
+			if !tc.StrictDatetime && tc.Parameters == nil {
 				// Without options the result is the same.
 				if plain := Diagnose(ast, FromColumns(cols), registry); len(plain) != len(diags) {
 					t.Fatalf("Diagnose without options gave %d diagnostics, with zero options %d", len(plain), len(diags))

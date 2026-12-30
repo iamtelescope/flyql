@@ -2,7 +2,7 @@ package main
 
 import (
 	"fmt"
-	"github.com/iamtelescope/flyql/golang/v2/columns"
+	"github.com/iamtelescope/flyql/golang/v3/columns"
 )
 
 func main() {

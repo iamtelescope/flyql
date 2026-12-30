@@ -875,6 +875,104 @@
       ],
       "expected_result": "error",
       "expected_error_contains": "ends with a backslash"
+    },
+    {
+      "name": "parameter_arguments",
+      "columns": [
+        {
+          "name": "a",
+          "transformers": [
+            {
+              "name": "f",
+              "arguments": [
+                {
+                  "name": "x",
+                  "positional": false
+                },
+                {
+                  "name": "1",
+                  "positional": true
+                },
+                "$x"
+              ]
+            }
+          ],
+          "alias": "b",
+          "renderers": [
+            {
+              "name": "tag",
+              "arguments": [
+                {
+                  "name": "y",
+                  "positional": false
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "expected_result": "success",
+      "expected_text": "a|f($x, $1, '$x') as b|tag($y)"
+    },
+    {
+      "name": "parameter_name_is_not_correct",
+      "columns": [
+        {
+          "name": "a",
+          "transformers": [
+            {
+              "name": "f",
+              "arguments": [
+                {
+                  "name": "x-y",
+                  "positional": false
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "expected_result": "error",
+      "expected_error_contains": "is not correct"
+    },
+    {
+      "name": "parameter_name_and_kind_differ",
+      "columns": [
+        {
+          "name": "a",
+          "transformers": [
+            {
+              "name": "f",
+              "arguments": [
+                {
+                  "name": "1",
+                  "positional": false
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "expected_result": "error",
+      "expected_error_contains": "is not correct"
+    },
+    {
+      "name": "string_argument_that_starts_with_a_dollar_and_ends_with_backslash",
+      "columns": [
+        {
+          "name": "a",
+          "transformers": [
+            {
+              "name": "f",
+              "arguments": [
+                "$HOME\\"
+              ]
+            }
+          ]
+        }
+      ],
+      "expected_result": "error",
+      "expected_error_contains": "ends with a backslash"
     }
   ]
 }

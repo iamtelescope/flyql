@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	clickhousedriver "github.com/ClickHouse/clickhouse-go/v2"
-	flyql "github.com/iamtelescope/flyql/golang/v2"
-	clickhousegen "github.com/iamtelescope/flyql/golang/v2/generators/clickhouse"
+	flyql "github.com/iamtelescope/flyql/golang/v3"
+	clickhousegen "github.com/iamtelescope/flyql/golang/v3/generators/clickhouse"
 )
 
 func clickhouseAddr() string {
@@ -70,7 +70,7 @@ func TestClickHouseE2E(t *testing.T) {
 				ExpectedIDs: tc.ExpectedIDs,
 			}
 
-			parsed, err := flyql.Parse(tc.FlyQL)
+			parsed, err := parseCase(tc)
 			if err != nil {
 				r.Error = fmt.Sprintf("parse: %v", err)
 				addResult(r)

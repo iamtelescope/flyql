@@ -13,7 +13,8 @@ description: एक FlyQL अभिव्यक्ति को टाइप क
 
 | फ़ील्ड | प्रकार | विवरण |
 |-------|------|-------------|
-| `text` | `string` | मूल इनपुट का वह भाग जिसे यह टोकन कवर करता है। |
+| `text` | `flyqlDate` | `2026-01-31`, `2026-01-31T10:20:30Z` | बिना उद्धरण चिह्नों वाला ISO-8601 दिनांक या दिनांक-समय |
+| `string` | मूल इनपुट का वह भाग जिसे यह टोकन कवर करता है। |
 | `type` | `string` | `CharType` मानों में से एक ([नीचे](#टोकन-प्रकार) देखें)। |
 | `start` | `int` | `text` के पहले वर्ण का शून्य-आधारित वर्ण ऑफ़सेट। |
 | `end` | `int` | अंतिम वर्ण के ठीक आगे का शून्य-आधारित वर्ण ऑफ़सेट — `end == start + len(text)`। |
@@ -73,7 +74,7 @@ tokenize("id", mode="columns")
 ### Go
 
 ```go
-import "github.com/iamtelescope/flyql/golang/v2"
+import "github.com/iamtelescope/flyql/golang/v3"
 
 tokens, err := flyql.Tokenize("status=200 and region='us-east'", "query")
 if err != nil {
@@ -98,6 +99,7 @@ Columns मोड एक non-nil त्रुटि लौटाता है: `
 | `string` | `'ok'`, `"hello"` | उद्धृत स्ट्रिंग लिटरल |
 | `flyqlBoolean` | `true`, `false` | बूलियन लिटरल |
 | `flyqlNull` | `null` | null लिटरल |
+| `flyqlDate` | `2026-01-31` | बिना उद्धरण चिह्नों वाला ISO-8601 दिनांक या दिनांक-समय |
 | `flyqlColumn` | `alice`, `Infinity` | अनउद्धृत मान जो लिटरल नहीं है — कॉलम संदर्भ माना जाता है |
 | `flyqlPipe` | `\|` | ट्रांसफ़ॉर्मर-विभाजक पाइप |
 | `flyqlTransformer` | `upper`, `chars` | ट्रांसफ़ॉर्मर नाम |
@@ -118,8 +120,9 @@ Columns मोड अपना स्वयं का सेट उपयोग 
 1. `"true"` या `"false"` → `flyqlBoolean`
 2. `"null"` → `flyqlNull`
 3. [कैनोनिकल संख्यात्मक नियम](#कैनोनिकल-संख्यात्मक-नियम) से मेल खाता है → `number`
-4. `'` या `"` से शुरू होता है → `string`
-5. अन्यथा → `flyqlColumn`
+4. ISO-8601 दिनांक या दिनांक-समय है → `flyqlDate`
+5. `'` या `"` से शुरू होता है → `string`
+6. अन्यथा → `flyqlColumn`
 
 यह लॉजिक केवल query मोड में चलता है। columns मोड में मान की कोई अवधारणा नहीं है।
 

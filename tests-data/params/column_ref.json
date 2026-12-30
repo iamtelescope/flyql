@@ -1,0 +1,217 @@
+{
+  "version": "1.0",
+  "description": "ColumnRef values. The harness changes {\"$columnref\": \"name\"} in params (also in a list) to ColumnRef(\"name\"). expected_value and expected_values are of the first expression.",
+  "test_suite": "params_column_ref",
+  "tests": [
+    {
+      "name": "scalar",
+      "input": "a = $x",
+      "params": {
+        "x": {
+          "$columnref": "b"
+        }
+      },
+      "expected_result": "success",
+      "expected_value": "b",
+      "expected_value_type": "column"
+    },
+    {
+      "name": "nested",
+      "input": "a > $x",
+      "params": {
+        "x": {
+          "$columnref": "b.c"
+        }
+      },
+      "expected_result": "success",
+      "expected_value": "b.c",
+      "expected_value_type": "column"
+    },
+    {
+      "name": "quoted_segment",
+      "input": "a = $x",
+      "params": {
+        "x": {
+          "$columnref": "b.'c d'"
+        }
+      },
+      "expected_result": "success",
+      "expected_value": "b.'c d'",
+      "expected_value_type": "column"
+    },
+    {
+      "name": "like",
+      "input": "a like $x",
+      "params": {
+        "x": {
+          "$columnref": "b"
+        }
+      },
+      "expected_result": "success",
+      "expected_value": "b",
+      "expected_value_type": "column"
+    },
+    {
+      "name": "list_element",
+      "input": "a in [$x, 1]",
+      "params": {
+        "x": {
+          "$columnref": "b"
+        }
+      },
+      "expected_result": "success",
+      "expected_values": [
+        "b",
+        1
+      ],
+      "expected_values_types": [
+        "column",
+        "int"
+      ]
+    },
+    {
+      "name": "in_a_whole_list",
+      "input": "a in $x",
+      "params": {
+        "x": [
+          {
+            "$columnref": "b"
+          },
+          "b"
+        ]
+      },
+      "expected_result": "success",
+      "expected_values": [
+        "b",
+        "b"
+      ],
+      "expected_values_types": [
+        "column",
+        "string"
+      ]
+    },
+    {
+      "name": "empty_name",
+      "input": "a = $x",
+      "params": {
+        "x": {
+          "$columnref": ""
+        }
+      },
+      "expected_result": "error",
+      "expected_error_contains": "invalid column reference: "
+    },
+    {
+      "name": "empty_segment",
+      "input": "a = $x",
+      "params": {
+        "x": {
+          "$columnref": "b..c"
+        }
+      },
+      "expected_result": "error",
+      "expected_error_contains": "invalid column reference: b..c"
+    },
+    {
+      "name": "transformer",
+      "input": "a = $x",
+      "params": {
+        "x": {
+          "$columnref": "b|upper"
+        }
+      },
+      "expected_result": "error",
+      "expected_error_contains": "invalid column reference: b|upper"
+    },
+    {
+      "name": "unclosed_quote",
+      "input": "a = $x",
+      "params": {
+        "x": {
+          "$columnref": "b.'c"
+        }
+      },
+      "expected_result": "error",
+      "expected_error_contains": "invalid column reference: b.'c"
+    },
+    {
+      "name": "list_element_invalid",
+      "input": "a in [$x]",
+      "params": {
+        "x": {
+          "$columnref": ""
+        }
+      },
+      "expected_result": "error",
+      "expected_error_contains": "invalid column reference: "
+    },
+    {
+      "name": "as_a_whole_list",
+      "input": "a in $x",
+      "params": {
+        "x": {
+          "$columnref": "b"
+        }
+      },
+      "expected_result": "error",
+      "expected_error_contains": "list parameter expects an array: $x"
+    },
+    {
+      "name": "function_argument",
+      "input": "a > ago($x)",
+      "params": {
+        "x": {
+          "$columnref": "b"
+        }
+      },
+      "expected_result": "error",
+      "expected_error_contains": "ColumnRef is not allowed here: $x"
+    },
+    {
+      "name": "timezone_argument",
+      "input": "a > today($x)",
+      "params": {
+        "x": {
+          "$columnref": "b"
+        }
+      },
+      "expected_result": "error",
+      "expected_error_contains": "ColumnRef is not allowed here: $x"
+    },
+    {
+      "name": "transformer_argument",
+      "input": "a|f($x) = 1",
+      "params": {
+        "x": {
+          "$columnref": "b"
+        }
+      },
+      "expected_result": "error",
+      "expected_error_contains": "ColumnRef is not allowed here: $x"
+    },
+    {
+      "name": "template",
+      "input": "a = '${x}'",
+      "params": {
+        "x": {
+          "$columnref": "b"
+        }
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "ColumnRef is not allowed here: $x"
+    },
+    {
+      "name": "template_raw",
+      "input": "a = '${x:raw}'",
+      "params": {
+        "x": {
+          "$columnref": "b"
+        }
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "ColumnRef is not allowed here: $x"
+    }
+  ]
+}

@@ -24,11 +24,18 @@ FlyQL fournit des fonctionnalités identiques en Go, Python et JavaScript. Cette
 | Construire une clé à partir de segments | `FormatKey(segments)` | `format_key(segments)` | `formatKey(segments)` |
 | Construire un segment de clé | `FormatKeySegment(segment)` | `format_key_segment(segment)` | `formatKeySegment(segment)` |
 | Lier les paramètres | `BindParams(node, params)` | `bind_params(node, params)` | `bindParams(node, params)` |
+| Lier avec des options | `BindParamsWithOptions(node, params, BindOptions{...})` | `bind_params(node, params, allow_unused=, interpolate=, modifiers=)` | `bindParams(node, params, { allowUnused, interpolate, modifiers })` |
+| Lister les paramètres | `Parameters(node)`, `ParametersWithOptions(node, opts)` | `parameters(node, interpolate=)` | `parameters(node, { interpolate })` |
+| Registre avec les modificateurs de modèle intégrés | `DefaultModifierRegistry()` | `default_modifier_registry()` | `defaultModifierRegistry()` |
 | **Types** | | | |
 | Nœud d'AST | `Node` | `Node` | `Node` |
 | Expression | `Expression` | `Expression` | `Expression` |
 | Clé | `Key` | `Key` | `Key` |
 | Paramètre | `Parameter` | `Parameter` | `Parameter` |
+| Une utilisation d'un paramètre | `ParameterRef` | `ParameterRef` | `ParameterRef` |
+| Valeur de paramètre : une colonne | `ColumnRef{Name: name}` | `ColumnRef(name)` | `new ColumnRef(name)` |
+| Valeur de paramètre : aucun filtre | `Unset` | `Unset` | `Unset` |
+| Modificateur de modèle | `Modifier`, `ModifierRegistry` | `Modifier`, `ModifierRegistry` | `Modifier`, `ModifierRegistry` |
 | FunctionCall | `FunctionCall` | `FunctionCall` | `FunctionCall` |
 | Colonne | `Column` | `Column` | `Column` |
 | Schéma de colonnes | `ColumnSchema` | `ColumnSchema` | `ColumnSchema` |
@@ -75,6 +82,8 @@ Les trois dialectes (ClickHouse, PostgreSQL, StarRocks) exposent les mêmes noms
 | Évaluateur | `NewEvaluator()` | `Evaluator()` | `Evaluator()` |
 | Enregistrement | `NewRecord(data)` | `Record(data=data)` | `Record(data)` |
 
+Dans un matcher avec un schéma, une colonne du côté droit que l'enregistrement n'a pas se compare comme null : `=`, `!=`, `in`, `not in` et les opérateurs de motif ne donnent aucune correspondance, et `not` devant la comparaison la rend vraie, comme pour tout autre null dans le matcher.
+
 ## Colonnes (parseur de schéma)
 
 | Opération | Go | Python | JavaScript |
@@ -83,6 +92,8 @@ Les trois dialectes (ClickHouse, PostgreSQL, StarRocks) exposent les mêmes noms
 | Analyser vers des dicts | _(N/A)_ | `parse_to_dicts(text)` | `parseToDicts(text)` |
 | Analyser vers du JSON | `ParseToJSON(text)` | `parse_to_json(text)` | `parseToJson(text)` |
 | Sérialiser les colonnes en texte | `Serialize(cols)` | `serialize(columns)` | `serialize(columns)` |
+| Lier les paramètres | `BindParams(cols, params, flyql.BindOptions{})` | `bind_params(columns, params)` | `bindParams(columns, params)` |
+| Lister les paramètres | `Parameters(cols, flyql.ParametersOptions{})` | `parameters(columns)` | `parameters(columns)` |
 | Valider | `Diagnose(parsed, schema)` | `diagnose(parsed, schema)` | `diagnose(parsed, schema)` |
 | **Types** | | | |
 | Colonne analysée | `ParsedColumn` | `ParsedColumn` | `ParsedColumn` |
@@ -128,6 +139,7 @@ La méthode SQL d'un transformateur reçoit ses arguments depuis le texte de la 
 | Diagnostiquer l'AST | `Diagnose(root, schema)` | `diagnose(root, schema)` | `diagnose(root, schema)` |
 | Littéral datetime comme erreur | `DiagnoseOptions{StrictDatetimeLiterals: true}` | `strict_datetime_literals=True` | `{ strictDatetimeLiterals: true }` |
 | Vérification des regex (`invalid_regex`) | activée ; `DiagnoseOptions{SkipRegexCheck: true}` la désactive | activée avec l'extra `[re2]` ; `check_regex=False` la désactive | `{ regexEngine }` l'active |
+| Paramètres connus (`unknown_parameter`) | `DiagnoseOptions{Parameters: names}` | `parameters=names` | `{ parameters: names }` |
 | Type de valeur d'une colonne map | `Column.ValueType` | `Column.value_type` | `Column.valueType` |
 | Construire un schéma à partir de colonnes | `FromColumns(cols)` | `ColumnSchema.from_columns(cols)` | `ColumnSchema.fromColumns(cols)` |
 | Construire un schéma à partir d'un objet simple | `FromPlainObject(obj)` | `ColumnSchema.from_plain_object(obj)` | `ColumnSchema.fromPlainObject(obj)` |
@@ -148,8 +160,8 @@ Chaque paquet de dialecte expose une aide qui fait le pont entre une liste de co
 
 ## Imports du paquet de premier niveau
 
-**Python** — `from flyql import parse, bind_params, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Diagnostic, diagnose, Type, LiteralKind`
+**Python** — `from flyql import parse, bind_params, parameters, ColumnRef, Unset, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Diagnostic, diagnose, Type, LiteralKind`
 
-**JavaScript** — `import { parse, bindParams, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Type, LiteralKind } from 'flyql'`
+**JavaScript** — `import { parse, bindParams, parameters, ColumnRef, Unset, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Type, LiteralKind } from 'flyql'`
 
-**Go** — `import "github.com/iamtelescope/flyql/golang/v2"` (cœur, exporte `flyql.Type` et les constantes `flyql.Type*`), les imports de générateurs propres au dialecte se font séparément
+**Go** — `import "github.com/iamtelescope/flyql/golang/v3"` (cœur, exporte `flyql.Type` et les constantes `flyql.Type*`), les imports de générateurs propres au dialecte se font séparément

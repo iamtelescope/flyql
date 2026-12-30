@@ -3,6 +3,7 @@ import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import { parse } from 'flyql/core'
+import { bindCase } from './case_params.js'
 import { generateWhere, generateSelect, newColumn } from 'flyql/generators/postgresql'
 
 const __filename = fileURLToPath(import.meta.url)
@@ -149,8 +150,8 @@ describe('PostgreSQL E2E', () => {
         it.each(
             [...loadJSON(path.join(testDataDir, 'test_cases.json')).tests, ...loadNestedTestCases()]
                 .filter((tc) => tc.databases.includes('postgresql'))
-                .map((tc) => [tc.name, tc.flyql, tc.expected_ids]),
-        )('%s: %s', async (name, flyql, expectedIds) => {
+                .map((tc) => [tc.name, tc.flyql, tc.expected_ids, tc.params]),
+        )('%s: %s', async (name, flyql, expectedIds, params) => {
             const result = {
                 kind: 'where',
                 database: 'postgresql',
@@ -178,6 +179,7 @@ describe('PostgreSQL E2E', () => {
                     return
                 }
 
+                bindCase(parsed.root, params)
                 const sqlWhere = generateWhere(parsed.root, whereColumns)
                 result.sql = sqlWhere
 

@@ -65,7 +65,7 @@ Before invoking the validator, the generator checks three conditions:
 
 1. The column has a **declared type** (`column.flyqlType()` is non-empty and not `Unknown`).
 2. The key is **not segmented** (a single-segment key like `category`, not `meta.category`).
-3. The list is **homogeneous** — every element has the same value type (`len(set(values_types)) == 1` in Python; `new Set(valuesTypes).size === 1` in JavaScript; equivalent in Go).
+3. The list is **homogeneous** and its elements are not column references — every element has the same value type (`len(set(values_types)) == 1` in Python; `new Set(valuesTypes).size === 1` in JavaScript; equivalent in Go).
 
 If **any** of these is false, the validator is skipped entirely and SQL is generated as-is. Heterogeneous lists pass through. Lists against untyped columns pass through. Lists against segmented keys (JSON paths, array indices) pass through.
 
@@ -130,7 +130,11 @@ Parameter placeholders can appear inside IN-lists, mixed freely with literal val
 <FlyqlCode code={`status in [$x, $y, 200]`} />
 <FlyqlCode code={`env not in [$current, 'dev']`} />
 
-The `Parameter` objects sit in the `values` array until `bindParams()` resolves them. See [Parameters](/syntax/parameters/) for the full reference.
+A parameter with no brackets is the whole list. Its value must be a list:
+
+<FlyqlCode code={`status in $codes`} />
+
+The `Parameter` objects sit in the `values` array (or in `value`, for a whole list) until `bindParams()` resolves them. See [Parameters](/syntax/parameters/) for the full reference.
 
 ## Combined with Other Operators
 

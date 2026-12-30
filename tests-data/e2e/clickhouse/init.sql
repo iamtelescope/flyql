@@ -14,7 +14,10 @@ CREATE TABLE flyql_e2e_test (
     metadata Map(String, String),
     `user@host` String,
     nullable_field Nullable(String),
-    `foo.bar` JSON
+    `foo.bar` JSON,
+    -- Not a part of the rows: for the comparison of a DateTime with Z and offsets.
+    created_ts DateTime('Asia/Tokyo') ALIAS toDateTime(created_at, 'UTC'),
+    created_ts64 DateTime64(3, 'Asia/Tokyo') ALIAS toDateTime64(created_at, 3, 'UTC')
 ) ENGINE = MergeTree() ORDER BY id;
 
 INSERT INTO flyql_e2e_test VALUES

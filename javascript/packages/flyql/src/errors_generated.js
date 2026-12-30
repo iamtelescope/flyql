@@ -54,6 +54,8 @@ export const ERR_INVALID_PARAMETER_NAME = 75
 export const ERR_PARAMETER_ZERO_INDEX = 76
 export const ERR_MAX_DEPTH_EXCEEDED = 78
 export const ERR_MAX_CONDITIONS_EXCEEDED = 79
+export const ERR_UNCLOSED_PARAMETER_BRACE = 80
+export const ERR_MAX_TRANSFORMERS_EXCEEDED = 81
 
 export const CORE_PARSER_MESSAGES = Object.freeze({
     [ERR_INVALID_CHAR_INITIAL]: 'invalid character',
@@ -95,6 +97,8 @@ export const CORE_PARSER_MESSAGES = Object.freeze({
     [ERR_PARAMETER_ZERO_INDEX]: 'positional parameters are 1-indexed',
     [ERR_MAX_DEPTH_EXCEEDED]: 'maximum nesting depth exceeded',
     [ERR_MAX_CONDITIONS_EXCEEDED]: 'maximum number of conditions exceeded',
+    [ERR_UNCLOSED_PARAMETER_BRACE]: 'unclosed parameter brace',
+    [ERR_MAX_TRANSFORMERS_EXCEEDED]: 'maximum number of transformers exceeded',
 })
 
 export const CORE_PARSER_REGISTRY = Object.freeze({
@@ -347,6 +351,20 @@ export const CORE_PARSER_REGISTRY = Object.freeze({
         '',
         true,
     ),
+    [ERR_UNCLOSED_PARAMETER_BRACE]: new ErrorEntry(
+        ERR_UNCLOSED_PARAMETER_BRACE,
+        'ERR_UNCLOSED_PARAMETER_BRACE',
+        'unclosed parameter brace',
+        'A parameter `${name` has no closing brace.',
+        false,
+    ),
+    [ERR_MAX_TRANSFORMERS_EXCEEDED]: new ErrorEntry(
+        ERR_MAX_TRANSFORMERS_EXCEEDED,
+        'ERR_MAX_TRANSFORMERS_EXCEEDED',
+        'maximum number of transformers exceeded',
+        '',
+        true,
+    ),
 })
 
 // columns_parser errnos (int)
@@ -367,6 +385,9 @@ export const COLUMNS_ERR_EXPECTED_CLOSING_PAREN = 16
 export const COLUMNS_ERR_TRANSFORMERS_NOT_ENABLED = 17
 export const COLUMNS_ERR_RENDERER_REQUIRES_ALIAS = 18
 export const COLUMNS_ERR_INVALID_COLUMN_NAME = 19
+export const COLUMNS_ERR_INVALID_PARAMETER_NAME = 20
+export const COLUMNS_ERR_UNCLOSED_PARAMETER_BRACE = 21
+export const COLUMNS_ERR_MAX_TRANSFORMERS_EXCEEDED = 22
 
 export const COLUMNS_PARSER_MESSAGES = Object.freeze({
     [COLUMNS_ERR_INVALID_CHAR_EXPECT_COLUMN]: 'invalid character',
@@ -386,6 +407,9 @@ export const COLUMNS_PARSER_MESSAGES = Object.freeze({
     [COLUMNS_ERR_TRANSFORMERS_NOT_ENABLED]: 'transformers are not enabled',
     [COLUMNS_ERR_RENDERER_REQUIRES_ALIAS]: 'renderers require an alias',
     [COLUMNS_ERR_INVALID_COLUMN_NAME]: 'invalid column name',
+    [COLUMNS_ERR_INVALID_PARAMETER_NAME]: 'invalid parameter name',
+    [COLUMNS_ERR_UNCLOSED_PARAMETER_BRACE]: 'unclosed parameter brace',
+    [COLUMNS_ERR_MAX_TRANSFORMERS_EXCEEDED]: 'maximum number of transformers exceeded',
 })
 
 export const COLUMNS_PARSER_REGISTRY = Object.freeze({
@@ -508,6 +532,27 @@ export const COLUMNS_PARSER_REGISTRY = Object.freeze({
         "The column name does not parse as a key. Emitted at multiple sites: 'unexpected end of quoted column name' (a quote that is not closed) and the key parser messages (for example an incomplete escape sequence at the end of the name).",
         true,
     ),
+    [COLUMNS_ERR_INVALID_PARAMETER_NAME]: new ErrorEntry(
+        COLUMNS_ERR_INVALID_PARAMETER_NAME,
+        'COLUMNS_ERR_INVALID_PARAMETER_NAME',
+        'invalid parameter name',
+        "The name of a parameter in the argument of a transformer or a renderer is not correct. Emitted at multiple sites: 'empty parameter name', 'invalid parameter name' and 'positional parameters are 1-indexed'.",
+        true,
+    ),
+    [COLUMNS_ERR_UNCLOSED_PARAMETER_BRACE]: new ErrorEntry(
+        COLUMNS_ERR_UNCLOSED_PARAMETER_BRACE,
+        'COLUMNS_ERR_UNCLOSED_PARAMETER_BRACE',
+        'unclosed parameter brace',
+        'A parameter `${name` in the argument of a transformer or a renderer has no closing brace.',
+        false,
+    ),
+    [COLUMNS_ERR_MAX_TRANSFORMERS_EXCEEDED]: new ErrorEntry(
+        COLUMNS_ERR_MAX_TRANSFORMERS_EXCEEDED,
+        'COLUMNS_ERR_MAX_TRANSFORMERS_EXCEEDED',
+        'maximum number of transformers exceeded',
+        '',
+        true,
+    ),
 })
 
 // validator diagnostic codes (string)
@@ -524,6 +569,7 @@ export const CODE_RENDERER_ARG_COUNT = 'renderer_arg_count'
 export const CODE_RENDERER_ARG_TYPE = 'renderer_arg_type'
 export const CODE_UNKNOWN_COLUMN = 'unknown_column'
 export const CODE_UNKNOWN_COLUMN_VALUE = 'unknown_column_value'
+export const CODE_UNKNOWN_PARAMETER = 'unknown_parameter'
 export const CODE_UNKNOWN_RENDERER = 'unknown_renderer'
 export const CODE_UNKNOWN_TRANSFORMER = 'unknown_transformer'
 export const CODE_UNKNOWN_TRANSFORMER_ARG_COLUMN = 'unknown_transformer_arg_column'
@@ -543,6 +589,7 @@ export const VALIDATOR_MESSAGES = Object.freeze({
     [CODE_RENDERER_ARG_TYPE]: 'renderer argument type mismatch',
     [CODE_UNKNOWN_COLUMN]: 'unknown column',
     [CODE_UNKNOWN_COLUMN_VALUE]: 'unknown column value',
+    [CODE_UNKNOWN_PARAMETER]: 'unknown parameter',
     [CODE_UNKNOWN_RENDERER]: 'unknown renderer',
     [CODE_UNKNOWN_TRANSFORMER]: 'unknown transformer',
     [CODE_UNKNOWN_TRANSFORMER_ARG_COLUMN]: 'unknown column in transformer argument',
@@ -622,6 +669,13 @@ export const VALIDATOR_REGISTRY = Object.freeze({
         'unknown column value',
         '',
         false,
+    ),
+    [CODE_UNKNOWN_PARAMETER]: new ErrorEntry(
+        CODE_UNKNOWN_PARAMETER,
+        'CODE_UNKNOWN_PARAMETER',
+        'unknown parameter',
+        'Emitted when the host gives the list of the known parameters to diagnose, and the query or the column list uses a parameter that is not in the list. With the interpolate option, the references in quoted strings are checked too. Severity is warning.',
+        true,
     ),
     [CODE_UNKNOWN_RENDERER]: new ErrorEntry(
         CODE_UNKNOWN_RENDERER,

@@ -2,6 +2,9 @@ import { convertUnquotedValue } from './utils.js'
 import { FlyqlError } from './exceptions.js'
 import { VALID_KEY_VALUE_OPERATORS, Operator } from './constants.js'
 import { LiteralKind } from '../literal/literal_kind.js'
+import { Parameter } from './parameter.js'
+
+export { Parameter }
 
 export const DURATION_UNITS = ['s', 'm', 'h', 'd', 'w']
 // The largest number of one duration unit. A larger number overflows the
@@ -82,13 +85,6 @@ export class FunctionCall {
     }
 }
 
-export class Parameter {
-    constructor(name, positional) {
-        this.name = name
-        this.positional = positional
-    }
-}
-
 export class Expression {
     constructor(
         key,
@@ -146,10 +142,28 @@ export class Expression {
     }
 
     toString() {
+        if (this.valueType === LiteralKind.CONSTANT) return String(Boolean(this.value))
         if (this.operator === Operator.IN || this.operator === Operator.NOT_IN) {
+            if (this.value instanceof Parameter) {
+                return `${this.key.raw} ${this.operator} $${this.value.name}`
+            }
             const valuesStr = this.values ? this.values.join(', ') : ''
             return `${this.key.raw} ${this.operator} [${valuesStr}]`
         }
         return `${this.key.raw}${this.operator}${this.value}`
     }
+}
+
+/**
+ * The names of the columns on the value side of a condition: the value, and
+ * the elements of a list.
+ */
+export function valueColumnNames(expr) {
+    if (expr.operator === Operator.TRUTHY) return []
+    const names = expr.valueType === LiteralKind.COLUMN ? [String(expr.value)] : []
+    const values = expr.values || []
+    values.forEach((value, i) => {
+        if (expr.valuesTypes?.[i] === LiteralKind.COLUMN) names.push(String(value))
+    })
+    return names
 }

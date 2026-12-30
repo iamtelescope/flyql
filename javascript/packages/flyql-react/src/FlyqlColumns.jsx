@@ -31,6 +31,8 @@ function badgeText(type) {
             return 'R'
         case 'delimiter':
             return 'S'
+        case 'value':
+            return 'V'
         default:
             return '?'
     }
@@ -49,6 +51,9 @@ const FlyqlColumns = forwardRef(function FlyqlColumns(
         dark = false,
         registry = null,
         rendererRegistry = null,
+        parameters = null,
+        interpolate = false,
+        modifiers = null,
         icon = null,
         label = '',
         multiline = true,
@@ -99,6 +104,9 @@ const FlyqlColumns = forwardRef(function FlyqlColumns(
     if (!engineRef.current) {
         const engineOpts = {
             onKeyDiscovery,
+            parameters,
+            interpolate,
+            modifiers,
             onLoadingChange: (loading_) => {
                 setIsLoading(loading_)
             },
@@ -587,6 +595,16 @@ const FlyqlColumns = forwardRef(function FlyqlColumns(
         engine.onKeyDiscovery = onKeyDiscovery || null
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [onKeyDiscovery])
+
+    useEffect(() => {
+        if (!mountedRef.current) return
+        // A parent can give a new array with the same names at each render.
+        if (!engine.setReferenceOptions({ parameters, interpolate, modifiers })) return
+        // The highlight reads the engine, so a new diagnostics list redraws it.
+        scheduleDiagnostics()
+        if (focusedRef.current && activatedRef.current) engine.updateSuggestions().then(syncFromEngine)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [parameters, interpolate, modifiers])
 
     useEffect(() => {
         if (!mountedRef.current) return

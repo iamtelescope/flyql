@@ -76,6 +76,9 @@ Das stellt Theme-Variablen, Stile für das Vorschlags-Panel und Token-Highlighti
 | `columns` | `Object` | `{}` | Spalten-[Schema](/de/editor/schema/) |
 | `onAutocomplete` | `Function` | `null` | Asynchroner Callback für Werte |
 | `onKeyDiscovery` | `Function` | `null` | Callback für die Remote-Schlüsselerkennung |
+| `parameters` | `Array` | `null` | Namen der bekannten Parameter, ohne `$`, siehe [Parameter](#parameter) |
+| `interpolate` | `Boolean` | `false` | `${name}` in Strings in Anführungszeichen als Parameter lesen |
+| `modifiers` | `Array` | `null` | Namen der Vorlagen-Modifikatoren für die Autovervollständigung. Der Standard ist `raw` |
 | `placeholder` | `String` | `''` | Platzhaltertext |
 | `autofocus` | `Boolean` | `false` | Beim Mounten automatisch fokussieren |
 | `debug` | `Boolean` | `false` | Debug-Logging |
@@ -197,6 +200,20 @@ Der Editor verwendet einen zustandsbehafteten Autocomplete-Ablauf, um Serveraufr
 Gibt der Server 0 Elemente zurück, zeigt der Editor „No matching values“ an. Beim clientseitigen Filtern einer vollständigen Liste bedeutet ein leeres Ergebnis einfach, dass keine Vorschläge angezeigt werden (der Benutzer kann mit der Rücktaste wieder mehr sehen).
 
 Spalten mit `autocomplete: true` und statischen `values` verwenden diese Werte direkt, ohne den Callback aufzurufen. Spalten mit `autocomplete: true`, aber ohne `values`, lösen den Callback aus.
+
+## Parameter
+
+Gib die Namen der [Parameter](/de/syntax/parameters/) an, die der Host definiert:
+
+```vue
+<template>
+    <FlyqlEditor v-model="query" :columns="columns" :parameters="['env', 'host']" interpolate />
+</template>
+```
+
+- **Autovervollständigung**: nach `$` und `${` an den Stellen, an denen ein Parameter zulässig ist.
+- **Diagnosen**: Ein Parameter, der nicht in der Liste steht, ergibt die Warnung `unknown_parameter`. Mit `null` (dem Standard) gibt es keine Prüfung. Ein leeres Array bedeutet, dass kein Name bekannt ist.
+- **`interpolate`**: Setze die Option, wenn der Host mit der Option [`interpolate`](/de/syntax/parameters/#string-vorlagen) bindet. Dann hat auch `${name}` in einem String in Anführungszeichen Autovervollständigung, Hervorhebung und Diagnosen. Nach `${name:` schlägt der Editor die Namen aus `modifiers` vor.
 
 ## Tastenkürzel
 

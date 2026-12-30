@@ -9,6 +9,7 @@ import {
     ERR_UNEXPECTED_EOF,
     ERR_UNMATCHED_PAREN_AT_EOF,
 } from '../../src/errors_generated.js'
+import { parse as parseColumns } from '../../src/columns/index.js'
 import { loadTestData, astToDict, compareAst, formatAstMismatchMessage, normalizeAstForComparison } from '../helpers.js'
 
 function buildNestedQuery(depth) {
@@ -390,6 +391,41 @@ describe('max_conditions fixture', () => {
         parser.parse('a== or b=1 or c=1', false)
         expect(parser.errno).not.toBe(0)
         expect(parser.errno).not.toBe(ERR_MAX_CONDITIONS_EXCEEDED)
+    })
+})
+
+describe('max_transformers fixture', () => {
+    it.each(loadTestData('max_transformers.json').tests)('$name', (testCase) => {
+        const chain = 'a' + '|f'.repeat(testCase.count)
+        const capabilities = { transformers: true }
+        if ('max_transformers' in testCase) capabilities.maxTransformers = testCase.max_transformers
+        const filter = `b = 1 or ${chain} = 1`
+        const parsers = [
+            () => new Parser(capabilities).parse(filter),
+            () => new Parser().parse(filter, true, false, capabilities),
+            () => parse(filter, true, false, capabilities),
+            () => parseColumns(`b, ${chain}, c`, capabilities),
+            () => parseColumns(`b, ${chain}`, capabilities),
+            () => parseColumns(`b, ${chain} as c`, capabilities),
+        ]
+        parsers.forEach((run, i) => {
+            if (!('exceeded' in testCase)) {
+                run()
+                return
+            }
+            const limit = testCase.exceeded
+            let caught = null
+            try {
+                run()
+            } catch (error) {
+                caught = error
+            }
+            expect(caught.message).toContain(`maximum number of transformers exceeded (${limit})`)
+            expect(caught.errno).toBe(i < 3 ? 81 : 22)
+            const start = (i < 3 ? 11 : 5) + 2 * limit
+            expect(caught.range.start).toBe(start)
+            expect(caught.range.end).toBe(i < 3 ? 9 + chain.length : start + 1)
+        })
     })
 })
 

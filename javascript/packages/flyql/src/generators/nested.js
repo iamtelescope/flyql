@@ -58,6 +58,18 @@ export function buildChildren(children, ColumnClass) {
 }
 
 /**
+ * The largest number of segments that the name of a column can have. A long
+ * path does not need a check of each of its prefixes.
+ */
+export function longestPrefix(segments, columns) {
+    if (segments.length <= 8) return segments.length
+    // A segment can have a dot in it, so a name can have less segments.
+    let dots = 0
+    for (const name in columns) dots = Math.max(dots, name.split(NESTED_PATH_SEPARATOR).length - 1)
+    return Math.min(segments.length, dots + 1)
+}
+
+/**
  * Returns a column map that also has each nested column under its dotted
  * path. It returns the input map if no column has children. A key that is
  * already in the map is kept: an explicit entry wins.

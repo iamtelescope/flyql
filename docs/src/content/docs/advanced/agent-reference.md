@@ -32,7 +32,7 @@ const dates = referenceSection('dates')
 **Go**
 
 ```go
-import flyql "github.com/iamtelescope/flyql/golang/v2"
+import flyql "github.com/iamtelescope/flyql/golang/v3"
 
 text := flyql.Reference()
 dates, err := flyql.ReferenceSection("dates")

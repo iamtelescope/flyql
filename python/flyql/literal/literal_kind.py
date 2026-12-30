@@ -14,5 +14,10 @@ class LiteralKind(str, Enum):
     NULL = "null"
     ARRAY = "array"
     COLUMN = "column"
+    # An ISO-8601 date or datetime without quotes. The value is its text.
+    DATE = "date"
     FUNCTION = "function"
     PARAMETER = "parameter"
+    # A query in which bind_params removed all conditions (see Unset). Its value
+    # is true.
+    CONSTANT = "constant"

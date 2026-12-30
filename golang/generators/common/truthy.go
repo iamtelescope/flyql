@@ -3,9 +3,9 @@ package common
 import (
 	"fmt"
 
-	flyql "github.com/iamtelescope/flyql/golang/v2"
-	"github.com/iamtelescope/flyql/golang/v2/flyqltype"
-	"github.com/iamtelescope/flyql/golang/v2/transformers"
+	flyql "github.com/iamtelescope/flyql/golang/v3"
+	"github.com/iamtelescope/flyql/golang/v3/flyqltype"
+	"github.com/iamtelescope/flyql/golang/v3/transformers"
 )
 
 // TransformerOutputType returns the output type of the last transformer in

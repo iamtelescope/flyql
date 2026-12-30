@@ -125,7 +125,7 @@ for (const d of diagnose(parse("foo='X'").root, schema)) {
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang/v2"
+    flyql "github.com/iamtelescope/flyql/golang/v3"
 )
 
 result, err := flyql.Parse("a=")
@@ -157,12 +157,14 @@ for _, d := range flyql.Diagnose(ast.Root, schema, nil) {
 
 ## Опции diagnose
 
-У `diagnose` есть опции для двух проверок значения.
+У `diagnose` есть опции для двух проверок значения и для проверки имён параметров.
 
 | Опция | Go (`DiagnoseOptions`) | Python (именованный аргумент) | JavaScript (4-й аргумент) | По умолчанию |
 |---|---|---|---|---|
 | Литерал даты и времени как ошибка | `StrictDatetimeLiterals: true` | `strict_datetime_literals=True` | `{ strictDatetimeLiterals: true }` | выключена |
 | Проверка регулярных выражений | включена; `SkipRegexCheck: true` её отключает | включена с опцией установки `[re2]`; `check_regex=False` её отключает | выключена; `{ regexEngine }` её включает | см. ниже |
+| Известные параметры | `Parameters: names` | `parameters=names` | `{ parameters: names }` | проверки нет |
+| Чтение шаблонов в строках | `Interpolate: true` | `interpolate=True` | `{ interpolate: true }` | выключена |
 
 ```go
 diags := flyql.Diagnose(ast.Root, schema, nil, flyql.DiagnoseOptions{StrictDatetimeLiterals: true})
@@ -188,6 +190,8 @@ const diags = diagnose(ast.root, schema, null, { strictDatetimeLiterals: true, r
 
 PostgreSQL принимает синтаксис, которого нет в RE2, например обратную ссылку или опережающую проверку. Если хост генерирует только SQL для PostgreSQL и разрешает такие шаблоны, отключите проверку (Go, Python) или не передавайте движок (JavaScript).
 
+**Известные параметры.** Передайте имена параметров, которые определяет хост. Параметр, которого нет в списке, даёт `unknown_parameter` с уровнем серьёзности `warning` и сообщением `unknown parameter: $name`. Без списка проверки нет. Пустой список означает, что ни одно имя не известно. С опцией `interpolate` проверка также читает `${name}` в строках в кавычках; включайте её, когда хост выполняет привязку с [`interpolate`](/ru/syntax/parameters/#шаблоны-в-строках). У `diagnose` для списка колонок есть те же две опции.
+
 ## Тип значений колонки map
 
 Колонка map имеет тип `map`, поэтому валидатор не знает тип её значений. Хост может его указать: `ValueType` у `Column` в Go, `value_type` в Python, `valueType` в JavaScript и ключ `value_type` в форме простого объекта. Когда он не задан, ничего не меняется.
@@ -212,14 +216,17 @@ PostgreSQL принимает синтаксис, которого нет в RE2
 
 ## Ограничения парсера
 
-У парсера запросов два ограничения. Они удерживают дерево достаточно небольшим для рекурсивных функций, которые его читают: генерации SQL, `diagnose`, привязки параметров и сопоставления.
+У парсера запросов три ограничения. Они удерживают дерево достаточно небольшим для рекурсивных функций, которые его читают: генерации SQL, `diagnose`, привязки параметров и сопоставления.
 
 | Ограничение | По умолчанию | Go | Python | JavaScript | Ошибка |
 |---|---|---|---|---|---|
 | Уровни вложенности скобок | 128 | `MaxDepth` | `max_depth` | `maxDepth` | errno 78, `ERR_MAX_DEPTH_EXCEEDED` |
 | Условия в одном запросе | 512 | `MaxConditions` | `max_conditions` | `maxConditions` | errno 79, `ERR_MAX_CONDITIONS_EXCEEDED` |
+| Трансформеры одного ключа | 100 | `MaxTransformers` | `max_transformers` | `maxTransformers` | errno 81, `ERR_MAX_TRANSFORMERS_EXCEEDED` |
 
 Условие — это одно сравнение, один ключ в проверке на истинность или одно выражение со списком: в `a=1 or b in [1, 2, 3] or not c` три условия. Задайте ограничение у экземпляра `Parser` до вызова `parse`. Ноль или отрицательное значение снимает ограничение; не снимайте его для ввода от недоверенных пользователей. Для многих значений одного ключа используйте список (`id in [1, 2, 3]`) — это одно условие.
+
+Ограничение на трансформеры задаётся при создании парсера: `Parser({"max_transformers": 20})` в Python, `new Parser({ maxTransformers: 20 })` в JavaScript, `NewParser(flyql.Capabilities{MaxTransformers: 20})` в Go. Функция `parse` и парсер списков колонок принимают тот же параметр; для списка колонок ошибка имеет errno 22. В Go ноль в `Capabilities` означает значение по умолчанию, а отрицательное число снимает ограничение. Генераторы `SELECT` всегда используют значение по умолчанию.
 
 ## Опциональное поле `error`
 
@@ -271,7 +278,7 @@ if d.Entry.Name != "" {
 |---|---|---|---|
 | `core_parser` | `int` | errno парсера, которые выдают `ParserError` / `*ParseError` | да |
 | `columns_parser` | `int` | errno парсера колонок | да |
-| `validator` | `string` | диагностические коды валидатора (17 записей) | да |
+| `validator` | `string` | диагностические коды валидатора (18 записей) | да |
 | `matcher` | `string` | ошибки времени выполнения матчера (`re2_missing` в Python, `regex_engine_missing` и `like_work_limit_exceeded` в JavaScript) | нет — матчер вызывает `FlyqlError` |
 
 ## Полный список кодов

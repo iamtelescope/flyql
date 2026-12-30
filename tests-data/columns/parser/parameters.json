@@ -1,0 +1,481 @@
+{
+  "version": "1.0",
+  "description": "Parameters in the arguments of transformers and renderers of a column list.",
+  "test_suite": "columns_parameters",
+  "default_capabilities": {
+    "transformers": true,
+    "renderers": true
+  },
+  "tests": [
+    {
+      "name": "transformer",
+      "input": "a|f($x)",
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "a",
+          "transformers": [
+            {
+              "name": "f",
+              "arguments": [
+                {
+                  "name": "x",
+                  "positional": false
+                }
+              ]
+            }
+          ],
+          "alias": null,
+          "segments": [
+            "a"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        }
+      ]
+    },
+    {
+      "name": "braced",
+      "input": "a|f(${x})",
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "a",
+          "transformers": [
+            {
+              "name": "f",
+              "arguments": [
+                {
+                  "name": "x",
+                  "positional": false
+                }
+              ]
+            }
+          ],
+          "alias": null,
+          "segments": [
+            "a"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        }
+      ]
+    },
+    {
+      "name": "positional",
+      "input": "a|f($1, ${2})",
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "a",
+          "transformers": [
+            {
+              "name": "f",
+              "arguments": [
+                {
+                  "name": "1",
+                  "positional": true
+                },
+                {
+                  "name": "2",
+                  "positional": true
+                }
+              ]
+            }
+          ],
+          "alias": null,
+          "segments": [
+            "a"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        }
+      ]
+    },
+    {
+      "name": "spaces",
+      "input": "a|f( $x , $y )",
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "a",
+          "transformers": [
+            {
+              "name": "f",
+              "arguments": [
+                {
+                  "name": "x",
+                  "positional": false
+                },
+                {
+                  "name": "y",
+                  "positional": false
+                }
+              ]
+            }
+          ],
+          "alias": null,
+          "segments": [
+            "a"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        }
+      ]
+    },
+    {
+      "name": "mixed",
+      "input": "a|f('b', $x, 1)|g($y)",
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "a",
+          "transformers": [
+            {
+              "name": "f",
+              "arguments": [
+                "b",
+                {
+                  "name": "x",
+                  "positional": false
+                },
+                1
+              ]
+            },
+            {
+              "name": "g",
+              "arguments": [
+                {
+                  "name": "y",
+                  "positional": false
+                }
+              ]
+            }
+          ],
+          "alias": null,
+          "segments": [
+            "a"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        }
+      ]
+    },
+    {
+      "name": "renderer",
+      "input": "a as b|tag($x, ${y})",
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "a",
+          "transformers": [],
+          "alias": "b",
+          "segments": [
+            "a"
+          ],
+          "is_segmented": false,
+          "display_name": "b",
+          "renderers": [
+            {
+              "name": "tag",
+              "arguments": [
+                {
+                  "name": "x",
+                  "positional": false
+                },
+                {
+                  "name": "y",
+                  "positional": false
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "two_columns",
+      "input": "a|f($x), b",
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "a",
+          "transformers": [
+            {
+              "name": "f",
+              "arguments": [
+                {
+                  "name": "x",
+                  "positional": false
+                }
+              ]
+            }
+          ],
+          "alias": null,
+          "segments": [
+            "a"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        },
+        {
+          "name": "b",
+          "transformers": [],
+          "alias": null,
+          "segments": [
+            "b"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        }
+      ]
+    },
+    {
+      "name": "quoted_is_text",
+      "input": "a|f('$x', \"${x}\")",
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "a",
+          "transformers": [
+            {
+              "name": "f",
+              "arguments": [
+                "$x",
+                "${x}"
+              ]
+            }
+          ],
+          "alias": null,
+          "segments": [
+            "a"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        }
+      ]
+    },
+    {
+      "name": "dollar_in_the_middle_is_text",
+      "input": "a|f(b$x)",
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "a",
+          "transformers": [
+            {
+              "name": "f",
+              "arguments": [
+                "b$x"
+              ]
+            }
+          ],
+          "alias": null,
+          "segments": [
+            "a"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        }
+      ]
+    },
+    {
+      "name": "empty",
+      "input": "a|f($)",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 20,
+        "message_contains": "empty parameter name"
+      }
+    },
+    {
+      "name": "empty_braces",
+      "input": "a|f(${})",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 20,
+        "message_contains": "empty parameter name"
+      }
+    },
+    {
+      "name": "zero_index",
+      "input": "a|f($0)",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 20,
+        "message_contains": "positional parameters are 1-indexed"
+      }
+    },
+    {
+      "name": "zero_index_braced",
+      "input": "a|f(${00})",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 20,
+        "message_contains": "positional parameters are 1-indexed"
+      }
+    },
+    {
+      "name": "digit_first",
+      "input": "a|f($1a)",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 20,
+        "message_contains": "invalid parameter name"
+      }
+    },
+    {
+      "name": "space_in_name",
+      "input": "a|f($x y)",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 20,
+        "message_contains": "invalid parameter name"
+      }
+    },
+    {
+      "name": "space_in_braces",
+      "input": "a|f(${ x })",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 20,
+        "message_contains": "invalid parameter name"
+      }
+    },
+    {
+      "name": "text_after_brace",
+      "input": "a|f(${x}y)",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 20,
+        "message_contains": "invalid parameter name"
+      }
+    },
+    {
+      "name": "non_ascii",
+      "input": "a|f($é)",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 20,
+        "message_contains": "invalid parameter name"
+      }
+    },
+    {
+      "name": "second_argument",
+      "input": "a|f($x, $-)",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 20,
+        "message_contains": "invalid parameter name"
+      }
+    },
+    {
+      "name": "unclosed_brace",
+      "input": "a|f(${x)",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 21,
+        "message_contains": "unclosed parameter brace"
+      }
+    },
+    {
+      "name": "unclosed_brace_before_an_argument",
+      "input": "a|f(${x, 'b')",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 21,
+        "message_contains": "unclosed parameter brace"
+      }
+    },
+    {
+      "name": "unclosed_brace_at_the_end",
+      "input": "a|f(${x",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 21,
+        "message_contains": "unclosed parameter brace"
+      }
+    },
+    {
+      "name": "renderer_invalid",
+      "input": "a as b|tag($1a)",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 20,
+        "message_contains": "invalid parameter name"
+      }
+    },
+    {
+      "name": "renderer_unclosed_brace_at_the_end",
+      "input": "a as b|tag(${x",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 21,
+        "message_contains": "unclosed parameter brace"
+      }
+    },
+    {
+      "name": "no_closing_parenthesis",
+      "input": "a|f($x",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 16,
+        "message_contains": "expected closing parenthesis"
+      }
+    },
+    {
+      "name": "bracket_in_name",
+      "input": "a|f($x(y)",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 20,
+        "message_contains": "invalid parameter name"
+      }
+    },
+    {
+      "name": "newline_in_name",
+      "input": "a|f($x\ny)",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 20,
+        "message_contains": "invalid parameter name"
+      }
+    },
+    {
+      "name": "escape_in_name",
+      "input": "a|f($x\\n)",
+      "expected_result": "error",
+      "expected_error": {
+        "errno": 20,
+        "message_contains": "invalid parameter name"
+      }
+    },
+    {
+      "name": "newline_after_name",
+      "input": "a|f(\n  $x\n)",
+      "expected_result": "success",
+      "expected_columns": [
+        {
+          "name": "a",
+          "transformers": [
+            {
+              "name": "f",
+              "arguments": [
+                {
+                  "name": "x",
+                  "positional": false
+                }
+              ]
+            }
+          ],
+          "alias": null,
+          "segments": [
+            "a"
+          ],
+          "is_segmented": false,
+          "display_name": ""
+        }
+      ]
+    }
+  ]
+}

@@ -23,6 +23,7 @@ const QUERY_CLASS = {
     [QueryCharType.OPERATOR]: 'flyql-operator',
     [QueryCharType.VALUE]: 'flyql-value',
     [QueryCharType.NUMBER]: 'flyql-number',
+    [QueryCharType.DATE]: 'flyql-date',
     [QueryCharType.STRING]: 'flyql-string',
     [QueryCharType.BOOLEAN]: 'flyql-boolean',
     [QueryCharType.NULL]: 'flyql-null',
@@ -44,6 +45,7 @@ const COLUMNS_CLASS = {
     [ColumnsCharType.OPERATOR]: 'flyql-operator',
     [ColumnsCharType.TRANSFORMER]: 'flyql-transformer',
     [ColumnsCharType.ARGUMENT]: 'flyql-argument',
+    [ColumnsCharType.PARAMETER]: 'flyql-parameter',
     [ColumnsCharType.SPACE]: 'flyql-space',
     [ColumnsCharType.ERROR]: 'flyql-error',
 }
@@ -62,12 +64,14 @@ function wrapSpan(cls, text) {
  * @param {string} text - FlyQL expression
  * @param {object} [options]
  * @param {'query'|'columns'} [options.mode='query'] - Parsing mode
+ * @param {boolean} [options.interpolate=false] - Show `${name}` in a quoted
+ *   string as a parameter
  * @returns {string} HTML with <span class="flyql-*"> tokens
  */
 export function highlight(text, options) {
     if (!text) return ''
     const mode = options?.mode || 'query'
-    const tokens = tokenize(text, { mode })
+    const tokens = tokenize(text, { mode, interpolate: options?.interpolate })
     const classMap = mode === 'columns' ? COLUMNS_CLASS : QUERY_CLASS
     return tokens.map((t) => wrapSpan(classMap[t.type], t.text)).join('')
 }

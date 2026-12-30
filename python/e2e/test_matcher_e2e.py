@@ -3,7 +3,7 @@
 import json
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 import pytest
 
@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from flyql.matcher.evaluator import Evaluator  # noqa: E402
 from flyql.matcher.record import Record  # noqa: E402
 from flyql.core.parser import parse  # noqa: E402
+from case_params import bind_case  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 TEST_DATA_DIR = REPO_ROOT / "tests-data" / "e2e"
@@ -40,6 +41,7 @@ def load_test_cases() -> list[dict[str, Any]]:
                 "hello*'",
                 "'*@",
                 "created_at<=",
+                "created_ts",
                 "ago(",
                 "now()",
                 "today()",
@@ -52,8 +54,11 @@ def load_test_cases() -> list[dict[str, Any]]:
     ]
 
 
-def match_row(query: str, data: dict[str, Any]) -> bool:
+def match_row(
+    query: str, params: Optional[dict[str, Any]], data: dict[str, Any]
+) -> bool:
     result = parse(query)
+    bind_case(result.root, params)
     evaluator = Evaluator()
     record = Record(data)
     return evaluator.evaluate(result.root, record)
@@ -64,11 +69,16 @@ def ids_match(expected: list[int], got: list[int]) -> bool:
 
 
 @pytest.mark.parametrize(
-    "name,flyql,expected_ids",
-    [(tc["name"], tc["flyql"], tc["expected_ids"]) for tc in load_test_cases()],
+    "name,flyql,params,expected_ids",
+    [
+        (tc["name"], tc["flyql"], tc.get("params"), tc["expected_ids"])
+        for tc in load_test_cases()
+    ],
     ids=[tc["name"] for tc in load_test_cases()],
 )
-def test_matcher_where(name: str, flyql: str, expected_ids: list[int]) -> None:
+def test_matcher_where(
+    name: str, flyql: str, params: Optional[dict[str, Any]], expected_ids: list[int]
+) -> None:
     result: dict[str, Any] = {
         "kind": "where",
         "database": "matcher",
@@ -82,7 +92,7 @@ def test_matcher_where(name: str, flyql: str, expected_ids: list[int]) -> None:
     }
 
     try:
-        matched_ids = [row["id"] for row in ROWS if match_row(flyql, row)]
+        matched_ids = [row["id"] for row in ROWS if match_row(flyql, params, row)]
         result["returned_ids"] = matched_ids
         result["passed"] = ids_match(expected_ids, matched_ids)
         _results.append(result)

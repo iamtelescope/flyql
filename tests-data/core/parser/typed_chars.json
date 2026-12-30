@@ -1230,6 +1230,58 @@
         ["0", "flyqlValue"],
         ["0", "flyqlValue"]
       ]
+    },
+    {
+      "name": "whole_list_parameter",
+      "input": "h in $xs",
+      "expected_typed_chars": [
+        ["h", "flyqlKey"],
+        [" ", "space"],
+        ["i", "flyqlOperator"],
+        ["n", "flyqlOperator"],
+        [" ", "space"],
+        ["$", "flyqlParameter"],
+        ["x", "flyqlParameter"],
+        ["s", "flyqlParameter"]
+      ]
+    },
+    {
+      "name": "braced_parameter",
+      "input": "h=${x} or b",
+      "expected_typed_chars": [
+        ["h", "flyqlKey"],
+        ["=", "flyqlOperator"],
+        ["$", "flyqlParameter"],
+        ["{", "flyqlParameter"],
+        ["x", "flyqlParameter"],
+        ["}", "flyqlParameter"],
+        [" ", "space"],
+        ["o", "flyqlOperator"],
+        ["r", "flyqlOperator"],
+        [" ", "space"],
+        ["b", "flyqlKey"]
+      ]
+    },
+    {
+      "name": "transformer_parameters",
+      "input": "a|f($x, ${y})=1",
+      "expected_typed_chars": [
+        ["a", "flyqlKey"],
+        ["|", "flyqlPipe"],
+        ["f", "flyqlTransformer"],
+        ["(", "flyqlArgument"],
+        ["$", "flyqlParameter"],
+        ["x", "flyqlParameter"],
+        [",", "flyqlArgument"],
+        [" ", "flyqlArgument"],
+        ["$", "flyqlParameter"],
+        ["{", "flyqlParameter"],
+        ["y", "flyqlParameter"],
+        ["}", "flyqlParameter"],
+        [")", "flyqlArgument"],
+        ["=", "flyqlOperator"],
+        ["1", "flyqlValue"]
+      ]
     }
   ]
 }

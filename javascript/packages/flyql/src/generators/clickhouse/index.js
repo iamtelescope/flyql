@@ -1,9 +1,9 @@
 import { Operator, BoolOperator, VALID_KEY_VALUE_OPERATORS, VALID_BOOL_OPERATORS } from '../../core/constants.js'
 import { Type } from '../../flyql_type.js'
 import { LiteralKind } from '../../literal/literal_kind.js'
-import { FunctionCall, Parameter, validateDurations } from '../../core/expression.js'
+import { FunctionCall, Parameter, validateDurations, valueColumnNames } from '../../core/expression.js'
 import { FlyqlError } from '../../core/exceptions.js'
-import { parseKey } from '../../core/key.js'
+import { codePointLength, parseColumnName, parseKey } from '../../core/key.js'
 import { parse as parseColumns } from '../../columns/index.js'
 import { validateOperation, validateInListTypes } from './helpers.js'
 import {
@@ -15,10 +15,20 @@ import {
     truthySQL,
     truthyValueSQL,
     validateTransformerChain,
+    refuseUnboundArguments,
+    TransformerBudget,
 } from '../transformerHelpers.js'
 import { wrapChild } from '../paren.js'
 import { parseArrayIndex } from '../arrayIndex.js'
-import { assertNotGroup, expandColumns, getColumn, hasChildren, resolveNestedKey, toFlyQLColumn } from '../nested.js'
+import {
+    assertNotGroup,
+    expandColumns,
+    getColumn,
+    longestPrefix,
+    hasChildren,
+    resolveNestedKey,
+    toFlyQLColumn,
+} from '../nested.js'
 import { defaultRegistry } from '../../transformers/index.js'
 import { Column, newColumn, normalizeClickHouseType } from './column.js'
 import { Column as FCol, ColumnSchema } from '../../core/column.js'
@@ -118,6 +128,38 @@ function escapeLikeParam(value) {
     return escapeParam(likeEscaped)
 }
 
+const DATETIME_TYPE_RE =
+    /^\s*(?:(?:nullable|lowcardinality)\s*\(\s*)*(?:datetime|datetime32|datetime64|timestamp)\s*(?:[()]|$)/i
+const DATETIME_WITH_ZONE_RE =
+    /^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.([0-9]{1,9}))?(?:Z|[+-][0-9]{2}:?[0-9]{2})$/
+
+/**
+ * The number of fraction digits of a text with `Z` or an offset that is
+ * compared with a DateTime column. Null for all other values.
+ */
+function zonedDatetimeScale(value, expr, column) {
+    if (
+        typeof value !== 'string' ||
+        expr.key.isSegmented ||
+        expr.key.transformers.length > 0 ||
+        !DATETIME_TYPE_RE.test(column.rawType())
+    ) {
+        return null
+    }
+    const match = DATETIME_WITH_ZONE_RE.exec(value)
+    return match ? (match[1] || '').replace(/0+$/, '').length : null
+}
+
+/**
+ * The SQL of a value to compare with a column. ClickHouse does not read `Z` or
+ * an offset in a text for a DateTime column, so such a text needs a function.
+ */
+function escapeValueForColumn(value, expr, column) {
+    const escaped = escapeParam(value)
+    const scale = zonedDatetimeScale(value, expr, column)
+    return scale === null ? escaped : `parseDateTime64BestEffort(${escaped}, ${scale})`
+}
+
 export function escapeParam(item) {
     if (item === null || item === undefined) {
         return 'NULL'
@@ -207,6 +249,17 @@ function functionCallToSQL(fc, tz) {
         }
         default:
             throw new Error(`unsupported function: ${fc.name}`)
+    }
+}
+
+// Throws for a column on the value side that `columns` does not have. Without
+// this check the name becomes a string in the SQL.
+function checkValueColumns(expr, columns) {
+    for (const name of valueColumnNames(expr)) {
+        const key = parseColumnName(name)
+        if (key === null) throw new FlyqlError(`unknown column: ${name}`)
+        const { column, path } = resolveColumn(key, columns)
+        buildSelectExpr(column, path)
     }
 }
 
@@ -309,11 +362,11 @@ function expressionToSQLSimple(expr, columns, registry = null, options = {}) {
                 const boolLiteral = expr.value ? 'true' : 'false'
                 return `${colRef} ${expr.operator} ${boolLiteral}`
             }
-            const escapedValue = escapeParam(expr.value)
+            const escapedValue = escapeValueForColumn(expr.value, expr, column)
             return `${colRef} ${expr.operator} ${escapedValue}`
         }
         default: {
-            const value = escapeParam(expr.value)
+            const value = escapeValueForColumn(expr.value, expr, column)
             return `${colRef} ${expr.operator} ${value}`
         }
     }
@@ -561,11 +614,14 @@ function inExpressionToSQL(expr, columns) {
         validateInListAgainstAllowedValues(expr, column.values, columns)
     }
 
-    const isHeterogeneous = expr.valuesTypes && new Set(expr.valuesTypes).size > 1
+    // A date has the same result as its text in quotes.
+    const kinds = expr.valuesTypes?.map((kind) => (kind === LiteralKind.DATE ? LiteralKind.STRING : kind))
+    const isHeterogeneous = kinds && new Set(kinds).size > 1
     // The chain sets the type of the value, so the type of the column does
     // not apply to the list.
     const hasKeyTransformers = expr.key.transformers && expr.key.transformers.length > 0
-    if (column.flyqlType() && !expr.key.isSegmented && !isHeterogeneous && !hasKeyTransformers) {
+    const hasColumns = expr.valuesTypes?.includes(LiteralKind.COLUMN)
+    if (column.flyqlType() && !expr.key.isSegmented && !isHeterogeneous && !hasColumns && !hasKeyTransformers) {
         validateInListTypes(expr.values, column.flyqlType())
     }
 
@@ -575,7 +631,7 @@ function inExpressionToSQL(expr, columns) {
         if (expr.valuesTypes && i < expr.valuesTypes.length && expr.valuesTypes[i] === LiteralKind.COLUMN) {
             rhsRef = resolveRhsColumnRef(String(expr.values[i]), columns)
         }
-        valueParts.push(rhsRef !== null ? rhsRef : escapeParam(expr.values[i]))
+        valueParts.push(rhsRef !== null ? rhsRef : escapeValueForColumn(expr.values[i], expr, column))
     }
     const valuesSQL = valueParts.join(', ')
 
@@ -677,6 +733,12 @@ function inExpressionToSQL(expr, columns) {
     let colRef = colId
     if (hasTransformers) {
         colRef = applyTransformerSQL(colRef, expr.key.transformers, 'clickhouse')
+    }
+
+    // `DateTime IN (...)` does not accept a value with a fraction.
+    const scale = expr.values.reduce((max, v) => Math.max(max, zonedDatetimeScale(v, expr, column) ?? 0), 0)
+    if (scale > 0 && !column.rawType().toLowerCase().includes('datetime64')) {
+        colRef = `toDateTime64(${colRef}, ${scale})`
     }
 
     return `${colRef} ${sqlOp} (${valuesSQL})`
@@ -1105,6 +1167,7 @@ function likeExpressionToSQL(expr, columns, registry = null) {
 
 // Generates the SQL of one expression. `columns` must come from expandColumns.
 function expressionToSQL(sourceExpr, columns, registry = null, options = {}) {
+    if (sourceExpr.valueType === LiteralKind.CONSTANT) return sourceExpr.value ? '1' : '0'
     const expr = resolveNestedKey(sourceExpr, columns)
     if (expr.valueType === LiteralKind.PARAMETER) {
         if (expr.value instanceof Parameter) {
@@ -1128,6 +1191,8 @@ function expressionToSQL(sourceExpr, columns, registry = null, options = {}) {
             `unbound parameter(s) in function ${expr.value.name}() \u2014 call bindParams() before generating SQL`,
         )
     }
+    refuseUnboundArguments(expr.key.transformers)
+    checkValueColumns(expr, columns)
     validateOperator(expr.operator)
     if (expr.operator === Operator.TRUTHY) {
         return truthyExpressionToSQL(expr, columns)
@@ -1248,7 +1313,9 @@ export function generateWhere(root, columns, registry = null, options = {}) {
         return ''
     }
     // The nested columns are expanded one time here, not for each expression.
-    const [text] = walkWhere(root, expandColumns(columns), registry, normalizeOptions(options))
+    const expandedColumns = expandColumns(columns)
+    new TransformerBudget('clickhouse', registry).addTree(root, expandedColumns)
+    const [text] = walkWhere(root, expandedColumns, registry, normalizeOptions(options))
     return text
 }
 
@@ -1256,7 +1323,7 @@ export function generateWhere(root, columns, registry = null, options = {}) {
 
 function resolveColumn(key, columns) {
     const segments = key.segments
-    for (let i = segments.length; i > 0; i--) {
+    for (let i = longestPrefix(segments, columns); i > 0; i--) {
         const candidateKey = segments.slice(0, i).join('.')
         const col = getColumn(columns, candidateKey)
         if (col) {
@@ -1315,6 +1382,7 @@ export function generateSelect(text, columns, registry = null, options = {}) {
     const expandedColumns = expandColumns(columns)
     const selectColumns = []
     const exprs = []
+    const budget = new TransformerBudget('clickhouse', registry)
 
     for (const parsed of parsedCols) {
         const key = parsed.key
@@ -1324,6 +1392,7 @@ export function generateSelect(text, columns, registry = null, options = {}) {
         let sqlExpr = buildSelectExpr(column, path)
         if (key.transformers.length) {
             validateTransformerChain(key.transformers, registry)
+            budget.add(codePointLength(sqlExpr), key.transformers)
             sqlExpr = applyTransformerSQL(sqlExpr, key.transformers, 'clickhouse', registry)
         }
 

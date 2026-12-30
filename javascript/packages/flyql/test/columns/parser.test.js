@@ -77,6 +77,15 @@ describe('Columns Parser', () => {
         })
     })
 
+    describe('parameters', () => {
+        const testData = loadTestData('parameters.json')
+        testData.tests.forEach((testCase) => {
+            it(`should handle ${testCase.name}`, () => {
+                runTestCase(testCase, testData.default_capabilities)
+            })
+        })
+    })
+
     describe('range tracking', () => {
         it('single column has nameRange', () => {
             const result = parse('level', { transformers: true })

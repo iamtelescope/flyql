@@ -39,9 +39,12 @@ export class Record {
     }
 
     getValue(rawKey) {
-        const key = parseKey(rawKey)
-        const rootKey = key.segments[0]
-        const path = key.segments.slice(1)
+        return this.getPath(parseKey(rawKey).segments)
+    }
+
+    getPath(segments) {
+        const rootKey = segments[0]
+        const path = segments.slice(1)
 
         if (this.data == null || !hasOwn(this.data, rootKey)) return null
         const value = this.data[rootKey]

@@ -13,7 +13,8 @@ Jedes Token ist ein einfacher Datensatz mit vier Feldern:
 
 | Feld | Typ | Beschreibung |
 |------|-----|--------------|
-| `text` | `string` | Der Ausschnitt der Originaleingabe, den dieses Token abdeckt. |
+| `text` | `flyqlDate` | `2026-01-31`, `2026-01-31T10:20:30Z` | ISO-8601-Datum oder -Zeitpunkt ohne Anführungszeichen |
+| `string` | Der Ausschnitt der Originaleingabe, den dieses Token abdeckt. |
 | `type` | `string` | Einer der `CharType`-Werte (siehe [unten](#token-typen)). |
 | `start` | `int` | Null-basierter Zeichen-Offset des ersten Zeichens in `text`. |
 | `end` | `int` | Null-basierter Zeichen-Offset eins nach dem letzten Zeichen — `end == start + len(text)`. |
@@ -73,7 +74,7 @@ tokenize("id", mode="columns")
 ### Go
 
 ```go
-import "github.com/iamtelescope/flyql/golang/v2"
+import "github.com/iamtelescope/flyql/golang/v3"
 
 tokens, err := flyql.Tokenize("status=200 and region='us-east'", "query")
 if err != nil {
@@ -98,6 +99,7 @@ Der Tokenizer gibt `CharType`-Konstanten aus dem Core-Parser aus. Im Query-Modus
 | `string` | `'ok'`, `"hello"` | String-Literale in Anführungszeichen |
 | `flyqlBoolean` | `true`, `false` | Boolean-Literale |
 | `flyqlNull` | `null` | Null-Literal |
+| `flyqlDate` | `2026-01-31` | ISO-8601-Datum oder -Zeitpunkt ohne Anführungszeichen |
 | `flyqlColumn` | `alice`, `Infinity` | Unquotierter Wert, der kein Literal ist — als Spaltenreferenz behandelt |
 | `flyqlPipe` | `\|` | Die Pipe als Transformer-Trennzeichen |
 | `flyqlTransformer` | `upper`, `chars` | Transformer-Namen |
@@ -118,8 +120,9 @@ Der Parser markiert zunächst jedes Wert-Zeichen mit `flyqlValue`. Vor der Rück
 1. `"true"` oder `"false"` → `flyqlBoolean`
 2. `"null"` → `flyqlNull`
 3. passt zur [kanonischen Zahlenregel](#kanonische-zahlenregel) → `number`
-4. beginnt mit `'` oder `"` → `string`
-5. sonst → `flyqlColumn`
+4. ist ein ISO-8601-Datum oder -Zeitpunkt → `flyqlDate`
+5. beginnt mit `'` oder `"` → `string`
+6. sonst → `flyqlColumn`
 
 Diese Logik läuft nur im Query-Modus. Der Columns-Modus kennt kein Wert-Konzept.
 

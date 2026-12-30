@@ -125,7 +125,7 @@ for (const d of diagnose(parse("foo='X'").root, schema)) {
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang/v2"
+    flyql "github.com/iamtelescope/flyql/golang/v3"
 )
 
 result, err := flyql.Parse("a=")
@@ -157,12 +157,14 @@ Observa la asimetría en el nombre del campo: Go usa `Entry`; Python y JavaScrip
 
 ## Opciones de diagnose
 
-`diagnose` tiene opciones para dos comprobaciones de un valor.
+`diagnose` tiene opciones para dos comprobaciones de un valor y para la comprobación de los nombres de los parámetros.
 
 | Opción | Go (`DiagnoseOptions`) | Python (argumento con nombre) | JavaScript (4.º argumento) | Por defecto |
 |---|---|---|---|---|
 | Literal de fecha y hora como error | `StrictDatetimeLiterals: true` | `strict_datetime_literals=True` | `{ strictDatetimeLiterals: true }` | desactivada |
 | Comprobación de regex | activada; `SkipRegexCheck: true` la detiene | activada con el extra `[re2]`; `check_regex=False` la detiene | desactivada; `{ regexEngine }` la inicia | ver más abajo |
+| Parámetros conocidos | `Parameters: names` | `parameters=names` | `{ parameters: names }` | sin comprobación |
+| Leer plantillas en strings | `Interpolate: true` | `interpolate=True` | `{ interpolate: true }` | desactivada |
 
 ```go
 diags := flyql.Diagnose(ast.Root, schema, nil, flyql.DiagnoseOptions{StrictDatetimeLiterals: true})
@@ -188,6 +190,8 @@ const diags = diagnose(ast.root, schema, null, { strictDatetimeLiterals: true, r
 
 PostgreSQL acepta sintaxis que RE2 no tiene, como una retrorreferencia o un lookahead. Si el anfitrión genera solo SQL de PostgreSQL y permite esos patrones, detén la comprobación (Go, Python) o no pases un motor (JavaScript).
 
+**Parámetros conocidos.** Indica los nombres de los parámetros que define el anfitrión. Un parámetro que no está en la lista da `unknown_parameter` con la severidad `warning` y el mensaje `unknown parameter: $name`. Sin una lista no hay comprobación. Una lista vacía significa que no se conoce ningún nombre. Con `interpolate`, la comprobación lee también `${name}` en los strings entre comillas; actívala cuando el anfitrión asocia los valores con [`interpolate`](/es/syntax/parameters/#plantillas-en-strings). El `diagnose` de una lista de columnas tiene las mismas dos opciones.
+
 ## Tipo de valor de una columna map
 
 Una columna map tiene el tipo `map`, así que el validador no conoce el tipo de sus valores. El anfitrión puede indicarlo: `ValueType` en `Column` en Go, `value_type` en Python, `valueType` en JavaScript, y la clave `value_type` en la forma de objeto simple. Cuando no está establecido, no cambia nada.
@@ -212,14 +216,17 @@ Contrato para el consumidor:
 
 ## Límites del parser
 
-El parser de consultas tiene dos límites. Mantienen el árbol lo bastante pequeño para las funciones recursivas que lo leen: la generación de SQL, `diagnose`, la asociación de parámetros y la evaluación de coincidencias.
+El parser de consultas tiene tres límites. Mantienen el árbol lo bastante pequeño para las funciones recursivas que lo leen: la generación de SQL, `diagnose`, la asociación de parámetros y la evaluación de coincidencias.
 
 | Límite | Por defecto | Go | Python | JavaScript | Error |
 |---|---|---|---|---|---|
 | Niveles de paréntesis | 128 | `MaxDepth` | `max_depth` | `maxDepth` | errno 78, `ERR_MAX_DEPTH_EXCEEDED` |
 | Condiciones en una consulta | 512 | `MaxConditions` | `max_conditions` | `maxConditions` | errno 79, `ERR_MAX_CONDITIONS_EXCEEDED` |
+| Transformadores de una clave | 100 | `MaxTransformers` | `max_transformers` | `maxTransformers` | errno 81, `ERR_MAX_TRANSFORMERS_EXCEEDED` |
 
 Una condición es una comparación, una clave truthy o una expresión de lista: `a=1 or b in [1, 2, 3] or not c` tiene tres condiciones. Define un límite en una instancia de `Parser` antes de llamar a `parse`. Un valor de cero o menos elimina el límite; no lo elimines para la entrada de usuarios no fiables. Para muchos valores de una misma clave, usa una lista (`id in [1, 2, 3]`), que es una sola condición.
+
+El límite de transformadores se define al crear el parser: `Parser({"max_transformers": 20})` en Python, `new Parser({ maxTransformers: 20 })` en JavaScript, `NewParser(flyql.Capabilities{MaxTransformers: 20})` en Go. La función `parse` y el parser de listas de columnas aceptan la misma opción; una lista de columnas da el errno 22. En Go, cero en `Capabilities` significa el valor por defecto, y un valor negativo elimina el límite. Los generadores de `SELECT` usan siempre el valor por defecto.
 
 ## Campo `error` opcional
 
@@ -271,7 +278,7 @@ if d.Entry.Name != "" {
 |---|---|---|---|
 | `core_parser` | `int` | errnos del parser que exponen `ParserError` / `*ParseError` | sí |
 | `columns_parser` | `int` | errnos del parser de columnas | sí |
-| `validator` | `string` | códigos de diagnóstico del validador (17 entradas) | sí |
+| `validator` | `string` | códigos de diagnóstico del validador (18 entradas) | sí |
 | `matcher` | `string` | errores en tiempo de ejecución del matcher (`re2_missing` en Python, `regex_engine_missing` y `like_work_limit_exceeded` en JavaScript) | no — el matcher lanza `FlyqlError` |
 
 ## Lista completa de códigos

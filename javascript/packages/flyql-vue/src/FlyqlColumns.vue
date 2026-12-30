@@ -250,6 +250,9 @@ const props = defineProps({
     dark: { type: Boolean, default: false },
     registry: { type: Object, default: null },
     rendererRegistry: { type: Object, default: null },
+    parameters: { type: Array, default: null },
+    interpolate: { type: Boolean, default: false },
+    modifiers: { type: Array, default: null },
     label: { type: String, default: '' },
     icon: { type: [String, Object, Function, Boolean], default: null },
     multiline: { type: Boolean, default: true },
@@ -301,6 +304,9 @@ const isLoading = ref(false)
 
 const engineOpts = {
     onKeyDiscovery: props.onKeyDiscovery,
+    parameters: props.parameters,
+    interpolate: props.interpolate,
+    modifiers: props.modifiers,
     onLoadingChange: (loading) => {
         isLoading.value = loading
     },
@@ -793,6 +799,8 @@ function badgeText(type) {
             return 'R'
         case 'delimiter':
             return 'S'
+        case 'value':
+            return 'V'
         default:
             return '?'
     }
@@ -840,6 +848,19 @@ watch(
 )
 
 watch(
+    () => [props.parameters && [...props.parameters], props.interpolate, props.modifiers && [...props.modifiers]],
+    ([parameters, interpolate, modifiers]) => {
+        // A parent can give a new array with the same names at each render.
+        if (!engine.setReferenceOptions({ parameters, interpolate, modifiers })) return
+        // The host can change the value at the same time.
+        if (engine.state.query !== props.modelValue) engine.setQuery(props.modelValue)
+        // The highlight reads the engine, so a new diagnostics list redraws it.
+        scheduleDiagnostics()
+        if (focused.value && activated.value) engine.updateSuggestions().then(syncFromEngine)
+    },
+)
+
+watch(
     () => props.registry,
     (newReg) => {
         engine.setRegistry(newReg)
@@ -873,6 +894,8 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
     activated.value = false
+    if (diagTimer) clearTimeout(diagTimer)
+    if (diagIdleTimer) clearTimeout(diagIdleTimer)
     window.removeEventListener('scroll', onWindowScroll, true)
 })
 

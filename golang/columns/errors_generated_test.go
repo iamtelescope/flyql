@@ -22,6 +22,9 @@ var generatedColumnsParserConstants = map[string]int{
 	"COLUMNS_ERR_TRANSFORMERS_NOT_ENABLED":              columnsErrTransformersNotEnabled,
 	"COLUMNS_ERR_RENDERER_REQUIRES_ALIAS":               columnsErrRendererRequiresAlias,
 	"COLUMNS_ERR_INVALID_COLUMN_NAME":                   columnsErrInvalidColumnName,
+	"COLUMNS_ERR_INVALID_PARAMETER_NAME":                columnsErrInvalidParameterName,
+	"COLUMNS_ERR_UNCLOSED_PARAMETER_BRACE":              columnsErrUnclosedParameterBrace,
+	"COLUMNS_ERR_MAX_TRANSFORMERS_EXCEEDED":             columnsErrMaxTransformersExceeded,
 }
 
 var generatedColumnsParserMessages = map[string]string{
@@ -42,6 +45,9 @@ var generatedColumnsParserMessages = map[string]string{
 	"COLUMNS_ERR_TRANSFORMERS_NOT_ENABLED":              "transformers are not enabled",
 	"COLUMNS_ERR_RENDERER_REQUIRES_ALIAS":               "renderers require an alias",
 	"COLUMNS_ERR_INVALID_COLUMN_NAME":                   "invalid column name",
+	"COLUMNS_ERR_INVALID_PARAMETER_NAME":                "invalid parameter name",
+	"COLUMNS_ERR_UNCLOSED_PARAMETER_BRACE":              "unclosed parameter brace",
+	"COLUMNS_ERR_MAX_TRANSFORMERS_EXCEEDED":             "maximum number of transformers exceeded",
 }
 
 var generatedColumnsParserRegistry = map[string]ErrorEntry{
@@ -62,6 +68,9 @@ var generatedColumnsParserRegistry = map[string]ErrorEntry{
 	"COLUMNS_ERR_TRANSFORMERS_NOT_ENABLED":              {Code: columnsErrTransformersNotEnabled, Name: "COLUMNS_ERR_TRANSFORMERS_NOT_ENABLED", Message: "transformers are not enabled", Description: "", DynamicMessage: false},
 	"COLUMNS_ERR_RENDERER_REQUIRES_ALIAS":               {Code: columnsErrRendererRequiresAlias, Name: "COLUMNS_ERR_RENDERER_REQUIRES_ALIAS", Message: "renderers require an alias", Description: "A column used renderer syntax but no alias was declared. Split off from the former dual-purpose COLUMNS_ERR_RENDERERS_NOT_ENABLED_OR_NO_ALIAS (errno 11).", DynamicMessage: false},
 	"COLUMNS_ERR_INVALID_COLUMN_NAME":                   {Code: columnsErrInvalidColumnName, Name: "COLUMNS_ERR_INVALID_COLUMN_NAME", Message: "invalid column name", Description: "The column name does not parse as a key. Emitted at multiple sites: 'unexpected end of quoted column name' (a quote that is not closed) and the key parser messages (for example an incomplete escape sequence at the end of the name).", DynamicMessage: true},
+	"COLUMNS_ERR_INVALID_PARAMETER_NAME":                {Code: columnsErrInvalidParameterName, Name: "COLUMNS_ERR_INVALID_PARAMETER_NAME", Message: "invalid parameter name", Description: "The name of a parameter in the argument of a transformer or a renderer is not correct. Emitted at multiple sites: 'empty parameter name', 'invalid parameter name' and 'positional parameters are 1-indexed'.", DynamicMessage: true},
+	"COLUMNS_ERR_UNCLOSED_PARAMETER_BRACE":              {Code: columnsErrUnclosedParameterBrace, Name: "COLUMNS_ERR_UNCLOSED_PARAMETER_BRACE", Message: "unclosed parameter brace", Description: "A parameter `${name` in the argument of a transformer or a renderer has no closing brace.", DynamicMessage: false},
+	"COLUMNS_ERR_MAX_TRANSFORMERS_EXCEEDED":             {Code: columnsErrMaxTransformersExceeded, Name: "COLUMNS_ERR_MAX_TRANSFORMERS_EXCEEDED", Message: "maximum number of transformers exceeded", Description: "", DynamicMessage: true},
 }
 
 var generatedRendererValidatorConstants = map[string]string{

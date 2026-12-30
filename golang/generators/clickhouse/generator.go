@@ -3,15 +3,17 @@ package clickhouse
 import (
 	"fmt"
 	"math"
+	"math/big"
 	"regexp"
 	"strconv"
 	"strings"
 
-	flyql "github.com/iamtelescope/flyql/golang/v2"
-	"github.com/iamtelescope/flyql/golang/v2/flyqltype"
-	"github.com/iamtelescope/flyql/golang/v2/generators/common"
-	"github.com/iamtelescope/flyql/golang/v2/literal"
-	"github.com/iamtelescope/flyql/golang/v2/transformers"
+	flyql "github.com/iamtelescope/flyql/golang/v3"
+	"github.com/iamtelescope/flyql/golang/v3/flyqltype"
+	"github.com/iamtelescope/flyql/golang/v3/generators/common"
+	"github.com/iamtelescope/flyql/golang/v3/internal/values"
+	"github.com/iamtelescope/flyql/golang/v3/literal"
+	"github.com/iamtelescope/flyql/golang/v3/transformers"
 )
 
 var operatorToClickHouseFunc = map[string]string{
@@ -211,6 +213,39 @@ func functionCallToClickHouseSQL(fc *flyql.FunctionCall, defaultTz string) (stri
 	}
 }
 
+var datetimeTypeRE = regexp.MustCompile(`(?i)^\s*(?:(?:nullable|lowcardinality)\s*\(\s*)*(?:datetime|datetime32|datetime64|timestamp)\s*(?:[()]|$)`)
+
+var datetimeWithZoneRE = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.([0-9]{1,9}))?(?:Z|[+-][0-9]{2}:?[0-9]{2})$`)
+
+// zonedDatetimeScale returns the number of fraction digits of a text with Z or
+// an offset that is compared with a DateTime column. The result is false for
+// all other values.
+func zonedDatetimeScale(value any, expr *flyql.Expression, column *Column) (int, bool) {
+	text, ok := value.(string)
+	if !ok || expr.Key.IsSegmented() || len(expr.Key.Transformers) > 0 || !datetimeTypeRE.MatchString(column.RawType()) {
+		return 0, false
+	}
+	match := datetimeWithZoneRE.FindStringSubmatch(text)
+	if match == nil {
+		return 0, false
+	}
+	return len(strings.TrimRight(match[1], "0")), true
+}
+
+// escapeValueForColumn returns the SQL of a value to compare with a column.
+// ClickHouse does not read Z or an offset in a text for a DateTime column, so
+// such a text needs a function.
+func escapeValueForColumn(value any, expr *flyql.Expression, column *Column) (string, error) {
+	escaped, err := EscapeParam(value)
+	if err != nil {
+		return "", err
+	}
+	if scale, ok := zonedDatetimeScale(value, expr, column); ok {
+		return fmt.Sprintf("parseDateTime64BestEffort(%s, %d)", escaped, scale), nil
+	}
+	return escaped, nil
+}
+
 func EscapeParam(item any) (string, error) {
 	if item == nil {
 		return "NULL", nil
@@ -236,6 +271,11 @@ func EscapeParam(item any) (string, error) {
 		return "false", nil
 	case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
 		return fmt.Sprintf("%d", v), nil
+	case *big.Int:
+		if v == nil {
+			return "NULL", nil
+		}
+		return v.String(), nil
 	case float32:
 		if math.IsInf(float64(v), 0) || math.IsNaN(float64(v)) {
 			return "", fmt.Errorf("unsupported numeric value for EscapeParam: %v", v)
@@ -284,6 +324,19 @@ func quoteAlias(alias string) string {
 	return "`" + escaped + "`"
 }
 
+// checkValueColumns returns an error for a column on the value side that
+// `columns` does not have. Without this check the name becomes a string in the
+// SQL.
+func checkValueColumns(expr *flyql.Expression, columns map[string]*Column) error {
+	return values.EachColumn(expr, func(key flyql.Key) error {
+		column, path, err := resolveColumn(key, columns)
+		if err == nil {
+			_, err = buildSelectExpr(column, path)
+		}
+		return err
+	})
+}
+
 func resolveRhsColumnRef(value string, columns map[string]*Column) (string, bool) {
 	key, err := flyql.ParseKey(value, 0)
 	if err != nil {
@@ -311,6 +364,12 @@ func ExpressionToSQLWhereWithOptions(expr *flyql.Expression, columns map[string]
 // expressionToSQLWhere generates the SQL of one expression. `columns` must
 // come from expandColumns.
 func expressionToSQLWhere(expr *flyql.Expression, columns map[string]*Column, options *GeneratorOptions, registry ...*transformers.TransformerRegistry) (string, error) {
+	if expr.ValueType == literal.Constant {
+		if expr.Value == true {
+			return "1", nil
+		}
+		return "0", nil
+	}
 	expr, err := resolveNestedKey(expr, columns)
 	if err != nil {
 		return "", err
@@ -328,6 +387,12 @@ func expressionToSQLWhere(expr *flyql.Expression, columns map[string]*Column, op
 	}
 	if fc, ok := expr.Value.(*flyql.FunctionCall); ok && len(fc.ParameterArgs) > 0 {
 		return "", fmt.Errorf("unbound parameter(s) in function %s() — call BindParams() before generating SQL", fc.Name)
+	}
+	if err := common.RefuseUnboundArguments(expr.Key.Transformers); err != nil {
+		return "", err
+	}
+	if err := checkValueColumns(expr, columns); err != nil {
+		return "", err
 	}
 	var reg *transformers.TransformerRegistry
 	if len(registry) > 0 && registry[0] != nil {
@@ -409,15 +474,23 @@ func inExpressionToSQLWhere(expr *flyql.Expression, columns map[string]*Column) 
 	}
 
 	isHeterogeneous := len(expr.ValuesTypes) > 0 && func() bool {
-		first := expr.ValuesTypes[0]
+		// A date has the same result as its text in quotes.
+		kind := func(vt literal.LiteralKind) literal.LiteralKind {
+			if vt == literal.Date {
+				return literal.String
+			}
+			return vt
+		}
+		first := kind(expr.ValuesTypes[0])
 		for _, vt := range expr.ValuesTypes[1:] {
-			if vt != first {
+			if kind(vt) != first {
 				return true
 			}
 		}
 		return false
 	}()
-	if column.FlyQLType() != "" && !expr.Key.IsSegmented() && !isHeterogeneous && len(expr.Key.Transformers) == 0 {
+	onlyColumns := !isHeterogeneous && len(expr.ValuesTypes) > 0 && expr.ValuesTypes[0] == literal.Column
+	if column.FlyQLType() != "" && !expr.Key.IsSegmented() && !isHeterogeneous && !onlyColumns && len(expr.Key.Transformers) == 0 {
 		if err := ValidateInListTypes(expr.Values, column.FlyQLType()); err != nil {
 			return "", err
 		}
@@ -431,7 +504,7 @@ func inExpressionToSQLWhere(expr *flyql.Expression, columns map[string]*Column) 
 				continue
 			}
 		}
-		escaped, err := EscapeParam(v)
+		escaped, err := escapeValueForColumn(v, expr, column)
 		if err != nil {
 			return "", err
 		}
@@ -589,6 +662,16 @@ func inExpressionToSQLWhere(expr *flyql.Expression, columns map[string]*Column) 
 		if err != nil {
 			return "", err
 		}
+	}
+	// `DateTime IN (...)` does not accept a value with a fraction.
+	maxScale := 0
+	for _, v := range expr.Values {
+		if scale, ok := zonedDatetimeScale(v, expr, column); ok && scale > maxScale {
+			maxScale = scale
+		}
+	}
+	if maxScale > 0 && !strings.Contains(strings.ToLower(column.RawType()), "datetime64") {
+		colRef = fmt.Sprintf("toDateTime64(%s, %d)", colRef, maxScale)
 	}
 	return fmt.Sprintf("%s %s (%s)", colRef, sqlOp, valuesSQL), nil
 }
@@ -1026,30 +1109,7 @@ func falsyExpressionToSQLWhere(expr *flyql.Expression, columns map[string]*Colum
 }
 
 func applyTransformerSQL(columnRef string, keyTransformers []flyql.Transformer, dialect string, registry *transformers.TransformerRegistry) (string, error) {
-	result := columnRef
-	for _, t := range keyTransformers {
-		transformer := registry.Get(t.Name)
-		if transformer == nil {
-			return "", fmt.Errorf("unknown transformer: %s", t.Name)
-		}
-		schema := transformer.ArgSchema()
-		requiredCount := 0
-		for _, s := range schema {
-			if s.Required {
-				requiredCount++
-			}
-		}
-		maxCount := len(schema)
-		got := len(t.Arguments)
-		if got < requiredCount || got > maxCount {
-			if requiredCount == maxCount {
-				return "", fmt.Errorf("%s expects %d arguments, got %d", t.Name, requiredCount, got)
-			}
-			return "", fmt.Errorf("%s expects %d..%d arguments, got %d", t.Name, requiredCount, maxCount, got)
-		}
-		result = transformer.SQL(dialect, result, t.Arguments)
-	}
-	return result, nil
+	return common.ApplyTransformerSQL(columnRef, keyTransformers, dialect, registry)
 }
 
 // jsonStringLeaf returns the SQL that reads a value from a JSON text column.
@@ -1655,14 +1715,14 @@ func expressionToSQLSimpleWithOptions(expr *flyql.Expression, columns map[string
 			}
 			return fmt.Sprintf("%s %s %s", colRef, expr.Operator, boolLiteral), nil
 		}
-		escapedValue, err := EscapeParam(expr.Value)
+		escapedValue, err := escapeValueForColumn(expr.Value, expr, column)
 		if err != nil {
 			return "", err
 		}
 		return fmt.Sprintf("%s %s %s", colRef, expr.Operator, escapedValue), nil
 
 	default:
-		value, err := EscapeParam(expr.Value)
+		value, err := escapeValueForColumn(expr.Value, expr, column)
 		if err != nil {
 			return "", err
 		}
@@ -1690,23 +1750,33 @@ func findSingleLeafExpression(node *flyql.Node) *flyql.Expression {
 }
 
 func ToSQLWhereWithOptions(root *flyql.Node, columns map[string]*Column, options *GeneratorOptions, registry ...*transformers.TransformerRegistry) (string, error) {
-	text, _, err := toSQLWhereInternal(root, expandColumns(columns), options, registry...)
-	return text, err
+	columns = expandColumns(columns)
+	if err := common.CheckTransformerSQL(root, columns, columnInfo, "clickhouse", registry); err != nil {
+		return "", err
+	}
+	text, _, err := toSQLWhereInternal(root, columns, options, registry...)
+	return text.String(), err
 }
 
 func ToSQLWhere(root *flyql.Node, columns map[string]*Column, registry ...*transformers.TransformerRegistry) (string, error) {
-	text, _, err := toSQLWhereInternal(root, expandColumns(columns), nil, registry...)
-	return text, err
+	return ToSQLWhereWithOptions(root, columns, nil, registry...)
+}
+
+func columnInfo(column *Column) (string, flyqltype.Type) {
+	if column == nil {
+		return "", ""
+	}
+	return column.RawIdentifier, column.FlyQLType()
 }
 
 // toSQLWhereInternal walks the WHERE tree and returns (text, effectiveOp, err).
 // effectiveOp is "" for leaves and NOT-wrapped subtrees (atoms); otherwise it
 // is the node's bool operator, or the propagated child op in a degenerate
-// single-branch wrapper. Used by common.WrapChild at the parent combine step
+// single-branch wrapper. Used by common.JoinConditions at the parent combine step
 // to decide whether to add parens.
-func toSQLWhereInternal(root *flyql.Node, columns map[string]*Column, options *GeneratorOptions, registry ...*transformers.TransformerRegistry) (string, string, error) {
+func toSQLWhereInternal(root *flyql.Node, columns map[string]*Column, options *GeneratorOptions, registry ...*transformers.TransformerRegistry) (common.Fragments, string, error) {
 	if root == nil {
-		return "", "", nil
+		return nil, "", nil
 	}
 
 	opts := options
@@ -1714,7 +1784,7 @@ func toSQLWhereInternal(root *flyql.Node, columns map[string]*Column, options *G
 		opts = NewGeneratorOptions()
 	}
 
-	var text string
+	var text common.Fragments
 	var effectiveOp string
 	isNegated := root.Negated
 
@@ -1723,16 +1793,16 @@ func toSQLWhereInternal(root *flyql.Node, columns map[string]*Column, options *G
 		if isNegated && root.Expression.Operator == flyql.OpTruthy {
 			sql, err := falsyExpressionToSQLWhere(root.Expression, columns)
 			if err != nil {
-				return "", "", err
+				return nil, "", err
 			}
-			text = sql
+			text = common.NewFragments(sql)
 			isNegated = false // Already handled
 		} else {
 			sql, err := expressionToSQLWhere(root.Expression, columns, opts, registry...)
 			if err != nil {
-				return "", "", err
+				return nil, "", err
 			}
-			text = sql
+			text = common.NewFragments(sql)
 		}
 	} else if isNegated && root.Expression == nil && !(root.Left != nil && root.Right != nil) {
 		child := root.Left
@@ -1742,60 +1812,47 @@ func toSQLWhereInternal(root *flyql.Node, columns map[string]*Column, options *G
 		if leafExpr := findSingleLeafExpression(child); leafExpr != nil && leafExpr.Operator == flyql.OpTruthy {
 			sql, err := falsyExpressionToSQLWhere(leafExpr, columns)
 			if err != nil {
-				return "", "", err
+				return nil, "", err
 			}
-			return sql, "", nil
+			return common.NewFragments(sql), "", nil
 		}
 	}
 
-	var left, right, leftOp, rightOp string
+	var left, right common.Fragments
+	var leftOp, rightOp string
 	var err error
 
 	if root.Left != nil {
 		left, leftOp, err = toSQLWhereInternal(root.Left, columns, opts, registry...)
 		if err != nil {
-			return "", "", err
+			return nil, "", err
 		}
 	}
 
 	if root.Right != nil {
 		right, rightOp, err = toSQLWhereInternal(root.Right, columns, opts, registry...)
 		if err != nil {
-			return "", "", err
+			return nil, "", err
 		}
 	}
 
-	if left != "" && right != "" {
+	if len(left) > 0 && len(right) > 0 {
 		if err := validateBoolOperator(root.BoolOperator); err != nil {
-			return "", "", err
+			return nil, "", err
 		}
 		parentOp := root.BoolOperator
-		indentUnit := opts.indentUnit()
-		leftSQL := common.WrapChildWithFormat(left, leftOp, parentOp, indentUnit, opts.Format)
-		rightSQL := common.WrapChildWithFormat(right, rightOp, parentOp, indentUnit, opts.Format)
-		sqlOp := boolOpToSQL[parentOp]
-		if opts.Format && (strings.Contains(leftSQL, "\n") || strings.Contains(rightSQL, "\n") || leftOp != "" || rightOp != "") {
-			text = leftSQL + "\n" + sqlOp + " " + rightSQL
-		} else {
-			text = leftSQL + " " + sqlOp + " " + rightSQL
-		}
+		text = common.JoinConditions(left, right, leftOp, rightOp, parentOp, boolOpToSQL[parentOp], opts.indentUnit(), opts.Format)
 		effectiveOp = parentOp
-	} else if left != "" {
+	} else if len(left) > 0 {
 		text = left
 		effectiveOp = leftOp
-	} else if right != "" {
+	} else if len(right) > 0 {
 		text = right
 		effectiveOp = rightOp
 	}
 
-	if isNegated && text != "" {
-		if opts.Format && strings.Contains(text, "\n") {
-			indentUnit := opts.indentUnit()
-			reindented := strings.ReplaceAll(text, "\n", "\n"+indentUnit)
-			text = "NOT (\n" + indentUnit + reindented + "\n)"
-		} else {
-			text = "NOT (" + text + ")"
-		}
+	if isNegated && len(text) > 0 {
+		text = common.Negate(text, opts.indentUnit(), opts.Format)
 		effectiveOp = ""
 	}
 

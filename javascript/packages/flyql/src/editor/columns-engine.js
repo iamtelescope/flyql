@@ -32,11 +32,22 @@ import {
 } from './suggestions.js'
 import { computeOutsideQuoteMask, renderWithDotMask } from './path-dot.js'
 import {
+    applyReferenceOptions,
+    findReferencePrefix,
+    getReferenceInsertRange,
+    getReferenceSuggestions,
+    isReferenceContext,
+    isUnfinishedParameter,
+    referenceFilterPrefix,
+} from './parameters.js'
+import { defaultModifierRegistry, scanTemplate } from '../template.js'
+import {
     Column,
     ColumnSchema,
     Diagnostic,
     Range,
     CODE_UNKNOWN_COLUMN,
+    CODE_UNKNOWN_PARAMETER,
     CODE_UNKNOWN_TRANSFORMER,
     CODE_UNKNOWN_TRANSFORMER_ARG_COLUMN,
 } from '../core/index.js'
@@ -98,6 +109,39 @@ const COL_CHAR_TYPE_CLASS = {
     [CharType.RENDERER]: 'flyql-col-renderer',
     [CharType.RENDERER_ARGUMENT]: 'flyql-col-renderer-argument',
     [CharType.RENDERER_PIPE]: 'flyql-col-renderer-pipe',
+    [CharType.PARAMETER]: 'flyql-parameter',
+}
+
+const ARGUMENT_STATES = new Set([
+    State.TRANSFORMER_ARGUMENT,
+    State.TRANSFORMER_ARGUMENT_DOUBLE_QUOTED,
+    State.TRANSFORMER_ARGUMENT_SINGLE_QUOTED,
+    State.RENDERER_ARGUMENT,
+    State.RENDERER_ARGUMENT_DOUBLE_QUOTED,
+    State.RENDERER_ARGUMENT_SINGLE_QUOTED,
+])
+
+/** Give the characters of each `${name}` in a quoted string the parameter type. */
+function markTemplates(typedChars) {
+    const result = typedChars.slice()
+    let start = 0
+    while (start < result.length) {
+        let end = start + 1
+        const quote = result[start][0].value
+        if (typedChars[start][1] === CharType.ARGUMENT_STRING && (quote === "'" || quote === '"')) {
+            while (end < result.length && typedChars[end][1] === CharType.ARGUMENT_STRING) end++
+            const text = typedChars.slice(start, end).map(([char]) => char.value)
+            // The columns parser has one item for each UTF-16 unit, as `scanTemplate`.
+            for (const part of scanTemplate(text.join(''))) {
+                if (!part.name) continue
+                for (let i = start + part.start; i < start + part.end; i++) {
+                    result[i] = [result[i][0], CharType.PARAMETER]
+                }
+            }
+        }
+        start = end
+    }
+    return result
 }
 
 const STATE_LABELS = {
@@ -107,6 +151,8 @@ const STATE_LABELS = {
     delimiter: 'next',
     alias: 'next',
     argument: 'arguments',
+    parameter: 'parameters',
+    modifier: 'template modifiers',
     next: 'column name, separator or transformer',
     none: '',
 }
@@ -187,6 +233,7 @@ export class ColumnsEngine {
         this.onKeyDiscovery = options.onKeyDiscovery || null
         this.onLoadingChange = options.onLoadingChange || null
         this.registry = options.registry || defaultRegistry()
+        this.setReferenceOptions(options)
         this.keyCache = {}
         this.state = new EditorState()
         this.context = null
@@ -203,6 +250,40 @@ export class ColumnsEngine {
         for (const col of Object.values(this.columns.columns)) {
             if (col) _applyEditorTypeNormalization(col)
         }
+    }
+
+    /**
+     * Set `parameters`, `interpolate` and `modifiers`. Return true when their
+     * contents changed.
+     */
+    setReferenceOptions(options) {
+        return applyReferenceOptions(this, options)
+    }
+
+    /**
+     * Set the list of available parameter names (without `$` prefix). With
+     * null, the names are not known: there is no completion and no
+     * `unknown_parameter` diagnostic.
+     */
+    setParameters(params) {
+        this.parameters = params ?? null
+    }
+
+    /**
+     * Set to true when the host binds with `interpolate`: `${name}` in a quoted
+     * string is a parameter for the completion, the highlight and the
+     * diagnostics.
+     */
+    setInterpolate(interpolate) {
+        this.interpolate = interpolate === true
+    }
+
+    /**
+     * Set the names of the template modifiers for the completion after
+     * `${name:`. The default is the names of the default modifier registry.
+     */
+    setModifiers(modifiers) {
+        this.modifiers = modifiers ?? defaultModifierRegistry().names()
     }
 
     setRegistry(registry) {
@@ -294,6 +375,12 @@ export class ColumnsEngine {
             existingColumns,
         }
 
+        if (ARGUMENT_STATES.has(parser.state)) {
+            const quoted = !computeOutsideQuoteMask(textBeforeCursor)[textBeforeCursor.length - 1]
+            const reference = findReferencePrefix(textBeforeCursor, { quoted, interpolate: this.interpolate })
+            if (reference) return Object.assign(ctx, reference)
+        }
+
         if (parser.state === State.EXPECT_COLUMN || parser.state === State.COLUMN) {
             ctx.expecting = 'column'
         } else if (parser.state === State.EXPECT_TRANSFORMER || parser.state === State.TRANSFORMER) {
@@ -344,7 +431,12 @@ export class ColumnsEngine {
         this.suggestionType = ''
         this.state.selectedIndex = 0
 
-        if (ctx.expecting === 'column') {
+        if (isReferenceContext(ctx)) {
+            const textAfterCursor = this.state.query.slice(textBeforeCursor.length)
+            this.suggestions = getReferenceSuggestions(ctx, textAfterCursor, this)
+            this.suggestionType = ctx.expecting
+            if (this.suggestions.length === 0) this.message = `No matching ${ctx.expecting}s`
+        } else if (ctx.expecting === 'column') {
             const prefix = ctx.column.toLowerCase()
             const existing = ctx.existingColumns
 
@@ -370,7 +462,7 @@ export class ColumnsEngine {
                         })
                     }
                     const nested = getNestedColumnSuggestions(this.columns, ctx.column).filter(
-                        (s) => !existing.includes(s.label) && s.label.toLowerCase() !== prefix,
+                        (s) => !existing.includes(s.label) && s.label !== ctx.column,
                     )
                     this.suggestions = [...nextSteps, ...nested]
                     this.suggestionType = 'column'
@@ -413,7 +505,7 @@ export class ColumnsEngine {
                 if (!def || def.suggest === false) continue
                 if (existing.includes(name)) continue
                 if (prefix && !name.toLowerCase().startsWith(prefix)) continue
-                if (prefix && name.toLowerCase() === prefix) hasExactMatch = true
+                if (name === ctx.column) hasExactMatch = true
                 const hasChildren = !!def.children
                 columnSuggestions.push({
                     label: name,
@@ -451,7 +543,7 @@ export class ColumnsEngine {
                         detail: 'transformer (pipe)',
                     })
                 }
-                const otherColumns = columnSuggestions.filter((s) => s.label.toLowerCase() !== prefix)
+                const otherColumns = columnSuggestions.filter((s) => s.label !== ctx.column)
                 this.suggestions = [...otherColumns, ...nextSteps]
                 this.suggestionType = 'next'
             } else {
@@ -671,7 +763,7 @@ export class ColumnsEngine {
             return escapeHtml(value)
         }
 
-        const typedChars = parser.typedChars
+        const typedChars = this.interpolate ? markTemplates(parser.typedChars || []) : parser.typedChars
         if (!typedChars || typedChars.length === 0) {
             return escapeHtml(value)
         }
@@ -923,7 +1015,10 @@ export class ColumnsEngine {
         const rReg = this.rendererRegistry
 
         try {
-            this.diagnostics = diagnose(parsedColumns, validatorColumns, reg, rReg)
+            this.diagnostics = diagnose(parsedColumns, validatorColumns, reg, rReg, {
+                parameters: this.parameters,
+                interpolate: this.interpolate,
+            })
         } catch {
             this.diagnostics = []
         }
@@ -935,6 +1030,9 @@ export class ColumnsEngine {
             const columnNames = Object.keys(this.columns.columns).map((n) => n.toLowerCase())
             this.diagnostics = this.diagnostics.filter((d) => {
                 if (d.range.end < queryLen) return true
+                if (d.code === CODE_UNKNOWN_PARAMETER) {
+                    return !isUnfinishedParameter(d, value.trimEnd(), this.parameters)
+                }
                 if (d.code === CODE_UNKNOWN_TRANSFORMER) {
                     const match = d.message.match(/^unknown transformer: '(.+)'$/)
                     if (!match) return true
@@ -948,20 +1046,9 @@ export class ColumnsEngine {
                     if (columnNames.some((n) => n.startsWith(partial) && n !== partial)) return false
                     const parentPath = extractParentPathFromText(value, d.range.start)
                     if (parentPath) {
-                        const parentSegments = parentPath.toLowerCase().split('.')
-                        let cur = this.columns.columns
-                        let reached = true
-                        for (const seg of parentSegments) {
-                            const keys = Object.keys(cur)
-                            const k = keys.find((kk) => kk.toLowerCase() === seg)
-                            if (!k || !cur[k] || !cur[k].children) {
-                                reached = false
-                                break
-                            }
-                            cur = cur[k].children
-                        }
-                        if (reached) {
-                            const childNames = Object.keys(cur).map((n) => n.toLowerCase())
+                        const parent = this.columns.resolve(parentPath.split('.'))
+                        if (parent && parent.children) {
+                            const childNames = Object.keys(parent.children).map((n) => n.toLowerCase())
                             if (childNames.some((n) => n.startsWith(partial) && n !== partial)) return false
                         }
                     }
@@ -994,6 +1081,7 @@ export class ColumnsEngine {
     getInsertRange(ctx, fullText, suggestion) {
         const context = ctx || this.context
         if (!context) return { start: 0, end: 0 }
+        if (isReferenceContext(context)) return getReferenceInsertRange(context, fullText)
 
         const cursor = context.textBeforeCursor.length
 
@@ -1125,6 +1213,7 @@ export class ColumnsEngine {
 
     getFilterPrefix() {
         if (!this.context) return ''
+        if (isReferenceContext(this.context)) return referenceFilterPrefix(this.context)
         if (this.context.expecting === 'column') return this.context.column || ''
         if (this.context.expecting === 'transformer') return this.context.transformer || ''
         if (this.context.expecting === 'renderer') return this.context.renderer || ''

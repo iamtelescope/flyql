@@ -24,11 +24,18 @@ FlyQL предоставляет одинаковую функционально
 | Построение ключа из сегментов | `FormatKey(segments)` | `format_key(segments)` | `formatKey(segments)` |
 | Построение одного сегмента ключа | `FormatKeySegment(segment)` | `format_key_segment(segment)` | `formatKeySegment(segment)` |
 | Привязка параметров | `BindParams(node, params)` | `bind_params(node, params)` | `bindParams(node, params)` |
+| Привязка с опциями | `BindParamsWithOptions(node, params, BindOptions{...})` | `bind_params(node, params, allow_unused=, interpolate=, modifiers=)` | `bindParams(node, params, { allowUnused, interpolate, modifiers })` |
+| Перечисление параметров | `Parameters(node)`, `ParametersWithOptions(node, opts)` | `parameters(node, interpolate=)` | `parameters(node, { interpolate })` |
+| Реестр со встроенными модификаторами шаблонов | `DefaultModifierRegistry()` | `default_modifier_registry()` | `defaultModifierRegistry()` |
 | **Типы** | | | |
 | Узел AST | `Node` | `Node` | `Node` |
 | Выражение | `Expression` | `Expression` | `Expression` |
 | Ключ | `Key` | `Key` | `Key` |
 | Параметр | `Parameter` | `Parameter` | `Parameter` |
+| Одно использование параметра | `ParameterRef` | `ParameterRef` | `ParameterRef` |
+| Значение параметра: колонка | `ColumnRef{Name: name}` | `ColumnRef(name)` | `new ColumnRef(name)` |
+| Значение параметра: без фильтра | `Unset` | `Unset` | `Unset` |
+| Модификатор шаблона | `Modifier`, `ModifierRegistry` | `Modifier`, `ModifierRegistry` | `Modifier`, `ModifierRegistry` |
 | Вызов функции | `FunctionCall` | `FunctionCall` | `FunctionCall` |
 | Колонка | `Column` | `Column` | `Column` |
 | Схема колонок | `ColumnSchema` | `ColumnSchema` | `ColumnSchema` |
@@ -75,6 +82,8 @@ FlyQL предоставляет одинаковую функционально
 | Вычислитель | `NewEvaluator()` | `Evaluator()` | `Evaluator()` |
 | Запись | `NewRecord(data)` | `Record(data=data)` | `Record(data)` |
 
+В матчере со схемой колонка справа, которой нет в записи, сравнивается как null: `=`, `!=`, `in`, `not in` и операторы шаблонов не дают совпадения, а `not` перед сравнением делает его истинным, как для любого другого null в матчере.
+
 ## Колонки (парсер схемы)
 
 | Операция | Go | Python | JavaScript |
@@ -83,6 +92,8 @@ FlyQL предоставляет одинаковую функционально
 | Разбор в словари | _(нет)_ | `parse_to_dicts(text)` | `parseToDicts(text)` |
 | Разбор в JSON | `ParseToJSON(text)` | `parse_to_json(text)` | `parseToJson(text)` |
 | Сериализация колонок в текст | `Serialize(cols)` | `serialize(columns)` | `serialize(columns)` |
+| Привязка параметров | `BindParams(cols, params, flyql.BindOptions{})` | `bind_params(columns, params)` | `bindParams(columns, params)` |
+| Перечисление параметров | `Parameters(cols, flyql.ParametersOptions{})` | `parameters(columns)` | `parameters(columns)` |
 | Валидация | `Diagnose(parsed, schema)` | `diagnose(parsed, schema)` | `diagnose(parsed, schema)` |
 | **Типы** | | | |
 | Разобранная колонка | `ParsedColumn` | `ParsedColumn` | `ParsedColumn` |
@@ -128,6 +139,7 @@ SQL-метод трансформера получает аргументы из
 | Диагностика AST | `Diagnose(root, schema)` | `diagnose(root, schema)` | `diagnose(root, schema)` |
 | Литерал даты и времени как ошибка | `DiagnoseOptions{StrictDatetimeLiterals: true}` | `strict_datetime_literals=True` | `{ strictDatetimeLiterals: true }` |
 | Проверка регулярных выражений (`invalid_regex`) | включена; `DiagnoseOptions{SkipRegexCheck: true}` её отключает | включена с опцией установки `[re2]`; `check_regex=False` её отключает | `{ regexEngine }` её включает |
+| Известные параметры (`unknown_parameter`) | `DiagnoseOptions{Parameters: names}` | `parameters=names` | `{ parameters: names }` |
 | Тип значений колонки map | `Column.ValueType` | `Column.value_type` | `Column.valueType` |
 | Построение схемы из колонок | `FromColumns(cols)` | `ColumnSchema.from_columns(cols)` | `ColumnSchema.fromColumns(cols)` |
 | Построение схемы из простого объекта | `FromPlainObject(obj)` | `ColumnSchema.from_plain_object(obj)` | `ColumnSchema.fromPlainObject(obj)` |
@@ -148,8 +160,8 @@ SQL-метод трансформера получает аргументы из
 
 ## Импорты пакета верхнего уровня
 
-**Python** — `from flyql import parse, bind_params, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Diagnostic, diagnose, Type, LiteralKind`
+**Python** — `from flyql import parse, bind_params, parameters, ColumnRef, Unset, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Diagnostic, diagnose, Type, LiteralKind`
 
-**JavaScript** — `import { parse, bindParams, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Type, LiteralKind } from 'flyql'`
+**JavaScript** — `import { parse, bindParams, parameters, ColumnRef, Unset, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Type, LiteralKind } from 'flyql'`
 
-**Go** — `import "github.com/iamtelescope/flyql/golang/v2"` (ядро, экспортирует `flyql.Type` и константы `flyql.Type*`), генераторы для конкретных диалектов импортируются отдельно
+**Go** — `import "github.com/iamtelescope/flyql/golang/v3"` (ядро, экспортирует `flyql.Type` и константы `flyql.Type*`), генераторы для конкретных диалектов импортируются отдельно

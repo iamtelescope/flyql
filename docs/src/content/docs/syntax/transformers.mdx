@@ -24,6 +24,15 @@ Chain multiple transformers with additional pipes:
 
 Transformers apply left-to-right: <FlyqlToken type="transformer">lower</FlyqlToken> runs first (string to string), then <FlyqlToken type="transformer">len</FlyqlToken> (string to int). The result is compared with `> 100`.
 
+## Arguments
+
+An argument is a quoted string, a number or a [parameter](/syntax/parameters/):
+
+<FlyqlCode code={`tags|split(",") has "urgent"`} />
+<FlyqlCode code={`tags|split($sep) has "urgent"`} />
+
+`bindParams()` puts the value of the parameter in its place. The value must be a string or a number. Put text that has a `$` in quotes: `split('$')`.
+
 ## Type System
 
 Each transformer declares an input type and output type. Chained transformers must be type-compatible — the output type of one must match the input type of the next.
@@ -92,6 +101,7 @@ The rules are the same in SQL and in the in-memory matcher:
 - A missing key gives null.
 - A comparison does not find null. This is true for <FlyqlToken type="operator">!=</FlyqlToken> and <FlyqlToken type="operator">not in</FlyqlToken> too: <FlyqlCode code={`status|int != 500`} inline /> does not return a record where the value is not a number.
 - <FlyqlCode code={`status|int = null`} inline /> finds the records where the value is missing or is not a number.
+- A cast writes its input into the SQL more than one time, so a chain of casts makes long SQL. A chain that has the column in the SQL more than `100` times is an error. All transformers of one statement can make at most `1000000` characters of SQL. A condition with only a key (`a|float`) and `not has` write the chain two times. One key can have at most `100` transformers, see [Parser limits](/advanced/errors/#parser-limits).
 
 | Value | `int` | `float` |
 |-------|-------|---------|

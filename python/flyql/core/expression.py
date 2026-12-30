@@ -1,8 +1,10 @@
+import re
 from dataclasses import dataclass, field
-from typing import Any, List, Optional, Tuple
+from typing import Any, List, Optional, Sequence, Tuple
 from flyql.core.exceptions import FlyqlError
 from flyql.core.constants import VALID_KEY_VALUE_OPERATORS, Operator
 from flyql.core.key import Key
+from flyql.core.parameter import Parameter
 from flyql.core.range import Range
 from flyql.literal import LiteralKind
 
@@ -81,17 +83,42 @@ class FunctionCall:
     duration_args: list["Duration"] = field(default_factory=list)
     unit: str = ""
     timezone: str = ""
-    parameter_args: list["Parameter"] = field(default_factory=list)
-
-
-@dataclass
-class Parameter:
-    name: str
-    positional: bool
+    parameter_args: list[Parameter] = field(default_factory=list)
 
 
 INT64_MIN = -(2**63)
 INT64_MAX = 2**63 - 1
+
+
+_DAYS_IN_MONTH = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+_DATE_LITERAL_RE = re.compile(
+    r"([0-9]{4})-([0-9]{2})-([0-9]{2})"
+    r"(?:T([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.[0-9]{1,9})?"
+    r"(?:Z|[+-]([0-9]{2}):?([0-9]{2}))?)?"
+)
+
+
+def is_date_literal(text: str) -> bool:
+    """Report if ``text`` is a correct ISO-8601 date or datetime: the form of
+    a date without quotes. The same rule in the three languages."""
+    match = _DATE_LITERAL_RE.fullmatch(text)
+    if match is None:
+        return False
+    year, month, day, hour, minute, second, tz_hour, tz_minute = (
+        int(group or 0) for group in match.groups()
+    )
+    if year < 1 or not 1 <= month <= 12:
+        return False
+    leap = year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
+    days = 29 if month == 2 and leap else _DAYS_IN_MONTH[month - 1]
+    return (
+        1 <= day <= days
+        and hour <= 23
+        and minute <= 59
+        and second <= 59
+        and tz_hour <= 23
+        and tz_minute <= 59
+    )
 
 
 def convert_unquoted_value(
@@ -107,7 +134,10 @@ def convert_unquoted_value(
     try:
         return float(value), LiteralKind.FLOAT
     except ValueError:
-        return value, LiteralKind.COLUMN
+        pass
+    if isinstance(value, str) and is_date_literal(value):
+        return value, LiteralKind.DATE
+    return value, LiteralKind.COLUMN
 
 
 class Expression:
@@ -159,7 +189,36 @@ class Expression:
             self.value_type = LiteralKind.STRING
 
     def __str__(self) -> str:
+        if self.value_type == LiteralKind.CONSTANT:
+            return "true" if self.value else "false"
+        if isinstance(self.value, Parameter) and self.operator in (
+            Operator.IN.value,
+            Operator.NOT_IN.value,
+        ):
+            return f"{self.key.raw} {self.operator} ${self.value.name}"
         if self.operator in (Operator.IN.value, Operator.NOT_IN.value):
             return f"{self.key.raw} {self.operator} [{', '.join(str(v) for v in (self.values or []))}]"
         display_value = "null" if self.value is None else self.value
         return f"{self.key.raw}{self.operator}{display_value}"
+
+
+def is_allowed_value(value: Any, allowed: Sequence[str]) -> bool:
+    """Report if the allowlist of a column has the value. A boolean is `true` or
+    `false`, as in the query. The Python text of it is accepted too."""
+    if isinstance(value, bool) and str(value).lower() in allowed:
+        return True
+    return str(value) in allowed
+
+
+def value_column_names(expression: Expression) -> List[str]:
+    """Return the names of the columns on the value side of a condition: the
+    value, and the elements of a list."""
+    if expression.operator == Operator.TRUTHY.value:
+        return []
+    names = []
+    if expression.value_type == LiteralKind.COLUMN:
+        names.append(str(expression.value))
+    for value, kind in zip(expression.values or [], expression.values_types or []):
+        if kind == LiteralKind.COLUMN:
+            names.append(str(value))
+    return names

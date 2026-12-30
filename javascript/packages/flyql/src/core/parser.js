@@ -3,11 +3,11 @@ import {
     Expression,
     FunctionCall,
     Duration,
-    Parameter,
     DURATION_UNIT_SECONDS,
     MAX_DURATION_SECONDS,
     durationTooLargeMessage,
 } from './expression.js'
+import { Parameter, isParameterNameChar } from './parameter.js'
 import { Node } from './tree.js'
 import { ParserError, KeyParseError } from './exceptions.js'
 import { parseKey, Key } from './key.js'
@@ -57,9 +57,11 @@ import {
     ERR_INVALID_PARAMETER_NAME,
     ERR_KEY_PARSE_FAILED,
     ERR_MAX_CONDITIONS_EXCEEDED,
+    ERR_MAX_TRANSFORMERS_EXCEEDED,
     ERR_MAX_DEPTH_EXCEEDED,
     ERR_NULL_NOT_ALLOWED_WITH_OPERATOR,
     ERR_PARAMETER_ZERO_INDEX,
+    ERR_UNCLOSED_PARAMETER_BRACE,
     ERR_UNCLOSED_STRING,
     ERR_UNEXPECTED_CHAR_IN_LIST_VALUE,
     ERR_UNEXPECTED_EOF,
@@ -103,6 +105,11 @@ export class Parser {
         this._pipeSeenInKey = false
         this._transformerParenDepth = 0
         this._transformerQuote = null
+        // True while the parser reads a parameter in the arguments of a
+        // transformer.
+        this._transformerParameter = false
+        // The last brace of the current `${name}`: '', '{' or '}'.
+        this._parameterBrace = ''
         this.pendingNegation = false
         this.negationStack = []
         this.inListValues = []
@@ -111,6 +118,8 @@ export class Parser {
         this.inListValuesType = null
         this.inListValuesTypes = []
         this.isNotIn = false
+        // True after `not in`; `isNotIn` is also true after `not` alone.
+        this._notInComplete = false
         this.isNotHas = false
         this.isNotLike = false
         this.isNotIlike = false
@@ -131,6 +140,9 @@ export class Parser {
         this._inListValueEnd = -1
         this._inListValueRanges = []
         this._errorRange = null
+        // The error of a key. The states can change after the key is read, so
+        // it is applied at the end of the step.
+        this._keyError = null
         this._functionName = ''
         this._functionDurationBuf = ''
         this._functionArgs = []
@@ -149,6 +161,20 @@ export class Parser {
         // Values `<= 0` disable the limit.
         this.maxConditions = 512
         this._conditions = 0
+        // Maximum number of transformers of one key. The capability
+        // `maxTransformers` sets it when the parser is created. Values
+        // `<= 0` disable the limit.
+        this.maxTransformers = 100
+        this._setCapabilities(capabilities)
+    }
+
+    _setCapabilities(capabilities) {
+        this.maxTransformers = capabilities?.maxTransformers ?? this.maxTransformers
+    }
+
+    _applyKeyError() {
+        const e = this._keyError
+        if (e !== null) this.setErrorState(e.message, e.errno ?? ERR_KEY_PARSE_FAILED, e.range)
     }
 
     _checkConditionLimit() {
@@ -216,6 +242,7 @@ export class Parser {
         this._pipeSeenInKey = false
         this._transformerParenDepth = 0
         this._transformerQuote = null
+        this._transformerParameter = false
         this._keyStart = -1
         this._keyEnd = -1
     }
@@ -252,6 +279,8 @@ export class Parser {
         this.inListValuesType = null
         this.inListValuesTypes = []
         this.isNotIn = false
+        // True after `not in`; `isNotIn` is also true after `not` alone.
+        this._notInComplete = false
         this.isNotHas = false
         this.isNotLike = false
         this.isNotIlike = false
@@ -387,13 +416,25 @@ export class Parser {
             const parsed = parseKey(this.key, keyRange.start)
             if (parsed.segments.length === 0) {
                 // A key such as "|upper" has a transformer and no name.
-                this.setErrorState('empty key', ERR_KEY_PARSE_FAILED, keyRange)
+                this._keyError = { message: 'empty key', errno: ERR_KEY_PARSE_FAILED, range: keyRange }
+                this._applyKeyError()
                 return new Key([''], '', [], [false], keyRange, [keyRange])
+            }
+            const limit = this.maxTransformers
+            if (limit > 0 && parsed.transformers.length > limit) {
+                const { start } = parsed.transformers[limit].nameRange
+                this._keyError = {
+                    message: `maximum number of transformers exceeded (${limit})`,
+                    errno: ERR_MAX_TRANSFORMERS_EXCEEDED,
+                    range: new Range(start, keyRange.end),
+                }
+                this._applyKeyError()
             }
             return parsed
         } catch (e) {
             if (e instanceof KeyParseError) {
-                this.setErrorState(e.message, ERR_KEY_PARSE_FAILED, e.range)
+                this._keyError = e
+                this._applyKeyError()
                 return new Key([''], '', [], [false], keyRange, [keyRange])
             }
             throw e
@@ -622,9 +663,10 @@ export class Parser {
     applyNegationToTree(node, negated) {
         if (!negated || !node) return
         if (node.expression === null && node.left !== null && node.left.expression !== null && node.right === null) {
-            node.left.setNegated(true)
+            // The leaf can have its own `not`: `not (not a = 1)` is `a = 1`.
+            node.left.setNegated(!node.left.negated)
         } else {
-            node.setNegated(true)
+            node.setNegated(!node.negated)
         }
     }
 
@@ -772,6 +814,15 @@ export class Parser {
             this.storeTypedChar(CharType.ARGUMENT_STRING)
             return
         }
+        if (this._transformerParameter) {
+            // The key parser examines the name and the braces.
+            if (!' ,()|"\''.includes(this.char.value)) {
+                this.extendKey()
+                this.storeTypedChar(CharType.PARAMETER)
+                return
+            }
+            this._transformerParameter = false
+        }
         if (this.char.isDelimiter()) {
             if (this._transformerParenDepth > 0) {
                 this.extendKey()
@@ -799,6 +850,8 @@ export class Parser {
                 this.storeTypedChar(CharType.KEY)
             }
         } else if (this._transformerParenDepth > 0 && this.char.value === DOLLAR) {
+            // A `$` in the middle of an unquoted argument is text.
+            this._transformerParameter = '(, \n'.includes(this.text[this.char.pos - 1])
             this.extendKey()
             this.storeTypedChar(CharType.PARAMETER)
         } else if (this._pipeSeenInKey && '(),"\''.includes(this.char.value)) {
@@ -1130,6 +1183,9 @@ export class Parser {
                 this.keyValueOperator = ''
                 this.isNotIn = false
                 this.setState(State.EXPECT_LIST_VALUE)
+            } else if (this.char.value === DOLLAR) {
+                this.isNotIn = false
+                this._startListParameter()
             } else {
                 this.setErrorState("expected '[' after 'in'", ERR_EXPECTED_LIST_START_AFTER_IN)
             }
@@ -1575,6 +1631,7 @@ export class Parser {
             }
         }
         const param = new Parameter(name, name[0] >= '0' && name[0] <= '9')
+        this._parameterBrace = ''
         this._functionParameterArgs.push(param)
         this._functionParamBuf = ''
         return true
@@ -1584,7 +1641,10 @@ export class Parser {
         if (!this.char) return
 
         const c = this.char.value
-        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c === '_') {
+        if (this._takeParameterBrace(this._functionParamBuf)) {
+            return
+        }
+        if (isParameterNameChar(c)) {
             this._functionParamBuf += c
             this.storeTypedChar(CharType.PARAMETER)
         } else if (this.char.isGroupClose()) {
@@ -1898,9 +1958,22 @@ export class Parser {
         } else if (this.char.value === '[') {
             this.storeTypedChar(CharType.OPERATOR)
             this.setState(State.EXPECT_LIST_VALUE)
+        } else if (this.char.value === DOLLAR && !this.keyValueOperator && this.isNotIn === this._notInComplete) {
+            this._startListParameter()
         } else {
             this.setErrorState("expected '['", ERR_EXPECTED_LIST_START)
         }
+    }
+
+    // Starts a parameter that is the whole list: `in $name`.
+    _startListParameter() {
+        this.keyValueOperator = this.isNotIn ? Operator.NOT_IN : Operator.IN
+        // Like `in [...]`, the expression has no operator range.
+        this._operatorStart = -1
+        this._operatorEnd = -1
+        this._valueStart = this.char.pos
+        this.setState(State.PARAMETER)
+        this.storeTypedChar(CharType.PARAMETER)
     }
 
     inStateExpectHasKeyword() {
@@ -1995,6 +2068,7 @@ export class Parser {
             // "not in" path
             this.keyValueOperator = ''
             this.isNotIn = true
+            this._notInComplete = true
             this.storeTypedChar(CharType.OPERATOR)
             this.setState(State.EXPECT_LIST_START)
         } else if (this.keyValueOperator === 'i' && this.char.value === 'l') {
@@ -2059,11 +2133,15 @@ export class Parser {
         } else if (this.char.isSingleQuote()) {
             this.inListCurrentValueIsString = true
             this.inListQuoteChar = this.char.value
+            // The range includes the quotes, as the range of a scalar value does.
+            this._inListValueStart = this.char.pos
             this.storeTypedChar(CharType.VALUE)
             this.setState(State.IN_LIST_SINGLE_QUOTED_VALUE)
         } else if (this.char.isDoubleQuote()) {
             this.inListCurrentValueIsString = true
             this.inListQuoteChar = this.char.value
+            // The range includes the quotes, as the range of a scalar value does.
+            this._inListValueStart = this.char.pos
             this.storeTypedChar(CharType.VALUE)
             this.setState(State.IN_LIST_DOUBLE_QUOTED_VALUE)
         } else if (this.char.value === DOLLAR) {
@@ -2127,6 +2205,7 @@ export class Parser {
             }
         }
         const param = new Parameter(name, name[0] >= '0' && name[0] <= '9')
+        this._parameterBrace = ''
         this.inListValues.push(param)
         this.inListValuesTypes.push(LiteralKind.PARAMETER)
         if (this._inListValueStart >= 0) {
@@ -2145,7 +2224,9 @@ export class Parser {
         }
 
         const c = this.char.value
-        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c === '_') {
+        if (this._takeParameterBrace(this.inListCurrentValue)) {
+            this._inListValueEnd = this.char.pos + 1
+        } else if (isParameterNameChar(c)) {
             this.inListCurrentValue += c
             this._inListValueEnd = this.char.pos + 1
             this.storeTypedChar(CharType.PARAMETER)
@@ -2186,6 +2267,7 @@ export class Parser {
             if (prevPos >= 0 && this.text[prevPos] === '\\') {
                 this.extendInListCurrentValue()
             } else {
+                this._inListValueEnd = this.char.pos + 1
                 if (!this.finalizeInListValue()) {
                     return
                 }
@@ -2210,6 +2292,7 @@ export class Parser {
             if (prevPos >= 0 && this.text[prevPos] === '\\') {
                 this.extendInListCurrentValue()
             } else {
+                this._inListValueEnd = this.char.pos + 1
                 if (!this.finalizeInListValue()) {
                     return
                 }
@@ -2239,6 +2322,30 @@ export class Parser {
         }
     }
 
+    // Reads a brace of `${name}`, where `name` is the text of the name up to
+    // now. Reports if the character was read, or if it is an error.
+    _takeParameterBrace(name) {
+        const c = this.char.value
+        if (!this._parameterBrace) {
+            if (c !== '{' || name) return false
+        } else if (isParameterNameChar(c)) {
+            if (this._parameterBrace === '{') return false
+            this.setErrorState('invalid character in parameter name', ERR_INVALID_CHAR_IN_PARAMETER_NAME)
+            return true
+        } else if (this._parameterBrace === '}') {
+            return false
+        } else if (c !== '}') {
+            this.setErrorState('invalid character in parameter name', ERR_INVALID_CHAR_IN_PARAMETER_NAME)
+            return true
+        } else if (!name) {
+            this.setErrorState('empty parameter name', ERR_EMPTY_PARAMETER_NAME)
+            return true
+        }
+        this._parameterBrace = c
+        this.storeTypedChar(CharType.PARAMETER)
+        return true
+    }
+
     _finalizeParameter() {
         const name = this.value
         if (!name) {
@@ -2256,6 +2363,7 @@ export class Parser {
             }
         }
         const param = new Parameter(name, name[0] >= '0' && name[0] <= '9')
+        this._parameterBrace = ''
         const exprEnd = this._valueEnd >= 0 ? this._valueEnd : this.char ? this.char.pos : 0
         const { exprRange, keyRange, operatorRange } = this._buildExprRanges(exprEnd)
         const valueRange = this._valueStart >= 0 ? new Range(this._valueStart, this._valueEnd) : null
@@ -2281,7 +2389,9 @@ export class Parser {
         if (!this.char) return
 
         const c = this.char.value
-        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c === '_') {
+        if (this._takeParameterBrace(this.value)) {
+            this._valueEnd = this.char.pos + 1
+        } else if (isParameterNameChar(c)) {
             this.extendValue()
             this.storeTypedChar(CharType.PARAMETER)
         } else if (this.char.isDelimiter()) {
@@ -2314,6 +2424,8 @@ export class Parser {
     inStateLastChar() {
         if (this.state === State.INITIAL && !this.nodesStack.length) {
             this.setErrorState('empty input', ERR_EMPTY_INPUT)
+        } else if (this._parameterBrace === '{') {
+            this.setErrorState('unclosed parameter brace', ERR_UNCLOSED_PARAMETER_BRACE)
         } else if (
             this.state === State.FUNCTION_ARGS ||
             this.state === State.FUNCTION_DURATION ||
@@ -2375,6 +2487,7 @@ export class Parser {
 
     // eslint-disable-next-line no-unused-vars
     parse(text, raiseError = true, ignoreLastChar = false, capabilities = {}) {
+        this._setCapabilities(capabilities)
         this._depth = 0
         this._conditions = 0
         this.setText(text)
@@ -2492,6 +2605,7 @@ export class Parser {
             }
 
             this._checkConditionLimit()
+            this._applyKeyError()
             if (this.state === State.ERROR) {
                 break
             }
@@ -2512,6 +2626,7 @@ export class Parser {
         if (!ignoreLastChar) {
             this.inStateLastChar()
             this._checkConditionLimit()
+            this._applyKeyError()
         }
 
         if (this.state === State.ERROR) {
@@ -2535,7 +2650,7 @@ export class ParseResult {
 
 // eslint-disable-next-line no-unused-vars
 export function parse(text, raiseError = true, ignoreLastChar = false, capabilities = {}) {
-    const parser = new Parser()
+    const parser = new Parser(capabilities)
     parser.parse(text, raiseError, ignoreLastChar)
     return new ParseResult(parser.root)
 }

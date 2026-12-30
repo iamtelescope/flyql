@@ -2,6 +2,58 @@
 title: 更新日志
 ---
 
+## 2026.12.30
+版本：**3.0.0**
+
+面向仪表板的参数：整个列表、花括号中的名称、带引号的字符串中的模板、作为值的列、表示“不过滤”的值，以及列列表中的参数。编辑器会补全并检查名称。一些此前被接受的查询现在会报错，其中最重要的是不带引号且不是列的单词。参见下文的行为变更。
+
+新功能：
+
+- **不带引号的日期字面量**（Python、JavaScript、Go）：`day > 2026-01-31`、`ts >= 2026-01-31T10:20:30Z`。字面量类型是 `date`，结果与带引号的文本相同。此前，这样的值是列引用，验证器会报错。编辑器和 `highlight()` 用类 `flyql-date` 显示日期，其颜色为 `--flyql-date-color`。参见[日期](/zh/syntax/dates/)。
+- **代表整个列表的参数**（Python、JavaScript、Go）：`status in $codes` 和 `status not in $codes`。值是列表，结果与字面量列表相同。参见[参数](/zh/syntax/parameters/#整个列表)。
+- **花括号：`${name}`** 与 `$name` 相同。未闭合的花括号会给出新的 errno 80，即 `unclosed parameter brace`。
+- **列出查询的参数**：Python 和 JavaScript 中为 `parameters(node)`，Go 中为 `Parameters(node)`。结果包含每次使用的名称、所在位置类别和范围，例如可用于为每个参数显示一个输入框。
+- **一个选项，可接受查询未使用的值**：Python 中为 `allow_unused`，JavaScript 中为 `allowUnused`，Go 中为 `AllowUnused`。默认仍会报错，和以前一样。在 Go 中，这些选项位于新函数 `BindParamsWithOptions` 中。
+- **带引号的字符串中的模板**，通过 `interpolate` 选项启用：`host like '${env}-%'`。值会按操作符进行转义，因此在正则表达式和 `like` 模式中它始终是文本。修饰符以自己的方式写入值，例如宿主注册名为 `csv` 的修饰符之后的 `${hosts:csv}`；`raw` 是唯一的内置修饰符。默认情况下，带引号的字符串仍是文本。参见[字符串模板](/zh/syntax/parameters/#字符串模板)。
+- **`ColumnRef`**：表示列名的参数值。`price > $limit` 配合 `ColumnRef("min_price")` 会比较两个列。字符串值始终是字符串。
+- **`Unset`**：表示“不过滤”的参数值。该条件会被移除，就像查询中没有它一样，对 `!=`、`not in` 和 `not` 也是如此。参见 [Unset](/zh/syntax/parameters/#unset)。
+- **列列表中的参数**：`tags|split($sep)`、`host as h|href($base)`。columns 包有自己的 `parameters` 和 `bindParams`（`bind_params`、`BindParams`），选项相同。新的 errno 为 20 和 21。
+- **校验器诊断 `unknown_parameter`**（Python、JavaScript、Go），严重级别为 `warning`，针对宿主未定义的参数。只有当宿主向 `diagnose` 提供名称列表时，才会进行这项检查：Python 和 JavaScript 中为 `parameters`，Go 中为 `Parameters`。
+- **编辑器**：在 `$` 和 `${` 之后补全参数名，在列表中以及函数、转换器和渲染器的参数中也是如此。新选项 `interpolate` 为带引号的字符串中的 `${name}` 增加补全、高亮和诊断，`modifiers` 则提供 `${name:` 之后的名称。Vue 和 React 组件具有 props `parameters`、`interpolate` 和 `modifiers`。`highlight()` 和 `tokenize()` 也接受 `interpolate`。
+
+Bug 修复：
+
+- **`not (not a = 1)` 曾被读作 `not a = 1`**（Python、JavaScript、Go），因此过滤器会找到相反的行。现在它与 `a = 1` 相同。
+- **ClickHouse：带 `Z` 或偏移量的日期时间会导致数据库报错**，发生在 `DateTime` 或 `DateTime64` 列上，带引号时也是如此。生成器现在写入 `parseDateTime64BestEffort('2026-01-31T10:20:30Z', 0)`。
+- **转换器参数中的参数占位符没有被绑定**（Python、JavaScript、Go）。`tags|split($sep)` 会按文本 `$sep` 分割，而 `bindParams` 会给出错误 `unused parameter: sep`。
+- **对于带有 `values` 允许列表的列，`diagnose` 会对参数给出 `value_not_allowed`。**
+- **生成器拒绝只含列引用的列表**，当列不是文本时：`count in [status]` 会给出类型不匹配。
+- **Go 和 JavaScript：列表中带引号元素的范围不包含其引号。** 现在会包含引号，与 Python 中相同。
+- **Go 把 `$00` 接受为位置参数。** 现在它会报错，与 Python 和 JavaScript 中相同。
+- **`)` 之前的键错误会丢失**（Python、JavaScript、Go）：`(a||upper = 1)` 会被读作键为空的条件。现在这是一个错误。
+- **匹配器和 `diagnose` 没有检查嵌套列的 `values` 允许列表**（Python、JavaScript、Go）。`user.role = 'bad'` 现在是错误，与 SQL 生成器中相同。
+- **对于日期列和包含列的列表，匹配器给出错误的结果**（Python、JavaScript、Go）：`day in [other_day]` 不匹配相等的日期，而 `not in` 却匹配。
+- **Go 接受编号非常大的位置参数**，而 Python 对数千位数字给出 `ValueError`。现在两者都给出 `unbound parameter: $1`，与 JavaScript 相同。
+- **包含数千个段的路径需要平方级的处理时间**，涉及 SQL 生成器，以及匹配器中比较的右侧（Python、JavaScript、Go）。现在处理时间是线性的。
+- **类型转换链会生成非常大的 SQL**（Python、JavaScript、Go）。`a|float|float|float|float|float|float = 0` 会为 PostgreSQL 生成 353 KB 的 SQL。如果链的 SQL 中该列出现超过 `100` 次，现在是错误；一条语句的转换器生成超过 `1000000` 个字符的 SQL 也是错误。
+- **Go：`*big.Int` 值在 SQL 生成器中会报错**，`[]*big.Int` 列表中的 null 会使程序崩溃。现在两者都能正常工作。
+- **Go：SQL 生成器的内存用量会随过滤器长度的平方增长。** 现在为线性增长。
+- **序列化的 schema 会丢失嵌套列名的大小写**（Python、JavaScript、Go）：`Name` 会变成 `name`。
+- **编辑器：在 `a = $` 之后补全不显示参数，并且 `getQueryStatus()` 认为 `a = $x` 不完整。**
+
+行为变更：
+
+- **不带引号且不是 schema 中列的值，现在会给出错误 `unknown column`**，适用于 SQL 生成器和带 schema 的匹配器（Python、JavaScript、Go）。此前，它会变成字符串且没有任何警告：`level = error` 与 `level = 'error'` 相同。不带引号的模式也是如此：`host like web%`。请把这样的值放在引号中。不带 schema 的匹配器没有变化。
+- **在带 schema 的匹配器中，如果右侧的列在记录中不存在，则为 null**，与它的比较不会匹配，与 SQL 中相同。此前，列名会被当作字符串使用。在这样的比较前加 `not` 会使其为真。
+- **在转换器或渲染器的参数中，不带引号的 `$` 会开始一个参数占位符。** `split($)` 现在会报错，而 `split($x)` 需要一个值。请把文本放在引号中：`split('$')`。
+- **Vue 和 React 组件：`parameters` 的默认值是 `null`，而不是空数组。** 空数组现在表示没有任何已知名称，因此每个参数都会得到警告。
+- **AST 中不带引号的日期的值类型现在是 `date`，而不是 `column`。** 读取 AST 的程序必须能识别这个新类型。
+- **参数名只能包含 ASCII 字母、ASCII 数字和 `_`**，Python 和 Go 现在也是如此。此前，这两种语言接受任何文字的字母，例如 `$имя`。现在，这样的名称会给出错误 `invalid character in parameter name`（errno 5），与 JavaScript 中相同。
+- **一次 bind 有限制**（Python、JavaScript、Go）：列表参数最多 `100000` 个元素，值的字符串最多 `10000000` 个字符。查询每使用一次某个值，就计算一次。
+- **schema 中的列名现在区分大小写**（Python、JavaScript、Go），与 SQL 生成器一直以来的行为相同。`Host` 和 `host` 是不同的列，嵌套列也是如此。如果 schema 中只有 `host`，`Host = 'x'` 现在会在 `diagnose` 和编辑器中得到 `unknown column`。以前，仅大小写不同的两个名称会变成一个列，其中一个的 `values` 列表可能会丢失。编辑器在过滤补全项时仍然忽略大小写。
+- **一个键或列最多可以有 100 个转换器**（Python、JavaScript、Go）。超过时，过滤器中为 errno 81，列列表中为 errno 22。宿主可以在创建解析器时修改该限制：选项 `max_transformers`、`maxTransformers`、`MaxTransformers`。参见[解析器限制](/zh/advanced/errors/#解析器限制)。
+- **Go：模块路径现在是 `github.com/iamtelescope/flyql/golang/v3`。** Go 要求版本 3 的模块在路径中带有 `/v3` 后缀。请运行 `go get github.com/iamtelescope/flyql/golang/v3`，并在每个导入中加上 `/v3`，例如 `github.com/iamtelescope/flyql/golang/v3/generators/postgresql`。包名和 API 不变。
+
 ## 2026.12.28
 版本：**2.3.0**
 

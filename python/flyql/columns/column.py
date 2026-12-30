@@ -1,7 +1,16 @@
 import json
 from typing import List, Dict, Any, Optional
 from flyql.core.key import Key
+from flyql.core.parameter import Parameter
 from flyql.core.range import Range
+
+
+def _step_as_dict(step: Dict[str, Any]) -> Dict[str, Any]:
+    arguments = [
+        {"name": a.name, "positional": a.positional} if isinstance(a, Parameter) else a
+        for a in step["arguments"]
+    ]
+    return {"name": step["name"], "arguments": arguments}
 
 
 class ParsedColumn:
@@ -42,19 +51,14 @@ class ParsedColumn:
     def as_dict(self) -> Dict[str, Any]:
         result: Dict[str, Any] = {
             "name": self.name,
-            "transformers": [
-                {"name": t["name"], "arguments": t["arguments"]}
-                for t in self.transformers
-            ],
+            "transformers": [_step_as_dict(t) for t in self.transformers],
             "alias": self.alias,
             "segments": self.segments,
             "is_segmented": self.is_segmented,
             "display_name": self.display_name,
         }
         if self.renderers:
-            result["renderers"] = [
-                {"name": r["name"], "arguments": r["arguments"]} for r in self.renderers
-            ]
+            result["renderers"] = [_step_as_dict(r) for r in self.renderers]
         return result
 
     def as_json(self) -> str:

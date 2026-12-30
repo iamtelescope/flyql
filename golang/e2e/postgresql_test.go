@@ -8,8 +8,8 @@ import (
 
 	"encoding/json"
 
-	flyql "github.com/iamtelescope/flyql/golang/v2"
-	postgresqlgen "github.com/iamtelescope/flyql/golang/v2/generators/postgresql"
+	flyql "github.com/iamtelescope/flyql/golang/v3"
+	postgresqlgen "github.com/iamtelescope/flyql/golang/v3/generators/postgresql"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -76,7 +76,7 @@ func TestPostgreSQLE2E(t *testing.T) {
 				ExpectedIDs: tc.ExpectedIDs,
 			}
 
-			parsed, err := flyql.Parse(tc.FlyQL)
+			parsed, err := parseCase(tc)
 			if err != nil {
 				r.Error = fmt.Sprintf("parse: %v", err)
 				addResult(r)

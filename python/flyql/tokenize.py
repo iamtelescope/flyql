@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, List
 
 from .core.constants import CharType
+from .core.expression import is_date_literal
 from .core.parser import Parser
 
 _NUMERIC_RE = re.compile(r"^-?\d+(\.\d+)?([eE][+-]?\d+)?$")
@@ -35,6 +36,8 @@ def _upgrade_value(text: str) -> CharType:
         return CharType.NULL
     if _is_numeric(text):
         return CharType.NUMBER
+    if is_date_literal(text):
+        return CharType.DATE
     if text and text[0] in ("'", '"'):
         return CharType.STRING
     return CharType.COLUMN

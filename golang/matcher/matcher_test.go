@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	flyql "github.com/iamtelescope/flyql/golang/v2"
+	flyql "github.com/iamtelescope/flyql/golang/v3"
 )
 
 func getTestDataDir() string {
@@ -262,6 +262,7 @@ func TestMatcherFromDataFiles(t *testing.T) {
 		"like.json",
 		"date_datetime.json",
 		"values_allowlist.json",
+		"missing_value_column.json",
 	}
 
 	for _, file := range files {

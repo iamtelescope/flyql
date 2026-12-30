@@ -16,6 +16,9 @@ type Transformer struct {
 	Range          Range   `json:"-"`
 	NameRange      Range   `json:"-"`
 	ArgumentRanges []Range `json:"-"`
+	// QuotedArguments says which arguments are strings in quotes. The parser
+	// sets it; it is nil for a transformer that the host built.
+	QuotedArguments []bool `json:"-"`
 }
 
 type Key struct {
@@ -285,9 +288,52 @@ func (p *keyParser) parse(keyString string, baseOffset int) (Key, error) {
 	}, nil
 }
 
-func parseTransformerArguments(argsStr string, baseOffset int) ([]any, []Range, error) {
+// parseParameterArgument parses $name or ${name} at the byte offset start. It
+// returns the parameter and the byte offset after it.
+func parseParameterArgument(argsStr string, start int, baseOffset int, offsets runeOffsets) (*Parameter, int, error) {
+	fail := func(message string, code, first, last int) (*Parameter, int, error) {
+		return nil, 0, &KeyParseError{
+			Message: message,
+			Range:   Range{Start: baseOffset + first, End: baseOffset + last},
+			Code:    code,
+		}
+	}
+	size := len(argsStr)
+	first := offsets.at(start)
+	i := start + 1
+	braced := i < size && argsStr[i] == '{'
+	if braced {
+		i++
+	}
+	nameStart := i
+	for i < size && isParameterNameChar(rune(argsStr[i])) {
+		i++
+	}
+	name := argsStr[nameStart:i]
+	closed := !braced
+	if braced {
+		if i >= size {
+			return fail("unclosed parameter brace", errUnclosedParameterBrace, first, offsets.at(i))
+		}
+		if argsStr[i] == '}' {
+			closed = true
+			i++
+		}
+	}
+	if !closed || i < size && argsStr[i] != ',' && argsStr[i] != ' ' {
+		return fail("invalid character in parameter name", errInvalidCharInParameterName, offsets.at(i), offsets.at(i)+1)
+	}
+	param, message, code := newParameter(name)
+	if param == nil {
+		return fail(message, code, first, offsets.at(i))
+	}
+	return param, i, nil
+}
+
+func parseTransformerArguments(argsStr string, baseOffset int) ([]any, []Range, []bool, error) {
 	args := []any{}
 	ranges := []Range{}
+	quoted := []bool{}
 	offsets := newRuneOffsets(argsStr)
 	i := 0
 	for i < len(argsStr) {
@@ -298,6 +344,7 @@ func parseTransformerArguments(argsStr string, baseOffset int) ([]any, []Range, 
 			break
 		}
 		argStart := i
+		quoted = append(quoted, argsStr[i] == '"' || argsStr[i] == '\'')
 		if argsStr[i] == '"' || argsStr[i] == '\'' {
 			quote := argsStr[i]
 			i++
@@ -321,11 +368,19 @@ func parseTransformerArguments(argsStr string, baseOffset int) ([]any, []Range, 
 			if i < len(argsStr) {
 				i++
 			} else {
-				return nil, nil, fmt.Errorf("unclosed string in transformer arguments")
+				return nil, nil, nil, fmt.Errorf("unclosed string in transformer arguments")
 			}
 			argEnd := i
 			args = append(args, val.String())
 			ranges = append(ranges, Range{Start: baseOffset + offsets.at(argStart), End: baseOffset + offsets.at(argEnd)})
+		} else if argsStr[i] == '$' {
+			param, next, err := parseParameterArgument(argsStr, i, baseOffset, offsets)
+			if err != nil {
+				return nil, nil, nil, err
+			}
+			i = next
+			args = append(args, param)
+			ranges = append(ranges, Range{Start: baseOffset + offsets.at(argStart), End: baseOffset + offsets.at(i)})
 		} else {
 			var valBuf strings.Builder
 			for i < len(argsStr) && argsStr[i] != ',' && argsStr[i] != ' ' {
@@ -347,7 +402,7 @@ func parseTransformerArguments(argsStr string, baseOffset int) ([]any, []Range, 
 			i++
 		}
 	}
-	return args, ranges, nil
+	return args, ranges, quoted, nil
 }
 
 func parseTransformerSpec(spec string, baseOffset int) (Transformer, error) {
@@ -368,16 +423,17 @@ func parseTransformerSpec(spec string, baseOffset int) (Transformer, error) {
 	if closeIdx == -1 {
 		partialArgsStr := spec[parenIdx+1:]
 		if len(partialArgsStr) > 0 {
-			argValues, argRanges, err := parseTransformerArguments(partialArgsStr, baseOffset+nameLen+1)
+			argValues, argRanges, quoted, err := parseTransformerArguments(partialArgsStr, baseOffset+nameLen+1)
 			if err != nil {
 				return Transformer{}, err
 			}
 			return Transformer{
-				Name:           name,
-				Arguments:      argValues,
-				Range:          Range{Start: baseOffset, End: baseOffset + specLen},
-				NameRange:      Range{Start: baseOffset, End: baseOffset + nameLen},
-				ArgumentRanges: argRanges,
+				Name:            name,
+				Arguments:       argValues,
+				Range:           Range{Start: baseOffset, End: baseOffset + specLen},
+				NameRange:       Range{Start: baseOffset, End: baseOffset + nameLen},
+				ArgumentRanges:  argRanges,
+				QuotedArguments: quoted,
 			}, nil
 		}
 		return Transformer{
@@ -389,16 +445,17 @@ func parseTransformerSpec(spec string, baseOffset int) (Transformer, error) {
 		}, nil
 	}
 	argsStr := spec[parenIdx+1 : closeIdx]
-	argValues, argRanges, err := parseTransformerArguments(argsStr, baseOffset+nameLen+1)
+	argValues, argRanges, quoted, err := parseTransformerArguments(argsStr, baseOffset+nameLen+1)
 	if err != nil {
 		return Transformer{}, err
 	}
 	return Transformer{
-		Name:           name,
-		Arguments:      argValues,
-		Range:          Range{Start: baseOffset, End: baseOffset + specLen},
-		NameRange:      Range{Start: baseOffset, End: baseOffset + nameLen},
-		ArgumentRanges: argRanges,
+		Name:            name,
+		Arguments:       argValues,
+		Range:           Range{Start: baseOffset, End: baseOffset + specLen},
+		NameRange:       Range{Start: baseOffset, End: baseOffset + nameLen},
+		ArgumentRanges:  argRanges,
+		QuotedArguments: quoted,
 	}, nil
 }
 

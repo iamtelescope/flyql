@@ -11,6 +11,7 @@ import {
     CODE_RENDERER_ARG_TYPE,
     jsToFlyQLType,
     makeDiag,
+    unknownParameterDiag,
     _walkAndCheckPermissive,
 } from '../core/validator.js'
 import { Range } from '../core/range.js'
@@ -18,8 +19,14 @@ import { ownValue } from '../core/column.js'
 import { Type, typePermitsUnknownChildren } from '../flyql_type.js'
 import { defaultRegistry } from '../transformers/registry.js'
 import { defaultRegistry as defaultRendererRegistry } from '../renderers/registry.js'
+import { parameters } from './parameters.js'
 
-export function diagnose(parsedColumns, schema, registry = null, rendererRegistry = null) {
+/**
+ * Return the diagnostics of a parsed column list for a column schema. The
+ * options `parameters` and `interpolate` are the options of `diagnose` of the
+ * package `flyql` for the check of the parameter names.
+ */
+export function diagnose(parsedColumns, schema, registry = null, rendererRegistry = null, options = {}) {
     if (!parsedColumns || parsedColumns.length === 0) return []
     if (registry == null) registry = defaultRegistry()
     if (rendererRegistry == null) rendererRegistry = defaultRendererRegistry()
@@ -269,6 +276,15 @@ export function diagnose(parsedColumns, schema, registry = null, rendererRegistr
         }
     }
 
+    if (options?.parameters) {
+        for (const col of parsedColumns) {
+            for (const ref of parameters([col], options)) {
+                if (options.parameters.includes(ref.name)) continue
+                diags.push(unknownParameterDiag(ref.name, ref.range || col.nameRange))
+            }
+        }
+    }
+
     return diags
 }
 
@@ -286,7 +302,7 @@ function _findFailingSegment(col, schema, segments) {
         if (i === 0) {
             current = schema.get(segments[i])
         } else if (current != null && current.children != null) {
-            current = ownValue(current.children, segments[i].toLowerCase()) || null
+            current = ownValue(current.children, segments[i]) || null
         } else {
             current = null
         }

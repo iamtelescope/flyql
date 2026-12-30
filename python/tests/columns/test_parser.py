@@ -42,6 +42,7 @@ _transformers_data = load_test_data("transformers.json")
 _errors_data = load_test_data("errors.json")
 _renderers_data = load_test_data("renderers.json")
 _renderers_errors_data = load_test_data("renderers_errors.json")
+_parameters_data = load_test_data("parameters.json")
 
 
 @pytest.mark.parametrize("test_case", _basic_data["tests"])
@@ -67,6 +68,11 @@ def test_renderers_parsing(test_case):
 @pytest.mark.parametrize("test_case", _renderers_errors_data["tests"])
 def test_renderers_errors(test_case):
     run_test_case(test_case, _renderers_errors_data.get("default_capabilities"))
+
+
+@pytest.mark.parametrize("test_case", _parameters_data["tests"])
+def test_parameters(test_case):
+    run_test_case(test_case, _parameters_data["default_capabilities"])
 
 
 def test_single_column_name_range():

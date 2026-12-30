@@ -24,11 +24,18 @@ FlyQL provides identical functionality across Go, Python, and JavaScript. This m
 | Build key from segments | `FormatKey(segments)` | `format_key(segments)` | `formatKey(segments)` |
 | Build one key segment | `FormatKeySegment(segment)` | `format_key_segment(segment)` | `formatKeySegment(segment)` |
 | Bind parameters | `BindParams(node, params)` | `bind_params(node, params)` | `bindParams(node, params)` |
+| Bind with options | `BindParamsWithOptions(node, params, BindOptions{...})` | `bind_params(node, params, allow_unused=, interpolate=, modifiers=)` | `bindParams(node, params, { allowUnused, interpolate, modifiers })` |
+| List the parameters | `Parameters(node)`, `ParametersWithOptions(node, opts)` | `parameters(node, interpolate=)` | `parameters(node, { interpolate })` |
+| Registry with the built-in template modifiers | `DefaultModifierRegistry()` | `default_modifier_registry()` | `defaultModifierRegistry()` |
 | **Types** | | | |
 | AST node | `Node` | `Node` | `Node` |
 | Expression | `Expression` | `Expression` | `Expression` |
 | Key | `Key` | `Key` | `Key` |
 | Parameter | `Parameter` | `Parameter` | `Parameter` |
+| One use of a parameter | `ParameterRef` | `ParameterRef` | `ParameterRef` |
+| Parameter value: a column | `ColumnRef{Name: name}` | `ColumnRef(name)` | `new ColumnRef(name)` |
+| Parameter value: no filter | `Unset` | `Unset` | `Unset` |
+| Template modifier | `Modifier`, `ModifierRegistry` | `Modifier`, `ModifierRegistry` | `Modifier`, `ModifierRegistry` |
 | FunctionCall | `FunctionCall` | `FunctionCall` | `FunctionCall` |
 | Column | `Column` | `Column` | `Column` |
 | Column schema | `ColumnSchema` | `ColumnSchema` | `ColumnSchema` |
@@ -75,6 +82,8 @@ All three dialects (ClickHouse, PostgreSQL, StarRocks) expose the same function 
 | Evaluator | `NewEvaluator()` | `Evaluator()` | `Evaluator()` |
 | Record | `NewRecord(data)` | `Record(data=data)` | `Record(data)` |
 
+In a matcher with a schema, a column on the right side that the record does not have compares as null: `=`, `!=`, `in`, `not in` and the pattern operators do not match, and `not` in front of the comparison makes it true, as for every other null in the matcher.
+
 ## Columns (Schema Parser)
 
 | Operation | Go | Python | JavaScript |
@@ -83,6 +92,8 @@ All three dialects (ClickHouse, PostgreSQL, StarRocks) expose the same function 
 | Parse to dicts | _(N/A)_ | `parse_to_dicts(text)` | `parseToDicts(text)` |
 | Parse to JSON | `ParseToJSON(text)` | `parse_to_json(text)` | `parseToJson(text)` |
 | Serialize columns to text | `Serialize(cols)` | `serialize(columns)` | `serialize(columns)` |
+| Bind parameters | `BindParams(cols, params, flyql.BindOptions{})` | `bind_params(columns, params)` | `bindParams(columns, params)` |
+| List the parameters | `Parameters(cols, flyql.ParametersOptions{})` | `parameters(columns)` | `parameters(columns)` |
 | Validate | `Diagnose(parsed, schema)` | `diagnose(parsed, schema)` | `diagnose(parsed, schema)` |
 | **Types** | | | |
 | Parsed column | `ParsedColumn` | `ParsedColumn` | `ParsedColumn` |
@@ -128,6 +139,7 @@ A transformer's SQL method gets its arguments from the query text. Use the liter
 | Diagnose AST | `Diagnose(root, schema)` | `diagnose(root, schema)` | `diagnose(root, schema)` |
 | Datetime literal as an error | `DiagnoseOptions{StrictDatetimeLiterals: true}` | `strict_datetime_literals=True` | `{ strictDatetimeLiterals: true }` |
 | Regex check (`invalid_regex`) | on; `DiagnoseOptions{SkipRegexCheck: true}` stops it | on with the `[re2]` extra; `check_regex=False` stops it | `{ regexEngine }` starts it |
+| Known parameters (`unknown_parameter`) | `DiagnoseOptions{Parameters: names}` | `parameters=names` | `{ parameters: names }` |
 | Value type of a map column | `Column.ValueType` | `Column.value_type` | `Column.valueType` |
 | Build schema from columns | `FromColumns(cols)` | `ColumnSchema.from_columns(cols)` | `ColumnSchema.fromColumns(cols)` |
 | Build schema from plain object | `FromPlainObject(obj)` | `ColumnSchema.from_plain_object(obj)` | `ColumnSchema.fromPlainObject(obj)` |
@@ -148,8 +160,8 @@ Each dialect package exposes a helper that bridges from a list of dialect-specif
 
 ## Top-Level Package Imports
 
-**Python** — `from flyql import parse, bind_params, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Diagnostic, diagnose, Type, LiteralKind`
+**Python** — `from flyql import parse, bind_params, parameters, ColumnRef, Unset, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Diagnostic, diagnose, Type, LiteralKind`
 
-**JavaScript** — `import { parse, bindParams, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Type, LiteralKind } from 'flyql'`
+**JavaScript** — `import { parse, bindParams, parameters, ColumnRef, Unset, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Type, LiteralKind } from 'flyql'`
 
-**Go** — `import "github.com/iamtelescope/flyql/golang/v2"` (core, exports `flyql.Type` and `flyql.Type*` constants), dialect-specific generator imports separately
+**Go** — `import "github.com/iamtelescope/flyql/golang/v3"` (core, exports `flyql.Type` and `flyql.Type*` constants), dialect-specific generator imports separately

@@ -13,7 +13,8 @@ description: FlyQL 式を型付きトークンのフラットなリストに変�
 
 | フィールド | 型 | 説明 |
 |------------|----|------|
-| `text` | `string` | このトークンが覆う元の入力の部分文字列 |
+| `text` | `flyqlDate` | `2026-01-31`, `2026-01-31T10:20:30Z` | クォートなしの ISO-8601 の日付または日時 |
+| `string` | このトークンが覆う元の入力の部分文字列 |
 | `type` | `string` | `CharType` の値のいずれか（[後述](#トークン種別)） |
 | `start` | `int` | `text` の最初の文字の 0 始まりオフセット |
 | `end` | `int` | 最後の文字の 1 つ先の 0 始まりオフセット（`end == start + len(text)`） |
@@ -73,7 +74,7 @@ tokenize("id", mode="columns")
 ### Go
 
 ```go
-import "github.com/iamtelescope/flyql/golang/v2"
+import "github.com/iamtelescope/flyql/golang/v3"
 
 tokens, err := flyql.Tokenize("status=200 and region='us-east'", "query")
 if err != nil {
@@ -98,6 +99,7 @@ columns モードは non-nil エラー `columns mode is only available in the Ja
 | `string` | `'ok'`, `"hello"` | クォートされた文字列リテラル |
 | `flyqlBoolean` | `true`, `false` | 真偽値リテラル |
 | `flyqlNull` | `null` | null リテラル |
+| `flyqlDate` | `2026-01-31` | クォートなしの ISO-8601 の日付または日時 |
 | `flyqlColumn` | `alice`, `Infinity` | リテラルではないクォートなしの値 — カラム参照として扱う |
 | `flyqlPipe` | `\|` | transformer 区切りのパイプ |
 | `flyqlTransformer` | `upper`, `chars` | transformer 名 |
@@ -118,8 +120,9 @@ parser はまずすべての値の文字を `flyqlValue` として記録しま�
 1. `"true"` または `"false"` → `flyqlBoolean`
 2. `"null"` → `flyqlNull`
 3. [標準的な数値規則](#標準的な数値規則)に一致 → `number`
-4. `'` または `"` で始まる → `string`
-5. それ以外 → `flyqlColumn`
+4. ISO-8601 の日付または日時 → `flyqlDate`
+5. `'` または `"` で始まる → `string`
+6. それ以外 → `flyqlColumn`
 
 このロジックは query モードでのみ動きます。columns モードには値という概念がありません。
 

@@ -1,7 +1,9 @@
 from .core.parser import Parser, ParserError, ParseResult, parse
 from .core.tree import Node
 from .core.expression import Expression, FunctionCall, Duration, Parameter
-from .bind import bind_params
+from .core.parameter import ColumnRef, Unset
+from .bind import ParameterRef, bind_params, parameters
+from .template import Modifier, ModifierRegistry, default_modifier_registry
 from .core.key import Key, format_key, format_key_segment, parse_key
 from .core.column import Column, ColumnSchema
 from .core.constants import BoolOperator, Operator
@@ -34,6 +36,7 @@ __all__ = [
     "ArgSpec",
     "BoolOperator",
     "Column",
+    "ColumnRef",
     "ColumnSchema",
     "Diagnostic",
     "Duration",
@@ -47,9 +50,12 @@ __all__ = [
     "LenTransformer",
     "LiteralKind",
     "LowerTransformer",
+    "Modifier",
+    "ModifierRegistry",
     "Node",
     "Operator",
     "Parameter",
+    "ParameterRef",
     "ParseResult",
     "Parser",
     "ParserError",
@@ -62,13 +68,16 @@ __all__ = [
     "Transformer",
     "TransformerRegistry",
     "Type",
+    "Unset",
     "UpperTransformer",
     "bind_params",
+    "default_modifier_registry",
     "default_registry",
     "default_renderer_registry",
     "diagnose",
     "make_diag",
     "match",
+    "parameters",
     "parse",
     "parse_flyql_type",
     "parse_key",

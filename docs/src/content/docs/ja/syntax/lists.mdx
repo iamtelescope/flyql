@@ -65,7 +65,7 @@ validator を呼び出す前に、generator は次の 3 つの条件をチェッ
 
 1. カラムに**宣言された型**がある（`column.flyqlType()` が空でも `Unknown` でもない）。
 2. キーが**セグメント化されていない**（`meta.category` ではなく、`category` のような単一セグメントのキー）。
-3. リストが**同種**である — すべての要素が同じ値型を持つ（Python では `len(set(values_types)) == 1`、JavaScript では `new Set(valuesTypes).size === 1`、Go でも同等）。
+3. リストが**同種**であり、要素がカラム参照ではない — すべての要素が同じ値型を持つ（Python では `len(set(values_types)) == 1`、JavaScript では `new Set(valuesTypes).size === 1`、Go でも同等）。
 
 これらのうち**いずれか**が偽であれば、validator は完全にスキップされ、SQL はそのまま生成されます。型が混在したリストは通過します。型のないカラムに対するリストも通過します。セグメント化されたキー（JSON パス、配列インデックス）に対するリストも通過します。
 
@@ -130,7 +130,11 @@ SQL は三値論理に従います。`col NOT IN (...)` は `col` が `NULL` の
 <FlyqlCode code={`status in [$x, $y, 200]`} />
 <FlyqlCode code={`env not in [$current, 'dev']`} />
 
-`Parameter` オブジェクトは、`bindParams()` で解決されるまで `values` 配列の中に残ります。完全なリファレンスは [パラメータ](/ja/syntax/parameters/) を参照してください。
+角括弧のないパラメータはリスト全体を表します。値はリストでなければなりません。
+
+<FlyqlCode code={`status in $codes`} />
+
+`Parameter` オブジェクトは、`bindParams()` で解決されるまで `values` 配列（リスト全体の場合は `value`）の中に残ります。完全なリファレンスは [パラメータ](/ja/syntax/parameters/) を参照してください。
 
 ## 他の演算子との組み合わせ
 

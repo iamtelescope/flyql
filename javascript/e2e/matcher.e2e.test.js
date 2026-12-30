@@ -2,7 +2,9 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
-import { match } from 'flyql/matcher'
+import { parse } from 'flyql/core'
+import { Evaluator, Record } from 'flyql/matcher'
+import { bindCase } from './case_params.js'
 import { RE2JS } from 're2js'
 
 const __filename = fileURLToPath(import.meta.url)
@@ -29,6 +31,7 @@ function loadTestCases() {
         !tc.flyql.includes("hello*'") &&
         !tc.flyql.includes("'*@") &&
         !tc.flyql.includes('created_at<=') &&
+        !tc.flyql.includes('created_ts') &&
         !tc.flyql.includes('ago(') &&
         !tc.flyql.includes('now()') &&
         !tc.flyql.includes('today()') &&
@@ -57,8 +60,8 @@ describe('Matcher E2E', () => {
 
     describe('WHERE parity with databases', () => {
         it.each(
-            loadTestCases().map((tc) => [tc.name, tc.flyql, tc.expected_ids]),
-        )('%s: %s', (name, flyql, expectedIds) => {
+            loadTestCases().map((tc) => [tc.name, tc.flyql, tc.expected_ids, tc.params]),
+        )('%s: %s', (name, flyql, expectedIds, params) => {
             const result = {
                 kind: 'where',
                 database: 'matcher',
@@ -72,8 +75,11 @@ describe('Matcher E2E', () => {
             }
 
             try {
+                const root = parse(flyql).root
+                bindCase(root, params)
+                const evaluator = new Evaluator({ regexEngine: RE2JS })
                 const matchedIds = rows
-                    .filter((row) => match(flyql, row, null, { regexEngine: RE2JS }))
+                    .filter((row) => evaluator.evaluate(root, new Record(row)))
                     .map((row) => row.id)
 
                 result.returned_ids = matchedIds

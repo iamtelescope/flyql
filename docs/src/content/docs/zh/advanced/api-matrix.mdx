@@ -24,11 +24,18 @@ FlyQL 在 Go、Python 和 JavaScript 中提供完全相同的功能。本矩阵�
 | 由片段构建键 | `FormatKey(segments)` | `format_key(segments)` | `formatKey(segments)` |
 | 构建单个键片段 | `FormatKeySegment(segment)` | `format_key_segment(segment)` | `formatKeySegment(segment)` |
 | 绑定参数 | `BindParams(node, params)` | `bind_params(node, params)` | `bindParams(node, params)` |
+| 带选项绑定 | `BindParamsWithOptions(node, params, BindOptions{...})` | `bind_params(node, params, allow_unused=, interpolate=, modifiers=)` | `bindParams(node, params, { allowUnused, interpolate, modifiers })` |
+| 列出参数 | `Parameters(node)`, `ParametersWithOptions(node, opts)` | `parameters(node, interpolate=)` | `parameters(node, { interpolate })` |
+| 含内置模板修饰符的注册器 | `DefaultModifierRegistry()` | `default_modifier_registry()` | `defaultModifierRegistry()` |
 | **类型** | | | |
 | AST 节点 | `Node` | `Node` | `Node` |
 | 表达式 | `Expression` | `Expression` | `Expression` |
 | 键 | `Key` | `Key` | `Key` |
 | 参数 | `Parameter` | `Parameter` | `Parameter` |
+| 参数的一次使用 | `ParameterRef` | `ParameterRef` | `ParameterRef` |
+| 参数值：列 | `ColumnRef{Name: name}` | `ColumnRef(name)` | `new ColumnRef(name)` |
+| 参数值：不过滤 | `Unset` | `Unset` | `Unset` |
+| 模板修饰符 | `Modifier`, `ModifierRegistry` | `Modifier`, `ModifierRegistry` | `Modifier`, `ModifierRegistry` |
 | 函数调用 | `FunctionCall` | `FunctionCall` | `FunctionCall` |
 | 列 | `Column` | `Column` | `Column` |
 | 列 schema | `ColumnSchema` | `ColumnSchema` | `ColumnSchema` |
@@ -75,6 +82,8 @@ FlyQL 在 Go、Python 和 JavaScript 中提供完全相同的功能。本矩阵�
 | Evaluator | `NewEvaluator()` | `Evaluator()` | `Evaluator()` |
 | Record | `NewRecord(data)` | `Record(data=data)` | `Record(data)` |
 
+在带 schema 的匹配器中，记录中不存在的右侧列按 null 比较：`=`、`!=`、`in`、`not in` 和模式操作符都不匹配，而比较前面的 `not` 会使其为真，与匹配器中其他所有 null 相同。
+
 ## 列（Schema 解析器）
 
 | 操作 | Go | Python | JavaScript |
@@ -83,6 +92,8 @@ FlyQL 在 Go、Python 和 JavaScript 中提供完全相同的功能。本矩阵�
 | 解析为字典 | _（不适用）_ | `parse_to_dicts(text)` | `parseToDicts(text)` |
 | 解析为 JSON | `ParseToJSON(text)` | `parse_to_json(text)` | `parseToJson(text)` |
 | 把列序列化为文本 | `Serialize(cols)` | `serialize(columns)` | `serialize(columns)` |
+| 绑定参数 | `BindParams(cols, params, flyql.BindOptions{})` | `bind_params(columns, params)` | `bindParams(columns, params)` |
+| 列出参数 | `Parameters(cols, flyql.ParametersOptions{})` | `parameters(columns)` | `parameters(columns)` |
 | 校验 | `Diagnose(parsed, schema)` | `diagnose(parsed, schema)` | `diagnose(parsed, schema)` |
 | **类型** | | | |
 | 解析后的列 | `ParsedColumn` | `ParsedColumn` | `ParsedColumn` |
@@ -128,6 +139,7 @@ FlyQL 在 Go、Python 和 JavaScript 中提供完全相同的功能。本矩阵�
 | 诊断 AST | `Diagnose(root, schema)` | `diagnose(root, schema)` | `diagnose(root, schema)` |
 | 把日期时间字面量视为错误 | `DiagnoseOptions{StrictDatetimeLiterals: true}` | `strict_datetime_literals=True` | `{ strictDatetimeLiterals: true }` |
 | 正则检查（`invalid_regex`） | 开启；`DiagnoseOptions{SkipRegexCheck: true}` 会停止它 | 安装 `[re2]` extra 时开启；`check_regex=False` 会停止它 | `{ regexEngine }` 会启动它 |
+| 已知参数（`unknown_parameter`） | `DiagnoseOptions{Parameters: names}` | `parameters=names` | `{ parameters: names }` |
 | map 列的值类型 | `Column.ValueType` | `Column.value_type` | `Column.valueType` |
 | 从列构建 schema | `FromColumns(cols)` | `ColumnSchema.from_columns(cols)` | `ColumnSchema.fromColumns(cols)` |
 | 从普通对象构建 schema | `FromPlainObject(obj)` | `ColumnSchema.from_plain_object(obj)` | `ColumnSchema.fromPlainObject(obj)` |
@@ -148,8 +160,8 @@ FlyQL 在 Go、Python 和 JavaScript 中提供完全相同的功能。本矩阵�
 
 ## 顶层包导入
 
-**Python** — `from flyql import parse, bind_params, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Diagnostic, diagnose, Type, LiteralKind`
+**Python** — `from flyql import parse, bind_params, parameters, ColumnRef, Unset, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Diagnostic, diagnose, Type, LiteralKind`
 
-**JavaScript** — `import { parse, bindParams, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Type, LiteralKind } from 'flyql'`
+**JavaScript** — `import { parse, bindParams, parameters, ColumnRef, Unset, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Type, LiteralKind } from 'flyql'`
 
-**Go** — `import "github.com/iamtelescope/flyql/golang/v2"`（核心包，导出 `flyql.Type` 和 `flyql.Type*` 常量），各方言的生成器需单独导入
+**Go** — `import "github.com/iamtelescope/flyql/golang/v3"`（核心包，导出 `flyql.Type` 和 `flyql.Type*` 常量），各方言的生成器需单独导入

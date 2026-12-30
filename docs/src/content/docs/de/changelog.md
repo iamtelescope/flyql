@@ -2,6 +2,58 @@
 title: Änderungsprotokoll
 ---
 
+## 2026.12.30
+Version: **3.0.0**
+
+Parameter für Dashboards: ganze Listen, Namen in geschweiften Klammern, Vorlagen in Strings in Anführungszeichen, Spalten als Werte, ein Wert für „kein Filter“ und Parameter in Spaltenlisten. Der Editor vervollständigt und prüft die Namen. Einige Abfragen, die bisher akzeptiert wurden, sind jetzt Fehler; der wichtigste Fall ist ein Wort ohne Anführungszeichen, das keine Spalte ist. Siehe die Verhaltensänderungen weiter unten.
+
+Neue Funktionen:
+
+- **Datumsliterale ohne Anführungszeichen** (Python, JavaScript, Go): `day > 2026-01-31`, `ts >= 2026-01-31T10:20:30Z`. Die Literalart ist `date`, und das Ergebnis ist dasselbe wie beim Text in Anführungszeichen. Bisher war ein solcher Wert eine Spaltenreferenz, und der Validator meldete einen Fehler. Der Editor und `highlight()` zeigen ein Datum mit der Klasse `flyql-date`, seine Farbe ist `--flyql-date-color`. Siehe [Datumsangaben](/de/syntax/dates/).
+- **Ein Parameter als ganze Liste** (Python, JavaScript, Go): `status in $codes` und `status not in $codes`. Der Wert ist eine Liste, und das Ergebnis ist dasselbe wie bei einer literalen Liste. Siehe [Parameter](/de/syntax/parameters/#ganze-listen).
+- **Geschweifte Klammern: `${name}`** ist dasselbe wie `$name`. Eine nicht geschlossene geschweifte Klammer ergibt den neuen errno 80, `unclosed parameter brace`.
+- **Die Parameter einer Abfrage auflisten**: `parameters(node)` in Python und JavaScript, `Parameters(node)` in Go. Das Ergebnis enthält den Namen, die Stelle und die Range jeder Verwendung, zum Beispiel um für jeden Parameter ein Eingabefeld anzuzeigen.
+- **Eine Option, die Werte akzeptiert, die die Abfrage nicht verwendet**: `allow_unused` in Python, `allowUnused` in JavaScript, `AllowUnused` in Go. Der Standard ist wie bisher ein Fehler. In Go stehen die Optionen in der neuen Funktion `BindParamsWithOptions`.
+- **Vorlagen in Strings in Anführungszeichen** mit der Option `interpolate`: `host like '${env}-%'`. Der Wert wird für den Operator escapt, sodass er in einem regulären Ausdruck und in einem `like`-Muster immer Text ist. Ein Modifikator schreibt den Wert auf seine eigene Weise, zum Beispiel `${hosts:csv}`, nachdem der Host einen Modifikator namens `csv` registriert hat; `raw` ist der einzige eingebaute Modifikator. Standardmäßig bleibt ein String in Anführungszeichen Text. Siehe [String-Vorlagen](/de/syntax/parameters/#string-vorlagen).
+- **`ColumnRef`**: ein Parameterwert, der der Name einer Spalte ist. `price > $limit` mit `ColumnRef("min_price")` vergleicht zwei Spalten. Ein String-Wert ist immer ein String.
+- **`Unset`**: ein Parameterwert, der „kein Filter“ besagt. Die Bedingung wird entfernt, als hätte die Abfrage sie nicht, auch bei `!=`, `not in` und `not`. Siehe [Unset](/de/syntax/parameters/#unset).
+- **Parameter in Spaltenlisten**: `tags|split($sep)`, `host as h|href($base)`. Das Columns-Paket hat eigene Funktionen `parameters` und `bindParams` (`bind_params`, `BindParams`) mit denselben Optionen. Die neuen errnos sind 20 und 21.
+- **Validator-Diagnose `unknown_parameter`** (Python, JavaScript, Go), Schweregrad `warning`, für einen Parameter, den der Host nicht definiert. Die Prüfung läuft nur, wenn der Host `diagnose` die Liste der Namen übergibt: `parameters` in Python und JavaScript, `Parameters` in Go.
+- **Editor**: Autovervollständigung der Parameternamen nach `$` und `${`, auch in Listen und in den Argumenten von Funktionen, Transformers und Renderers. Die neue Option `interpolate` ergänzt Autovervollständigung, Hervorhebung und Diagnosen von `${name}` in Strings in Anführungszeichen, und `modifiers` gibt die Namen nach `${name:` an. Die Vue- und React-Komponenten haben die Props `parameters`, `interpolate` und `modifiers`. `highlight()` und `tokenize()` akzeptieren ebenfalls `interpolate`.
+
+Fehlerbehebungen:
+
+- **`not (not a = 1)` wurde als `not a = 1` gelesen** (Python, JavaScript, Go), sodass der Filter die gegenteiligen Zeilen fand. Es ist jetzt dasselbe wie `a = 1`.
+- **ClickHouse: Ein Zeitpunkt mit `Z` oder einem Offset führte zu einem Fehler der Datenbank** bei einer `DateTime`- oder `DateTime64`-Spalte, auch in Anführungszeichen. Die Generatoren schreiben jetzt `parseDateTime64BestEffort('2026-01-31T10:20:30Z', 0)`.
+- **Ein Parameter im Argument eines Transformers wurde nicht gebunden** (Python, JavaScript, Go). `tags|split($sep)` trennte am Text `$sep`, und `bindParams` meldete den Fehler `unused parameter: sep`.
+- **`diagnose` meldete `value_not_allowed` für einen Parameter** auf einer Spalte mit einer `values`-Allowlist.
+- **Die Generatoren lehnten eine Liste, die nur Spaltenreferenzen enthält, ab**, wenn die Spalte keine Textspalte ist: `count in [status]` ergab einen Typkonflikt.
+- **Go und JavaScript: Die Range eines Listenelements in Anführungszeichen enthielt die Anführungszeichen nicht.** Sie enthält sie jetzt, wie in Python.
+- **Go akzeptierte `$00` als positionalen Parameter.** Das ist jetzt ein Fehler, wie in Python und JavaScript.
+- **Ein Fehler in einem Schlüssel ging vor `)` verloren** (Python, JavaScript, Go): `(a||upper = 1)` wurde als Bedingung mit leerem Schlüssel gelesen. Das ist jetzt ein Fehler.
+- **Der Matcher und `diagnose` prüften die `values`-Liste einer verschachtelten Spalte nicht** (Python, JavaScript, Go). `user.role = 'bad'` ist jetzt ein Fehler, wie in den SQL-Generatoren.
+- **Der Matcher ergab ein falsches Ergebnis für eine Datumsspalte und eine Liste mit einer Spalte** (Python, JavaScript, Go): `day in [other_day]` fand gleiche Daten nicht, `not in` dagegen schon.
+- **Go akzeptierte einen Positionsparameter mit einer sehr großen Nummer**, und Python gab bei Tausenden von Ziffern einen `ValueError`. Beide ergeben jetzt `unbound parameter: $1`, wie JavaScript.
+- **Ein Pfad mit Tausenden von Segmenten brauchte quadratische Zeit** in den SQL-Generatoren und im Matcher auf der rechten Seite eines Vergleichs (Python, JavaScript, Go). Die Zeit ist jetzt linear.
+- **Eine Kette von Casts erzeugte sehr großes SQL** (Python, JavaScript, Go). `a|float|float|float|float|float|float = 0` ergab 353 KB SQL für PostgreSQL. Eine Kette, in deren SQL die Spalte mehr als `100` Mal vorkommt, ist jetzt ein Fehler, ebenso Transformer, die in einer Anweisung mehr als `1000000` Zeichen SQL erzeugen.
+- **Go: Ein Wert vom Typ `*big.Int` ergab einen Fehler in den SQL-Generatoren**, und ein null in einer Liste `[]*big.Int` beendete das Programm. Beides funktioniert jetzt.
+- **Go: Der Speicherverbrauch der SQL-Generatoren wuchs quadratisch mit der Länge des Filters.** Er wächst jetzt linear.
+- **Ein serialisiertes Schema verlor die Groß- und Kleinschreibung verschachtelter Spalten** (Python, JavaScript, Go): Aus `Name` wurde `name`.
+- **Editor: Die Autovervollständigung nach `a = $` zeigte die Parameter nicht an, und `getQueryStatus()` meldete `a = $x` als unvollständig.**
+
+Verhaltensänderungen:
+
+- **Ein Wert ohne Anführungszeichen, der keine Spalte des Schemas ist, ergibt jetzt den Fehler `unknown column`** in den SQL-Generatoren und im Matcher mit einem Schema (Python, JavaScript, Go). Bisher wurde er ohne Warnung zu einem String: `level = error` war dasselbe wie `level = 'error'`. Dasselbe gilt für ein Muster ohne Anführungszeichen: `host like web%`. Setze einen solchen Wert in Anführungszeichen. Für einen Matcher ohne Schema ändert sich nichts.
+- **In einem Matcher mit einem Schema ist eine Spalte auf der rechten Seite, die der Datensatz nicht hat, null**, und ein Vergleich damit ergibt keinen Treffer, wie in SQL. Bisher wurde der Name der Spalte als String verwendet. Ein `not` vor einem solchen Vergleich macht ihn wahr.
+- **Ein `$` ohne Anführungszeichen im Argument eines Transformers oder Renderers beginnt einen Parameter.** `split($)` ist jetzt ein Fehler, und `split($x)` benötigt einen Wert. Setze den Text in Anführungszeichen: `split('$')`.
+- **Vue- und React-Komponenten: Der Standard von `parameters` ist `null`, kein leeres Array.** Ein leeres Array bedeutet jetzt, dass kein Name bekannt ist, sodass jeder Parameter eine Warnung erhält.
+- **Der Werttyp eines Datums ohne Anführungszeichen ist im AST jetzt `date`, nicht `column`.** Ein Programm, das den AST liest, muss diese neue Art kennen.
+- **Der Name eines Parameters enthält nur ASCII-Buchstaben, ASCII-Ziffern und `_`**, jetzt auch in Python und Go. Bisher akzeptierten beide Buchstaben jeder Schrift, etwa `$имя`. Ein solcher Name ergibt jetzt den Fehler `invalid character in parameter name`, errno 5, wie in JavaScript.
+- **Ein Bind hat Grenzen** (Python, JavaScript, Go): `100000` Elemente in Listenparametern und `10000000` Zeichen in den Strings der Werte. Ein Wert zählt bei jeder Verwendung in der Abfrage.
+- **Spaltennamen im Schema unterscheiden jetzt Groß- und Kleinschreibung** (Python, JavaScript, Go), wie es in den SQL-Generatoren schon immer war. `Host` und `host` sind verschiedene Spalten, auch bei verschachtelten Spalten. Steht nur `host` im Schema, ergibt `Host = 'x'` jetzt `unknown column` in `diagnose` und im Editor. Zuvor wurden zwei Namen, die sich nur in der Schreibweise unterscheiden, zu einer Spalte, und die `values`-Liste einer davon konnte verloren gehen. Der Editor ignoriert die Schreibweise weiterhin beim Filtern der Vorschläge.
+- **Ein Schlüssel oder eine Spalte kann höchstens 100 Transformer haben** (Python, JavaScript, Go). Mehr ergibt errno 81 in einem Filter und errno 22 in einer Spaltenliste. Ein Host kann das Limit beim Erstellen des Parsers ändern: die Option `max_transformers`, `maxTransformers`, `MaxTransformers`. Siehe [Parser-Limits](/de/advanced/errors/#parser-limits).
+- **Go: Der Modulpfad lautet jetzt `github.com/iamtelescope/flyql/golang/v3`.** Go verlangt das Suffix `/v3` im Pfad eines Moduls der Version 3. Führe `go get github.com/iamtelescope/flyql/golang/v3` aus und ergänze `/v3` in jedem Import, zum Beispiel `github.com/iamtelescope/flyql/golang/v3/generators/postgresql`. Die Paketnamen und die API ändern sich nicht.
+
 ## 2026.12.28
 Version: **2.3.0**
 

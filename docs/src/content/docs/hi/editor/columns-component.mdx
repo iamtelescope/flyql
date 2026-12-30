@@ -46,6 +46,9 @@ function onParsed(parsed) {
 | `registry` | `TransformerRegistry` | `null` | कस्टम ट्रांसफ़ॉर्मर रजिस्ट्री ([कस्टम ट्रांसफ़ॉर्मर](/hi/advanced/custom-transformers/) देखें) |
 | `rendererRegistry` | `RendererRegistry` | `null` | कस्टम रेंडरर रजिस्ट्री ([कस्टम रेंडरर](/hi/advanced/custom-renderers/) देखें)। `null` होने पर एडिटर रेंडरर पार्सिंग को पूरी तरह अक्षम कर देता है; कोई भी रजिस्ट्री (खाली भी) देने पर पोस्ट-एलियास `\|` व्याकरण सक्षम हो जाता है। |
 | `onKeyDiscovery` | `Function` | `null` | रिमोट कुंजी खोज कॉलबैक |
+| `parameters` | `Array` | `null` | ज्ञात पैरामीटर के नाम, बिना `$` के, [पैरामीटर](/hi/editor/#पैरामीटर) देखें |
+| `interpolate` | `Boolean` | `false` | उद्धृत स्ट्रिंग में `${name}` को पैरामीटर के रूप में पढ़ें |
+| `modifiers` | `Array` | `null` | ऑटोकम्प्लीट के लिए टेम्पलेट मॉडिफ़ायर के नाम। डिफ़ॉल्ट `raw` है |
 | `placeholder` | `String` | `''` | प्लेसहोल्डर टेक्स्ट |
 | `autofocus` | `Boolean` | `false` | माउंट पर ऑटो-फ़ोकस |
 | `debug` | `Boolean` | `false` | डीबग लॉगिंग |

@@ -20,6 +20,14 @@ describe('FlyqlColumns component', () => {
         })
     })
 
+    describe('parameters', () => {
+        it('does nothing when the options have the same contents', () => {
+            expect(vueContent).toContain(
+                'if (!engine.setReferenceOptions({ parameters, interpolate, modifiers })) return',
+            )
+        })
+    })
+
     describe('props and emits', () => {
         it('accepts modelValue for v-model', () => {
             expect(vueContent).toContain('modelValue: { type: String')

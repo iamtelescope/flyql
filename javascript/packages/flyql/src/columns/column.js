@@ -1,3 +1,14 @@
+import { Parameter } from '../core/parameter.js'
+
+function stepAsDict(step) {
+    return {
+        name: step.name,
+        arguments: step.arguments.map((arg) =>
+            arg instanceof Parameter ? { name: arg.name, positional: arg.positional } : arg,
+        ),
+    }
+}
+
 export class ParsedColumn {
     constructor(
         name,
@@ -38,14 +49,14 @@ export class ParsedColumn {
     asDict() {
         const result = {
             name: this.name,
-            transformers: this.transformers.map((t) => ({ name: t.name, arguments: t.arguments })),
+            transformers: this.transformers.map(stepAsDict),
             alias: this.alias,
             segments: this.segments,
             is_segmented: this.isSegmented,
             display_name: this.displayName,
         }
         if (this.renderers && this.renderers.length > 0) {
-            result.renderers = this.renderers.map((r) => ({ name: r.name, arguments: r.arguments }))
+            result.renderers = this.renderers.map(stepAsDict)
         }
         return result
     }

@@ -24,11 +24,18 @@ FlyQL은 Go, Python, JavaScript에서 동일한 기능을 제공합니다. 이 �
 | 세그먼트로 키 만들기 | `FormatKey(segments)` | `format_key(segments)` | `formatKey(segments)` |
 | 키 세그먼트 하나 만들기 | `FormatKeySegment(segment)` | `format_key_segment(segment)` | `formatKeySegment(segment)` |
 | 파라미터 바인딩 | `BindParams(node, params)` | `bind_params(node, params)` | `bindParams(node, params)` |
+| 옵션을 사용한 바인딩 | `BindParamsWithOptions(node, params, BindOptions{...})` | `bind_params(node, params, allow_unused=, interpolate=, modifiers=)` | `bindParams(node, params, { allowUnused, interpolate, modifiers })` |
+| 파라미터 열거 | `Parameters(node)`, `ParametersWithOptions(node, opts)` | `parameters(node, interpolate=)` | `parameters(node, { interpolate })` |
+| 내장 템플릿 수정자가 있는 레지스트리 | `DefaultModifierRegistry()` | `default_modifier_registry()` | `defaultModifierRegistry()` |
 | **타입** | | | |
 | AST 노드 | `Node` | `Node` | `Node` |
 | 표현식 | `Expression` | `Expression` | `Expression` |
 | 키 | `Key` | `Key` | `Key` |
 | 파라미터 | `Parameter` | `Parameter` | `Parameter` |
+| 파라미터의 사용 한 건 | `ParameterRef` | `ParameterRef` | `ParameterRef` |
+| 파라미터 값: 컬럼 | `ColumnRef{Name: name}` | `ColumnRef(name)` | `new ColumnRef(name)` |
+| 파라미터 값: 필터 없음 | `Unset` | `Unset` | `Unset` |
+| 템플릿 수정자 | `Modifier`, `ModifierRegistry` | `Modifier`, `ModifierRegistry` | `Modifier`, `ModifierRegistry` |
 | FunctionCall | `FunctionCall` | `FunctionCall` | `FunctionCall` |
 | 컬럼 | `Column` | `Column` | `Column` |
 | 컬럼 스키마 | `ColumnSchema` | `ColumnSchema` | `ColumnSchema` |
@@ -75,6 +82,8 @@ FlyQL은 Go, Python, JavaScript에서 동일한 기능을 제공합니다. 이 �
 | Evaluator | `NewEvaluator()` | `Evaluator()` | `Evaluator()` |
 | Record | `NewRecord(data)` | `Record(data=data)` | `Record(data)` |
 
+스키마가 있는 매처에서 레코드에 없는 오른쪽 컬럼은 null로 비교됩니다. `=`, `!=`, `in`, `not in`과 패턴 연산자는 일치하지 않으며, 매처의 다른 모든 null과 마찬가지로 비교 앞에 `not`을 붙이면 참이 됩니다.
+
 ## 컬럼 (스키마 파서)
 
 | 작업 | Go | Python | JavaScript |
@@ -83,6 +92,8 @@ FlyQL은 Go, Python, JavaScript에서 동일한 기능을 제공합니다. 이 �
 | dict로 파싱 | _(해당 없음)_ | `parse_to_dicts(text)` | `parseToDicts(text)` |
 | JSON으로 파싱 | `ParseToJSON(text)` | `parse_to_json(text)` | `parseToJson(text)` |
 | 컬럼을 텍스트로 직렬화 | `Serialize(cols)` | `serialize(columns)` | `serialize(columns)` |
+| 파라미터 바인딩 | `BindParams(cols, params, flyql.BindOptions{})` | `bind_params(columns, params)` | `bindParams(columns, params)` |
+| 파라미터 열거 | `Parameters(cols, flyql.ParametersOptions{})` | `parameters(columns)` | `parameters(columns)` |
 | 검증 | `Diagnose(parsed, schema)` | `diagnose(parsed, schema)` | `diagnose(parsed, schema)` |
 | **타입** | | | |
 | 파싱된 컬럼 | `ParsedColumn` | `ParsedColumn` | `ParsedColumn` |
@@ -128,6 +139,7 @@ transformer의 SQL 메서드는 인수를 쿼리 텍스트에서 받습니다. �
 | AST 진단 | `Diagnose(root, schema)` | `diagnose(root, schema)` | `diagnose(root, schema)` |
 | 날짜/시간 리터럴을 오류로 처리 | `DiagnoseOptions{StrictDatetimeLiterals: true}` | `strict_datetime_literals=True` | `{ strictDatetimeLiterals: true }` |
 | Regex 검사 (`invalid_regex`) | 켜짐. `DiagnoseOptions{SkipRegexCheck: true}`로 중지 | `[re2]` extra가 있으면 켜짐. `check_regex=False`로 중지 | `{ regexEngine }`으로 시작 |
+| 알려진 파라미터 (`unknown_parameter`) | `DiagnoseOptions{Parameters: names}` | `parameters=names` | `{ parameters: names }` |
 | map 컬럼의 값 타입 | `Column.ValueType` | `Column.value_type` | `Column.valueType` |
 | 컬럼에서 스키마 만들기 | `FromColumns(cols)` | `ColumnSchema.from_columns(cols)` | `ColumnSchema.fromColumns(cols)` |
 | 일반 객체에서 스키마 만들기 | `FromPlainObject(obj)` | `ColumnSchema.from_plain_object(obj)` | `ColumnSchema.fromPlainObject(obj)` |
@@ -148,8 +160,8 @@ transformer의 SQL 메서드는 인수를 쿼리 텍스트에서 받습니다. �
 
 ## 최상위 패키지 import
 
-**Python** — `from flyql import parse, bind_params, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Diagnostic, diagnose, Type, LiteralKind`
+**Python** — `from flyql import parse, bind_params, parameters, ColumnRef, Unset, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Diagnostic, diagnose, Type, LiteralKind`
 
-**JavaScript** — `import { parse, bindParams, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Type, LiteralKind } from 'flyql'`
+**JavaScript** — `import { parse, bindParams, parameters, ColumnRef, Unset, Node, Expression, Parameter, FunctionCall, Key, Column, ColumnSchema, Operator, Range, Type, LiteralKind } from 'flyql'`
 
-**Go** — `import "github.com/iamtelescope/flyql/golang/v2"` (코어, `flyql.Type`과 `flyql.Type*` 상수를 export), 방언별 생성기는 따로 import
+**Go** — `import "github.com/iamtelescope/flyql/golang/v3"` (코어, `flyql.Type`과 `flyql.Type*` 상수를 export), 방언별 생성기는 따로 import

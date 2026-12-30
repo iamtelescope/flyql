@@ -13,7 +13,8 @@ description: 将 FlyQL 表达式转换为带类型的扁平 token 列表——�
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
-| `text` | `string` | 原始输入中该 token 覆盖的片段 |
+| `text` | `flyqlDate` | `2026-01-31`, `2026-01-31T10:20:30Z` | 不带引号的 ISO-8601 日期或日期时间 |
+| `string` | 原始输入中该 token 覆盖的片段 |
 | `type` | `string` | `CharType` 值之一（见[下文](#token-类型)） |
 | `start` | `int` | `text` 第一个字符从 0 开始的偏移 |
 | `end` | `int` | 最后一个字符之后一位、从 0 开始的偏移——`end == start + len(text)` |
@@ -73,7 +74,7 @@ tokenize("id", mode="columns")
 ### Go
 
 ```go
-import "github.com/iamtelescope/flyql/golang/v2"
+import "github.com/iamtelescope/flyql/golang/v3"
 
 tokens, err := flyql.Tokenize("status=200 and region='us-east'", "query")
 if err != nil {
@@ -98,6 +99,7 @@ for _, t := range tokens {
 | `string` | `'ok'`, `"hello"` | 带引号的字符串字面量 |
 | `flyqlBoolean` | `true`, `false` | 布尔字面量 |
 | `flyqlNull` | `null` | null 字面量 |
+| `flyqlDate` | `2026-01-31` | 不带引号的 ISO-8601 日期或日期时间 |
 | `flyqlColumn` | `alice`, `Infinity` | 不是字面量的无引号值——视为列引用 |
 | `flyqlPipe` | `\|` | 转换器分隔符（管道符） |
 | `flyqlTransformer` | `upper`, `chars` | 转换器名称 |
@@ -118,8 +120,9 @@ for _, t := range tokens {
 1. `"true"` 或 `"false"` → `flyqlBoolean`
 2. `"null"` → `flyqlNull`
 3. 匹配[规范数值规则](#规范数值规则) → `number`
-4. 以 `'` 或 `"` 开头 → `string`
-5. 否则 → `flyqlColumn`
+4. 是 ISO-8601 日期或日期时间 → `flyqlDate`
+5. 以 `'` 或 `"` 开头 → `string`
+6. 否则 → `flyqlColumn`
 
 该逻辑只在查询模式下运行。列模式没有“值”的概念。
 

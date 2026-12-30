@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/iamtelescope/flyql/golang/v2/literal"
+	"github.com/iamtelescope/flyql/golang/v3/literal"
 )
 
 // firstExpression returns the first Expression found in an AST (depth-first).

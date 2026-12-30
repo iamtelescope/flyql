@@ -76,6 +76,9 @@ Esto proporciona las variables de tema, los estilos del panel de sugerencias y e
 | `columns` | `Object` | `{}` | [Esquema](/es/editor/schema/) de columnas |
 | `onAutocomplete` | `Function` | `null` | Callback asíncrono para valores |
 | `onKeyDiscovery` | `Function` | `null` | Callback para el descubrimiento remoto de claves |
+| `parameters` | `Array` | `null` | Nombres de los parámetros conocidos, sin `$`, consulta [Parámetros](#parámetros) |
+| `interpolate` | `Boolean` | `false` | Lee `${name}` en los strings entre comillas como un parámetro |
+| `modifiers` | `Array` | `null` | Nombres de los modificadores de plantilla para el autocompletado. Por defecto, `raw` |
 | `placeholder` | `String` | `''` | Texto del placeholder |
 | `autofocus` | `Boolean` | `false` | Enfoca automáticamente al montar el componente |
 | `debug` | `Boolean` | `false` | Logging de depuración |
@@ -197,6 +200,20 @@ El editor usa un flujo de autocompletado con estado para reducir las llamadas al
 Si el servidor devuelve 0 elementos, el editor muestra "No matching values". En el filtrado en cliente de una lista completa, un resultado vacío simplemente no muestra sugerencias (el usuario puede borrar caracteres para ver más).
 
 Las columnas con `autocomplete: true` y `values` estáticos usan esos valores directamente sin llamar al callback. Las columnas con `autocomplete: true` pero sin `values` sí disparan el callback.
+
+## Parámetros
+
+Indica los nombres de los [parámetros](/es/syntax/parameters/) que define el anfitrión:
+
+```vue
+<template>
+    <FlyqlEditor v-model="query" :columns="columns" :parameters="['env', 'host']" interpolate />
+</template>
+```
+
+- **Autocompletado**: después de `$` y `${` en las posiciones donde se permite un parámetro.
+- **Diagnósticos**: un parámetro que no está en la lista da la advertencia `unknown_parameter`. Con `null` (el valor por defecto) no hay comprobación. Un array vacío significa que no se conoce ningún nombre.
+- **`interpolate`**: actívala cuando el anfitrión asocia los valores con la opción [`interpolate`](/es/syntax/parameters/#plantillas-en-strings). Entonces `${name}` en un string entre comillas también tiene autocompletado, resaltado y diagnósticos. Después de `${name:`, el editor sugiere los nombres de `modifiers`.
 
 ## Atajos de teclado
 

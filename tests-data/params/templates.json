@@ -1,0 +1,1325 @@
+{
+  "version": "1.0",
+  "description": "Templates in quoted strings (the interpolate option of bind). expected_value is the bound value of the first expression, expected_values its list, expected_arguments the arguments of the first transformer of its key. The harness registers the modifiers of the case in a registry that also has the built-in ones: test_upper (raw false) changes a string to upper case; test_regex_list (raw true) makes (a|b) from an array and escapes each item for a regular expression; test_not_a_string (raw false) returns the number 1 (Go skips the cases with it: the type of Apply does not permit it).",
+  "test_suite": "params_templates",
+  "tests": [
+    {
+      "name": "equals",
+      "input": "a = 'x-${v}-y'",
+      "params": {
+        "v": "b"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "x-b-y"
+    },
+    {
+      "name": "whole_string",
+      "input": "a = '${v}'",
+      "params": {
+        "v": "b"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "b"
+    },
+    {
+      "name": "double_quotes",
+      "input": "a = \"${v}\"",
+      "params": {
+        "v": "b"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "b"
+    },
+    {
+      "name": "two_references",
+      "input": "a = '${v}/${w}'",
+      "params": {
+        "v": "b",
+        "w": "c"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "b/c"
+    },
+    {
+      "name": "adjacent_references",
+      "input": "a = '${v}${w}'",
+      "params": {
+        "v": "b",
+        "w": "c"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "bc"
+    },
+    {
+      "name": "same_name_two_times",
+      "input": "a = '${v}${v}'",
+      "params": {
+        "v": "b"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "bb"
+    },
+    {
+      "name": "empty_value",
+      "input": "a = 'x${v}y'",
+      "params": {
+        "v": ""
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "xy"
+    },
+    {
+      "name": "non_ascii",
+      "input": "a = 'é${v}😀'",
+      "params": {
+        "v": "я"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "éя😀"
+    },
+    {
+      "name": "with_a_parameter",
+      "input": "a = '${v}' and b = $w",
+      "params": {
+        "v": "x",
+        "w": 1
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "x"
+    },
+    {
+      "name": "equals_does_not_escape",
+      "input": "a = '${v}'",
+      "params": {
+        "v": "a.b%_\\"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "a.b%_\\"
+    },
+    {
+      "name": "has_does_not_escape",
+      "input": "a has '${v}'",
+      "params": {
+        "v": "a.b%_"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "a.b%_"
+    },
+    {
+      "name": "like_escapes",
+      "input": "a like '%${v}%'",
+      "params": {
+        "v": "50%_x\\y"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "%50\\%\\_x\\y%"
+    },
+    {
+      "name": "not_like_escapes",
+      "input": "a not like '%${v}%'",
+      "params": {
+        "v": "5%"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "%5\\%%"
+    },
+    {
+      "name": "ilike_escapes",
+      "input": "a ilike '${v}%'",
+      "params": {
+        "v": "a_b"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "a\\_b%"
+    },
+    {
+      "name": "not_ilike_escapes",
+      "input": "a not ilike '${v}%'",
+      "params": {
+        "v": "a_b"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "a\\_b%"
+    },
+    {
+      "name": "like_does_not_escape_regex",
+      "input": "a like '${v}'",
+      "params": {
+        "v": "a.b*"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "a.b*"
+    },
+    {
+      "name": "regex_escapes",
+      "input": "a ~ '^[0-9]${v}[1-2]$'",
+      "params": {
+        "v": "a.b"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "^[0-9]a\\.b[1-2]$"
+    },
+    {
+      "name": "not_regex_escapes",
+      "input": "a !~ '${v}'",
+      "params": {
+        "v": "a.b"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "a\\.b"
+    },
+    {
+      "name": "regex_escapes_each_special_character",
+      "input": "a ~ '${v}'",
+      "params": {
+        "v": "\\.+*?()[]{}|^$-/%_"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "\\\\\\.\\+\\*\\?\\(\\)\\[\\]\\{\\}\\|\\^\\$-/%_"
+    },
+    {
+      "name": "like_backslash_before_an_escaped_wildcard",
+      "input": "a like '${v}'",
+      "params": {
+        "v": "a\\%"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "a\\\\%"
+    },
+    {
+      "name": "like_backslash_at_the_end",
+      "input": "a like '%${v}'",
+      "params": {
+        "v": "a\\"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "%a\\"
+    },
+    {
+      "name": "like_backslash_before_a_wildcard",
+      "input": "a like '${v}%'",
+      "params": {
+        "v": "a\\"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "a backslash before a wildcard changes the like pattern"
+    },
+    {
+      "name": "like_backslash_before_an_empty_value",
+      "input": "a not ilike '${v}${w}_'",
+      "params": {
+        "v": "a\\",
+        "w": ""
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "a backslash before a wildcard changes the like pattern"
+    },
+    {
+      "name": "raw_regex",
+      "input": "a ~ '${v:raw}'",
+      "params": {
+        "v": "a.*b"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "a.*b"
+    },
+    {
+      "name": "raw_like",
+      "input": "a like '${v:raw}'",
+      "params": {
+        "v": "a%"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "a%"
+    },
+    {
+      "name": "modifier",
+      "input": "a = '${v:test_upper}'",
+      "params": {
+        "v": "ab"
+      },
+      "interpolate": true,
+      "modifiers": [
+        "test_upper"
+      ],
+      "expected_result": "success",
+      "expected_value": "AB"
+    },
+    {
+      "name": "modifier_is_escaped",
+      "input": "a ~ '${v:test_upper}'",
+      "params": {
+        "v": "a.b"
+      },
+      "interpolate": true,
+      "modifiers": [
+        "test_upper"
+      ],
+      "expected_result": "success",
+      "expected_value": "A\\.B"
+    },
+    {
+      "name": "raw_modifier_with_an_array",
+      "input": "a ~ '^${v:test_regex_list}$'",
+      "params": {
+        "v": [
+          "a.b",
+          "c"
+        ]
+      },
+      "interpolate": true,
+      "modifiers": [
+        "test_regex_list"
+      ],
+      "expected_result": "success",
+      "expected_value": "^(a\\.b|c)$"
+    },
+    {
+      "name": "dollar_dollar",
+      "input": "a = '$$'",
+      "params": {},
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "$"
+    },
+    {
+      "name": "dollar_dollar_name",
+      "input": "a = '$$v'",
+      "params": {},
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "$v"
+    },
+    {
+      "name": "dollar_dollar_brace",
+      "input": "a = '$${v}'",
+      "params": {},
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "${v}"
+    },
+    {
+      "name": "three_dollars",
+      "input": "a = '$$${v}'",
+      "params": {
+        "v": "b"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "$b"
+    },
+    {
+      "name": "dollar_and_digit",
+      "input": "a = 'costs $100'",
+      "params": {},
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "costs $100"
+    },
+    {
+      "name": "dollar_and_space",
+      "input": "a = 'a $ b'",
+      "params": {},
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "a $ b"
+    },
+    {
+      "name": "dollar_at_the_end",
+      "input": "a ~ 'end$'",
+      "params": {},
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "end$"
+    },
+    {
+      "name": "closing_brace_is_text",
+      "input": "a = '}${v}}'",
+      "params": {
+        "v": "b"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "}b}"
+    },
+    {
+      "name": "value_is_not_read_again",
+      "input": "a = '${v}'",
+      "params": {
+        "v": "$b ${c} $$"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "$b ${c} $$"
+    },
+    {
+      "name": "parameter_value_is_not_read",
+      "input": "a = $v",
+      "params": {
+        "v": "${c} $$"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "${c} $$"
+    },
+    {
+      "name": "list_elements",
+      "input": "a in ['${v}', 'x$$', $w]",
+      "params": {
+        "v": "b",
+        "w": "${c}"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_values": [
+        "b",
+        "x$",
+        "${c}"
+      ]
+    },
+    {
+      "name": "list_does_not_escape",
+      "input": "a in ['${v}']",
+      "params": {
+        "v": "a.b%"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_values": [
+        "a.b%"
+      ]
+    },
+    {
+      "name": "whole_list_is_not_read",
+      "input": "a in $v",
+      "params": {
+        "v": [
+          "${c}"
+        ]
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_values": [
+        "${c}"
+      ]
+    },
+    {
+      "name": "key_argument",
+      "input": "a|f('${v}', \"$$\") = 'x'",
+      "params": {
+        "v": "b.c"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "x",
+      "expected_arguments": [
+        "b.c",
+        "$"
+      ]
+    },
+    {
+      "name": "key_argument_does_not_escape",
+      "input": "a|f('${v}') ~ 'x'",
+      "params": {
+        "v": "b.c"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "x",
+      "expected_arguments": [
+        "b.c"
+      ]
+    },
+    {
+      "name": "key_argument_value_is_not_read",
+      "input": "a|f($v) = 'x'",
+      "params": {
+        "v": "${c}"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "x",
+      "expected_arguments": [
+        "${c}"
+      ]
+    },
+    {
+      "name": "unquoted_key_argument_is_not_read",
+      "input": "a|f(x$$) = 'x'",
+      "params": {},
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "x",
+      "expected_arguments": [
+        "x$$"
+      ]
+    },
+    {
+      "name": "off",
+      "input": "a = '${v} $b $$ ${'",
+      "params": {},
+      "interpolate": false,
+      "expected_result": "success",
+      "expected_value": "${v} $b $$ ${"
+    },
+    {
+      "name": "off_key_argument",
+      "input": "a|f('${v}') = 'x'",
+      "params": {},
+      "interpolate": false,
+      "expected_result": "success",
+      "expected_value": "x",
+      "expected_arguments": [
+        "${v}"
+      ]
+    },
+    {
+      "name": "bare_name",
+      "input": "a = 'x $v'",
+      "params": {
+        "v": "b"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "bare $v in string: write ${v} or $$v"
+    },
+    {
+      "name": "bare_name_ends_at_other_character",
+      "input": "a = '$v_1-x'",
+      "params": {},
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "bare $v_1 in string: write ${v_1} or $$v_1"
+    },
+    {
+      "name": "unclosed",
+      "input": "a = 'x${v'",
+      "params": {
+        "v": "b"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "unclosed ${ in string template"
+    },
+    {
+      "name": "empty",
+      "input": "a = '${}'",
+      "params": {},
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "invalid template reference: ${}"
+    },
+    {
+      "name": "space_in_name",
+      "input": "a = '${ v }'",
+      "params": {
+        "v": "b"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "invalid template reference: ${ v }"
+    },
+    {
+      "name": "positional",
+      "input": "a = '${1}'",
+      "params": {
+        "1": "b"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "invalid template reference: ${1}"
+    },
+    {
+      "name": "empty_modifier",
+      "input": "a = '${v:}'",
+      "params": {
+        "v": "b"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "invalid template reference: ${v:}"
+    },
+    {
+      "name": "two_modifiers",
+      "input": "a = '${v:raw:raw}'",
+      "params": {
+        "v": "b"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "invalid template reference: ${v:raw:raw}"
+    },
+    {
+      "name": "non_ascii_name",
+      "input": "a = '${é}'",
+      "params": {
+        "é": "b"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "invalid template reference: ${é}"
+    },
+    {
+      "name": "unknown_name",
+      "input": "a = '${v}'",
+      "params": {},
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "unbound parameter: $v"
+    },
+    {
+      "name": "unknown_name_with_allow_unused",
+      "input": "a = '${v}'",
+      "params": {
+        "w": "x"
+      },
+      "interpolate": true,
+      "allow_unused": true,
+      "expected_result": "error",
+      "expected_error_contains": "unbound parameter: $v"
+    },
+    {
+      "name": "unused_name",
+      "input": "a = '${v}'",
+      "params": {
+        "v": "b",
+        "w": "c"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "unused parameter: w"
+    },
+    {
+      "name": "unknown_modifier",
+      "input": "a = '${v:nope}'",
+      "params": {
+        "v": "b"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "unknown template modifier: nope"
+    },
+    {
+      "name": "modifier_is_not_registered",
+      "input": "a = '${v:test_upper}'",
+      "params": {
+        "v": "b"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "unknown template modifier: test_upper"
+    },
+    {
+      "name": "integer",
+      "input": "a = '${v}'",
+      "params": {
+        "v": 1
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "template value must be a string: $v"
+    },
+    {
+      "name": "null",
+      "input": "a = '${v}'",
+      "params": {
+        "v": null
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "template value must be a string: $v"
+    },
+    {
+      "name": "array",
+      "input": "a = '${v}'",
+      "params": {
+        "v": [
+          "b"
+        ]
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "template value must be a string: $v"
+    },
+    {
+      "name": "integer_with_raw",
+      "input": "a = '${v:raw}'",
+      "params": {
+        "v": 1
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "template value must be a string: $v"
+    },
+    {
+      "name": "modifier_result_is_not_a_string",
+      "input": "a = '${v:test_not_a_string}'",
+      "params": {
+        "v": "b"
+      },
+      "interpolate": true,
+      "modifiers": [
+        "test_not_a_string"
+      ],
+      "expected_result": "error",
+      "expected_error_contains": "template modifier must return a string: test_not_a_string"
+    },
+    {
+      "name": "list_element",
+      "input": "a in ['x', '${v}']",
+      "params": {},
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "unbound parameter: $v"
+    },
+    {
+      "name": "key_argument_error",
+      "input": "a|f('$v') = 1",
+      "params": {},
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "bare $v in string: write ${v} or $$v"
+    },
+    {
+      "name": "regex_backslash_before_a_value",
+      "input": "a ~ '^\\${v}$'",
+      "params": {
+        "v": "."
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "a backslash before a template value changes the regex"
+    },
+    {
+      "name": "regex_backslash_before_an_empty_value",
+      "input": "a !~ '\\${v}$'",
+      "params": {
+        "v": ""
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "a backslash before a template value changes the regex"
+    },
+    {
+      "name": "regex_raw_backslash_before_a_value",
+      "input": "a ~ '${r:raw}${v}'",
+      "params": {
+        "r": "\\",
+        "v": "."
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "a backslash before a template value changes the regex"
+    },
+    {
+      "name": "regex_two_backslashes_before_a_value",
+      "input": "a ~ '${r:raw}${v}'",
+      "params": {
+        "r": "\\\\",
+        "v": "."
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "\\\\\\."
+    },
+    {
+      "name": "regex_backslash_before_a_raw_value",
+      "input": "a ~ '\\${r:raw}'",
+      "params": {
+        "r": "d"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "\\d"
+    },
+    {
+      "name": "like_backslash_before_a_value",
+      "input": "a like '\\${v}'",
+      "params": {
+        "v": "%"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "\\\\%"
+    },
+    {
+      "name": "regex_value_in_a_class",
+      "input": "a ~ '^[${v}]$'",
+      "params": {
+        "v": "a-z"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "a template value cannot be inside [...], {...}, (?...) or an escape sequence of the regex"
+    },
+    {
+      "name": "regex_value_in_a_repetition",
+      "input": "a ~ '^b{${v}}$'",
+      "params": {
+        "v": "0,"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "a template value cannot be inside [...], {...}, (?...) or an escape sequence of the regex"
+    },
+    {
+      "name": "regex_value_in_the_second_number",
+      "input": "a ~ 'b{2,${v}}'",
+      "params": {
+        "v": "3"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "a template value cannot be inside [...], {...}, (?...) or an escape sequence of the regex"
+    },
+    {
+      "name": "regex_empty_value_in_a_class",
+      "input": "a ~ '[a${v}]'",
+      "params": {
+        "v": ""
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "a template value cannot be inside [...], {...}, (?...) or an escape sequence of the regex"
+    },
+    {
+      "name": "regex_value_in_a_negated_class",
+      "input": "a ~ '[^${v}]'",
+      "params": {
+        "v": "x"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "a template value cannot be inside [...], {...}, (?...) or an escape sequence of the regex"
+    },
+    {
+      "name": "regex_value_after_a_bracket_in_a_class",
+      "input": "a ~ '[]${v}]'",
+      "params": {
+        "v": "x"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "a template value cannot be inside [...], {...}, (?...) or an escape sequence of the regex"
+    },
+    {
+      "name": "regex_value_after_a_bracket_in_a_negated_class",
+      "input": "a ~ '[^]${v}]'",
+      "params": {
+        "v": "x"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "a template value cannot be inside [...], {...}, (?...) or an escape sequence of the regex"
+    },
+    {
+      "name": "regex_value_after_an_escaped_bracket_in_a_class",
+      "input": "a ~ '[\\]${v}]'",
+      "params": {
+        "v": "x"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "a template value cannot be inside [...], {...}, (?...) or an escape sequence of the regex"
+    },
+    {
+      "name": "regex_value_after_a_class_name",
+      "input": "a ~ '[[:alpha:]${v}]'",
+      "params": {
+        "v": "x"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "a template value cannot be inside [...], {...}, (?...) or an escape sequence of the regex"
+    },
+    {
+      "name": "regex_value_in_a_class_name",
+      "input": "a ~ '[[:${v}:]]'",
+      "params": {
+        "v": "x"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "a template value cannot be inside [...], {...}, (?...) or an escape sequence of the regex"
+    },
+    {
+      "name": "regex_value_in_a_group_option",
+      "input": "a ~ '(?${v})b'",
+      "params": {
+        "v": "i"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "a template value cannot be inside [...], {...}, (?...) or an escape sequence of the regex"
+    },
+    {
+      "name": "regex_value_in_a_group_name",
+      "input": "a ~ '(?P<${v}>b)'",
+      "params": {
+        "v": "x"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "a template value cannot be inside [...], {...}, (?...) or an escape sequence of the regex"
+    },
+    {
+      "name": "regex_value_in_a_comment",
+      "input": "a ~ '(?#${v})b'",
+      "params": {
+        "v": "x"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "a template value cannot be inside [...], {...}, (?...) or an escape sequence of the regex"
+    },
+    {
+      "name": "regex_value_in_a_hex_number",
+      "input": "a ~ '\\x${v}'",
+      "params": {
+        "v": "41"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "a template value cannot be inside [...], {...}, (?...) or an escape sequence of the regex"
+    },
+    {
+      "name": "regex_value_after_a_hex_number",
+      "input": "a ~ '\\x4${v}'",
+      "params": {
+        "v": "1"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "a template value cannot be inside [...], {...}, (?...) or an escape sequence of the regex"
+    },
+    {
+      "name": "regex_value_in_a_hex_brace",
+      "input": "a ~ '\\x{${v}}'",
+      "params": {
+        "v": "41"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "a template value cannot be inside [...], {...}, (?...) or an escape sequence of the regex"
+    },
+    {
+      "name": "regex_value_in_a_property",
+      "input": "a ~ '\\p{${v}}'",
+      "params": {
+        "v": "Greek"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "a template value cannot be inside [...], {...}, (?...) or an escape sequence of the regex"
+    },
+    {
+      "name": "regex_value_after_a_property",
+      "input": "a ~ '\\p${v}'",
+      "params": {
+        "v": "L"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "a template value cannot be inside [...], {...}, (?...) or an escape sequence of the regex"
+    },
+    {
+      "name": "regex_value_after_a_number",
+      "input": "a ~ '(b)\\1${v}'",
+      "params": {
+        "v": "0"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "a template value cannot be inside [...], {...}, (?...) or an escape sequence of the regex"
+    },
+    {
+      "name": "regex_value_after_a_control",
+      "input": "a ~ '\\c${v}'",
+      "params": {
+        "v": "A"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "a template value cannot be inside [...], {...}, (?...) or an escape sequence of the regex"
+    },
+    {
+      "name": "regex_value_in_a_quote",
+      "input": "a ~ '\\Q${v}\\E'",
+      "params": {
+        "v": "\\E.*"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "a template value cannot be inside [...], {...}, (?...) or an escape sequence of the regex"
+    },
+    {
+      "name": "regex_raw_value_opens_a_class",
+      "input": "a ~ '${r:raw}${v}]'",
+      "params": {
+        "v": "a-z",
+        "r": "["
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "a template value cannot be inside [...], {...}, (?...) or an escape sequence of the regex"
+    },
+    {
+      "name": "regex_value_after_a_class",
+      "input": "a ~ '[[:alpha:]]${v}'",
+      "params": {
+        "v": "a.b"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "[[:alpha:]]a\\.b"
+    },
+    {
+      "name": "regex_value_after_a_bracket_class",
+      "input": "a ~ '[]a]${v}'",
+      "params": {
+        "v": "a.b"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "[]a]a\\.b"
+    },
+    {
+      "name": "regex_value_after_a_class_with_an_open_bracket",
+      "input": "a ~ '[[]${v}'",
+      "params": {
+        "v": "a.b"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "[[]a\\.b"
+    },
+    {
+      "name": "regex_value_after_an_escaped_bracket",
+      "input": "a ~ '\\[${v}\\]'",
+      "params": {
+        "v": "a.b"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "\\[a\\.b\\]"
+    },
+    {
+      "name": "regex_value_after_an_escaped_brace",
+      "input": "a ~ '\\{${v}\\}'",
+      "params": {
+        "v": "a.b"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "\\{a\\.b\\}"
+    },
+    {
+      "name": "regex_value_after_a_text_brace",
+      "input": "a ~ '{\"k\": ${v}}'",
+      "params": {
+        "v": "a.b"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "{\"k\": a\\.b}"
+    },
+    {
+      "name": "regex_value_after_a_repetition",
+      "input": "a ~ 'b{2,3}${v}'",
+      "params": {
+        "v": "a.b"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "b{2,3}a\\.b"
+    },
+    {
+      "name": "regex_value_in_a_group",
+      "input": "a ~ '(${v}|(?:${v})|(?P<n>${v}))'",
+      "params": {
+        "v": "a.b"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "(a\\.b|(?:a\\.b)|(?P<n>a\\.b))"
+    },
+    {
+      "name": "regex_value_after_options",
+      "input": "a ~ '(?i)${v}'",
+      "params": {
+        "v": "a.b"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "(?i)a\\.b"
+    },
+    {
+      "name": "regex_value_with_a_question_mark_in_a_group",
+      "input": "a ~ '(${v})'",
+      "params": {
+        "v": "?i"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "(\\?i)"
+    },
+    {
+      "name": "regex_value_after_a_quote",
+      "input": "a ~ '\\Q[\\E${v}'",
+      "params": {
+        "v": "a.b"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "\\Q[\\Ea\\.b"
+    },
+    {
+      "name": "regex_value_after_an_escape",
+      "input": "a ~ '\\d\\p{L}\\x{41}${v}'",
+      "params": {
+        "v": "a.b"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "\\d\\p{L}\\x{41}a\\.b"
+    },
+    {
+      "name": "regex_raw_value_in_a_class",
+      "input": "a ~ '[${v:raw}]'",
+      "params": {
+        "v": "a-z"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "[a-z]"
+    },
+    {
+      "name": "class_without_a_regex",
+      "input": "a like '[${v}]{${v}}'",
+      "params": {
+        "v": "a-z"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "[a-z]{a-z}"
+    },
+    {
+      "name": "cyrillic_name",
+      "input": "a = '${имя}'",
+      "params": {
+        "имя": "b"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "invalid template reference: ${имя}"
+    },
+    {
+      "name": "csv_is_not_a_built_in_modifier",
+      "input": "a = '${v:csv}'",
+      "params": {
+        "v": [
+          "b",
+          "c"
+        ]
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "unknown template modifier: csv"
+    },
+    {
+      "name": "regex_value_after_a_collation_class",
+      "input": "a ~ '^[[.a.][]${v}]$'",
+      "params": {
+        "v": "a-z"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "a template value cannot be inside"
+    },
+    {
+      "name": "regex_value_after_an_equivalence_class",
+      "input": "a ~ '^[[=a=][]${v}]$'",
+      "params": {
+        "v": "a-z"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "a template value cannot be inside"
+    },
+    {
+      "name": "regex_value_after_two_collation_marks",
+      "input": "a ~ '^[[.][a-z.][]${v}]$'",
+      "params": {
+        "v": "0-9"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "a template value cannot be inside"
+    },
+    {
+      "name": "regex_value_after_mixed_class_marks",
+      "input": "a ~ '[[:][a.][]${v}]'",
+      "params": {
+        "v": "a-z"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "a template value cannot be inside"
+    },
+    {
+      "name": "regex_value_after_a_collation_class_and_a_quote",
+      "input": "a ~ '[^[..]\\QE]${v}'",
+      "params": {
+        "v": "a.b"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "a template value cannot be inside"
+    },
+    {
+      "name": "regex_value_after_a_posix_class",
+      "input": "a ~ '[[:alpha:]]${v}'",
+      "params": {
+        "v": "a.b"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "[[:alpha:]]a\\.b"
+    },
+    {
+      "name": "regex_value_after_the_option_x",
+      "input": "a ~ '(?x)^${v} b$'",
+      "params": {
+        "v": "#"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "a template value cannot be used with the regex options b, e, q and x"
+    },
+    {
+      "name": "regex_value_after_the_options_ix",
+      "input": "a ~ '(?ix)^${v} b$'",
+      "params": {
+        "v": "#"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "a template value cannot be used with the regex options b, e, q and x"
+    },
+    {
+      "name": "regex_value_after_the_option_b",
+      "input": "a ~ '(?b)^a${v}b$'",
+      "params": {
+        "v": "{1,}"
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "a template value cannot be used with the regex options b, e, q and x"
+    },
+    {
+      "name": "regex_value_after_the_options_im",
+      "input": "a ~ '(?im-s:a)${v}'",
+      "params": {
+        "v": "a.b"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "(?im-s:a)a\\.b"
+    },
+    {
+      "name": "regex_value_after_a_group_name",
+      "input": "a ~ '(?P<box>a)${v}'",
+      "params": {
+        "v": "a.b"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "(?P<box>a)a\\.b"
+    },
+    {
+      "name": "regex_raw_value_after_the_option_x",
+      "input": "a ~ '(?x)${v:raw}'",
+      "params": {
+        "v": "a b"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "(?x)a b"
+    },
+    {
+      "name": "regex_empty_value_before_a_question_mark",
+      "input": "a ~ '^(${v}?i)b$'",
+      "params": {
+        "v": ""
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "a template value cannot be inside"
+    },
+    {
+      "name": "regex_two_empty_values_before_a_question_mark",
+      "input": "a ~ '^(${v}${v}?i)b$'",
+      "params": {
+        "v": ""
+      },
+      "interpolate": true,
+      "expected_result": "error",
+      "expected_error_contains": "a template value cannot be inside"
+    },
+    {
+      "name": "regex_value_before_a_question_mark",
+      "input": "a ~ '^(${v}?i)b$'",
+      "params": {
+        "v": "x"
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "^(x?i)b$"
+    },
+    {
+      "name": "regex_empty_value_in_a_group",
+      "input": "a ~ '^(${v})$'",
+      "params": {
+        "v": ""
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "^()$"
+    },
+    {
+      "name": "regex_empty_value_in_an_alternation",
+      "input": "a ~ '^(${v}|b)$'",
+      "params": {
+        "v": ""
+      },
+      "interpolate": true,
+      "expected_result": "success",
+      "expected_value": "^(|b)$"
+    }
+  ]
+}

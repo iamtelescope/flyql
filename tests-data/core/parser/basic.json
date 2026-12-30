@@ -429,6 +429,369 @@
         "left": null,
         "right": null
       }
+    },
+    {
+      "name": "date_literal",
+      "input": "day>2026-01-31",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "expression": {
+          "key": "day",
+          "operator": ">",
+          "value": "2026-01-31",
+          "value_type": "date"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "date_literal_leap_day",
+      "input": "day>2024-02-29",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "expression": {
+          "key": "day",
+          "operator": ">",
+          "value": "2024-02-29",
+          "value_type": "date"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "date_literal_leap_day_of_a_century",
+      "input": "day>2000-02-29",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "expression": {
+          "key": "day",
+          "operator": ">",
+          "value": "2000-02-29",
+          "value_type": "date"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "date_literal_datetime",
+      "input": "day>2026-01-31T10:20:30",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "expression": {
+          "key": "day",
+          "operator": ">",
+          "value": "2026-01-31T10:20:30",
+          "value_type": "date"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "date_literal_utc",
+      "input": "day>2026-01-31T10:20:30Z",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "expression": {
+          "key": "day",
+          "operator": ">",
+          "value": "2026-01-31T10:20:30Z",
+          "value_type": "date"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "date_literal_offset",
+      "input": "day>2026-01-31T10:20:30+03:00",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "expression": {
+          "key": "day",
+          "operator": ">",
+          "value": "2026-01-31T10:20:30+03:00",
+          "value_type": "date"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "date_literal_offset_without_colon",
+      "input": "day>2026-01-31T10:20:30-0530",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "expression": {
+          "key": "day",
+          "operator": ">",
+          "value": "2026-01-31T10:20:30-0530",
+          "value_type": "date"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "date_literal_fraction",
+      "input": "day>2026-01-31T10:20:30.123456Z",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "expression": {
+          "key": "day",
+          "operator": ">",
+          "value": "2026-01-31T10:20:30.123456Z",
+          "value_type": "date"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "not_a_date_month_13",
+      "input": "day>2026-13-01",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "expression": {
+          "key": "day",
+          "operator": ">",
+          "value": "2026-13-01",
+          "value_type": "column"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "not_a_date_day_31",
+      "input": "day>2026-04-31",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "expression": {
+          "key": "day",
+          "operator": ">",
+          "value": "2026-04-31",
+          "value_type": "column"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "not_a_date_no_leap_day",
+      "input": "day>2026-02-29",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "expression": {
+          "key": "day",
+          "operator": ">",
+          "value": "2026-02-29",
+          "value_type": "column"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "not_a_date_no_leap_day_of_a_century",
+      "input": "day>1900-02-29",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "expression": {
+          "key": "day",
+          "operator": ">",
+          "value": "1900-02-29",
+          "value_type": "column"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "not_a_date_year_0",
+      "input": "day>0000-01-01",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "expression": {
+          "key": "day",
+          "operator": ">",
+          "value": "0000-01-01",
+          "value_type": "column"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "not_a_date_hour_24",
+      "input": "day>2026-01-31T24:00:00",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "expression": {
+          "key": "day",
+          "operator": ">",
+          "value": "2026-01-31T24:00:00",
+          "value_type": "column"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "not_a_date_no_seconds",
+      "input": "day>2026-01-31T10:20",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "expression": {
+          "key": "day",
+          "operator": ">",
+          "value": "2026-01-31T10:20",
+          "value_type": "column"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "not_a_date_offset_24",
+      "input": "day>2026-01-31T10:20:30+24:00",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "expression": {
+          "key": "day",
+          "operator": ">",
+          "value": "2026-01-31T10:20:30+24:00",
+          "value_type": "column"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "not_a_date_short_month",
+      "input": "day>2026-1-31",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "expression": {
+          "key": "day",
+          "operator": ">",
+          "value": "2026-1-31",
+          "value_type": "column"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "not_a_date_lower_case_t",
+      "input": "day>2026-01-31t10:20:30",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "expression": {
+          "key": "day",
+          "operator": ">",
+          "value": "2026-01-31t10:20:30",
+          "value_type": "column"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "not_a_date_text_after",
+      "input": "day>2026-01-31x",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "expression": {
+          "key": "day",
+          "operator": ">",
+          "value": "2026-01-31x",
+          "value_type": "column"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "not_a_date_arabic_digits",
+      "input": "day>٢٠٢٦-٠١-٣١",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "expression": {
+          "key": "day",
+          "operator": ">",
+          "value": "٢٠٢٦-٠١-٣١",
+          "value_type": "column"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "quoted_date_is_a_string",
+      "input": "day>'2026-01-31'",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "expression": {
+          "key": "day",
+          "operator": ">",
+          "value": "2026-01-31",
+          "value_type": "string"
+        },
+        "left": null,
+        "right": null
+      }
+    },
+    {
+      "name": "date_literals_in_a_list",
+      "input": "day in [2026-01-31, 2026-02-01T00:00:00Z, '2026-02-02']",
+      "expected_result": "success",
+      "expected_ast": {
+        "bool_operator": "",
+        "expression": {
+          "key": "day",
+          "operator": "in",
+          "value": null,
+          "value_type": null,
+          "values": [
+            "2026-01-31",
+            "2026-02-01T00:00:00Z",
+            "2026-02-02"
+          ],
+          "values_type": null,
+          "values_types": [
+            "date",
+            "date",
+            "string"
+          ]
+        },
+        "left": null,
+        "right": null
+      }
     }
   ]
 }

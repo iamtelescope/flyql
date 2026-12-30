@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/iamtelescope/flyql/golang/v2/matcher"
+	"github.com/iamtelescope/flyql/golang/v3/matcher"
 )
 
 type rowsFile struct {
@@ -34,7 +34,7 @@ func shouldSkipForMatcher(flyql string) bool {
 	// "nullable_field not in": SQL NOT IN follows three-valued logic and
 	// drops NULL rows; the schema-free matcher matches them. Documented in
 	// docs syntax/lists (NOT IN and SQL NULL).
-	for _, skip := range []string{"tags.", "metadata.", "meta_json.", "meta.'dc.region'", "meta.'0'", "meta.tags.", "json_meta", "hello*'", "'*@", "created_at<=", "ago(", "now()", "today()", "startOf(", "nullable_field not in"} {
+	for _, skip := range []string{"tags.", "metadata.", "meta_json.", "meta.'dc.region'", "meta.'0'", "meta.tags.", "json_meta", "hello*'", "'*@", "created_at<=", "created_ts", "ago(", "now()", "today()", "startOf(", "nullable_field not in"} {
 		if strings.Contains(flyql, skip) {
 			return true
 		}
@@ -62,9 +62,16 @@ func TestMatcherE2E(t *testing.T) {
 				ExpectedIDs: tc.ExpectedIDs,
 			}
 
+			parsed, err := parseCase(tc)
+			if err != nil {
+				r.Error = err.Error()
+				addResult(r)
+				t.Fatalf("parse error: %v", err)
+			}
+
 			var matchedIDs []int
 			for _, row := range rows {
-				matched, err := matcher.Match(tc.FlyQL, row)
+				matched, err := matcher.NewEvaluator().Evaluate(parsed.Root, matcher.NewRecord(row))
 				if err != nil {
 					r.Error = err.Error()
 					addResult(r)

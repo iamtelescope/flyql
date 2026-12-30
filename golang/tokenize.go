@@ -30,6 +30,8 @@ func upgradeQueryValue(text string) string {
 		return CharTypeNull
 	case isNumeric(text):
 		return CharTypeNumber
+	case isDateLiteral(text):
+		return CharTypeDate
 	case len(text) > 0 && (text[0] == '\'' || text[0] == '"'):
 		return CharTypeString
 	default:

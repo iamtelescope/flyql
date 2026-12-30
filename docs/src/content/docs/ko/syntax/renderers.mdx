@@ -50,6 +50,22 @@ transformer `upper`는 생성되는 SQL에 영향을 줍니다. renderer `href`�
 url as link|plain
 ```
 
+## 인수의 파라미터
+
+인수는 [파라미터](/ko/syntax/parameters/#컬럼-목록의-파라미터)일 수 있습니다. columns 패키지의 `bindParams()` 함수가 파라미터 자리에 값을 넣습니다.
+
+```
+url as link|href($base)
+```
+
+`interpolate` 옵션을 사용하면 따옴표로 감싼 인수 안에도 참조를 쓸 수 있습니다.
+
+```
+url as link|href("https://${host}/{{value}}")
+```
+
+`$`로 시작하는 텍스트는 따옴표로 감싸세요. 따옴표가 없으면 `$base`는 파라미터입니다.
+
 ## Renderer 활성화
 
 Renderer 파싱은 파서 기능 플래그로 켜는 옵트인 방식입니다.
@@ -63,7 +79,7 @@ cols = parse('url as link|href("/{{value}}")',
 
 **Go**
 ```go
-import "github.com/iamtelescope/flyql/golang/v2/columns"
+import "github.com/iamtelescope/flyql/golang/v3/columns"
 caps := columns.Capabilities{Transformers: true, Renderers: true}
 cols, _ := columns.Parse(`url as link|href("/{{value}}")`, caps)
 ```

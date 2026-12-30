@@ -47,6 +47,22 @@ renderer `href` は影響しません。
 url as link|plain
 ```
 
+## 引数内のパラメータ
+
+引数には [パラメータ](/ja/syntax/parameters/#カラムリスト内のパラメータ) を使えます。columns パッケージの `bindParams()` 関数が、パラメータをその値に置き換えます。
+
+```
+url as link|href($base)
+```
+
+オプション `interpolate` を指定すると、クォート付き引数の中でも参照を使えます。
+
+```
+url as link|href("https://${host}/{{value}}")
+```
+
+`$` で始まるテキストはクォートで囲んでください。クォートがない場合、`$base` はパラメータになります。
+
 ## Renderers の有効化
 
 renderer のパースは、parser のケーパビリティフラグで明示的に有効にします。
@@ -60,7 +76,7 @@ cols = parse('url as link|href("/{{value}}")',
 
 **Go**
 ```go
-import "github.com/iamtelescope/flyql/golang/v2/columns"
+import "github.com/iamtelescope/flyql/golang/v3/columns"
 caps := columns.Capabilities{Transformers: true, Renderers: true}
 cols, _ := columns.Parse(`url as link|href("/{{value}}")`, caps)
 ```

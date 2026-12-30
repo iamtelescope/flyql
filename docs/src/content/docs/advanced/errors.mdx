@@ -125,7 +125,7 @@ for (const d of diagnose(parse("foo='X'").root, schema)) {
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang/v2"
+    flyql "github.com/iamtelescope/flyql/golang/v3"
 )
 
 result, err := flyql.Parse("a=")
@@ -157,12 +157,14 @@ Note the field-name asymmetry: Go uses `Entry`; Python and JavaScript use `error
 
 ## Options of diagnose
 
-`diagnose` has options for two checks of a value.
+`diagnose` has options for two checks of a value and for the check of the parameter names.
 
 | Option | Go (`DiagnoseOptions`) | Python (keyword) | JavaScript (4th argument) | Default |
 |---|---|---|---|---|
 | Datetime literal as an error | `StrictDatetimeLiterals: true` | `strict_datetime_literals=True` | `{ strictDatetimeLiterals: true }` | off |
 | Regex check | on; `SkipRegexCheck: true` stops it | on with the `[re2]` extra; `check_regex=False` stops it | off; `{ regexEngine }` starts it | see below |
+| Known parameters | `Parameters: names` | `parameters=names` | `{ parameters: names }` | no check |
+| Read templates in strings | `Interpolate: true` | `interpolate=True` | `{ interpolate: true }` | off |
 
 ```go
 diags := flyql.Diagnose(ast.Root, schema, nil, flyql.DiagnoseOptions{StrictDatetimeLiterals: true})
@@ -188,6 +190,8 @@ const diags = diagnose(ast.root, schema, null, { strictDatetimeLiterals: true, r
 
 PostgreSQL accepts syntax that RE2 does not have, such as a backreference or a lookahead. If the host generates only PostgreSQL SQL and permits such patterns, stop the check (Go, Python) or do not pass an engine (JavaScript).
 
+**Known parameters.** Give the names of the parameters that the host defines. A parameter that is not in the list gives `unknown_parameter` with the severity `warning` and the message `unknown parameter: $name`. With no list there is no check. An empty list means that no name is known. With `interpolate`, the check also reads `${name}` in quoted strings; set it when the host binds with [`interpolate`](/syntax/parameters/#string-templates). The `diagnose` of a column list has the same two options.
+
 ## Value type of a map column
 
 A map column has the type `map`, so the validator does not know the type of its values. The host can give it: `ValueType` on `Column` in Go, `value_type` in Python, `valueType` in JavaScript, and the key `value_type` in the plain-object form. When it is not set, nothing changes.
@@ -212,14 +216,17 @@ Consumer contract:
 
 ## Parser limits
 
-The query parser has two limits. They keep the tree small enough for the recursive functions that read it: SQL generation, `diagnose`, parameter binding, and matching.
+The query parser has three limits. They keep the tree small enough for the recursive functions that read it: SQL generation, `diagnose`, parameter binding, and matching.
 
 | Limit | Default | Go | Python | JavaScript | Error |
 |---|---|---|---|---|---|
 | Levels of parentheses | 128 | `MaxDepth` | `max_depth` | `maxDepth` | errno 78, `ERR_MAX_DEPTH_EXCEEDED` |
 | Conditions in one query | 512 | `MaxConditions` | `max_conditions` | `maxConditions` | errno 79, `ERR_MAX_CONDITIONS_EXCEEDED` |
+| Transformers of one key | 100 | `MaxTransformers` | `max_transformers` | `maxTransformers` | errno 81, `ERR_MAX_TRANSFORMERS_EXCEEDED` |
 
 A condition is one comparison, one truthy key, or one list expression: `a=1 or b in [1, 2, 3] or not c` has three conditions. Set a limit on a `Parser` instance before you call `parse`. Zero or less removes the limit; do not remove it for input from untrusted users. For many values of one key, use a list (`id in [1, 2, 3]`), which is one condition.
+
+Set the limit of transformers when you create the parser: `Parser({"max_transformers": 20})` in Python, `new Parser({ maxTransformers: 20 })` in JavaScript, `NewParser(flyql.Capabilities{MaxTransformers: 20})` in Go. The function `parse` and the parser of column lists accept the same capability; a column list gives errno 22. In Go, zero in `Capabilities` means the default, and a negative value removes the limit. The `SELECT` generators always use the default.
 
 ## Optional `error` field
 
@@ -271,7 +278,7 @@ if d.Entry.Name != "" {
 |---|---|---|---|
 | `core_parser` | `int` | parser errnos surfaced by `ParserError` / `*ParseError` | yes |
 | `columns_parser` | `int` | columns parser errnos | yes |
-| `validator` | `string` | validator diagnostic codes (17 entries) | yes |
+| `validator` | `string` | validator diagnostic codes (18 entries) | yes |
 | `matcher` | `string` | matcher runtime errors (Python `re2_missing`, JavaScript `regex_engine_missing` and `like_work_limit_exceeded`) | no — matcher raises `FlyqlError` |
 
 ## Full code list

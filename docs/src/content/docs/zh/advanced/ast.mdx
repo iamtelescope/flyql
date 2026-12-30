@@ -34,8 +34,8 @@ AST 由三种类型组成：**Node**（树结构）、**Expression**（叶子条
 |------|------|------|
 | `key` | `Key` | 被测试的字段（例如 <FlyqlToken type="key">status</FlyqlToken>、<FlyqlToken type="key">user.metadata.role</FlyqlToken>）。 |
 | `operator` | `string` | 以下之一：<FlyqlToken type="operator">=</FlyqlToken>、<FlyqlToken type="operator">!=</FlyqlToken>、<FlyqlToken type="operator">{'~'}</FlyqlToken>、<FlyqlToken type="operator">{'!~'}</FlyqlToken>、<FlyqlToken type="operator">{'>'}</FlyqlToken>、<FlyqlToken type="operator">{'<'}</FlyqlToken>、<FlyqlToken type="operator">{'>='}</FlyqlToken>、<FlyqlToken type="operator">{'<='}</FlyqlToken>、<FlyqlToken type="operator">truthy</FlyqlToken>、<FlyqlToken type="operator">in</FlyqlToken>、<FlyqlToken type="operator">not in</FlyqlToken>、<FlyqlToken type="operator">has</FlyqlToken>、<FlyqlToken type="operator">not has</FlyqlToken>。 |
-| `value` | `any` | 比较值。对于标量操作符，可以是字符串、数字、布尔值、null、`FunctionCall` 或 `Parameter`。对于 <FlyqlToken type="operator">in</FlyqlToken> 和 <FlyqlToken type="operator">not in</FlyqlToken> 为空。 |
-| `valueType` | `string` 或 `null` | `value` 的显式类型：`"int"`、`"bigint"`、`"float"`、`"string"`、`"bool"`、`"null"`、`"function"` 或 `"parameter"`。<FlyqlToken type="operator">in</FlyqlToken>/<FlyqlToken type="operator">not in</FlyqlToken> 时为 `null`。 |
+| `value` | `any` | 比较值。对于标量操作符，可以是字符串、数字、布尔值、null、`FunctionCall` 或 `Parameter`。对于 <FlyqlToken type="operator">in</FlyqlToken> 和 <FlyqlToken type="operator">not in</FlyqlToken>，当参数代表整个列表时为 `Parameter`，在所有其他情况下为空。 |
+| `valueType` | `string` 或 `null` | `value` 的显式类型：`"int"`、`"bigint"`、`"float"`、`"string"`、`"bool"`、`"null"`、`"column"`、`"date"`、`"function"`、`"parameter"` 或 `"constant"`（在使用 `Unset` 调用 `bindParams()` 之后）。带列表的 <FlyqlToken type="operator">in</FlyqlToken>/<FlyqlToken type="operator">not in</FlyqlToken> 时为 `null`。 |
 | `values` | `array` 或 `null` | <FlyqlToken type="operator">in</FlyqlToken> 和 <FlyqlToken type="operator">not in</FlyqlToken> 操作符的值列表。可以是异构的，并且可以包含 `Parameter` 条目。其他操作符时为 `null`。 |
 | `valuesTypes` | `string[]` 或 `null` | 与 `values` 平行的逐元素类型数组。每个元素是类型常量之一（包括 `"parameter"`）。未使用 `values` 时为 `null`。 |
 
@@ -51,7 +51,7 @@ AST 由三种类型组成：**Node**（树结构）、**Expression**（叶子条
 
 ### Parameter
 
-`Parameter` 表示一个未解析的占位符（`$name` 或 `$1`），将在 SQL 生成或匹配之前由 `bindParams()` 替换。
+`Parameter` 表示一个未解析的占位符（`$name`、`${name}` 或 `$1`），将在 SQL 生成或匹配之前由 `bindParams()` 替换。
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
@@ -59,9 +59,10 @@ AST 由三种类型组成：**Node**（树结构）、**Expression**（叶子条
 | `positional` | `boolean` | 如果参数是位置参数（名称只包含数字），则为 `true`。 |
 
 `Parameter` 可以出现在以下位置：
-- `expression.value`，此时 `valueType === "parameter"`（标量位置）
+- `expression.value`，此时 `valueType === "parameter"`（标量位置，或 `in` 和 `not in` 的整个列表）
 - `expression.values` 中的某个元素（IN 列表位置）
 - `FunctionCall.parameterArgs` 中的某个元素（时间函数参数位置）
+- 键的转换器，或已解析列的转换器或渲染器的 `arguments` 中的某个元素
 
 在 `bindParams()` 解析之后，AST 中将不再存在 `Parameter` 实例。
 
@@ -109,7 +110,7 @@ BoolOperator.OR       // "or"
 
 ```go
 // Go
-import flyql "github.com/iamtelescope/flyql/golang/v2"
+import flyql "github.com/iamtelescope/flyql/golang/v3"
 
 flyql.OpEquals          // "="
 flyql.OpNotEquals       // "!="
@@ -290,6 +291,39 @@ Node (leaf)
     valuesTypes: ["parameter", "string"]
 ```
 
+### 代表整个列表的参数
+
+查询：<FlyqlCode code="status in $codes" inline />
+
+```
+Node (leaf)
+  expression:
+    key: { segments: ["status"], raw: "status" }
+    operator: "in"
+    value: { name: "codes", positional: false }
+    valueType: "parameter"
+    values: null
+```
+
+执行 `bindParams(node, { codes: [200, 201] })` 之后，该表达式与 `status in [200, 201]` 的表达式相同。
+
+### 常量条件
+
+传入值 `Unset` 时，`bindParams()` 会从树中移除该条件。如果没有剩下任何条件，树中就只有一个常量。第一个条件的键和操作符保持不变：
+
+查询：<FlyqlCode code="status = $code" inline />
+
+```
+Node (leaf)
+  expression:
+    key: { segments: ["status"], raw: "status" }
+    operator: "="
+    value: true
+    valueType: "constant"
+```
+
+`value` 始终为 `true`。自定义生成器必须在读取操作符之前检查 `valueType === "constant"`，并写入一个始终为真的条件。SQL 生成器为 ClickHouse 写入 `1`，为 PostgreSQL 和 StarRocks 写入 `TRUE`。
+
 ### 时间函数中的参数
 
 查询：<FlyqlCode code="created > ago($d)" inline />
@@ -365,6 +399,8 @@ function generateElasticsearch(node) {
 }
 
 function expressionToES(expr) {
+  if (expr.valueType === 'constant') return { match_all: {} }
+
   const field = expr.key.raw
 
   switch (expr.operator) {
@@ -426,7 +462,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	flyql "github.com/iamtelescope/flyql/golang/v2"
+	flyql "github.com/iamtelescope/flyql/golang/v3"
 )
 
 func generateElasticsearch(node *flyql.Node) map[string]any {
@@ -466,6 +502,10 @@ func generateElasticsearch(node *flyql.Node) map[string]any {
 }
 
 func expressionToES(expr *flyql.Expression) map[string]any {
+	if expr.ValueType == "constant" {
+		return map[string]any{"match_all": map[string]any{}}
+	}
+
 	field := expr.Key.Raw
 
 	switch expr.Operator {
@@ -532,6 +572,9 @@ def generate_elasticsearch(node):
     return result
 
 def expression_to_es(expr):
+    if expr.value_type == "constant":
+        return {"match_all": {}}
+
     field = expr.key.raw
     op = expr.operator  # operator is stored as a string value, e.g. "=", "!=", "~"
 
@@ -585,11 +628,14 @@ print(es_query)
 ```javascript
 import {
   parse,               // Parse a query string into an AST
-  bindParams,          // Resolve parameter placeholders: bindParams(node, params)
+  bindParams,          // Resolve parameter placeholders: bindParams(node, params, options?)
+  parameters,          // List the parameters: parameters(node, options?)
   Parser,              // Parser class (advanced usage)
   Node,                // AST branch/leaf node
   Expression,          // Leaf condition
   Parameter,           // Parameter placeholder ($name / $1)
+  ColumnRef,           // Parameter value: a column name
+  Unset,               // Parameter value: no value, the condition does not filter
   FunctionCall,        // Temporal function value (ago, now, today, startOf)
   Key,                 // Field path
   Range,               // Source position range [start, end)
@@ -607,13 +653,17 @@ import {
 ### Go
 
 ```go
-import flyql "github.com/iamtelescope/flyql/golang/v2"
+import flyql "github.com/iamtelescope/flyql/golang/v3"
 
 // flyql.Parse(query string) (*ParseResult, error)
 // flyql.BindParams(node *Node, params map[string]any) error — resolve parameter placeholders
+// flyql.BindParamsWithOptions(node, params, flyql.BindOptions{...}) error — the same, with options
+// flyql.Parameters(node *Node) []ParameterRef — list the parameters
 // flyql.Node         — AST node struct
 // flyql.Expression   — leaf condition struct
 // flyql.Parameter    — parameter placeholder struct ($name / $1)
+// flyql.ColumnRef    — parameter value: a column name
+// flyql.Unset        — parameter value: no value, the condition does not filter
 // flyql.FunctionCall — temporal function value struct
 // flyql.Key          — field path struct
 // flyql.Range        — source position range [Start, End)
@@ -630,7 +680,7 @@ import flyql "github.com/iamtelescope/flyql/golang/v2"
 ### Python
 
 ```python
-from flyql import parse, bind_params, Parser, Parameter, FunctionCall
+from flyql import parse, bind_params, parameters, Parser, Parameter, FunctionCall, ColumnRef, Unset
 from flyql.core.tree import Node
 from flyql.core.expression import Expression
 from flyql.core.key import Key

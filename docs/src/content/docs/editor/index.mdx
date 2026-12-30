@@ -76,6 +76,9 @@ This provides theme variables, suggestion panel styles, and token highlighting.
 | `columns` | `Object` | `{}` | Column [schema](/editor/schema/) |
 | `onAutocomplete` | `Function` | `null` | Async value callback |
 | `onKeyDiscovery` | `Function` | `null` | Remote key discovery callback |
+| `parameters` | `Array` | `null` | Names of the known parameters, without `$`, see [Parameters](#parameters) |
+| `interpolate` | `Boolean` | `false` | Read `${name}` in quoted strings as a parameter |
+| `modifiers` | `Array` | `null` | Names of the template modifiers for completion. The default is `raw` |
 | `placeholder` | `String` | `''` | Placeholder text |
 | `autofocus` | `Boolean` | `false` | Auto-focus on mount |
 | `debug` | `Boolean` | `false` | Debug logging |
@@ -197,6 +200,20 @@ The editor uses a stateful autocomplete flow that minimizes server calls:
 If the server returns 0 items, the editor displays "No matching values". For client-side filtering of a complete list, an empty result simply shows no suggestions (the user can backspace to see more).
 
 Columns with `autocomplete: true` and static `values` use those values directly without calling the callback. Columns with `autocomplete: true` but no `values` trigger the callback.
+
+## Parameters
+
+Give the names of the [parameters](/syntax/parameters/) that the host defines:
+
+```vue
+<template>
+    <FlyqlEditor v-model="query" :columns="columns" :parameters="['env', 'host']" interpolate />
+</template>
+```
+
+- **Completion**: after `$` and `${` in the positions where a parameter is permitted.
+- **Diagnostics**: a parameter that is not in the list gives the warning `unknown_parameter`. With `null` (the default) there is no check. An empty array means that no name is known.
+- **`interpolate`**: set it when the host binds with the option [`interpolate`](/syntax/parameters/#string-templates). Then `${name}` in a quoted string has completion, highlight and diagnostics too. After `${name:`, the editor suggests the names in `modifiers`.
 
 ## Keyboard Shortcuts
 

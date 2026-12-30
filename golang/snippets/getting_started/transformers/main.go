@@ -2,8 +2,8 @@ package main
 
 import (
 	"fmt"
-	flyql "github.com/iamtelescope/flyql/golang/v2"
-	clickhousegen "github.com/iamtelescope/flyql/golang/v2/generators/clickhouse"
+	flyql "github.com/iamtelescope/flyql/golang/v3"
+	clickhousegen "github.com/iamtelescope/flyql/golang/v3/generators/clickhouse"
 )
 
 func main() {

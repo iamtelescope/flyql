@@ -6,7 +6,7 @@ description: Types de valeurs, littéraux typés et expressions dans FlyQL
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
 import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
-FlyQL prend en charge 10 types de valeurs : **Integer**, **BigInt**, **Float**, **String**, **Boolean**, **Null**, **Array**, **Column**, **Function** et **Parameter**. Chaque valeur dans l'AST possède un champ `value_type` explicite.
+FlyQL prend en charge 11 types de valeurs : **Integer**, **BigInt**, **Float**, **String**, **Boolean**, **Null**, **Array**, **Column**, **Date**, **Function** et **Parameter**. Chaque valeur dans l'AST possède un champ `value_type` explicite. Après `bindParams()`, une condition peut aussi avoir le type `constant`, voir [Unset](/fr/syntax/parameters/#unset).
 
 ## Types de valeurs
 
@@ -39,7 +39,7 @@ Nombres avec un point décimal :
 AST : `value_type: "float"`
 
 :::caution[Les chaînes doivent être entre guillemets]
-Une erreur fréquente : <FlyqlCode code={`level = 'error'`} inline /> correspond à la **chaîne** `error`, mais <FlyqlCode code={`level = error`} inline /> correspond à la **référence de colonne** `error` (c'est-à-dire « la colonne nommée `error` »). FlyQL ne convertit jamais silencieusement un identifiant sans guillemets en chaîne.
+Une erreur fréquente : <FlyqlCode code={`level = 'error'`} inline /> correspond à la **chaîne** `error`, mais <FlyqlCode code={`level = error`} inline /> correspond à la **référence de colonne** `error` (c'est-à-dire « la colonne nommée `error` »). FlyQL ne convertit jamais silencieusement un identifiant sans guillemets en chaîne. Lorsque le schéma n'a pas de colonne `error`, les générateurs SQL et le matcher avec un schéma donnent l'erreur `unknown column: error`.
 
 | FlyQL | Signification |
 |-------|---------------|
@@ -47,7 +47,7 @@ Une erreur fréquente : <FlyqlCode code={`level = 'error'`} inline /> correspond
 | <FlyqlCode code={`level = "error"`} inline /> | `level` est égal à la chaîne `error` (les guillemets simples et doubles sont équivalents) |
 | <FlyqlCode code={`level = error`} inline /> | `level` est égal à la valeur de la colonne nommée `error` (comparaison colonne à colonne) |
 
-Si une requête renvoie silencieusement zéro résultat ou produit du SQL inattendu comme `level = error_column_name`, c'est la première chose à vérifier. Voir [Référence de colonne](#référence-de-colonne) pour la forme de comparaison colonne à colonne.
+Si une requête donne l'erreur `unknown column`, ou du SQL qui compare deux colonnes, c'est la première chose à vérifier. Voir [Référence de colonne](#référence-de-colonne) pour la forme de comparaison colonne à colonne.
 :::
 
 ### String
@@ -118,9 +118,25 @@ Les variantes avec majuscules (`Null`, `NULL`) sont traitées comme des référe
 
 **Valeurs imbriquées :** pour une clé imbriquée (un chemin JSON, une clé de map, un index de tableau, un champ de struct), <FlyqlCode code={`data.x = null`} inline /> est vrai lorsque la valeur est null et lorsqu'elle est absente. <FlyqlCode code={`data.x != null`} inline /> est vrai uniquement lorsque la valeur est présente et n'est pas null. Les générateurs émettent un test de null adapté au dialecte et au type de la colonne, par exemple `"data"->>'x' IS NULL` dans PostgreSQL, et le matcher en mémoire donne le même résultat.
 
+### Date
+
+Une date ou une date-heure ISO-8601, avec ou sans guillemets :
+
+<FlyqlCode code={`day > 2026-01-31`} />
+<FlyqlCode code={`created_at >= 2026-01-31T10:20:30`} />
+<FlyqlCode code={`day in [2026-01-31, 2026-02-01]`} />
+
+AST : `value_type: "date"`
+
+Sans guillemets, les formes sont `YYYY-MM-DD` et `YYYY-MM-DDTHH:MM:SS`. La seconde forme peut avoir une fraction de 1 à 9 chiffres, et `Z` ou un décalage (`+03:00`, `+0300`).
+
+La valeur est le texte de la date, et le résultat est le même qu'avec le texte entre guillemets. La forme avec une espace, `'2026-01-31 10:20:30'`, nécessite des guillemets. Une date qui n'existe pas, par exemple `2026-13-31`, est une référence de colonne. Voir [Dates](/fr/syntax/dates/).
+
+En SQL, c'est la base de données qui lit le texte. ClickHouse ne lit ni `Z` ni un décalage pour une colonne `DateTime` ou `DateTime64` ; le générateur écrit donc `parseDateTime64BestEffort(...)` pour une telle valeur. ClickHouse n'accepte pas de fraction sans `Z` ni décalage pour une colonne `DateTime`.
+
 ### Référence de colonne
 
-Toute valeur sans guillemets qui n'est pas un nombre, un booléen, null ou une fonction temporelle est traitée comme une **référence de colonne** — un pointeur vers une autre colonne pour des comparaisons colonne à colonne :
+Toute valeur sans guillemets qui n'est pas un nombre, un booléen, null, une date ou une fonction temporelle est traitée comme une **référence de colonne** — un pointeur vers une autre colonne pour des comparaisons colonne à colonne :
 
 <FlyqlCode code={`price > min_price`} />
 <FlyqlCode code={`updated_at > created_at`} />
@@ -133,6 +149,10 @@ Si vous souhaitez faire correspondre une valeur de type chaîne, vous **devez** 
 <FlyqlCode code={`level = 'error'`} />
 
 Sans guillemets, <FlyqlCode code={`level = error`} inline /> traite `error` comme une référence à une colonne nommée `error`.
+
+Le schéma doit contenir la colonne. Si ce n'est pas le cas, les générateurs SQL et le matcher avec un schéma donnent l'erreur `unknown column: error`. Il en va de même pour un motif sans guillemets : <FlyqlCode code={`host like web%`} inline /> donne `unknown column: web%`. Un matcher sans schéma lit le champ de l'enregistrement. Dans un matcher avec un schéma, une colonne du côté droit que l'enregistrement n'a pas se compare comme null : `=`, `!=`, `in`, `not in` et les opérateurs de motif ne donnent aucune correspondance, et `not` devant la comparaison la rend vraie, comme pour tout autre null dans le matcher.
+
+Lorsque la valeur d'un [paramètre](/fr/syntax/parameters/#références-de-colonne) doit être une colonne, liez un `ColumnRef`. Une valeur de type chaîne est toujours une chaîne.
 
 ### Array
 
@@ -211,21 +231,24 @@ Les valeurs d'expression analysées portent une étiquette `LiteralKind`. Les co
 ```python
 from flyql import LiteralKind
 # LiteralKind.INTEGER, LiteralKind.BIGINT, LiteralKind.FLOAT,
-# LiteralKind.STRING, LiteralKind.BOOLEAN, LiteralKind.NULL, LiteralKind.ARRAY
+# LiteralKind.STRING, LiteralKind.BOOLEAN, LiteralKind.NULL, LiteralKind.ARRAY,
+# LiteralKind.DATE
 ```
 
 **Go :**
 ```go
-import "github.com/iamtelescope/flyql/golang/v2/literal"
+import "github.com/iamtelescope/flyql/golang/v3/literal"
 // literal.Integer, literal.BigInt, literal.Float,
-// literal.String, literal.Boolean, literal.Null, literal.Array
+// literal.String, literal.Boolean, literal.Null, literal.Array,
+// literal.Date
 ```
 
 **JavaScript :**
 ```javascript
 import { LiteralKind } from 'flyql'
 // LiteralKind.INTEGER, LiteralKind.BIGINT, LiteralKind.FLOAT,
-// LiteralKind.STRING, LiteralKind.BOOLEAN, LiteralKind.NULL, LiteralKind.ARRAY
+// LiteralKind.STRING, LiteralKind.BOOLEAN, LiteralKind.NULL, LiteralKind.ARRAY,
+// LiteralKind.DATE
 ```
 
 ## Fonctions temporelles
@@ -307,10 +330,11 @@ Cela produit `value_type: "column"`, pas un appel de fonction.
 
 ## Parameter
 
-Les espaces réservés de paramètres (`$name` pour les nommés, `$1` pour les positionnels) remplacent des valeurs à résoudre à l'exécution par `bindParams()`. Ils peuvent apparaître partout où une valeur littérale est valide — y compris dans les listes IN, les arguments de fonctions temporelles et les arguments de transformateurs.
+Les espaces réservés de paramètres (`$name` ou `${name}` pour les nommés, `$1` pour les positionnels) remplacent des valeurs à résoudre à l'exécution par `bindParams()`. Ils peuvent apparaître partout où une valeur littérale est valide — y compris comme listes entières, éléments de listes, arguments de fonctions temporelles et arguments de transformateurs.
 
 <FlyqlCode code={`status = $code`} />
 <FlyqlCode code={`level in [$primary, 'warn']`} />
+<FlyqlCode code={`level in $levels`} />
 <FlyqlCode code={`created > ago($duration)`} />
 
 AST : `value_type: "parameter"`, la valeur est un objet `Parameter` avec les champs `name` et `positional`.

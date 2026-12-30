@@ -20,10 +20,10 @@ import (
 	"strings"
 	"testing"
 
-	flyql "github.com/iamtelescope/flyql/golang/v2"
-	"github.com/iamtelescope/flyql/golang/v2/columns"
-	"github.com/iamtelescope/flyql/golang/v2/flyqltype"
-	"github.com/iamtelescope/flyql/golang/v2/transformers"
+	flyql "github.com/iamtelescope/flyql/golang/v3"
+	"github.com/iamtelescope/flyql/golang/v3/columns"
+	"github.com/iamtelescope/flyql/golang/v3/flyqltype"
+	"github.com/iamtelescope/flyql/golang/v3/transformers"
 )
 
 func readRepoFile(t *testing.T, parts ...string) []byte {

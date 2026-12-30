@@ -24,6 +24,15 @@ Chaînez plusieurs transformateurs avec des pipes supplémentaires :
 
 Les transformateurs s'appliquent de gauche à droite : <FlyqlToken type="transformer">lower</FlyqlToken> s'exécute en premier (chaîne vers chaîne), puis <FlyqlToken type="transformer">len</FlyqlToken> (chaîne vers int). Le résultat est comparé avec `> 100`.
 
+## Arguments
+
+Un argument est une chaîne entre guillemets, un nombre ou un [paramètre](/fr/syntax/parameters/) :
+
+<FlyqlCode code={`tags|split(",") has "urgent"`} />
+<FlyqlCode code={`tags|split($sep) has "urgent"`} />
+
+`bindParams()` met la valeur du paramètre à sa place. La valeur doit être une chaîne ou un nombre. Mettez entre guillemets un texte qui contient un `$` : `split('$')`.
+
 ## Système de types
 
 Chaque transformateur déclare un type d'entrée et un type de sortie. Les transformateurs chaînés doivent être compatibles en types — le type de sortie de l'un doit correspondre au type d'entrée du suivant.
@@ -92,6 +101,7 @@ Les règles sont les mêmes en SQL et dans le matcher en mémoire :
 - Une clé absente donne null.
 - Une comparaison ne trouve pas null. C'est vrai aussi pour <FlyqlToken type="operator">!=</FlyqlToken> et <FlyqlToken type="operator">not in</FlyqlToken> : <FlyqlCode code={`status|int != 500`} inline /> ne retourne pas un enregistrement dont la valeur n'est pas un nombre.
 - <FlyqlCode code={`status|int = null`} inline /> trouve les enregistrements dont la valeur est absente ou n'est pas un nombre.
+- Une conversion écrit son entrée plusieurs fois dans le SQL, donc une chaîne de conversions produit un SQL long. Une chaîne dont le SQL contient la colonne plus de `100` fois est une erreur. Tous les transformateurs d'une instruction produisent au plus `1000000` caractères de SQL. Une condition composée d'une seule clé (`a|float`) et `not has` écrivent la chaîne deux fois. Une clé peut avoir au plus `100` transformateurs, voir [Limites du parseur](/fr/advanced/errors/#limites-du-parseur).
 
 | Valeur | `int` | `float` |
 |--------|-------|---------|

@@ -13,6 +13,7 @@ PARSER_FILES = [
     "renderers.json",
     "errors.json",
     "renderers_errors.json",
+    "parameters.json",
 ]
 
 

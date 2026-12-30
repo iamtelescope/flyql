@@ -2,6 +2,58 @@
 title: Journal des modifications
 ---
 
+## 2026.12.30
+Version : **3.0.0**
+
+Des paramètres pour les tableaux de bord : listes entières, noms entre accolades, modèles dans les chaînes entre guillemets, colonnes comme valeurs, une valeur pour « aucun filtre », et paramètres dans les listes de colonnes. L'éditeur complète et vérifie les noms. Certaines requêtes acceptées auparavant sont désormais des erreurs ; le cas le plus important est un mot sans guillemets qui n'est pas une colonne. Voir les changements de comportement ci-dessous.
+
+Nouvelles fonctionnalités :
+
+- **Littéraux de date sans guillemets** (Python, JavaScript, Go) : `day > 2026-01-31`, `ts >= 2026-01-31T10:20:30Z`. Le type de littéral est `date`, et le résultat est le même qu'avec le texte entre guillemets. Auparavant, une telle valeur était une référence de colonne, et le validateur donnait une erreur. L'éditeur et `highlight()` affichent une date avec la classe `flyql-date`, et sa couleur est `--flyql-date-color`. Voir [Dates](/fr/syntax/dates/).
+- **Un paramètre comme liste entière** (Python, JavaScript, Go) : `status in $codes` et `status not in $codes`. La valeur est une liste, et le résultat est le même que pour une liste littérale. Voir [Paramètres](/fr/syntax/parameters/#listes-entières).
+- **Accolades : `${name}`** est identique à `$name`. Une accolade qui n'est pas fermée donne le nouvel errno 80, `unclosed parameter brace`.
+- **Lister les paramètres d'une requête** : `parameters(node)` en Python et en JavaScript, `Parameters(node)` en Go. Le résultat contient le nom, l'emplacement et la plage de chaque utilisation, par exemple pour afficher un champ de saisie pour chaque paramètre.
+- **Une option qui accepte des valeurs que la requête n'utilise pas** : `allow_unused` en Python, `allowUnused` en JavaScript, `AllowUnused` en Go. La valeur par défaut est une erreur, comme auparavant. En Go, les options se trouvent dans la nouvelle fonction `BindParamsWithOptions`.
+- **Modèles dans les chaînes entre guillemets** avec l'option `interpolate` : `host like '${env}-%'`. La valeur est échappée pour l'opérateur, de sorte qu'elle est toujours du texte dans une expression régulière et dans un motif `like`. Un modificateur écrit la valeur à sa manière, par exemple `${hosts:csv}` une fois que l'hôte a enregistré un modificateur nommé `csv` ; `raw` est le seul modificateur intégré. Par défaut, une chaîne entre guillemets reste du texte. Voir [Modèles de chaîne](/fr/syntax/parameters/#modèles-de-chaîne).
+- **`ColumnRef`** : une valeur de paramètre qui est le nom d'une colonne. `price > $limit` avec `ColumnRef("min_price")` compare deux colonnes. Une valeur de type chaîne est toujours une chaîne.
+- **`Unset`** : une valeur de paramètre qui signifie « aucun filtre ». La condition est supprimée, comme si la requête ne la contenait pas, y compris avec `!=`, `not in` et `not`. Voir [Unset](/fr/syntax/parameters/#unset).
+- **Paramètres dans les listes de colonnes** : `tags|split($sep)`, `host as h|href($base)`. Le paquet columns a ses propres fonctions `parameters` et `bindParams` (`bind_params`, `BindParams`), avec les mêmes options. Les nouveaux errnos sont 20 et 21.
+- **Diagnostic du validateur `unknown_parameter`** (Python, JavaScript, Go), de sévérité `warning`, pour un paramètre que l'hôte ne définit pas. La vérification ne s'exécute que lorsque l'hôte donne la liste des noms à `diagnose` : `parameters` en Python et en JavaScript, `Parameters` en Go.
+- **Éditeur** : autocomplétion des noms de paramètres après `$` et `${`, y compris dans les listes et dans les arguments des fonctions, des transformateurs et des renderers. La nouvelle option `interpolate` ajoute l'autocomplétion, la coloration et les diagnostics de `${name}` dans les chaînes entre guillemets, et `modifiers` donne les noms après `${name:`. Les composants Vue et React ont les props `parameters`, `interpolate` et `modifiers`. `highlight()` et `tokenize()` acceptent aussi `interpolate`.
+
+Corrections de bugs :
+
+- **`not (not a = 1)` était lu comme `not a = 1`** (Python, JavaScript, Go), et le filtre trouvait les lignes contraires. C'est maintenant équivalent à `a = 1`.
+- **ClickHouse : une date-heure avec `Z` ou un décalage donnait une erreur de la base de données** sur une colonne `DateTime` ou `DateTime64`, y compris entre guillemets. Les générateurs écrivent maintenant `parseDateTime64BestEffort('2026-01-31T10:20:30Z', 0)`.
+- **Un paramètre dans l'argument d'un transformateur n'était pas lié** (Python, JavaScript, Go). `tags|split($sep)` découpait selon le texte `$sep`, et `bindParams` donnait l'erreur `unused parameter: sep`.
+- **`diagnose` donnait `value_not_allowed` pour un paramètre** sur une colonne avec une liste de valeurs autorisées `values`.
+- **Les générateurs refusaient une liste contenant uniquement des références de colonne** sur une colonne qui n'est pas du texte : `count in [status]` donnait une incompatibilité de types.
+- **Go et JavaScript : la plage d'un élément de liste entre guillemets ne comprenait pas ses guillemets.** Elle les comprend désormais, comme en Python.
+- **Go acceptait `$00` comme paramètre positionnel.** C'est désormais une erreur, comme en Python et en JavaScript.
+- **Une erreur dans une clé était perdue avant `)`** (Python, JavaScript, Go) : `(a||upper = 1)` était lu comme une condition avec une clé vide. C'est maintenant une erreur.
+- **Le matcher et `diagnose` ne vérifiaient pas la liste `values` d'une colonne imbriquée** (Python, JavaScript, Go). `user.role = 'bad'` est maintenant une erreur, comme dans les générateurs SQL.
+- **Le matcher donnait un résultat faux pour une colonne de date et une liste contenant une colonne** (Python, JavaScript, Go) : `day in [other_day]` ne trouvait pas les dates égales, et `not in` les trouvait.
+- **Go acceptait un paramètre positionnel avec un très grand numéro**, et Python donnait une `ValueError` pour des milliers de chiffres. Les deux donnent maintenant `unbound parameter: $1`, comme JavaScript.
+- **Un chemin de milliers de segments prenait un temps quadratique** dans les générateurs SQL et, dans le matcher, du côté droit d'une comparaison (Python, JavaScript, Go). Le temps est maintenant linéaire.
+- **Une chaîne de conversions produisait un SQL très volumineux** (Python, JavaScript, Go). `a|float|float|float|float|float|float = 0` donnait 353 Ko de SQL pour PostgreSQL. Une chaîne dont le SQL contient la colonne plus de `100` fois est maintenant une erreur, tout comme des transformateurs qui produisent plus de `1000000` caractères de SQL dans une instruction.
+- **Go : une valeur `*big.Int` donnait une erreur dans les générateurs SQL**, et un null dans une liste `[]*big.Int` arrêtait le programme. Les deux fonctionnent maintenant.
+- **Go : la mémoire des générateurs SQL augmentait avec le carré de la longueur du filtre.** L'augmentation est maintenant linéaire.
+- **Un schéma sérialisé perdait la casse des noms de colonnes imbriquées** (Python, JavaScript, Go) : `Name` devenait `name`.
+- **Éditeur : l'autocomplétion après `a = $` n'affichait pas les paramètres, et `getQueryStatus()` indiquait que `a = $x` n'était pas complète.**
+
+Changements de comportement :
+
+- **Une valeur sans guillemets qui n'est pas une colonne du schéma donne désormais l'erreur `unknown column`** dans les générateurs SQL et dans le matcher avec un schéma (Python, JavaScript, Go). Auparavant, elle devenait une chaîne sans avertissement : `level = error` était identique à `level = 'error'`. Il en va de même pour un motif sans guillemets : `host like web%`. Mettez une telle valeur entre guillemets. Un matcher sans schéma ne change pas.
+- **Dans un matcher avec un schéma, une colonne du côté droit que l'enregistrement n'a pas est null**, et une comparaison avec elle ne donne aucune correspondance, comme en SQL. Auparavant, le nom de la colonne était utilisé comme une chaîne. Un `not` devant une telle comparaison la rend vraie.
+- **Un `$` sans guillemets dans l'argument d'un transformateur ou d'un renderer commence un paramètre.** `split($)` est désormais une erreur, et `split($x)` a besoin d'une valeur. Mettez le texte entre guillemets : `split('$')`.
+- **Composants Vue et React : la valeur par défaut de `parameters` est `null`, et non un tableau vide.** Un tableau vide signifie désormais qu'aucun nom n'est connu, de sorte que chaque paramètre reçoit un avertissement.
+- **Le type de valeur d'une date sans guillemets dans l'AST est désormais `date`, et non `column`.** Un programme qui lit l'AST doit connaître ce nouveau type.
+- **Le nom d'un paramètre ne contient que des lettres ASCII, des chiffres ASCII et `_`**, désormais aussi en Python et en Go. Auparavant, ces deux langages acceptaient les lettres de toute écriture, comme `$имя`. Un tel nom donne maintenant l'erreur `invalid character in parameter name`, errno 5, comme en JavaScript.
+- **Un bind a des limites** (Python, JavaScript, Go) : `100000` éléments dans les paramètres de liste et `10000000` caractères dans les chaînes des valeurs. Une valeur compte à chaque utilisation dans la requête.
+- **Les noms de colonnes du schéma sont maintenant sensibles à la casse** (Python, JavaScript, Go), comme ils l'ont toujours été dans les générateurs SQL. `Host` et `host` sont des colonnes différentes, y compris pour les colonnes imbriquées. Si le schéma n'a que `host`, `Host = 'x'` donne maintenant `unknown column` dans `diagnose` et dans l'éditeur. Avant, deux noms qui ne diffèrent que par la casse devenaient une seule colonne, et la liste `values` de l'une d'elles pouvait être perdue. L'éditeur ignore toujours la casse quand il filtre les suggestions.
+- **Une clé ou une colonne peut avoir au plus 100 transformateurs** (Python, JavaScript, Go). Au-delà, c'est l'errno 81 dans un filtre et l'errno 22 dans une liste de colonnes. Un hôte peut modifier la limite à la création du parseur : l'option `max_transformers`, `maxTransformers`, `MaxTransformers`. Voir [Limites du parseur](/fr/advanced/errors/#limites-du-parseur).
+- **Go : le chemin du module est désormais `github.com/iamtelescope/flyql/golang/v3`.** Go exige le suffixe `/v3` dans le chemin d'un module en version 3. Exécutez `go get github.com/iamtelescope/flyql/golang/v3` et ajoutez `/v3` à chaque import, par exemple `github.com/iamtelescope/flyql/golang/v3/generators/postgresql`. Les noms des paquets et l'API ne changent pas.
+
 ## 2026.12.28
 Version : **2.3.0**
 

@@ -738,6 +738,80 @@
         }
       ],
       "expected_diagnostics": []
+    },
+    {
+      "name": "parameter_argument_has_no_type",
+      "input": "level|split($x)",
+      "capabilities": {
+        "transformers": true
+      },
+      "columns": [
+        {
+          "name": "level",
+          "type": "string"
+        }
+      ],
+      "expected_diagnostics": []
+    },
+    {
+      "name": "parameter_argument_counts",
+      "input": "level|split($x, $y)",
+      "capabilities": {
+        "transformers": true
+      },
+      "columns": [
+        {
+          "name": "level",
+          "type": "string"
+        }
+      ],
+      "expected_diagnostics": [
+        {
+          "code": "arg_count",
+          "severity": "error",
+          "range": [
+            6,
+            19
+          ],
+          "message_contains": "split"
+        }
+      ]
+    },
+    {
+      "name": "parameters_are_not_checked_by_default",
+      "input": "a|split($x)",
+      "capabilities": { "transformers": true },
+      "columns": [{ "name": "a", "type": "string" }, { "name": "b", "type": "int" }],
+      "expected_diagnostics": []
+    },
+    {
+      "name": "parameters_known",
+      "input": "a|split($x)",
+      "capabilities": { "transformers": true },
+      "columns": [{ "name": "a", "type": "string" }, { "name": "b", "type": "int" }],
+      "parameters": ["x"],
+      "expected_diagnostics": []
+    },
+    {
+      "name": "parameters_unknown",
+      "input": "a|split($x), b, a|split('${y}')",
+      "capabilities": { "transformers": true },
+      "columns": [{ "name": "a", "type": "string" }, { "name": "b", "type": "int" }],
+      "parameters": [],
+      "expected_diagnostics": [
+        { "code": "unknown_parameter", "severity": "warning", "range": [8, 10], "message_contains": "unknown parameter: $x" }
+      ]
+    },
+    {
+      "name": "parameters_unknown_in_a_template",
+      "input": "a|split($x), b, a|split('${y}')",
+      "capabilities": { "transformers": true },
+      "columns": [{ "name": "a", "type": "string" }, { "name": "b", "type": "int" }],
+      "parameters": ["x"],
+      "interpolate": true,
+      "expected_diagnostics": [
+        { "code": "unknown_parameter", "severity": "warning", "range": [25, 29], "message_contains": "unknown parameter: $y" }
+      ]
     }
   ]
 }

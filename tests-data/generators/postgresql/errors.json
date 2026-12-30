@@ -87,6 +87,18 @@
       "name": "object_prototype_name_to_string",
       "input": "toString = 1",
       "expected_result": "error"
+    },
+    {
+      "name": "int_column_in_date_and_string",
+      "input": "count in [2024-01-01, 'x']",
+      "expected_result": "error",
+      "expected_error_contains": "type mismatch in IN list"
+    },
+    {
+      "name": "int_column_in_dates",
+      "input": "count in [2024-01-01, 2024-01-02]",
+      "expected_result": "error",
+      "expected_error_contains": "type mismatch in IN list"
     }
   ]
 }

@@ -13,7 +13,8 @@ Cada token es un registro simple con cuatro campos:
 
 | Campo | Tipo | Descripción |
 |-------|------|-------------|
-| `text` | `string` | El fragmento de la entrada original que este token cubre. |
+| `text` | `flyqlDate` | `2026-01-31`, `2026-01-31T10:20:30Z` | Fecha o fecha y hora ISO-8601 sin comillas |
+| `string` | El fragmento de la entrada original que este token cubre. |
 | `type` | `string` | Uno de los valores de `CharType` (consulta [más abajo](#tipos-de-token)). |
 | `start` | `int` | Desplazamiento de carácter, con base cero, del primer carácter de `text`. |
 | `end` | `int` | Desplazamiento de carácter, con base cero, de la posición siguiente al último carácter — `end == start + len(text)`. |
@@ -73,7 +74,7 @@ tokenize("id", mode="columns")
 ### Go
 
 ```go
-import "github.com/iamtelescope/flyql/golang/v2"
+import "github.com/iamtelescope/flyql/golang/v3"
 
 tokens, err := flyql.Tokenize("status=200 and region='us-east'", "query")
 if err != nil {
@@ -98,6 +99,7 @@ El tokenizador emite constantes `CharType` del parser principal. En modo query, 
 | `string` | `'ok'`, `"hello"` | Literales de string entre comillas |
 | `flyqlBoolean` | `true`, `false` | Literales booleanos |
 | `flyqlNull` | `null` | Literal null |
+| `flyqlDate` | `2026-01-31` | Fecha o fecha y hora ISO-8601 sin comillas |
 | `flyqlColumn` | `alice`, `Infinity` | Valor sin comillas que no es un literal — se trata como referencia a columna |
 | `flyqlPipe` | `\|` | La barra vertical que separa los transformers |
 | `flyqlTransformer` | `upper`, `chars` | Nombres de transformers |
@@ -118,8 +120,9 @@ El parser etiqueta inicialmente cada carácter de valor con `flyqlValue`. Antes 
 1. `"true"` o `"false"` → `flyqlBoolean`
 2. `"null"` → `flyqlNull`
 3. coincide con la [regla numérica canónica](#regla-numérica-canónica) → `number`
-4. empieza por `'` o `"` → `string`
-5. en otro caso → `flyqlColumn`
+4. es una fecha o fecha y hora ISO-8601 → `flyqlDate`
+5. empieza por `'` o `"` → `string`
+6. en otro caso → `flyqlColumn`
 
 Esta lógica solo se ejecuta en modo query. El modo columns no tiene concepto de valor.
 

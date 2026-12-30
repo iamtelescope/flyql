@@ -16,10 +16,6 @@ const DIAG_IDLE_MS = 2000
 // Mirror of Vue's nextTick usage: run after the current event/render settles.
 const defer = (fn) => setTimeout(fn, 0)
 
-// Stable default — an inline [] default would re-trigger the parameters
-// effect on every render.
-const EMPTY_PARAMETERS = []
-
 // Single-line mode collapses newlines rather than stripping them: a space is
 // one character wide too, so the caret does not jump when a pasted value is
 // rewritten under it.
@@ -48,7 +44,9 @@ const FlyqlEditor = forwardRef(function FlyqlEditor(
         value = '',
         onChange = null,
         columns = null,
-        parameters = EMPTY_PARAMETERS,
+        parameters = null,
+        interpolate = false,
+        modifiers = null,
         onAutocomplete = null,
         onKeyDiscovery = null,
         placeholder = '',
@@ -110,6 +108,8 @@ const FlyqlEditor = forwardRef(function FlyqlEditor(
             onKeyDiscovery,
             debounceMs,
             parameters,
+            interpolate,
+            modifiers,
             onLoadingChange: (loading) => {
                 setIsLoading(loading)
             },
@@ -574,6 +574,7 @@ const FlyqlEditor = forwardRef(function FlyqlEditor(
             !suggestion.cursorOffset &&
             !insertText.endsWith(' ') &&
             !insertText.endsWith('.') &&
+            suggestion.appendSpace !== false &&
             suggestion.type !== 'transformer'
         ) {
             const charAfter = currentValue[range.end] || ''
@@ -712,9 +713,13 @@ const FlyqlEditor = forwardRef(function FlyqlEditor(
 
     useEffect(() => {
         if (!mountedRef.current) return
-        engine.setParameters(parameters)
+        // A parent can give a new array with the same names at each render.
+        if (!engine.setReferenceOptions({ parameters, interpolate, modifiers })) return
+        // The highlight reads the engine, so a new diagnostics list redraws it.
+        scheduleDiagnostics()
+        if (focusedRef.current && activatedRef.current) engine.updateSuggestions().then(syncFromEngine)
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [parameters])
+    }, [parameters, interpolate, modifiers])
 
     useEffect(() => {
         if (!mountedRef.current) return

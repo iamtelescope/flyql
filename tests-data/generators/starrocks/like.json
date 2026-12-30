@@ -58,10 +58,10 @@
       "expected_sql": "`message` LIKE 'test\\\\_value'"
     },
     {
-      "name": "like_lone_backslash_escaped",
+      "name": "error_like_unquoted_backslash",
       "input": "message like \\",
-      "expected_result": "success",
-      "expected_sql": "`message` LIKE '\\\\\\\\'"
+      "expected_result": "error",
+      "expected_error_contains": "unknown column"
     },
     {
       "name": "like_with_upper_transformer",

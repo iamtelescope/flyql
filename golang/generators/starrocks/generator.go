@@ -3,15 +3,17 @@ package starrocks
 import (
 	"fmt"
 	"math"
+	"math/big"
 	"regexp"
 	"strconv"
 	"strings"
 
-	flyql "github.com/iamtelescope/flyql/golang/v2"
-	"github.com/iamtelescope/flyql/golang/v2/flyqltype"
-	"github.com/iamtelescope/flyql/golang/v2/generators/common"
-	"github.com/iamtelescope/flyql/golang/v2/literal"
-	"github.com/iamtelescope/flyql/golang/v2/transformers"
+	flyql "github.com/iamtelescope/flyql/golang/v3"
+	"github.com/iamtelescope/flyql/golang/v3/flyqltype"
+	"github.com/iamtelescope/flyql/golang/v3/generators/common"
+	"github.com/iamtelescope/flyql/golang/v3/internal/values"
+	"github.com/iamtelescope/flyql/golang/v3/literal"
+	"github.com/iamtelescope/flyql/golang/v3/transformers"
 )
 
 func getIdentifier(column *Column) string {
@@ -45,30 +47,7 @@ func quoteStructPath(path []string) string {
 }
 
 func applyTransformerSQL(columnRef string, keyTransformers []flyql.Transformer, dialect string, registry *transformers.TransformerRegistry) (string, error) {
-	result := columnRef
-	for _, t := range keyTransformers {
-		transformer := registry.Get(t.Name)
-		if transformer == nil {
-			return "", fmt.Errorf("unknown transformer: %s", t.Name)
-		}
-		schema := transformer.ArgSchema()
-		requiredCount := 0
-		for _, s := range schema {
-			if s.Required {
-				requiredCount++
-			}
-		}
-		maxCount := len(schema)
-		got := len(t.Arguments)
-		if got < requiredCount || got > maxCount {
-			if requiredCount == maxCount {
-				return "", fmt.Errorf("%s expects %d arguments, got %d", t.Name, requiredCount, got)
-			}
-			return "", fmt.Errorf("%s expects %d..%d arguments, got %d", t.Name, requiredCount, maxCount, got)
-		}
-		result = transformer.SQL(dialect, result, t.Arguments)
-	}
-	return result, nil
+	return common.ApplyTransformerSQL(columnRef, keyTransformers, dialect, registry)
 }
 
 func validateTransformerChain(keyTransformers []flyql.Transformer, registry *transformers.TransformerRegistry) error {
@@ -308,6 +287,11 @@ func EscapeParam(item any) (string, error) {
 		return "false", nil
 	case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
 		return fmt.Sprintf("%d", v), nil
+	case *big.Int:
+		if v == nil {
+			return "NULL", nil
+		}
+		return v.String(), nil
 	case float32:
 		if math.IsInf(float64(v), 0) || math.IsNaN(float64(v)) {
 			return "", fmt.Errorf("unsupported numeric value for EscapeParam: %v", v)
@@ -368,6 +352,19 @@ func IsNumber(value any) bool {
 	default:
 		return false
 	}
+}
+
+// checkValueColumns returns an error for a column on the value side that
+// `columns` does not have. Without this check the name becomes a string in the
+// SQL.
+func checkValueColumns(expr *flyql.Expression, columns map[string]*Column) error {
+	return values.EachColumn(expr, func(key flyql.Key) error {
+		column, path, err := resolveColumn(key, columns)
+		if err == nil {
+			_, err = buildSelectExpr(column, path)
+		}
+		return err
+	})
 }
 
 func resolveRhsColumnRef(value string, columns map[string]*Column) (string, bool) {
@@ -833,15 +830,23 @@ func inExpressionToSQL(expr *flyql.Expression, columns map[string]*Column) (stri
 	}
 
 	isHeterogeneous := len(expr.ValuesTypes) > 0 && func() bool {
-		first := expr.ValuesTypes[0]
+		// A date has the same result as its text in quotes.
+		kind := func(vt literal.LiteralKind) literal.LiteralKind {
+			if vt == literal.Date {
+				return literal.String
+			}
+			return vt
+		}
+		first := kind(expr.ValuesTypes[0])
 		for _, vt := range expr.ValuesTypes[1:] {
-			if vt != first {
+			if kind(vt) != first {
 				return true
 			}
 		}
 		return false
 	}()
-	if column.FlyQLType() != "" && !expr.Key.IsSegmented() && !isHeterogeneous && len(expr.Key.Transformers) == 0 {
+	onlyColumns := !isHeterogeneous && len(expr.ValuesTypes) > 0 && expr.ValuesTypes[0] == literal.Column
+	if column.FlyQLType() != "" && !expr.Key.IsSegmented() && !isHeterogeneous && !onlyColumns && len(expr.Key.Transformers) == 0 {
 		if err := ValidateInListTypes(expr.Values, column.FlyQLType()); err != nil {
 			return "", err
 		}
@@ -1620,6 +1625,12 @@ func ExpressionToSQLWithOptions(expr *flyql.Expression, columns map[string]*Colu
 // expressionToSQL generates the SQL of one expression. `columns` must come
 // from expandColumns.
 func expressionToSQL(expr *flyql.Expression, columns map[string]*Column, options *GeneratorOptions, registry ...*transformers.TransformerRegistry) (string, error) {
+	if expr.ValueType == literal.Constant {
+		if expr.Value == true {
+			return "TRUE", nil
+		}
+		return "FALSE", nil
+	}
 	expr, err := resolveNestedKey(expr, columns)
 	if err != nil {
 		return "", err
@@ -1637,6 +1648,12 @@ func expressionToSQL(expr *flyql.Expression, columns map[string]*Column, options
 	}
 	if fc, ok := expr.Value.(*flyql.FunctionCall); ok && len(fc.ParameterArgs) > 0 {
 		return "", fmt.Errorf("unbound parameter(s) in function %s() — call BindParams() before generating SQL", fc.Name)
+	}
+	if err := common.RefuseUnboundArguments(expr.Key.Transformers); err != nil {
+		return "", err
+	}
+	if err := checkValueColumns(expr, columns); err != nil {
+		return "", err
 	}
 	var reg *transformers.TransformerRegistry
 	if len(registry) > 0 && registry[0] != nil {
@@ -1685,18 +1702,28 @@ func findSingleLeafExpression(node *flyql.Node) *flyql.Expression {
 }
 
 func ToSQLWhereWithOptions(root *flyql.Node, columns map[string]*Column, options *GeneratorOptions, registry ...*transformers.TransformerRegistry) (string, error) {
-	text, _, err := toSQLWhereInternal(root, expandColumns(columns), options, registry...)
-	return text, err
+	columns = expandColumns(columns)
+	if err := common.CheckTransformerSQL(root, columns, columnInfo, "starrocks", registry); err != nil {
+		return "", err
+	}
+	text, _, err := toSQLWhereInternal(root, columns, options, registry...)
+	return text.String(), err
 }
 
 func ToSQLWhere(root *flyql.Node, columns map[string]*Column, registry ...*transformers.TransformerRegistry) (string, error) {
-	text, _, err := toSQLWhereInternal(root, expandColumns(columns), nil, registry...)
-	return text, err
+	return ToSQLWhereWithOptions(root, columns, nil, registry...)
 }
 
-func toSQLWhereInternal(root *flyql.Node, columns map[string]*Column, options *GeneratorOptions, registry ...*transformers.TransformerRegistry) (string, string, error) {
+func columnInfo(column *Column) (string, flyqltype.Type) {
+	if column == nil {
+		return "", ""
+	}
+	return column.RawIdentifier, column.FlyQLType()
+}
+
+func toSQLWhereInternal(root *flyql.Node, columns map[string]*Column, options *GeneratorOptions, registry ...*transformers.TransformerRegistry) (common.Fragments, string, error) {
 	if root == nil {
-		return "", "", nil
+		return nil, "", nil
 	}
 
 	opts := options
@@ -1704,7 +1731,7 @@ func toSQLWhereInternal(root *flyql.Node, columns map[string]*Column, options *G
 		opts = NewGeneratorOptions()
 	}
 
-	var text string
+	var text common.Fragments
 	var effectiveOp string
 	isNegated := root.Negated
 
@@ -1712,16 +1739,16 @@ func toSQLWhereInternal(root *flyql.Node, columns map[string]*Column, options *G
 		if isNegated && root.Expression.Operator == flyql.OpTruthy {
 			sql, err := falsyExpressionToSQL(root.Expression, columns)
 			if err != nil {
-				return "", "", err
+				return nil, "", err
 			}
-			text = sql
+			text = common.NewFragments(sql)
 			isNegated = false
 		} else {
 			sql, err := expressionToSQL(root.Expression, columns, opts, registry...)
 			if err != nil {
-				return "", "", err
+				return nil, "", err
 			}
-			text = sql
+			text = common.NewFragments(sql)
 		}
 	} else if isNegated && root.Expression == nil && !(root.Left != nil && root.Right != nil) {
 		child := root.Left
@@ -1731,60 +1758,47 @@ func toSQLWhereInternal(root *flyql.Node, columns map[string]*Column, options *G
 		if leafExpr := findSingleLeafExpression(child); leafExpr != nil && leafExpr.Operator == flyql.OpTruthy {
 			sql, err := falsyExpressionToSQL(leafExpr, columns)
 			if err != nil {
-				return "", "", err
+				return nil, "", err
 			}
-			return sql, "", nil
+			return common.NewFragments(sql), "", nil
 		}
 	}
 
-	var left, right, leftOp, rightOp string
+	var left, right common.Fragments
+	var leftOp, rightOp string
 	var err error
 
 	if root.Left != nil {
 		left, leftOp, err = toSQLWhereInternal(root.Left, columns, opts, registry...)
 		if err != nil {
-			return "", "", err
+			return nil, "", err
 		}
 	}
 
 	if root.Right != nil {
 		right, rightOp, err = toSQLWhereInternal(root.Right, columns, opts, registry...)
 		if err != nil {
-			return "", "", err
+			return nil, "", err
 		}
 	}
 
-	if left != "" && right != "" {
+	if len(left) > 0 && len(right) > 0 {
 		if err := validateBoolOperator(root.BoolOperator); err != nil {
-			return "", "", err
+			return nil, "", err
 		}
 		parentOp := root.BoolOperator
-		indentUnit := opts.indentUnit()
-		leftSQL := common.WrapChildWithFormat(left, leftOp, parentOp, indentUnit, opts.Format)
-		rightSQL := common.WrapChildWithFormat(right, rightOp, parentOp, indentUnit, opts.Format)
-		sqlOp := boolOpToSQL[parentOp]
-		if opts.Format && (strings.Contains(leftSQL, "\n") || strings.Contains(rightSQL, "\n") || leftOp != "" || rightOp != "") {
-			text = leftSQL + "\n" + sqlOp + " " + rightSQL
-		} else {
-			text = leftSQL + " " + sqlOp + " " + rightSQL
-		}
+		text = common.JoinConditions(left, right, leftOp, rightOp, parentOp, boolOpToSQL[parentOp], opts.indentUnit(), opts.Format)
 		effectiveOp = parentOp
-	} else if left != "" {
+	} else if len(left) > 0 {
 		text = left
 		effectiveOp = leftOp
-	} else if right != "" {
+	} else if len(right) > 0 {
 		text = right
 		effectiveOp = rightOp
 	}
 
-	if isNegated && text != "" {
-		if opts.Format && strings.Contains(text, "\n") {
-			indentUnit := opts.indentUnit()
-			reindented := strings.ReplaceAll(text, "\n", "\n"+indentUnit)
-			text = "NOT (\n" + indentUnit + reindented + "\n)"
-		} else {
-			text = "NOT (" + text + ")"
-		}
+	if isNegated && len(text) > 0 {
+		text = common.Negate(text, opts.indentUnit(), opts.Format)
 		effectiveOp = ""
 	}
 

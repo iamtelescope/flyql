@@ -284,6 +284,8 @@ def test_shared_validator(test_case: dict, registry: TransformerRegistry) -> Non
         ColumnSchema.from_columns(cols),
         reg,
         strict_datetime_literals=test_case.get("strict_datetime_literals", False),
+        parameters=test_case.get("parameters"),
+        interpolate=test_case.get("interpolate", False),
     )
 
     expected = test_case["expected_diagnostics"]

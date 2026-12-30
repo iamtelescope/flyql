@@ -1,5 +1,5 @@
 import { FlyqlError } from './exceptions.js'
-import { Type, parseFlyQLType } from '../flyql_type.js'
+import { Type, parseFlyQLType, typePermitsUnknownChildren } from '../flyql_type.js'
 
 /**
  * The canonical, schema-aware Column used by the validator. Dialect
@@ -92,16 +92,14 @@ export function ownValue(map, key) {
     return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined
 }
 
+/**
+ * A set of columns with lookup by name and by nested path. The names are
+ * case-sensitive, as in the SQL generators: `Name` and `name` are different
+ * columns.
+ */
 export class ColumnSchema {
     constructor(columns) {
         this._columns = columns
-        this._byLowerName = Object.create(null)
-        for (const [k, v] of Object.entries(columns)) {
-            this._byLowerName[k.toLowerCase()] = v
-            if (v != null && v.children != null) {
-                _lowercaseChildren(v)
-            }
-        }
     }
 
     get columns() {
@@ -109,39 +107,44 @@ export class ColumnSchema {
     }
 
     get(name) {
-        return ownValue(this._byLowerName, name.toLowerCase()) || null
+        return ownValue(this._columns, name) || null
     }
 
     resolve(segments) {
         if (!segments || segments.length === 0) return null
-        let col = ownValue(this._byLowerName, segments[0].toLowerCase())
-        if (col == null) return null
+        let col = this.get(segments[0])
         for (let i = 1; i < segments.length; i++) {
-            if (col.children == null) return null
-            col = ownValue(col.children, segments[i].toLowerCase())
-            if (col == null) return null
+            if (col == null || col.children == null) return null
+            col = ownValue(col.children, segments[i]) || null
         }
         return col
     }
 
-    resolveWithPath(segments) {
-        if (!segments || segments.length === 0) return null
-        const rootKey = _findOriginalKey(this._columns, segments[0])
-        if (!rootKey) return null
-        let col = this._columns[rootKey]
-        if (col == null) return null
-        let parentPath = rootKey
-        const pathSegments = [rootKey]
-
+    /**
+     * Report if a record of this schema can have the path. A column that has
+     * no list of its children accepts any path below it.
+     */
+    hasPath(segments) {
+        if (!segments || segments.length === 0) return false
+        if (this.get(segments.join('.'))) return true
+        let col = this.get(segments[0])
         for (let i = 1; i < segments.length; i++) {
-            if (col.children == null) return null
-            const childCol = ownValue(col.children, segments[i].toLowerCase())
-            if (childCol == null) return null
-            parentPath += '.' + (childCol.name || segments[i])
-            pathSegments.push(childCol.name || segments[i])
-            col = childCol
+            if (!col) return false
+            const child = col.children ? ownValue(col.children, segments[i]) : null
+            if (!child) {
+                const hasChildren = col.children && Object.keys(col.children).length > 0
+                const isOpen = (col.type === Type.Array || col.type === Type.Struct) && !hasChildren
+                return isOpen || typePermitsUnknownChildren(col.type)
+            }
+            col = child
         }
-        return { column: col, parentPath, pathSegments }
+        return Boolean(col)
+    }
+
+    resolveWithPath(segments) {
+        const column = this.resolve(segments)
+        if (!column) return null
+        return { column, parentPath: segments.join('.'), pathSegments: [...segments] }
     }
 
     /**
@@ -168,28 +171,6 @@ export class ColumnSchema {
         }
         return new ColumnSchema(m)
     }
-}
-
-function _findOriginalKey(obj, target) {
-    const lower = target.toLowerCase()
-    for (const key of Object.keys(obj)) {
-        if (key.toLowerCase() === lower) return key
-    }
-    return null
-}
-
-function _lowercaseChildren(col) {
-    if (col.children == null) return
-    // No prototype: a child with the name `__proto__` must be an entry of
-    // the map, not the prototype of the map.
-    const lowered = Object.create(null)
-    for (const [k, child] of Object.entries(col.children)) {
-        lowered[k.toLowerCase()] = child
-        if (child != null && child.children != null) {
-            _lowercaseChildren(child)
-        }
-    }
-    col.children = lowered
 }
 
 function _columnFromPlainObject(name, raw) {

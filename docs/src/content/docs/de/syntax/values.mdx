@@ -6,7 +6,7 @@ description: Werttypen, typisierte Literale und Ausdrücke in FlyQL
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
 import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
-FlyQL unterstützt 10 Werttypen: **Integer**, **BigInt**, **Float**, **String**, **Boolean**, **Null**, **Array**, **Column**, **Function** und **Parameter**. Jeder Wert im AST trägt ein explizites Feld `value_type`.
+FlyQL unterstützt 11 Werttypen: **Integer**, **BigInt**, **Float**, **String**, **Boolean**, **Null**, **Array**, **Column**, **Date**, **Function** und **Parameter**. Jeder Wert im AST trägt ein explizites Feld `value_type`. Nach `bindParams()` kann eine Bedingung auch den Typ `constant` haben, siehe [Unset](/de/syntax/parameters/#unset).
 
 ## Werttypen
 
@@ -39,7 +39,7 @@ Zahlen mit Dezimalpunkt:
 AST: `value_type: "float"`
 
 :::caution[Strings müssen in Anführungszeichen stehen]
-Ein häufiger Fehler: <FlyqlCode code={`level = 'error'`} inline /> matcht den **String** `error`, aber <FlyqlCode code={`level = error`} inline /> matcht die **Spaltenreferenz** `error` (also „die Spalte mit dem Namen `error`“). FlyQL wandelt einen unquotierten Bezeichner niemals stillschweigend in einen String um.
+Ein häufiger Fehler: <FlyqlCode code={`level = 'error'`} inline /> matcht den **String** `error`, aber <FlyqlCode code={`level = error`} inline /> matcht die **Spaltenreferenz** `error` (also „die Spalte mit dem Namen `error`“). FlyQL wandelt einen unquotierten Bezeichner niemals stillschweigend in einen String um. Wenn das Schema keine Spalte `error` hat, melden die SQL-Generatoren und der Matcher mit einem Schema den Fehler `unknown column: error`.
 
 | FlyQL | Bedeutung |
 |-------|-----------|
@@ -47,7 +47,7 @@ Ein häufiger Fehler: <FlyqlCode code={`level = 'error'`} inline /> matcht den *
 | <FlyqlCode code={`level = "error"`} inline /> | `level` ist gleich dem String `error` (einfache und doppelte Anführungszeichen sind äquivalent) |
 | <FlyqlCode code={`level = error`} inline /> | `level` ist gleich dem Wert der Spalte mit dem Namen `error` (Spalte-zu-Spalte-Vergleich) |
 
-Wenn eine Abfrage stillschweigend null Ergebnisse liefert oder unerwartetes SQL wie `level = error_column_name` erzeugt, solltest du das als Erstes prüfen. Siehe [Spaltenreferenz](#spaltenreferenz) für die Form des Spalte-zu-Spalte-Vergleichs.
+Wenn eine Abfrage den Fehler `unknown column` ergibt oder SQL, das zwei Spalten vergleicht, solltest du das als Erstes prüfen. Siehe [Spaltenreferenz](#spaltenreferenz) für die Form des Spalte-zu-Spalte-Vergleichs.
 :::
 
 ### String
@@ -118,9 +118,25 @@ Großgeschriebene Varianten (`Null`, `NULL`) werden als Spaltenreferenzen behand
 
 **Verschachtelte Werte:** Bei einem verschachtelten Schlüssel (einem JSON-Pfad, einem Map-Schlüssel, einem Array-Index, einem Struct-Feld) ist <FlyqlCode code={`data.x = null`} inline /> true, wenn der Wert null ist und wenn er fehlt. <FlyqlCode code={`data.x != null`} inline /> ist nur dann true, wenn der Wert vorhanden und nicht null ist. Die Generatoren erzeugen eine Null-Prüfung passend zum Dialekt und zum Spaltentyp, zum Beispiel `"data"->>'x' IS NULL` in PostgreSQL, und der In-Memory-Matcher liefert dasselbe Ergebnis.
 
+### Datum
+
+Ein Datum oder ein Zeitpunkt nach ISO-8601, mit oder ohne Anführungszeichen:
+
+<FlyqlCode code={`day > 2026-01-31`} />
+<FlyqlCode code={`created_at >= 2026-01-31T10:20:30`} />
+<FlyqlCode code={`day in [2026-01-31, 2026-02-01]`} />
+
+AST: `value_type: "date"`
+
+Ohne Anführungszeichen sind die Formen `YYYY-MM-DD` und `YYYY-MM-DDTHH:MM:SS` möglich. Die zweite Form kann einen Bruchteil mit 1 bis 9 Ziffern und `Z` oder einen Offset (`+03:00`, `+0300`) haben.
+
+Der Wert ist der Text des Datums, und das Ergebnis ist dasselbe wie beim Text in Anführungszeichen. Die Form mit Leerzeichen, `'2026-01-31 10:20:30'`, braucht Anführungszeichen. Ein Datum, das es nicht gibt, zum Beispiel `2026-13-31`, ist eine Spaltenreferenz. Siehe [Datumsangaben](/de/syntax/dates/).
+
+In SQL liest die Datenbank den Text. ClickHouse liest `Z` oder einen Offset bei einer `DateTime`- oder `DateTime64`-Spalte nicht, daher schreibt der Generator für einen solchen Wert `parseDateTime64BestEffort(...)`. Einen Bruchteil ohne `Z` oder Offset akzeptiert ClickHouse bei einer `DateTime`-Spalte nicht.
+
 ### Spaltenreferenz
 
-Jeder Wert ohne Anführungszeichen, der keine Zahl, kein Boolean, kein null und keine temporale Funktion ist, wird als **Spaltenreferenz** behandelt — ein Verweis auf eine andere Spalte für Spalte-zu-Spalte-Vergleiche:
+Jeder Wert ohne Anführungszeichen, der keine Zahl, kein Boolean, kein null, kein Datum und keine temporale Funktion ist, wird als **Spaltenreferenz** behandelt — ein Verweis auf eine andere Spalte für Spalte-zu-Spalte-Vergleiche:
 
 <FlyqlCode code={`price > min_price`} />
 <FlyqlCode code={`updated_at > created_at`} />
@@ -133,6 +149,10 @@ Wenn du einen String-Wert matchen willst, **musst** du Anführungszeichen verwen
 <FlyqlCode code={`level = 'error'`} />
 
 Ohne Anführungszeichen behandelt <FlyqlCode code={`level = error`} inline /> `error` als Verweis auf eine Spalte mit dem Namen `error`.
+
+Das Schema muss die Spalte haben. Wenn sie fehlt, melden die SQL-Generatoren und der Matcher mit einem Schema den Fehler `unknown column: error`. Dasselbe gilt für ein Muster ohne Anführungszeichen: <FlyqlCode code={`host like web%`} inline /> ergibt `unknown column: web%`. Ein Matcher ohne Schema liest das Feld des Datensatzes. In einem Matcher mit einem Schema wird eine Spalte auf der rechten Seite, die der Datensatz nicht hat, wie null verglichen: `=`, `!=`, `in`, `not in` und die Musteroperatoren ergeben keinen Treffer, und `not` vor dem Vergleich macht ihn wahr, wie bei jedem anderen null im Matcher.
+
+Wenn der Wert eines [Parameters](/de/syntax/parameters/#spaltenreferenzen) eine Spalte sein muss, binde eine `ColumnRef`. Ein String-Wert ist immer ein String.
 
 ### Array
 
@@ -211,21 +231,24 @@ Geparste Ausdruckswerte tragen ein `LiteralKind`-Tag. Die Konstanten werden in j
 ```python
 from flyql import LiteralKind
 # LiteralKind.INTEGER, LiteralKind.BIGINT, LiteralKind.FLOAT,
-# LiteralKind.STRING, LiteralKind.BOOLEAN, LiteralKind.NULL, LiteralKind.ARRAY
+# LiteralKind.STRING, LiteralKind.BOOLEAN, LiteralKind.NULL, LiteralKind.ARRAY,
+# LiteralKind.DATE
 ```
 
 **Go:**
 ```go
-import "github.com/iamtelescope/flyql/golang/v2/literal"
+import "github.com/iamtelescope/flyql/golang/v3/literal"
 // literal.Integer, literal.BigInt, literal.Float,
-// literal.String, literal.Boolean, literal.Null, literal.Array
+// literal.String, literal.Boolean, literal.Null, literal.Array,
+// literal.Date
 ```
 
 **JavaScript:**
 ```javascript
 import { LiteralKind } from 'flyql'
 // LiteralKind.INTEGER, LiteralKind.BIGINT, LiteralKind.FLOAT,
-// LiteralKind.STRING, LiteralKind.BOOLEAN, LiteralKind.NULL, LiteralKind.ARRAY
+// LiteralKind.STRING, LiteralKind.BOOLEAN, LiteralKind.NULL, LiteralKind.ARRAY,
+// LiteralKind.DATE
 ```
 
 ## Temporale Funktionen
@@ -307,10 +330,11 @@ Dies erzeugt `value_type: "column"`, keinen Funktionsaufruf.
 
 ## Parameter
 
-Parameter-Platzhalter (`$name` für benannt, `$1` für positional) stehen für Werte, die zur Laufzeit von `bindParams()` aufgelöst werden. Sie können überall dort auftreten, wo ein Literalwert gültig ist — auch in IN-Listen, Argumenten temporaler Funktionen und Transformer-Argumenten.
+Parameter-Platzhalter (`$name` oder `${name}` für benannt, `$1` für positional) stehen für Werte, die zur Laufzeit von `bindParams()` aufgelöst werden. Sie können überall dort auftreten, wo ein Literalwert gültig ist — auch als ganze Listen, Listenelemente, Argumente temporaler Funktionen und Transformer-Argumente.
 
 <FlyqlCode code={`status = $code`} />
 <FlyqlCode code={`level in [$primary, 'warn']`} />
+<FlyqlCode code={`level in $levels`} />
 <FlyqlCode code={`created > ago($duration)`} />
 
 AST: `value_type: "parameter"`, der Wert ist ein `Parameter`-Objekt mit den Feldern `name` und `positional`.

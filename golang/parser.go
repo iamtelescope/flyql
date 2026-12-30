@@ -4,9 +4,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"unicode"
 
-	"github.com/iamtelescope/flyql/golang/v2/literal"
+	"github.com/iamtelescope/flyql/golang/v3/literal"
 )
 
 var validKeyValueOperators = map[string]bool{
@@ -41,11 +40,13 @@ var validBoolOperatorChars = map[rune]bool{
 	'r': true,
 }
 
-// Capabilities is a reserved config object for future parser feature flags.
-// It is currently a no-op stub — any options passed to NewParser, (*Parser).Parse,
-// or the package-level Parse are accepted for forward-compatibility but have no
-// runtime effect.
-type Capabilities struct{}
+// Capabilities configures a parser. NewParser, (*Parser).Parse and the
+// package-level Parse accept it.
+type Capabilities struct {
+	// MaxTransformers is the maximum number of transformers of one key. Zero
+	// means the default, 100. A negative value disables the limit.
+	MaxTransformers int
+}
 
 type Parser struct {
 	pos                        int
@@ -81,28 +82,39 @@ type Parser struct {
 	pipeSeenInKey              bool
 	transformerParenDepth      int
 	transformerQuote           rune
-	TypedChars                 []TypedChar
-	errorRange                 Range
-	keyStart                   int
-	keyEnd                     int
-	valueStart                 int
-	valueEnd                   int
-	operatorStart              int
-	operatorEnd                int
-	exprStart                  int
-	boolOpStartStack           []int
-	boolOpEndStack             []int
-	groupStartStack            []int
-	inListValueStart           int
-	inListValueEnd             int
-	inListValueRanges          []Range
-	functionName               string
-	functionDurationBuf        strings.Builder
-	functionArgs               []string
-	functionDurations          []Duration
-	functionCurrentArg         strings.Builder
-	functionParameterArgs      []*Parameter
-	functionParamBuf           strings.Builder
+	// transformerParameter is true while the parser reads a parameter in the
+	// arguments of a transformer.
+	transformerParameter bool
+	// parameterBrace is the last brace of the current ${name}: 0, '{' or '}'.
+	parameterBrace rune
+	// notInComplete is true after `not in`; isNotIn is also true after `not`
+	// alone.
+	notInComplete bool
+	TypedChars    []TypedChar
+	errorRange    Range
+	// keyError is the error of a key. The states can change after the key is
+	// read, so it is applied at the end of the step.
+	keyError              *KeyParseError
+	keyStart              int
+	keyEnd                int
+	valueStart            int
+	valueEnd              int
+	operatorStart         int
+	operatorEnd           int
+	exprStart             int
+	boolOpStartStack      []int
+	boolOpEndStack        []int
+	groupStartStack       []int
+	inListValueStart      int
+	inListValueEnd        int
+	inListValueRanges     []Range
+	functionName          string
+	functionDurationBuf   strings.Builder
+	functionArgs          []string
+	functionDurations     []Duration
+	functionCurrentArg    strings.Builder
+	functionParameterArgs []*Parameter
+	functionParamBuf      strings.Builder
 	// MaxDepth is the maximum nesting depth for boolean-grouping parens.
 	// Values <= 0 disable the limit. Read on every group-open, so
 	// mid-parse mutation takes effect on the next '('.
@@ -114,11 +126,13 @@ type Parser struct {
 	// recursive. Values <= 0 disable the limit.
 	MaxConditions int
 	conditions    int
+	// MaxTransformers is the maximum number of transformers of one key.
+	// Values <= 0 disable the limit.
+	MaxTransformers int
 }
 
 func NewParser(opts ...Capabilities) *Parser {
-	_ = opts
-	return &Parser{
+	p := &Parser{
 		boolOperator:     BoolOpAnd,
 		state:            stateInitial,
 		keyStart:         -1,
@@ -132,6 +146,17 @@ func NewParser(opts ...Capabilities) *Parser {
 		inListValueEnd:   -1,
 		MaxDepth:         128,
 		MaxConditions:    512,
+		MaxTransformers:  100,
+	}
+	p.setCapabilities(opts)
+	return p
+}
+
+func (p *Parser) setCapabilities(opts []Capabilities) {
+	for _, capabilities := range opts {
+		if capabilities.MaxTransformers != 0 {
+			p.MaxTransformers = capabilities.MaxTransformers
+		}
 	}
 }
 
@@ -142,6 +167,19 @@ func (p *Parser) checkConditionLimit() {
 	if p.MaxConditions > 0 && p.conditions > p.MaxConditions {
 		p.setErrorState(fmt.Sprintf("maximum number of conditions exceeded (%d)", p.MaxConditions), errMaxConditionsExceeded)
 	}
+}
+
+func (p *Parser) applyKeyError() {
+	if p.keyError == nil {
+		return
+	}
+	p.state = stateError
+	p.errorText = p.keyError.Message
+	p.errno = p.keyError.Code
+	if p.errno == 0 {
+		p.errno = errKeyParseFailed
+	}
+	p.errorRange = p.keyError.Range
 }
 
 func (p *Parser) setErrorState(errorText string, errno int) {
@@ -160,6 +198,7 @@ func (p *Parser) resetKey() {
 	p.pipeSeenInKey = false
 	p.transformerParenDepth = 0
 	p.transformerQuote = 0
+	p.transformerParameter = false
 	p.keyStart = -1
 	p.keyEnd = -1
 }
@@ -192,6 +231,7 @@ func (p *Parser) resetInListData() {
 	p.inListValuesType = nil
 	p.inListValuesTypes = nil
 	p.isNotIn = false
+	p.notInComplete = false
 	p.isNotHas = false
 	p.isNotLike = false
 	p.isNotIlike = false
@@ -214,6 +254,8 @@ func (p *Parser) setInListCurrentValueIsString() {
 	t := true
 	p.inListCurrentValueIsString = &t
 	p.inListQuoteChar = p.char.value
+	// The range includes the quotes, as the range of a scalar value does.
+	p.inListValueStart = p.char.pos
 }
 
 func (p *Parser) finalizeInListValue() bool {
@@ -365,23 +407,28 @@ func (p *Parser) buildExprRanges(end int) (exprRange Range, keyRange Range, oper
 func (p *Parser) parseKeyWithRange(keyRange Range) (Key, bool) {
 	parsed, err := ParseKey(p.key.String(), keyRange.Start)
 	if err != nil {
-		if kpe, ok := err.(*KeyParseError); ok {
-			p.state = stateError
-			p.errorText = kpe.Message
-			p.errno = errKeyParseFailed
-			p.errorRange = kpe.Range
-		} else {
-			p.setErrorState(err.Error(), errKeyParseFailed)
+		kpe, ok := err.(*KeyParseError)
+		if !ok {
+			kpe = &KeyParseError{Message: err.Error(), Range: keyRange}
 		}
+		p.keyError = kpe
+		p.applyKeyError()
 		return Key{Segments: []string{""}, Range: keyRange, SegmentRanges: []Range{keyRange}}, false
 	}
 	if len(parsed.Segments) == 0 {
 		// A key such as "|upper" has a transformer and no name.
-		p.state = stateError
-		p.errorText = "empty key"
-		p.errno = errKeyParseFailed
-		p.errorRange = keyRange
+		p.keyError = &KeyParseError{Message: "empty key", Range: keyRange}
+		p.applyKeyError()
 		return Key{Segments: []string{""}, Range: keyRange, SegmentRanges: []Range{keyRange}}, false
+	}
+	if p.MaxTransformers > 0 && len(parsed.Transformers) > p.MaxTransformers {
+		p.keyError = &KeyParseError{
+			Message: fmt.Sprintf("maximum number of transformers exceeded (%d)", p.MaxTransformers),
+			Range:   Range{Start: parsed.Transformers[p.MaxTransformers].NameRange.Start, End: keyRange.End},
+			Code:    errMaxTransformersExceeded,
+		}
+		p.applyKeyError()
+		return parsed, false
 	}
 	return parsed, true
 }
@@ -613,9 +660,10 @@ func (p *Parser) applyNegationToTree(node *Node, negated bool) {
 		return
 	}
 	if node.Expression == nil && node.Left != nil && node.Left.Expression != nil && node.Right == nil {
-		node.Left.Negated = negated
+		// The leaf can have its own `not`: `not (not a = 1)` is `a = 1`.
+		node.Left.Negated = !node.Left.Negated
 	} else {
-		node.Negated = negated
+		node.Negated = !node.Negated
 	}
 }
 
@@ -772,6 +820,15 @@ func (p *Parser) inStateKey() {
 		p.storeTypedChar(CharTypeArgumentString)
 		return
 	}
+	if p.transformerParameter {
+		// The key parser examines the name and the braces.
+		if !strings.ContainsRune(" ,()|\"'", p.char.value) {
+			p.extendKey()
+			p.storeTypedChar(CharTypeParameter)
+			return
+		}
+		p.transformerParameter = false
+	}
 	if p.char.isDelimiter() {
 		if p.transformerParenDepth > 0 {
 			p.extendKey()
@@ -799,6 +856,8 @@ func (p *Parser) inStateKey() {
 			p.storeTypedChar(CharTypeKey)
 		}
 	} else if p.transformerParenDepth > 0 && p.char.isParameterStart() {
+		// A '$' in the middle of an unquoted argument is text.
+		p.transformerParameter = strings.ContainsRune("(, \n", p.text[p.char.pos-1])
 		p.extendKey()
 		p.storeTypedChar(CharTypeParameter)
 	} else if p.pipeSeenInKey && (p.char.isGroupOpen() || p.char.isGroupClose() || p.char.isDoubleQuote() || p.char.isSingleQuote() || p.char.value == ',') {
@@ -1019,6 +1078,9 @@ func (p *Parser) inStateKeyValueOperator() {
 			p.keyValueOperator = ""
 			p.isNotIn = false
 			p.state = stateExpectListValue
+		} else if p.char.isParameterStart() {
+			p.isNotIn = false
+			p.startListParameter()
 		} else {
 			p.setErrorState("expected '[' after 'in'", errExpectedListStartAfterIn)
 		}
@@ -1471,24 +1533,12 @@ func (p *Parser) inStateFunctionExpectArg() {
 
 func (p *Parser) finalizeFunctionParameter() bool {
 	name := p.functionParamBuf.String()
-	if name == "" {
-		p.setErrorState("empty parameter name", errEmptyParameterName)
+	param, message, code := newParameter(name)
+	if param == nil {
+		p.setErrorState(message, code)
 		return false
 	}
-	isDigitStart := name[0] >= '0' && name[0] <= '9'
-	if isDigitStart {
-		for _, ch := range name {
-			if ch < '0' || ch > '9' {
-				p.setErrorState("invalid parameter name", errInvalidParameterName)
-				return false
-			}
-		}
-		if name == "0" {
-			p.setErrorState("positional parameters are 1-indexed", errParameterZeroIndex)
-			return false
-		}
-	}
-	param := &Parameter{Name: name, Positional: isDigitStart}
+	p.parameterBrace = 0
 	p.functionParameterArgs = append(p.functionParameterArgs, param)
 	p.functionParamBuf.Reset()
 	return true
@@ -1500,7 +1550,10 @@ func (p *Parser) inStateFunctionParameter() {
 	}
 
 	c := p.char.value
-	if unicode.IsLetter(c) || unicode.IsDigit(c) || c == '_' {
+	if p.takeParameterBrace(p.functionParamBuf.Len() == 0) {
+		return
+	}
+	if isParameterNameChar(c) {
 		p.functionParamBuf.WriteRune(c)
 		p.storeTypedChar(CharTypeParameter)
 	} else if p.char.isGroupClose() {
@@ -1888,9 +1941,25 @@ func (p *Parser) inStateExpectListStart() {
 	} else if p.char.value == '[' {
 		p.storeTypedChar(CharTypeOperator)
 		p.state = stateExpectListValue
+	} else if p.char.isParameterStart() && p.keyValueOperator == "" && p.isNotIn == p.notInComplete {
+		p.startListParameter()
 	} else {
 		p.setErrorState("expected '['", errExpectedListStart)
 	}
+}
+
+// startListParameter starts a parameter that is the whole list: in $name.
+func (p *Parser) startListParameter() {
+	p.keyValueOperator = OpIn
+	if p.isNotIn {
+		p.keyValueOperator = OpNotIn
+	}
+	// Like `in [...]`, the expression has no operator range.
+	p.operatorStart = -1
+	p.operatorEnd = -1
+	p.valueStart = p.char.pos
+	p.state = stateParameter
+	p.storeTypedChar(CharTypeParameter)
 }
 
 func (p *Parser) inStateExpectHasKeyword() {
@@ -1984,6 +2053,7 @@ func (p *Parser) inStateExpectLikeKeyword() {
 	} else if p.keyValueOperator == "i" && p.char.value == 'n' {
 		p.keyValueOperator = ""
 		p.isNotIn = true
+		p.notInComplete = true
 		p.storeTypedChar(CharTypeOperator)
 		p.state = stateExpectListStart
 	} else if p.keyValueOperator == "i" && p.char.value == 'l' {
@@ -2098,24 +2168,12 @@ func (p *Parser) inStateInListValue() {
 
 func (p *Parser) finalizeInListParameter() bool {
 	name := p.inListCurrentValue.String()
-	if name == "" {
-		p.setErrorState("empty parameter name", errEmptyParameterName)
+	param, message, code := newParameter(name)
+	if param == nil {
+		p.setErrorState(message, code)
 		return false
 	}
-	isDigitStart := name[0] >= '0' && name[0] <= '9'
-	if isDigitStart {
-		for _, ch := range name {
-			if ch < '0' || ch > '9' {
-				p.setErrorState("invalid parameter name", errInvalidParameterName)
-				return false
-			}
-		}
-		if name == "0" {
-			p.setErrorState("positional parameters are 1-indexed", errParameterZeroIndex)
-			return false
-		}
-	}
-	param := &Parameter{Name: name, Positional: isDigitStart}
+	p.parameterBrace = 0
 	p.inListValues = append(p.inListValues, param)
 	p.inListValuesTypes = append(p.inListValuesTypes, literal.Parameter)
 	if p.inListValueStart >= 0 {
@@ -2134,7 +2192,9 @@ func (p *Parser) inStateInListParameter() {
 	}
 
 	c := p.char.value
-	if unicode.IsLetter(c) || unicode.IsDigit(c) || c == '_' {
+	if p.takeParameterBrace(p.inListCurrentValue.Len() == 0) {
+		p.inListValueEnd = p.char.pos + 1
+	} else if isParameterNameChar(c) {
 		p.inListCurrentValue.WriteRune(c)
 		p.inListValueEnd = p.char.pos + 1
 		p.storeTypedChar(CharTypeParameter)
@@ -2175,6 +2235,7 @@ func (p *Parser) inStateInListSingleQuotedValue() {
 		if prevPos >= 0 && p.text[prevPos] == '\\' {
 			p.extendInListCurrentValue()
 		} else {
+			p.inListValueEnd = p.char.pos + 1
 			if !p.finalizeInListValue() {
 				return
 			}
@@ -2197,6 +2258,7 @@ func (p *Parser) inStateInListDoubleQuotedValue() {
 		if prevPos >= 0 && p.text[prevPos] == '\\' {
 			p.extendInListCurrentValue()
 		} else {
+			p.inListValueEnd = p.char.pos + 1
 			if !p.finalizeInListValue() {
 				return
 			}
@@ -2224,26 +2286,44 @@ func (p *Parser) inStateExpectListCommaOrEnd() {
 	}
 }
 
+// takeParameterBrace reads a brace of ${name}. nameIsEmpty tells if the name
+// has no characters up to now. It reports if the character was read, or if it
+// is an error.
+func (p *Parser) takeParameterBrace(nameIsEmpty bool) bool {
+	c := p.char.value
+	switch {
+	case p.parameterBrace == 0:
+		if c != '{' || !nameIsEmpty {
+			return false
+		}
+	case isParameterNameChar(c):
+		if p.parameterBrace == '{' {
+			return false
+		}
+		p.setErrorState("invalid character in parameter name", errInvalidCharInParameterName)
+		return true
+	case p.parameterBrace == '}':
+		return false
+	case c != '}':
+		p.setErrorState("invalid character in parameter name", errInvalidCharInParameterName)
+		return true
+	case nameIsEmpty:
+		p.setErrorState("empty parameter name", errEmptyParameterName)
+		return true
+	}
+	p.parameterBrace = c
+	p.storeTypedChar(CharTypeParameter)
+	return true
+}
+
 func (p *Parser) finalizeParameter() {
 	name := p.value.String()
-	if name == "" {
-		p.setErrorState("empty parameter name", errEmptyParameterName)
+	param, message, code := newParameter(name)
+	if param == nil {
+		p.setErrorState(message, code)
 		return
 	}
-	isDigitStart := name[0] >= '0' && name[0] <= '9'
-	if isDigitStart {
-		for _, ch := range name {
-			if ch < '0' || ch > '9' {
-				p.setErrorState("invalid parameter name", errInvalidParameterName)
-				return
-			}
-		}
-		if name == "0" {
-			p.setErrorState("positional parameters are 1-indexed", errParameterZeroIndex)
-			return
-		}
-	}
-	param := &Parameter{Name: name, Positional: isDigitStart}
+	p.parameterBrace = 0
 	exprEnd := p.valueEnd
 	if exprEnd < 0 && p.char != nil {
 		exprEnd = p.char.pos
@@ -2269,7 +2349,9 @@ func (p *Parser) inStateParameter() {
 	}
 
 	c := p.char.value
-	if unicode.IsLetter(c) || unicode.IsDigit(c) || c == '_' {
+	if p.takeParameterBrace(p.value.Len() == 0) {
+		p.valueEnd = p.char.pos + 1
+	} else if isParameterNameChar(c) {
 		p.extendValue()
 		p.storeTypedChar(CharTypeParameter)
 	} else if p.char.isDelimiter() {
@@ -2303,6 +2385,8 @@ func (p *Parser) inStateParameter() {
 func (p *Parser) inStateLastChar() {
 	if p.state == stateInitial && len(p.nodesStack) == 0 {
 		p.setErrorState("empty input", errEmptyInput)
+	} else if p.parameterBrace == '{' {
+		p.setErrorState("unclosed parameter brace", errUnclosedParameterBrace)
 	} else if p.state == stateFunctionArgs ||
 		p.state == stateFunctionDuration ||
 		p.state == stateFunctionQuotedArg ||
@@ -2359,7 +2443,7 @@ func (p *Parser) inStateLastChar() {
 }
 
 func (p *Parser) Parse(text string, opts ...Capabilities) error {
-	_ = opts
+	p.setCapabilities(opts)
 	p.depth = 0
 	p.conditions = 0
 	p.text = []rune(text)
@@ -2376,6 +2460,9 @@ func (p *Parser) Parse(text string, opts ...Capabilities) error {
 	p.negationStack = nil
 	p.TypedChars = nil
 	p.transformerQuote = 0
+	p.transformerParameter = false
+	p.parameterBrace = 0
+	p.keyError = nil
 
 	for _, c := range p.text {
 		if p.state == stateError {
@@ -2460,6 +2547,7 @@ func (p *Parser) Parse(text string, opts ...Capabilities) error {
 		}
 
 		p.checkConditionLimit()
+		p.applyKeyError()
 		if p.state == stateError {
 			break
 		}
@@ -2479,6 +2567,7 @@ func (p *Parser) Parse(text string, opts ...Capabilities) error {
 
 	p.inStateLastChar()
 	p.checkConditionLimit()
+	p.applyKeyError()
 
 	if p.state == stateError {
 		return &ParseError{

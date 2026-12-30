@@ -3,12 +3,13 @@ package flyql
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
-	"github.com/iamtelescope/flyql/golang/v2/flyqltype"
-	"github.com/iamtelescope/flyql/golang/v2/literal"
-	"github.com/iamtelescope/flyql/golang/v2/transformers"
+	"github.com/iamtelescope/flyql/golang/v3/flyqltype"
+	"github.com/iamtelescope/flyql/golang/v3/literal"
+	"github.com/iamtelescope/flyql/golang/v3/transformers"
 )
 
 // Letters and digits of any script (the same characters that the parser
@@ -25,6 +26,12 @@ var iso8601FullRE = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(
 // digits with an optional fraction, and an optional exponent. The same rule
 // in the three languages.
 var numberLiteralRE = regexp.MustCompile(`^[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?$`)
+
+// isTextKind reports if the value of a literal is text: a string, or a date
+// without quotes.
+func isTextKind(kind literal.LiteralKind) bool {
+	return kind == literal.String || kind == literal.Date
+}
 
 // isValidISO8601 performs a shape AND calendar-validity check. A value
 // that matches the shape regex but represents an impossible calendar
@@ -114,6 +121,13 @@ type DiagnoseOptions struct {
 	// backreference or a lookahead: set this for a host that permits such
 	// patterns.
 	SkipRegexCheck bool
+	// Parameters has the names of the known parameters, without $. When it
+	// is not nil, a parameter with a different name gives the warning
+	// unknown_parameter.
+	Parameters []string
+	// Interpolate adds the references in quoted strings to the check of
+	// Parameters.
+	Interpolate bool
 }
 
 // Diagnose walks a parser-produced AST and returns positioned diagnostics
@@ -130,11 +144,41 @@ func Diagnose(ast *Node, schema *ColumnSchema, registry *transformers.Transforme
 	if len(opts) > 0 {
 		options = opts[0]
 	}
-	return walk(ast, schema, registry, options)
+	diags := walk(ast, schema, registry, options)
+	if options.Parameters != nil {
+		diags = append(diags, diagnoseParameters(ast, options)...)
+	}
+	return diags
+}
+
+func diagnoseParameters(node *Node, options DiagnoseOptions) []Diagnostic {
+	if node == nil {
+		return nil
+	}
+	if node.Expression == nil {
+		return append(diagnoseParameters(node.Left, options), diagnoseParameters(node.Right, options)...)
+	}
+	var diags []Diagnostic
+	for _, ref := range ParametersWithOptions(node, ParametersOptions{Interpolate: options.Interpolate}) {
+		if slices.Contains(options.Parameters, ref.Name) {
+			continue
+		}
+		source := node.Expression.Range
+		if ref.Range != nil {
+			source = *ref.Range
+		} else if ref.Location == "function" && node.Expression.ValueRange != nil {
+			source = *node.Expression.ValueRange
+		}
+		diags = append(diags, MakeDiag(source, CodeUnknownParameter, SeverityWarning, "unknown parameter: $"+ref.Name))
+	}
+	return diags
 }
 
 func walk(node *Node, schema *ColumnSchema, registry *transformers.TransformerRegistry, options DiagnoseOptions) []Diagnostic {
 	if node.Expression != nil {
+		if isBoundList(node.Expression) {
+			return diagnoseBoundList(node.Expression, schema, registry, options)
+		}
 		return diagnoseExpression(node.Expression, schema, registry, options)
 	}
 	var diags []Diagnostic
@@ -147,7 +191,43 @@ func walk(node *Node, schema *ColumnSchema, registry *transformers.TransformerRe
 	return diags
 }
 
+// isBoundList reports if a parameter was the whole list: its elements have no
+// ranges.
+func isBoundList(expr *Expression) bool {
+	return len(expr.Values) > 0 && len(expr.ValueRanges) == 0 && expr.ValueRange != nil
+}
+
+// diagnoseBoundList checks each element of a list that came from a parameter.
+// The range is the parameter, so there is one diagnostic for each code.
+func diagnoseBoundList(expr *Expression, schema *ColumnSchema, registry *transformers.TransformerRegistry, options DiagnoseOptions) []Diagnostic {
+	source := *expr.ValueRange
+	condition := *expr
+	// A different range for each element, because a second problem in one range
+	// has no diagnostic. These ranges are after the end of the condition.
+	condition.ValueRanges = make([]Range, len(expr.Values))
+	for i := range condition.ValueRanges {
+		condition.ValueRanges[i] = Range{Start: source.End + 1 + i, End: source.End + 1 + i}
+	}
+	var diags []Diagnostic
+	seen := map[string]bool{}
+	for _, diag := range diagnoseExpression(&condition, schema, registry, options) {
+		if diag.Range.Start > source.End {
+			if seen[diag.Code] {
+				continue
+			}
+			seen[diag.Code] = true
+			diag.Range = source
+		}
+		diags = append(diags, diag)
+	}
+	return diags
+}
+
 func diagnoseExpression(expr *Expression, schema *ColumnSchema, registry *transformers.TransformerRegistry, options DiagnoseOptions) []Diagnostic {
+	if expr.ValueType == literal.Constant {
+		// BindParams replaced the condition: the database does not read the key.
+		return nil
+	}
 	var diags []Diagnostic
 	datetimeSeverity := SeverityWarning
 	if options.StrictDatetimeLiterals {
@@ -188,7 +268,7 @@ func diagnoseExpression(expr *Expression, schema *ColumnSchema, registry *transf
 				col = nil
 				break
 			}
-			child := col.Children[strings.ToLower(expr.Key.Segments[i])]
+			child := col.Children[expr.Key.Segments[i]]
 			if child == nil {
 				if flyqltype.TypePermitsUnknownChildren(col.Type) {
 					col = nil
@@ -371,12 +451,12 @@ func diagnoseExpression(expr *Expression, schema *ColumnSchema, registry *transf
 		}
 		switch expr.Operator {
 		case OpEquals, OpNotEquals, OpGreater, OpLess, OpGreaterOrEquals, OpLessOrEquals:
-			if expr.ValueType == literal.String && expr.ValueRange != nil {
+			if isTextKind(expr.ValueType) && expr.ValueRange != nil {
 				check(expr.Value, *expr.ValueRange)
 			}
 		case OpIn, OpNotIn:
 			for i, vt := range expr.ValuesTypes {
-				if vt != literal.String || i >= len(expr.Values) || i >= len(expr.ValueRanges) {
+				if !isTextKind(vt) || i >= len(expr.Values) || i >= len(expr.ValueRanges) {
 					continue
 				}
 				check(expr.Values[i], expr.ValueRanges[i])
@@ -434,11 +514,12 @@ func diagnoseExpression(expr *Expression, schema *ColumnSchema, registry *transf
 	}
 
 	// Values allowlist: applies to =/!= equality values and in/not-in list
-	// elements on non-segmented keys, mirroring the generators. Null
-	// literals, patterns (like/regex) and column references are not domain
+	// elements, mirroring the generators. A nested column has its own list; a
+	// path inside a column has none. Null literals, patterns (like/regex) and column references are not domain
 	// values and are never checked. Precedence: suppress when another
 	// diagnostic already fired for the range.
-	if col != nil && len(col.Values) > 0 && len(expr.Key.Segments) == 1 {
+	// A path that is not complete, `user.`, has an empty segment.
+	if col != nil && len(col.Values) > 0 && !slices.Contains(expr.Key.Segments, "") {
 		allowed := func(s string) bool {
 			for _, v := range col.Values {
 				if v == s {
@@ -449,7 +530,7 @@ func diagnoseExpression(expr *Expression, schema *ColumnSchema, registry *transf
 		}
 		if (expr.Operator == OpEquals || expr.Operator == OpNotEquals) &&
 			expr.ValueType != literal.Null && expr.ValueType != literal.Column &&
-			expr.ValueType != literal.Function && expr.ValueRange != nil {
+			expr.ValueType != literal.Function && expr.ValueType != literal.Parameter && expr.ValueRange != nil {
 			valueStr := fmt.Sprintf("%v", expr.Value)
 			key := rangeKey{expr.ValueRange.Start, expr.ValueRange.End}
 			if _, seen := emittedRanges[key]; !seen && !allowed(valueStr) {
@@ -459,7 +540,7 @@ func diagnoseExpression(expr *Expression, schema *ColumnSchema, registry *transf
 		}
 		if expr.Operator == OpIn || expr.Operator == OpNotIn {
 			for i, v := range expr.Values {
-				if i < len(expr.ValuesTypes) && (expr.ValuesTypes[i] == literal.Null || expr.ValuesTypes[i] == literal.Column) {
+				if i < len(expr.ValuesTypes) && (expr.ValuesTypes[i] == literal.Null || expr.ValuesTypes[i] == literal.Column || expr.ValuesTypes[i] == literal.Parameter) {
 					continue
 				}
 				if i >= len(expr.ValueRanges) {
@@ -500,7 +581,7 @@ func walkAndCheckPermissive(schema *ColumnSchema, segments []string) (bool, bool
 		if col.Children == nil {
 			return false, flyqltype.TypePermitsUnknownChildren(col.Type)
 		}
-		child := col.Children[strings.ToLower(segments[i])]
+		child := col.Children[segments[i]]
 		if child == nil {
 			return false, flyqltype.TypePermitsUnknownChildren(col.Type)
 		}

@@ -281,7 +281,9 @@ import './flyql.css'
 const props = defineProps({
     modelValue: { type: String, default: '' },
     columns: { type: Object, default: null },
-    parameters: { type: Array, default: () => [] },
+    parameters: { type: Array, default: null },
+    interpolate: { type: Boolean, default: false },
+    modifiers: { type: Array, default: null },
     onAutocomplete: { type: Function, default: null },
     onKeyDiscovery: { type: Function, default: null },
     placeholder: { type: String, default: '' },
@@ -336,6 +338,8 @@ const editorOpts = {
     onKeyDiscovery: props.onKeyDiscovery,
     debounceMs: props.debounceMs,
     parameters: props.parameters,
+    interpolate: props.interpolate,
+    modifiers: props.modifiers,
     onLoadingChange: (loading) => {
         isLoading.value = loading
         stateLabel.value = engine.getStateLabel()
@@ -844,6 +848,7 @@ function acceptSuggestion(index) {
         !suggestion.cursorOffset &&
         !insertText.endsWith(' ') &&
         !insertText.endsWith('.') &&
+        suggestion.appendSpace !== false &&
         suggestion.type !== 'transformer'
     ) {
         const charAfter = currentValue[range.end] || ''
@@ -1001,9 +1006,15 @@ watch(
 )
 
 watch(
-    () => props.parameters,
-    (newParams) => {
-        engine.setParameters(newParams)
+    () => [props.parameters && [...props.parameters], props.interpolate, props.modifiers && [...props.modifiers]],
+    ([parameters, interpolate, modifiers]) => {
+        // A parent can give a new array with the same names at each render.
+        if (!engine.setReferenceOptions({ parameters, interpolate, modifiers })) return
+        // The host can change the value at the same time.
+        if (engine.state.query !== props.modelValue) engine.setQuery(props.modelValue)
+        // The highlight reads the engine, so a new diagnostics list redraws it.
+        scheduleDiagnostics()
+        if (focused.value && activated.value) engine.updateSuggestions().then(syncFromEngine)
     },
 )
 
@@ -1048,6 +1059,8 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
     activated.value = false
+    if (diagTimer) clearTimeout(diagTimer)
+    if (diagIdleTimer) clearTimeout(diagIdleTimer)
     window.removeEventListener('scroll', onWindowScroll, true)
 })
 

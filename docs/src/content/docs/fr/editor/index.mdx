@@ -76,6 +76,9 @@ Elle fournit les variables de thème, les styles du panneau de suggestions et la
 | `columns` | `Object` | `{}` | [Schéma](/fr/editor/schema/) des colonnes |
 | `onAutocomplete` | `Function` | `null` | Callback asynchrone pour les valeurs |
 | `onKeyDiscovery` | `Function` | `null` | Callback de découverte de clés distantes |
+| `parameters` | `Array` | `null` | Noms des paramètres connus, sans `$`, voir [Paramètres](#paramètres) |
+| `interpolate` | `Boolean` | `false` | Lire `${name}` dans les chaînes entre guillemets comme un paramètre |
+| `modifiers` | `Array` | `null` | Noms des modificateurs de modèle pour l'autocomplétion. La valeur par défaut est `raw` |
 | `placeholder` | `String` | `''` | Texte de remplacement |
 | `autofocus` | `Boolean` | `false` | Focus automatique au montage |
 | `debug` | `Boolean` | `false` | Journalisation de débogage |
@@ -197,6 +200,20 @@ L'éditeur utilise un flux d'autocomplétion avec état qui minimise les appels 
 Si le serveur retourne 0 élément, l'éditeur affiche « No matching values ». Pour le filtrage côté client d'une liste complète, un résultat vide n'affiche simplement aucune suggestion (l'utilisateur peut effacer des caractères pour en voir plus).
 
 Les colonnes avec `autocomplete: true` et des `values` statiques utilisent ces valeurs directement sans appeler le callback. Les colonnes avec `autocomplete: true` mais sans `values` déclenchent le callback.
+
+## Paramètres
+
+Donnez les noms des [paramètres](/fr/syntax/parameters/) que l'hôte définit :
+
+```vue
+<template>
+    <FlyqlEditor v-model="query" :columns="columns" :parameters="['env', 'host']" interpolate />
+</template>
+```
+
+- **Autocomplétion** : après `$` et `${`, aux positions où un paramètre est autorisé.
+- **Diagnostics** : un paramètre qui n'est pas dans la liste donne l'avertissement `unknown_parameter`. Avec `null` (la valeur par défaut), il n'y a pas de vérification. Un tableau vide signifie qu'aucun nom n'est connu.
+- **`interpolate`** : activez cette option lorsque l'hôte effectue la liaison avec l'option [`interpolate`](/fr/syntax/parameters/#modèles-de-chaîne). `${name}` dans une chaîne entre guillemets bénéficie alors aussi de l'autocomplétion, de la coloration et des diagnostics. Après `${name:`, l'éditeur suggère les noms de `modifiers`.
 
 ## Raccourcis clavier
 

@@ -12,12 +12,14 @@ describe('LiteralKind', () => {
         NULL: 'null',
         ARRAY: 'array',
         COLUMN: 'column',
+        DATE: 'date',
         FUNCTION: 'function',
         PARAMETER: 'parameter',
+        CONSTANT: 'constant',
     }
 
-    it('should have all 10 type constants', () => {
-        expect(Object.keys(LiteralKind)).toHaveLength(10)
+    it('should have all 12 type constants', () => {
+        expect(Object.keys(LiteralKind)).toHaveLength(12)
     })
 
     it.each(Object.entries(expectedValues))('should have %s = "%s"', (key, value) => {

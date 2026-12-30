@@ -52,8 +52,8 @@ matcher の `iso8601` ファミリーは寛容です。
 }
 ```
 
-:::note[文字列はクォートが必須]
-日付リテラルは文字列なので、**必ずクォート**で囲んでください。クォートがない場合、FlyQL はその値をカラム参照として解釈します。<FlyqlCode code={`due_date < 2023-12-31`} inline /> では、<FlyqlCode code={`2023-12-31`} inline /> は `2023` という名前のカラムに対する算術としてパースされ、日付リテラルにはなりません。[値と型 — String](/ja/syntax/values/#string) を参照してください。
+:::note[クォートは省略可能]
+正しい ISO-8601 の日付は、クォートがなくてもリテラルです。<FlyqlCode code={`due_date < 2023-12-31`} inline /> は <FlyqlCode code={`due_date < '2023-12-31'`} inline /> と同じです。日付と時刻の間に空白がある形式にはクォートが必要です。`2023-13-31` のように存在しない日付はリテラルではなく、FlyQL はカラムとして読み取ります。[値と型 — 日付](/ja/syntax/values/#日付) を参照してください。
 :::
 
 ## テンポラル関数
@@ -113,7 +113,7 @@ FlyQL の matcher は時間値を**ミリ秒の粒度**で比較します。ソ�
 
 | 目的 | 使うもの | 例 |
 |------|---------|------|
-| 固定の暦日やタイムスタンプとの比較 | 文字列リテラル | <FlyqlCode code={`due_date < '2023-12-31'`} inline /> |
+| 固定の暦日やタイムスタンプとの比較 | 日付リテラル | <FlyqlCode code={`due_date < 2023-12-31`} inline /> |
 | スライドする時間ウィンドウとの比較 | <FlyqlCode code={`ago()`} inline /> | <FlyqlCode code={`created_at > ago(1h)`} inline /> |
 | 現在時刻との比較 | <FlyqlCode code={`now()`} inline /> | <FlyqlCode code={`expires_at < now()`} inline /> |
 | 今日との比較（タイムゾーン対応） | <FlyqlCode code={`today()`} inline /> | <FlyqlCode code={`scheduled_for = today('UTC')`} inline /> |

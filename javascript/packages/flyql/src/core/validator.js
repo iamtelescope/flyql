@@ -19,6 +19,7 @@ import {
     CODE_RENDERER_ARG_TYPE,
     CODE_UNKNOWN_COLUMN,
     CODE_UNKNOWN_COLUMN_VALUE,
+    CODE_UNKNOWN_PARAMETER,
     CODE_UNKNOWN_RENDERER,
     CODE_UNKNOWN_TRANSFORMER,
     CODE_UNKNOWN_TRANSFORMER_ARG_COLUMN,
@@ -27,6 +28,7 @@ import {
     VALIDATOR_REGISTRY,
 } from '../errors_generated.js'
 import { resolveRegexEngine } from '../matcher/regex_engine.js'
+import { parameters } from '../bind.js'
 export {
     CODE_ARG_COUNT,
     CODE_ARG_TYPE,
@@ -41,6 +43,7 @@ export {
     CODE_RENDERER_ARG_TYPE,
     CODE_UNKNOWN_COLUMN,
     CODE_UNKNOWN_COLUMN_VALUE,
+    CODE_UNKNOWN_PARAMETER,
     CODE_UNKNOWN_RENDERER,
     CODE_UNKNOWN_TRANSFORMER,
     CODE_UNKNOWN_TRANSFORMER_ARG_COLUMN,
@@ -57,6 +60,9 @@ const ISO8601_FULL_RE = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\
 // The text of a decimal number: an optional sign, digits with an optional
 // fraction, and an optional exponent. The same rule in the three languages.
 const NUMBER_LITERAL_RE = /^[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?$/
+
+// The literals whose value is text: a string, and a date without quotes.
+const TEXT_KINDS = new Set([LiteralKind.STRING, LiteralKind.DATE])
 
 const NUMBER_COMPARISON_OPERATORS = new Set([
     Operator.EQUALS,
@@ -129,11 +135,16 @@ export function makeDiag(range, message, severity, code) {
  *   the diagnostic `invalid_regex`. It accepts the same values as the
  *   `regexEngine` option of the matcher, for example the `RE2JS` class of the
  *   `re2js` package. Without it, the pattern is not checked.
+ * - `parameters`: the names of the known parameters, without `$`. When it is
+ *   set, a parameter with a different name gives the warning
+ *   `unknown_parameter`.
+ * - `interpolate`: the check of `parameters` includes the references in quoted
+ *   strings.
  *
  * @param {object | null} ast
  * @param {import('./column.js').ColumnSchema} schema
  * @param {import('../transformers/registry.js').TransformerRegistry | null} [registry]
- * @param {{ strictDatetimeLiterals?: boolean, regexEngine?: unknown }} [options]
+ * @param {{ strictDatetimeLiterals?: boolean, regexEngine?: unknown, parameters?: string[], interpolate?: boolean }} [options]
  * @returns {Diagnostic[]}
  */
 export function diagnose(ast, schema, registry = null, options = {}) {
@@ -144,11 +155,32 @@ export function diagnose(ast, schema, registry = null, options = {}) {
         datetimeSeverity: options?.strictDatetimeLiterals ? 'error' : 'warning',
         regexFactory: resolveRegexEngine(options?.regexEngine),
     }
-    return _walk(ast, schema, registry, settings)
+    const diags = _walk(ast, schema, registry, settings)
+    if (options?.parameters) diags.push(..._diagnoseParameters(ast, options))
+    return diags
+}
+
+function _diagnoseParameters(node, options) {
+    if (node == null) return []
+    const expr = node.expression
+    if (expr == null) {
+        return [..._diagnoseParameters(node.left, options), ..._diagnoseParameters(node.right, options)]
+    }
+    return parameters(node, options)
+        .filter((ref) => !options.parameters.includes(ref.name))
+        .map((ref) => {
+            const fallback = (ref.location === 'function' && expr.valueRange) || expr.range
+            return unknownParameterDiag(ref.name, ref.range || fallback)
+        })
+}
+
+export function unknownParameterDiag(name, range) {
+    return makeDiag(range || new Range(0, 0), `unknown parameter: $${name}`, 'warning', CODE_UNKNOWN_PARAMETER)
 }
 
 function _walk(node, schema, registry, settings) {
     if (node.expression != null) {
+        if (isBoundList(node.expression)) return diagnoseBoundList(node.expression, schema, registry, settings)
         return _diagnoseExpression(node.expression, schema, registry, settings)
     }
     const diags = []
@@ -157,6 +189,32 @@ function _walk(node, schema, registry, settings) {
     }
     if (node.right != null) {
         diags.push(..._walk(node.right, schema, registry, settings))
+    }
+    return diags
+}
+
+// Report if a parameter was the whole list: its elements have no ranges.
+function isBoundList(expression) {
+    return expression.values?.length > 0 && !expression.valueRanges?.length && expression.valueRange != null
+}
+
+// Check each element of a list that came from a parameter. The range is the
+// parameter, so there is one diagnostic for each code.
+function diagnoseBoundList(expression, schema, registry, settings) {
+    const source = expression.valueRange
+    const condition = Object.create(expression)
+    // A different range for each element, because a second problem in one range
+    // has no diagnostic. These ranges are after the end of the condition.
+    condition.valueRanges = expression.values.map((_, i) => new Range(source.end + 1 + i, source.end + 1 + i))
+    const seen = new Set()
+    const diags = []
+    for (const diag of _diagnoseExpression(condition, schema, registry, settings)) {
+        if (diag.range.start > source.end) {
+            if (seen.has(diag.code)) continue
+            seen.add(diag.code)
+            diag.range = source
+        }
+        diags.push(diag)
     }
     return diags
 }
@@ -198,7 +256,7 @@ export function _walkAndCheckPermissive(schema, segments) {
         if (col.children == null) {
             return { resolved: false, parentPermissive: typePermitsUnknownChildren(col.type) }
         }
-        const child = ownValue(col.children, segments[i].toLowerCase()) || null
+        const child = ownValue(col.children, segments[i]) || null
         if (child == null) {
             return { resolved: false, parentPermissive: typePermitsUnknownChildren(col.type) }
         }
@@ -208,6 +266,8 @@ export function _walkAndCheckPermissive(schema, segments) {
 }
 
 function _diagnoseExpression(expression, schema, registry, settings) {
+    // bindParams replaced the condition: the database does not read the key.
+    if (expression.valueType === LiteralKind.CONSTANT) return []
     const diags = []
     const datetimeSeverity = settings?.datetimeSeverity ?? 'warning'
     const regexFactory = settings?.regexFactory ?? null
@@ -260,7 +320,7 @@ function _diagnoseExpression(expression, schema, registry, settings) {
                 col = null
                 break
             }
-            const child = ownValue(col.children, seg.toLowerCase()) || null
+            const child = ownValue(col.children, seg) || null
             if (child == null) {
                 if (typePermitsUnknownChildren(col.type)) {
                     col = null
@@ -503,7 +563,7 @@ function _diagnoseExpression(expression, schema, registry, settings) {
             emittedRanges.add(key)
         }
         if (NUMBER_COMPARISON_OPERATORS.has(expression.operator)) {
-            if (expression.valueType === LiteralKind.STRING) check(expression.value, expression.valueRange)
+            if (TEXT_KINDS.has(expression.valueType)) check(expression.value, expression.valueRange)
         } else if (
             (expression.operator === Operator.IN || expression.operator === Operator.NOT_IN) &&
             expression.values != null &&
@@ -511,7 +571,7 @@ function _diagnoseExpression(expression, schema, registry, settings) {
             expression.valueRanges != null
         ) {
             for (let i = 0; i < expression.valuesTypes.length; i++) {
-                if (expression.valuesTypes[i] !== LiteralKind.STRING) continue
+                if (!TEXT_KINDS.has(expression.valuesTypes[i])) continue
                 if (i >= expression.values.length || i >= expression.valueRanges.length) continue
                 check(expression.values[i], expression.valueRanges[i])
             }
@@ -582,16 +642,18 @@ function _diagnoseExpression(expression, schema, registry, settings) {
     }
 
     // Values allowlist: applies to =/!= equality values and in/not-in list
-    // elements on non-segmented keys, mirroring the generators. Null
-    // literals, patterns (like/regex) and column references are not domain
+    // elements, mirroring the generators. A nested column has its own list; a
+    // path inside a column has none. Null literals, patterns (like/regex) and column references are not domain
     // values and are never checked. Precedence: suppress when another
     // diagnostic already fired for the range.
-    if (col != null && col.values && col.values.length > 0 && expression.key.segments.length === 1) {
+    // A path that is not complete, `user.`, has an empty segment.
+    if (col != null && col.values && col.values.length > 0 && !expression.key.segments.includes('')) {
         if (
             (expression.operator === Operator.EQUALS || expression.operator === Operator.NOT_EQUALS) &&
             expression.valueType !== LiteralKind.NULL &&
             expression.valueType !== LiteralKind.COLUMN &&
             expression.valueType !== LiteralKind.FUNCTION &&
+            expression.valueType !== LiteralKind.PARAMETER &&
             expression.valueRange != null
         ) {
             const valueStr = String(expression.value)
@@ -612,7 +674,9 @@ function _diagnoseExpression(expression, schema, registry, settings) {
                 if (
                     expression.valuesTypes != null &&
                     i < expression.valuesTypes.length &&
-                    (expression.valuesTypes[i] === LiteralKind.NULL || expression.valuesTypes[i] === LiteralKind.COLUMN)
+                    (expression.valuesTypes[i] === LiteralKind.NULL ||
+                        expression.valuesTypes[i] === LiteralKind.COLUMN ||
+                        expression.valuesTypes[i] === LiteralKind.PARAMETER)
                 ) {
                     continue
                 }

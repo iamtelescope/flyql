@@ -88,10 +88,17 @@
       ]
     },
     {
-      "name": "unknown_column_case_insensitive_match",
+      "name": "unknown_column_other_letter_case",
       "query": "Host='X'",
       "columns": [{ "name": "host", "type": "string" }],
-      "expected_diagnostics": []
+      "expected_diagnostics": [
+        {
+          "code": "unknown_column",
+          "severity": "error",
+          "range": [0, 4],
+          "message_contains": "Host"
+        }
+      ]
     },
     {
       "name": "duplicate_columns_first_wins",
@@ -348,14 +355,19 @@
       ]
     },
     {
-      "name": "column_value_case_insensitive",
+      "name": "column_value_other_letter_case",
       "query": "field=Host",
       "columns": [
         { "name": "field", "type": "string" },
         { "name": "host", "type": "string" }
       ],
-      "expected_diagnostics": [],
-      "absent_codes": ["unknown_column_value"]
+      "expected_diagnostics": [
+        {
+          "code": "unknown_column_value",
+          "severity": "error",
+          "message_contains": "Host"
+        }
+      ]
     },
     {
       "name": "column_value_quoted_string_no_warning",
@@ -1469,6 +1481,396 @@
       "columns": [{ "name": "ts", "type": "datetime" }],
       "strict_datetime_literals": true,
       "expected_diagnostics": []
+    },
+    {
+      "name": "parameter_value_is_unknown_until_bound",
+      "query": "status=$x",
+      "columns": [
+        {
+          "name": "status",
+          "type": "string",
+          "values": ["active", "inactive"]
+        }
+      ],
+      "expected_diagnostics": []
+    },
+    {
+      "name": "parameter_in_list_is_unknown_until_bound",
+      "query": "status in [$x, 'active']",
+      "columns": [
+        {
+          "name": "status",
+          "type": "string",
+          "values": ["active", "inactive"]
+        }
+      ],
+      "expected_diagnostics": []
+    },
+    {
+      "name": "parameter_as_whole_list_is_unknown_until_bound",
+      "query": "status in $xs",
+      "columns": [
+        {
+          "name": "status",
+          "type": "string",
+          "values": ["active", "inactive"]
+        }
+      ],
+      "expected_diagnostics": []
+    },
+    {
+      "name": "parameter_as_whole_list_number_column",
+      "query": "code not in $xs",
+      "columns": [
+        {
+          "name": "code",
+          "type": "int"
+        }
+      ],
+      "expected_diagnostics": []
+    },
+    {
+      "name": "parameter_transformer_argument",
+      "query": "tags|split($sep) has 'x'",
+      "columns": [
+        {
+          "name": "tags",
+          "type": "string"
+        }
+      ],
+      "expected_diagnostics": []
+    },
+    {
+      "name": "parameter_transformer_argument_count",
+      "query": "tags|split($a, $b) has 'x'",
+      "columns": [
+        {
+          "name": "tags",
+          "type": "string"
+        }
+      ],
+      "expected_diagnostics": [
+        {
+          "code": "arg_count",
+          "severity": "error",
+          "range": [5, 18],
+          "message_contains": "split"
+        }
+      ]
+    },
+    {
+      "name": "parameters_are_not_checked_by_default",
+      "query": "a = $x",
+      "columns": [{ "name": "a", "type": "string" }, { "name": "b", "type": "int" }],
+      "expected_diagnostics": []
+    },
+    {
+      "name": "parameters_known",
+      "query": "a = $x",
+      "columns": [{ "name": "a", "type": "string" }, { "name": "b", "type": "int" }],
+      "parameters": ["x"],
+      "expected_diagnostics": []
+    },
+    {
+      "name": "parameters_empty_list_knows_no_name",
+      "query": "a = $x",
+      "columns": [{ "name": "a", "type": "string" }, { "name": "b", "type": "int" }],
+      "parameters": [],
+      "expected_diagnostics": [
+        { "code": "unknown_parameter", "severity": "warning", "range": [4, 6], "message_contains": "unknown parameter: $x" }
+      ]
+    },
+    {
+      "name": "parameters_unknown_in_each_position",
+      "query": "a = $x and (a in [$y, 'v'] or b in $z)",
+      "columns": [{ "name": "a", "type": "string" }, { "name": "b", "type": "int" }],
+      "parameters": ["x"],
+      "expected_diagnostics": [
+        { "code": "unknown_parameter", "severity": "warning", "range": [18, 20], "message_contains": "unknown parameter: $y" },
+        { "code": "unknown_parameter", "severity": "warning", "range": [35, 37], "message_contains": "unknown parameter: $z" }
+      ]
+    },
+    {
+      "name": "parameters_unknown_with_braces",
+      "query": "a = ${x}",
+      "columns": [{ "name": "a", "type": "string" }, { "name": "b", "type": "int" }],
+      "parameters": ["y"],
+      "expected_diagnostics": [
+        { "code": "unknown_parameter", "severity": "warning", "range": [4, 8], "message_contains": "unknown parameter: $x" }
+      ]
+    },
+    {
+      "name": "parameters_unknown_in_a_key_and_positional",
+      "query": "a|split($x) has $2 and a = $x",
+      "columns": [{ "name": "a", "type": "string" }, { "name": "b", "type": "int" }],
+      "parameters": ["1"],
+      "expected_diagnostics": [
+        { "code": "unknown_parameter", "severity": "warning", "range": [16, 18], "message_contains": "unknown parameter: $2" },
+        { "code": "unknown_parameter", "severity": "warning", "range": [8, 10], "message_contains": "unknown parameter: $x" },
+        { "code": "unknown_parameter", "severity": "warning", "range": [27, 29], "message_contains": "unknown parameter: $x" }
+      ]
+    },
+    {
+      "name": "parameters_unknown_in_a_template",
+      "query": "a = '\u043f ${x} ${y:raw} $${z}'",
+      "columns": [{ "name": "a", "type": "string" }, { "name": "b", "type": "int" }],
+      "parameters": ["q"],
+      "interpolate": true,
+      "expected_diagnostics": [
+        { "code": "unknown_parameter", "severity": "warning", "range": [7, 11], "message_contains": "unknown parameter: $x" },
+        { "code": "unknown_parameter", "severity": "warning", "range": [12, 20], "message_contains": "unknown parameter: $y" }
+      ]
+    },
+    {
+      "name": "parameters_template_without_interpolate",
+      "query": "a = '\u043f ${x} ${y:raw} $${z}'",
+      "columns": [{ "name": "a", "type": "string" }, { "name": "b", "type": "int" }],
+      "parameters": [],
+      "expected_diagnostics": []
+    },
+    {
+      "name": "parameters_unknown_after_an_escape",
+      "query": "a = 'it\\'s ${x}'",
+      "columns": [{ "name": "a", "type": "string" }, { "name": "b", "type": "int" }],
+      "parameters": [],
+      "interpolate": true,
+      "expected_diagnostics": [
+        { "code": "unknown_parameter", "severity": "warning", "range": [0, 16], "message_contains": "unknown parameter: $x" }
+      ]
+    },
+    {
+      "name": "date_literal_date_column",
+      "query": "day > 2026-01-31 or day in [2026-01-31, 2026-02-01T10:20:30Z]",
+      "columns": [
+        {
+          "name": "day",
+          "type": "date"
+        }
+      ],
+      "expected_diagnostics": []
+    },
+    {
+      "name": "date_literal_int_column",
+      "query": "n = 2026-01-31",
+      "columns": [
+        {
+          "name": "n",
+          "type": "int"
+        }
+      ],
+      "expected_diagnostics": [
+        {
+          "code": "invalid_number_literal",
+          "severity": "error",
+          "range": [
+            4,
+            14
+          ],
+          "message_contains": "2026-01-31"
+        }
+      ]
+    },
+    {
+      "name": "date_literal_int_column_in",
+      "query": "n in [1, 2026-01-31]",
+      "columns": [
+        {
+          "name": "n",
+          "type": "int"
+        }
+      ],
+      "expected_diagnostics": [
+        {
+          "code": "invalid_number_literal",
+          "severity": "error",
+          "range": [
+            9,
+            19
+          ],
+          "message_contains": "2026-01-31"
+        }
+      ]
+    },
+    {
+      "name": "not_a_date_is_a_column",
+      "query": "day > 2026-13-31",
+      "columns": [
+        {
+          "name": "day",
+          "type": "date"
+        }
+      ],
+      "expected_diagnostics": [
+        {
+          "code": "unknown_column_value",
+          "severity": "error",
+          "range": [
+            6,
+            16
+          ],
+          "message_contains": "2026-13-31"
+        }
+      ]
+    },
+    {
+      "name": "value_nested_not_allowed",
+      "query": "user.role = 'bad'",
+      "columns": [
+        {
+          "name": "user",
+          "type": "struct",
+          "children": {
+            "role": {
+              "name": "role",
+              "type": "string",
+              "values": [
+                "ok"
+              ]
+            },
+            "j": {
+              "name": "j",
+              "type": "json",
+              "values": [
+                "ok"
+              ]
+            }
+          }
+        }
+      ],
+      "expected_diagnostics": [
+        {
+          "code": "value_not_allowed",
+          "severity": "error",
+          "message_contains": "bad"
+        }
+      ]
+    },
+    {
+      "name": "value_nested_in_list_not_allowed",
+      "query": "user.role in ['ok', 'bad']",
+      "columns": [
+        {
+          "name": "user",
+          "type": "struct",
+          "children": {
+            "role": {
+              "name": "role",
+              "type": "string",
+              "values": [
+                "ok"
+              ]
+            },
+            "j": {
+              "name": "j",
+              "type": "json",
+              "values": [
+                "ok"
+              ]
+            }
+          }
+        }
+      ],
+      "expected_diagnostics": [
+        {
+          "code": "value_not_allowed",
+          "severity": "error",
+          "message_contains": "bad"
+        }
+      ]
+    },
+    {
+      "name": "value_nested_allowed",
+      "query": "user.role = 'ok'",
+      "columns": [
+        {
+          "name": "user",
+          "type": "struct",
+          "children": {
+            "role": {
+              "name": "role",
+              "type": "string",
+              "values": [
+                "ok"
+              ]
+            },
+            "j": {
+              "name": "j",
+              "type": "json",
+              "values": [
+                "ok"
+              ]
+            }
+          }
+        }
+      ],
+      "expected_diagnostics": [],
+      "absent_codes": [
+        "value_not_allowed"
+      ]
+    },
+    {
+      "name": "value_path_in_a_nested_column_exempt",
+      "query": "user.j.k = 'bad'",
+      "columns": [
+        {
+          "name": "user",
+          "type": "struct",
+          "children": {
+            "role": {
+              "name": "role",
+              "type": "string",
+              "values": [
+                "ok"
+              ]
+            },
+            "j": {
+              "name": "j",
+              "type": "json",
+              "values": [
+                "ok"
+              ]
+            }
+          }
+        }
+      ],
+      "expected_diagnostics": [],
+      "absent_codes": [
+        "value_not_allowed"
+      ]
+    },
+    {
+      "name": "value_incomplete_path_exempt",
+      "query": "j. = 'zzz'",
+      "columns": [
+        {
+          "name": "j",
+          "type": "json",
+          "values": [
+            "a"
+          ]
+        }
+      ],
+      "expected_diagnostics": [],
+      "absent_codes": [
+        "value_not_allowed"
+      ]
+    },
+    {
+      "name": "value_empty_segment_exempt",
+      "query": "j..k = 'zzz'",
+      "columns": [
+        {
+          "name": "j",
+          "type": "json",
+          "values": [
+            "a"
+          ]
+        }
+      ],
+      "expected_diagnostics": [],
+      "absent_codes": [
+        "value_not_allowed"
+      ]
     }
   ]
 }

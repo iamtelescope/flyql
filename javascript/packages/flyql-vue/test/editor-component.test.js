@@ -6,6 +6,14 @@ const EDITOR_DIR = resolve(import.meta.dirname, '../src')
 const vueContent = readFileSync(resolve(EDITOR_DIR, 'FlyqlEditor.vue'), 'utf-8')
 
 describe('FlyqlEditor component', () => {
+    describe('parameters', () => {
+        it('does nothing when the options have the same contents', () => {
+            expect(vueContent).toContain(
+                'if (!engine.setReferenceOptions({ parameters, interpolate, modifiers })) return',
+            )
+        })
+    })
+
     describe('UX polish (undo + truncation + footer path)', () => {
         it('imports editor helpers from flyql/editor', () => {
             expect(vueContent).toMatch(/import\s+\{[^}]*insertAtSelection[^}]*\}\s+from\s+'flyql\/editor'/)

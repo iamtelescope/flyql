@@ -1,8 +1,8 @@
 package columns
 
 import (
-	flyql "github.com/iamtelescope/flyql/golang/v2"
-	"github.com/iamtelescope/flyql/golang/v2/transformers"
+	flyql "github.com/iamtelescope/flyql/golang/v3"
+	"github.com/iamtelescope/flyql/golang/v3/transformers"
 )
 
 // RendererDef defines the interface for post-alias renderer descriptors.

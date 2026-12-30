@@ -52,8 +52,8 @@ FlyQL 在列 schema 中区分**日历日**（`Type.Date`）与**时间点**（`T
 }
 ```
 
-:::note[字符串必须加引号]
-日期字面量是字符串，**必须加引号**。如果不加引号，FlyQL 会把该值解释为列引用。<FlyqlCode code={`due_date < 2023-12-31`} inline /> 会把 <FlyqlCode code={`2023-12-31`} inline /> 解析为对名为 `2023` 的列做算术运算，而不是日期字面量。参见[值与类型 — String](/zh/syntax/values/#string)。
+:::note[引号是可选的]
+正确的 ISO-8601 日期不带引号也是字面量：<FlyqlCode code={`due_date < 2023-12-31`} inline /> 与 <FlyqlCode code={`due_date < '2023-12-31'`} inline /> 相同。日期和时间之间带空格的形式需要引号。不存在的日期（例如 `2023-13-31`）不是字面量：FlyQL 会把它当作列。参见[值与类型 — 日期](/zh/syntax/values/#日期)。
 :::
 
 ## 时间函数
@@ -113,7 +113,7 @@ FlyQL 的匹配器以**毫秒粒度**比较时间值。源数据中的亚毫秒�
 
 | 意图 | 使用 | 示例 |
 |------|------|------|
-| 与固定的日历日期或时间戳比较 | 字符串字面量 | <FlyqlCode code={`due_date < '2023-12-31'`} inline /> |
+| 与固定的日历日期或时间戳比较 | 日期字面量 | <FlyqlCode code={`due_date < 2023-12-31`} inline /> |
 | 与滑动时间窗口比较 | <FlyqlCode code={`ago()`} inline /> | <FlyqlCode code={`created_at > ago(1h)`} inline /> |
 | 与当前时刻比较 | <FlyqlCode code={`now()`} inline /> | <FlyqlCode code={`expires_at < now()`} inline /> |
 | 与今天比较（考虑时区） | <FlyqlCode code={`today()`} inline /> | <FlyqlCode code={`scheduled_for = today('UTC')`} inline /> |

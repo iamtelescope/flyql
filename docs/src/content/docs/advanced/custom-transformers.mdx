@@ -23,6 +23,8 @@ Every transformer implements 7 members:
 
 The `sql()` method receives the SQL dialect name (`"clickhouse"`, `"postgresql"`, `"starrocks"`), a column reference string, and the parsed argument list. It returns a SQL expression wrapping that reference. The `apply()` method receives a runtime value and the argument list, and returns the transformed value. The in-memory matcher does not call `apply()` for a null or missing value: the result is null, as in SQL.
 
+The generators also call `sql()` with the short names `a` and `aa`, to measure the SQL of a chain before they build it. The result must depend only on the arguments of the method.
+
 ### ArgSpec
 
 Each entry in `argSchema` declares one expected argument:
@@ -197,8 +199,8 @@ import (
     "fmt"
     "strconv"
     "strings"
-    "github.com/iamtelescope/flyql/golang/v2/flyqltype"
-    "github.com/iamtelescope/flyql/golang/v2/transformers"
+    "github.com/iamtelescope/flyql/golang/v3/flyqltype"
+    "github.com/iamtelescope/flyql/golang/v3/transformers"
 )
 
 type FirstOctet struct{}
@@ -236,8 +238,8 @@ Register and use:
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang/v2"
-    postgresqlgen "github.com/iamtelescope/flyql/golang/v2/generators/postgresql"
+    flyql "github.com/iamtelescope/flyql/golang/v3"
+    postgresqlgen "github.com/iamtelescope/flyql/golang/v3/generators/postgresql"
 )
 
 registry := transformers.DefaultRegistry()
@@ -254,7 +256,7 @@ sql, _ := postgresqlgen.ToSQLWhere(result.Root, columns, registry)
 For in-memory matching:
 
 ```go
-import "github.com/iamtelescope/flyql/golang/v2/matcher"
+import "github.com/iamtelescope/flyql/golang/v3/matcher"
 
 matched, _ := matcher.Match("src_ip|firstoctet > 192", map[string]any{"src_ip": "193.0.0.1"}, registry)
 // matched == true
@@ -320,8 +322,8 @@ class TypeTransformer extends Transformer {
 import (
     "fmt"
     "reflect"
-    "github.com/iamtelescope/flyql/golang/v2/flyqltype"
-    "github.com/iamtelescope/flyql/golang/v2/transformers"
+    "github.com/iamtelescope/flyql/golang/v3/flyqltype"
+    "github.com/iamtelescope/flyql/golang/v3/transformers"
 )
 
 type TypeTransformer struct{}
@@ -388,7 +390,7 @@ const diags = diagnose(ast, columns)  // columns is a ColumnSchema
 
 ```go
 // Go
-import flyql "github.com/iamtelescope/flyql/golang/v2"
+import flyql "github.com/iamtelescope/flyql/golang/v3"
 
 result, _ := flyql.Parse("hstt|upper=X")
 schema := flyql.FromColumns([]flyql.Column{flyql.NewColumn("host", flyql.TypeString)})

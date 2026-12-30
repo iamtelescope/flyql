@@ -1,4 +1,4 @@
-export const flyqlVersion = '2.3.0'
+export const flyqlVersion = '3.0.0'
 
 export const landingIntroQuery = "status >= 400 and host like 'prod%' and not debug"
 

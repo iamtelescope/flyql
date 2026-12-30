@@ -3,6 +3,7 @@ from typing import Any, Dict, List, Optional
 from .parser import Parser
 from .column import ParsedColumn
 from .exceptions import ParserError
+from .parameters import bind_params, parameters
 from .validator import diagnose
 from .serializer import serialize
 from flyql.core.exceptions import KeyParseError
@@ -115,6 +116,8 @@ __all__ = [
     "Parser",
     "ParsedColumn",
     "ParserError",
+    "bind_params",
     "diagnose",
+    "parameters",
     "serialize",
 ]

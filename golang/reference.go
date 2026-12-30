@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/iamtelescope/flyql/golang/v2/transformers"
+	"github.com/iamtelescope/flyql/golang/v3/transformers"
 )
 
 // ReferenceOptions changes the text that Reference and ReferenceSection

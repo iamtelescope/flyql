@@ -1,8 +1,8 @@
 package matcher
 
 import (
-	flyql "github.com/iamtelescope/flyql/golang/v2"
-	"github.com/iamtelescope/flyql/golang/v2/transformers"
+	flyql "github.com/iamtelescope/flyql/golang/v3"
+	"github.com/iamtelescope/flyql/golang/v3/transformers"
 )
 
 func Match(query string, data map[string]any, registry ...*transformers.TransformerRegistry) (bool, error) {

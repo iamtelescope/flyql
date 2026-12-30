@@ -76,6 +76,9 @@ Isto fornece variáveis de tema, estilos do painel de sugestões e realce de tok
 | `columns` | `Object` | `{}` | [Esquema](/pt/editor/schema/) de colunas |
 | `onAutocomplete` | `Function` | `null` | Callback assíncrono de valores |
 | `onKeyDiscovery` | `Function` | `null` | Callback de descoberta remota de chaves |
+| `parameters` | `Array` | `null` | Nomes dos parâmetros conhecidos, sem `$`, consulte [Parâmetros](#parâmetros) |
+| `interpolate` | `Boolean` | `false` | Ler `${name}` em strings entre aspas como um parâmetro |
+| `modifiers` | `Array` | `null` | Nomes dos modificadores de modelo para o autocompletar. Por omissão, `raw` |
 | `placeholder` | `String` | `''` | Texto de placeholder |
 | `autofocus` | `Boolean` | `false` | Foco automático ao montar |
 | `debug` | `Boolean` | `false` | Registo de depuração |
@@ -197,6 +200,20 @@ O editor utiliza um fluxo de autocompletar com estado que minimiza chamadas ao s
 Se o servidor devolver 0 itens, o editor apresenta "No matching values". Para filtragem do lado do cliente de uma lista completa, um resultado vazio simplesmente não mostra sugestões (o utilizador pode apagar para ver mais).
 
 Colunas com `autocomplete: true` e `values` estáticos utilizam esses valores diretamente sem chamar o callback. Colunas com `autocomplete: true` mas sem `values` acionam o callback.
+
+## Parâmetros
+
+Indique os nomes dos [parâmetros](/pt/syntax/parameters/) que o anfitrião define:
+
+```vue
+<template>
+    <FlyqlEditor v-model="query" :columns="columns" :parameters="['env', 'host']" interpolate />
+</template>
+```
+
+- **Autocompletar**: depois de `$` e `${` nas posições onde um parâmetro é permitido.
+- **Diagnósticos**: um parâmetro que não está na lista dá o aviso `unknown_parameter`. Com `null` (a predefinição) não há verificação. Um array vazio significa que nenhum nome é conhecido.
+- **`interpolate`**: ative-a quando o anfitrião liga os valores com a opção [`interpolate`](/pt/syntax/parameters/#modelos-em-strings). Então `${name}` numa string entre aspas também tem autocompletar, realce e diagnósticos. Depois de `${name:`, o editor sugere os nomes em `modifiers`.
 
 ## Atalhos de Teclado
 

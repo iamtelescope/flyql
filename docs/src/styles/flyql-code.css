@@ -55,9 +55,11 @@
 }
 
 .flyql-block .flyql-number,
+.flyql-block .flyql-date,
 .flyql-block .flyql-boolean,
 .flyql-block .flyql-null,
 .flyql-inline .flyql-number,
+.flyql-inline .flyql-date,
 .flyql-inline .flyql-boolean,
 .flyql-inline .flyql-null {
   color: var(--flyql-number-color);

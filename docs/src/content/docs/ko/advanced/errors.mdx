@@ -125,7 +125,7 @@ for (const d of diagnose(parse("foo='X'").root, schema)) {
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang/v2"
+    flyql "github.com/iamtelescope/flyql/golang/v3"
 )
 
 result, err := flyql.Parse("a=")
@@ -157,12 +157,14 @@ for _, d := range flyql.Diagnose(ast.Root, schema, nil) {
 
 ## diagnose 옵션
 
-`diagnose`에는 값에 대한 두 가지 검사를 위한 옵션이 있습니다.
+`diagnose`에는 값에 대한 두 가지 검사와 파라미터 이름 검사를 위한 옵션이 있습니다.
 
 | 옵션 | Go (`DiagnoseOptions`) | Python (키워드 인수) | JavaScript (네 번째 인수) | 기본값 |
 |---|---|---|---|---|
 | 날짜/시간 리터럴을 오류로 처리 | `StrictDatetimeLiterals: true` | `strict_datetime_literals=True` | `{ strictDatetimeLiterals: true }` | 꺼짐 |
 | Regex 검사 | 켜짐. `SkipRegexCheck: true`로 중지 | `[re2]` extra가 있으면 켜짐. `check_regex=False`로 중지 | 꺼짐. `{ regexEngine }`으로 시작 | 아래 참고 |
+| 알려진 파라미터 | `Parameters: names` | `parameters=names` | `{ parameters: names }` | 검사 안 함 |
+| 문자열 안의 템플릿 읽기 | `Interpolate: true` | `interpolate=True` | `{ interpolate: true }` | 꺼짐 |
 
 ```go
 diags := flyql.Diagnose(ast.Root, schema, nil, flyql.DiagnoseOptions{StrictDatetimeLiterals: true})
@@ -188,6 +190,8 @@ const diags = diagnose(ast.root, schema, null, { strictDatetimeLiterals: true, r
 
 PostgreSQL은 역참조나 전방 탐색처럼 RE2에 없는 구문을 허용합니다. 호스트가 PostgreSQL SQL만 생성하고 그런 패턴을 허용한다면, 검사를 중지하거나(Go, Python) 엔진을 전달하지 마세요(JavaScript).
 
+**알려진 파라미터.** 호스트가 정의하는 파라미터의 이름을 넘기세요. 목록에 없는 파라미터는 심각도가 `warning`이고 메시지가 `unknown parameter: $name`인 `unknown_parameter`를 냅니다. 목록이 없으면 검사를 하지 않습니다. 빈 목록은 알려진 이름이 하나도 없다는 뜻입니다. `interpolate`를 사용하면 따옴표로 감싼 문자열 안의 `${name}`도 검사합니다. 호스트가 [`interpolate`](/ko/syntax/parameters/#문자열-템플릿)로 바인딩한다면 이 옵션을 설정하세요. 컬럼 목록의 `diagnose`에도 같은 두 옵션이 있습니다.
+
 ## map 컬럼의 값 타입
 
 map 컬럼의 타입은 `map`이므로, 검증기는 그 값의 타입을 알지 못합니다. 호스트가 이를 지정할 수 있습니다. Go에서는 `Column`의 `ValueType`, Python에서는 `value_type`, JavaScript에서는 `valueType`, 일반 객체 형식에서는 `value_type` 키입니다. 설정하지 않으면 아무것도 바뀌지 않습니다.
@@ -212,14 +216,17 @@ transformer가 있는 키의 경우 `invalid_number_literal`은 체인의 출력
 
 ## 파서 제한
 
-쿼리 파서에는 두 가지 제한이 있습니다. 이 제한은 트리를 읽는 재귀 함수, 즉 SQL 생성, `diagnose`, 파라미터 바인딩, 매칭이 처리할 수 있을 만큼 트리를 작게 유지합니다.
+쿼리 파서에는 세 가지 제한이 있습니다. 이 제한은 트리를 읽는 재귀 함수, 즉 SQL 생성, `diagnose`, 파라미터 바인딩, 매칭이 처리할 수 있을 만큼 트리를 작게 유지합니다.
 
 | 제한 | 기본값 | Go | Python | JavaScript | 오류 |
 |---|---|---|---|---|---|
 | 괄호의 중첩 단계 수 | 128 | `MaxDepth` | `max_depth` | `maxDepth` | errno 78, `ERR_MAX_DEPTH_EXCEEDED` |
 | 쿼리 하나의 조건 수 | 512 | `MaxConditions` | `max_conditions` | `maxConditions` | errno 79, `ERR_MAX_CONDITIONS_EXCEEDED` |
+| 키 하나의 변환기 수 | 100 | `MaxTransformers` | `max_transformers` | `maxTransformers` | errno 81, `ERR_MAX_TRANSFORMERS_EXCEEDED` |
 
 조건은 비교 하나, truthy 키 하나, 또는 리스트 표현식 하나입니다. `a=1 or b in [1, 2, 3] or not c`에는 조건이 세 개 있습니다. `parse`를 호출하기 전에 `Parser` 인스턴스에 제한을 설정하세요. 0 이하의 값은 제한을 없앱니다. 신뢰할 수 없는 사용자의 입력에는 제한을 없애지 마세요. 한 키에 값이 많다면 리스트(`id in [1, 2, 3]`)를 사용하세요. 리스트는 조건 하나입니다.
+
+변환기 제한은 파서를 만들 때 설정합니다. Python에서는 `Parser({"max_transformers": 20})`, JavaScript에서는 `new Parser({ maxTransformers: 20 })`, Go에서는 `NewParser(flyql.Capabilities{MaxTransformers: 20})`입니다. 함수 `parse`와 컬럼 목록 파서도 같은 옵션을 받습니다. 컬럼 목록의 오류는 errno 22입니다. Go에서 `Capabilities`의 0은 기본값을 뜻하고, 음수는 제한을 없앱니다. `SELECT` 생성기는 항상 기본값을 사용합니다.
 
 ## 선택적 `error` 필드
 
@@ -271,7 +278,7 @@ if d.Entry.Name != "" {
 |---|---|---|---|
 | `core_parser` | `int` | `ParserError` / `*ParseError`로 드러나는 파서 errno | 예 |
 | `columns_parser` | `int` | columns 파서 errno | 예 |
-| `validator` | `string` | 검증기 진단 코드 (항목 17개) | 예 |
+| `validator` | `string` | 검증기 진단 코드 (항목 18개) | 예 |
 | `matcher` | `string` | 매처 런타임 오류 (Python `re2_missing`, JavaScript `regex_engine_missing`과 `like_work_limit_exceeded`) | 아니요 — 매처는 `FlyqlError`를 발생시킴 |
 
 ## 전체 코드 목록

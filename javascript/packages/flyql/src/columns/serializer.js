@@ -1,4 +1,6 @@
 import { ParsedColumn } from './column.js'
+import { parseParameter } from './parameters.js'
+import { Parameter } from '../core/parameter.js'
 import { formatKey, parseKey } from '../core/key.js'
 import { UNICODE_LETTER_OR_DIGIT } from '../core/char.js'
 
@@ -40,7 +42,7 @@ function isBareArgument(value) {
     if (!value || /[,()]/.test(value)) {
         return false
     }
-    if (value[0] === ' ' || value[0] === "'" || value[0] === '"') {
+    if (' \'"$'.includes(value[0])) {
         return false
     }
     return Number.isNaN(Number(value))
@@ -59,7 +61,26 @@ function serializeStringArgument(value) {
     return quote + escapeText(value, quote) + quote
 }
 
+// A Parameter, or its form in ParsedColumn.asDict().
+function isParameter(value) {
+    if (value instanceof Parameter) return true
+    if (value === null || typeof value !== 'object') return false
+    return Object.keys(value).sort().join() === 'name,positional'
+}
+
+function serializeParameter({ name, positional }) {
+    const text = `$${name}`
+    const { param } = parseParameter(text)
+    if (!param || param.name !== name || param.positional !== positional) {
+        throw new Error(`parameter name ${quoteForMessage(name)} is not correct`)
+    }
+    return text
+}
+
 function serializeArgument(value) {
+    if (isParameter(value)) {
+        return serializeParameter(value)
+    }
     if (typeof value === 'string') {
         return serializeStringArgument(value)
     }
@@ -177,7 +198,8 @@ function serializeColumn(column) {
  * The name of a column is its `name` when that name parses to its segments,
  * or when there are no segments. In all other cases the name is built from
  * the segments, and each segment gets quotes when it needs them. A string
- * argument is put in quotes. A number argument is written as a number.
+ * argument is put in quotes. A number argument is written as a number, and a
+ * `Parameter` as `$name`.
  *
  * @param {Array<ParsedColumn|object>} columns
  * @returns {string}

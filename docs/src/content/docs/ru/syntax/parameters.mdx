@@ -35,7 +35,7 @@ bind_params(ast.root, {"code": 200, "env": "prod"})
 <FlyqlCode code={`env = $my_env`} />
 <FlyqlCode code={`user = $_internal`} />
 
-Имя параметра **не** включает префикс `$` — `$code` ссылается на параметр с именем `code`.
+Имя параметра **не** включает префикс `$` — `$code` ссылается на параметр с именем `code`. Имя состоит только из букв ASCII, цифр ASCII и `_` и не начинается с цифры.
 
 ### Позиционные параметры
 
@@ -44,6 +44,14 @@ bind_params(ast.root, {"code": 200, "env": "prod"})
 <FlyqlCode code={`a = $1 and b = $2`} />
 
 `$0` не допускается. `$1abc` (цифры, за которыми идут буквы) не допускается.
+
+### Фигурные скобки
+
+`${name}` — то же самое, что `$name`:
+
+<FlyqlCode code={'env = ${my_env}'} />
+
+Строка в кавычках — это текст: `'$name'` и `'${name}'` не являются параметрами. Хост может включить шаблоны в строках, см. [Шаблоны в строках](#шаблоны-в-строках).
 
 ## Где могут появляться параметры
 
@@ -71,6 +79,19 @@ bind_params(ast.root, {"code": 200, "env": "prod"})
 <FlyqlCode code={`env in [$current, 'staging', 'dev']`} />
 <FlyqlCode code={`code not in [$banned, 401, 403]`} />
 
+Параметр в квадратных скобках — это один элемент. Список в качестве его значения — ошибка.
+
+### Списки целиком
+
+Параметр без квадратных скобок после `in` или `not in` — это весь список:
+
+<FlyqlCode code={`status in $codes`} />
+<FlyqlCode code={`env not in $hidden`} />
+
+Значение должно быть списком, а каждый его элемент — скаляром. Результат такой же, как для литерального списка, поэтому пустой список ведёт себя как `[]`: `in` ложно, а `not in` истинно. Во всех остальных позициях список — это ошибка.
+
+Один вызов bind принимает не больше `100000` элементов в параметрах-списках и не больше `10000000` символов в строках всех значений. Значение считается при каждом использовании в запросе. Превышение — ошибка. Список в шаблоне строки тоже считается.
+
 ### Аргументы временных функций
 
 Параметры могут заменять значения продолжительности внутри `ago()`, а также аргументы часового пояса в `today()` и `startOf()`:
@@ -86,6 +107,12 @@ bind_params(ast.root, {"code": 200, "env": "prod"})
 Параметры могут появляться в позициях аргументов трансформеров:
 
 <FlyqlCode code={`tags|split($sep) has $needle`} />
+
+Значение должно быть строкой или числом. Текст, в котором есть `$`, заключайте в кавычки: `split('$')`.
+
+### Списки колонок
+
+Параметры также могут быть аргументами трансформеров и рендереров в списке колонок. См. [Параметры в списках колонок](#параметры-в-списках-колонок).
 
 ## bindParams()
 
@@ -112,7 +139,7 @@ bindParams(ast.root, { code: 200, env: 'prod' })
 ### Go
 
 ```go
-import flyql "github.com/iamtelescope/flyql/golang/v2"
+import flyql "github.com/iamtelescope/flyql/golang/v3"
 
 ast, _ := flyql.Parse(`status = $code and env = $env`)
 err := flyql.BindParams(ast.Root, map[string]any{
@@ -125,13 +152,22 @@ err := flyql.BindParams(ast.Root, map[string]any{
 
 | Язык | Сигнатура |
 |------|-----------|
-| Python | `bind_params(node, params: dict) -> Node` |
-| JavaScript | `bindParams(node, params: object): Node` |
+| Python | `bind_params(node, params: dict, *, allow_unused=False, interpolate=False, modifiers=None) -> Node` |
+| JavaScript | `bindParams(node, params: object, { allowUnused, interpolate, modifiers }?): Node` |
 | Go | `BindParams(node *Node, params map[string]any) error` |
+| Go, с опциями | `BindParamsWithOptions(node *Node, params map[string]any, opts BindOptions) error` |
 
 - **`node`** — корневой `Node`, возвращённый `parse()`.
 - **`params`** — dict/object/map, отображающий имена параметров в конкретные значения. Именованные параметры используют имя в качестве ключа (например, `"code"`). Позиционные параметры используют строковые ключи из цифр (например, `"1"`, `"2"`). Смешанные словари допускаются.
 - **Возвращаемое значение** — Python и JS возвращают тот же `Node` (изменённый на месте) для цепочек вызовов. Go возвращает `error`.
+
+### Опции связывания
+
+| Python | JavaScript | Go (`BindOptions`) | По умолчанию | Значение |
+|--------|------------|--------------------|--------------|----------|
+| `allow_unused` | `allowUnused` | `AllowUnused` | выключена | Принимать значение, которое запрос не использует. Панель мониторинга может передавать все свои переменные в каждый запрос |
+| `interpolate` | `interpolate` | `Interpolate` | выключена | Заменять `${name}` в строках в кавычках, см. [Шаблоны в строках](#шаблоны-в-строках) |
+| `modifiers` | `modifiers` | `Modifiers` | только `raw` | Модификаторы для `${name:modifier}`, см. [Модификаторы](#модификаторы) |
 
 ### Сопоставление типов
 
@@ -145,6 +181,8 @@ err := flyql.BindParams(ast.Root, map[string]any{
 | `float` | `"float"` |
 | `bool` | `"bool"` |
 | `null` / `None` / `nil` | `"null"` |
+| `ColumnRef` | `"column"`, см. [Ссылки на колонки](#ссылки-на-колонки) |
+| `Unset` | `"constant"`, см. [Unset](#unset) |
 
 Тип определяется по **типу связанного значения во время выполнения**, а не по разбору значения как строки. Связывание `"200"` даёт строку, а не целое число:
 
@@ -179,7 +217,7 @@ bind_params(parse("a = $x").root, {})
 
 ### Лишние параметры
 
-Если словарь содержит параметр, который не упомянут в запросе, возникает ошибка:
+Если словарь содержит параметр, который не упомянут в запросе, возникает ошибка, если не включена опция `allow_unused`:
 
 ```python
 bind_params(parse("a = $x").root, {"x": 1, "y": 2})
@@ -196,6 +234,233 @@ bind_params(parse("a = $x").root, {"x": 1, "y": 2})
 bind_params(parse("a = $1 and b = $3").root, {"1": 1, "3": 3})
 # FlyqlError: unbound parameter: $2
 ```
+
+## Перечисление параметров
+
+`parameters()` перечисляет параметры разобранного запроса, например чтобы показать поле ввода для каждого из них:
+
+```python
+from flyql import parse, parameters
+
+for ref in parameters(parse("env = $env and code in $codes").root):
+    print(ref.name, ref.location)
+# env value
+# codes value
+```
+
+```javascript
+import { parse, parameters } from 'flyql'
+
+parameters(parse('env = $env').root)
+// [ { name: 'env', positional: false, location: 'value', range } ]
+```
+
+```go
+refs := flyql.Parameters(ast.Root)
+refs = flyql.ParametersWithOptions(ast.Root, flyql.ParametersOptions{Interpolate: true})
+```
+
+Порядок — слева направо. Внутри одного условия первым идёт значение, а аргументы трансформеров ключа — последними. Имя, которое запрос использует два раза, встречается в результате два раза. С опцией `interpolate` результат содержит и ссылки в строках в кавычках.
+
+| Поле | Значение |
+|------|----------|
+| `name` | Имя без `$` |
+| `positional` | `true` для `$1` |
+| `location` | `value`, `list`, `function`, `transformer_argument`, `renderer_argument` или `template` |
+| `range` | Позиция в запросе, в кодовых точках. Равна null для аргумента функции и для шаблона в строке с экранированными последовательностями |
+
+## Шаблоны в строках
+
+По умолчанию строка в кавычках — это текст, даже если в ней есть `$`. С опцией `interpolate` функция `bindParams()` заменяет ссылки в строках в кавычках:
+
+<FlyqlCode code={"host like '${env}-%' and message ~ '^${service}:'"} interpolate />
+
+```python
+ast = parse("host like '${env}-%'")
+bind_params(ast.root, {"env": "prod"}, interpolate=True)
+```
+
+```javascript
+bindParams(ast.root, { env: 'prod' }, { interpolate: true })
+```
+
+```go
+err := flyql.BindParamsWithOptions(ast.Root, map[string]any{"env": "prod"}, flyql.BindOptions{Interpolate: true})
+```
+
+| В строке | Результат |
+|----------|-----------|
+| `${name}` | Значение. Оно должно быть строкой |
+| `${name:modifier}` | Значение, которое записывает [модификатор](#модификаторы) |
+| `$$` | Один знак доллара |
+| `$` перед символом, с которого не может начинаться имя, например `$5`, или `$` в конце | Знак доллара |
+| `$name` | Ошибка: пишите `${name}` или `$$name` |
+| `${`, `${1}`, `${a b}` | Ошибка |
+
+Шаблоны работают в значении условия, в элементах списка и в аргументах трансформеров в кавычках. Значение не читается повторно, поэтому `${x}` внутри значения остаётся текстом.
+
+### Экранирование
+
+Значение — это текст, а не часть шаблона поиска. `bindParams()` экранирует его для оператора условия:
+
+| Оператор | Экранируемые символы |
+|----------|----------------------|
+| `~`, `!~` | `\ . + * ? ( ) [ ] { }` `\|` `^ $` |
+| `like`, `not like`, `ilike`, `not ilike` | `%` и `_` |
+| Все остальные операторы, элементы списков, аргументы трансформеров | Никакие. SQL-генератор создаёт SQL-литерал, как для любой строки |
+
+Четыре комбинации являются ошибками, потому что текст перед ссылкой меняет смысл значения:
+
+- `a backslash before a wildcard changes the like pattern`: после замены обратный слеш стоит непосредственно перед `%` или `_`. Это ограничение шаблона `like`: в нём нельзя записать обычный обратный слеш, за которым следует подстановочный символ, поэтому, например, `like '${path}%'` даёт эту ошибку для значения `C:\`.
+- `a backslash before a template value changes the regex`: в шаблоне перед ссылкой есть незавершённое экранирование, например `'\${name}'`.
+- `a template value cannot be inside [...], {...}, (?...) or an escape sequence of the regex`: в таком месте значение не является текстом, например `a-z` в `'[${name}]'` — это диапазон. Значение с `raw` там допускается.
+- `a template value cannot be used with the regex options b, e, q and x`: в шаблоне есть группа опций PostgreSQL, которая меняет синтаксис, например `(?x)`. Значение с `raw` допускается.
+
+Один вызов bind заменяет не больше `1000` ссылок, а вставленные в строки значения вместе содержат не больше `1000000` символов. Превышение — ошибка.
+
+### Модификаторы
+
+Модификатор записывает значение в строку по-своему. Встроенный модификатор — `raw`: он вставляет строку без экранирования, поэтому значение может содержать подстановочные символы или регулярное выражение. Используйте `raw` только для значения, которому доверяете.
+
+Хост может зарегистрировать собственные модификаторы. Модификатор получает значение в том виде, в котором его передал хост, поэтому значение может быть списком:
+
+```python
+from flyql import Modifier, default_modifier_registry
+
+modifiers = default_modifier_registry()
+modifiers.register(Modifier("csv", False, ",".join))
+
+ast = parse("path = '/hosts/${hosts:csv}'")
+bind_params(ast.root, {"hosts": ["a", "b"]}, interpolate=True, modifiers=modifiers)
+# path = '/hosts/a,b'
+```
+
+```javascript
+import { Modifier, defaultModifierRegistry } from 'flyql'
+
+const modifiers = defaultModifierRegistry()
+modifiers.register(new Modifier('csv', false, (value) => value.join(',')))
+```
+
+```go
+modifiers := flyql.DefaultModifierRegistry()
+err := modifiers.Register(flyql.Modifier{
+    Name: "csv",
+    Apply: func(value any) (string, error) {
+        return strings.Join(value.([]string), ","), nil
+    },
+})
+```
+
+Второе поле, `raw`, определяет, кто выполняет экранирование. Когда оно ложно, FlyQL экранирует результат для оператора. Когда оно истинно, результат попадает в строку как есть, и экранирование должен выполнить сам модификатор.
+
+Пустой реестр (`ModifierRegistry()`) отклоняет все модификаторы, включая `raw`.
+
+## Ссылки на колонки
+
+Строковое значение — всегда строка, а не колонка. Чтобы сравнить с колонкой, которую выбирает пользователь, свяжите `ColumnRef`:
+
+```python
+from flyql import ColumnRef
+
+bind_params(parse("price > $limit").root, {"limit": ColumnRef("min_price")})
+# the same as: price > min_price
+```
+
+```javascript
+bindParams(ast.root, { limit: new ColumnRef('min_price') })
+```
+
+```go
+err := flyql.BindParams(ast.Root, map[string]any{"limit": flyql.ColumnRef{Name: "min_price"}})
+```
+
+Имя следует правилам ключа, поэтому вложенное имя допустимо: `ColumnRef("limits.min")`. Имя с трансформером — ошибка. `ColumnRef` может быть значением условия или элементом списка. SQL-генераторы выдают ошибку `unknown column` для имени, которого нет в схеме.
+
+## Unset
+
+`Unset` означает, что у параметра нет значения и что его условие не должно фильтровать. Типичное применение — вариант «Все» на панели мониторинга:
+
+```python
+from flyql import Unset
+
+bind_params(parse("env = $env and status >= 500").root, {"env": Unset})
+# SQL for ClickHouse: status >= 500
+```
+
+```javascript
+import { Unset } from 'flyql'
+
+bindParams(ast.root, { env: Unset })
+```
+
+```go
+err := flyql.BindParams(ast.Root, map[string]any{"env": flyql.Unset})
+```
+
+Условие удаляется, как будто его не было в запросе. Вместе с ним удаляются `not` перед ним и группа, которая стала пустой:
+
+| Запрос | Результат |
+|-------|--------|
+| `n = 1 and env = $env` | `n = 1` |
+| `n = 1 and env != $env` | `n = 1` |
+| `n = 1 and not env = $env` | `n = 1` |
+| `n = 1 or env = $env` | `n = 1` |
+| `env = $env` | без фильтра |
+
+Если не осталось ни одного условия, запрос — это одна истинная константа: `1` в ClickHouse, `TRUE` в PostgreSQL и StarRocks. Матчер принимает каждую запись.
+
+:::note
+С `or` остаётся только другое условие: `n = 1 or env = $env` находит строки с `n = 1`, а не все строки.
+:::
+
+`Unset` должен быть всем значением: `env = $env` или `env in $envs`. В списке с квадратными скобками, в аргументе и в шаблоне в строке это ошибка. `Unset` — не то же самое, что `null`: `null` выполняет сравнение с null.
+
+## Параметры в списках колонок
+
+[Трансформеры](/ru/syntax/transformers/) и [рендереры](/ru/syntax/renderers/) списка колонок принимают те же параметры в качестве аргументов:
+
+<FlyqlCode code={'tags|split($sep) as tag_list, host as h|href(${base})'} mode="columns" />
+
+У пакета колонок есть собственные `parameters()` и `bindParams()` с теми же опциями:
+
+```python
+from flyql.columns import parse, bind_params, serialize
+
+columns = parse("tags|split($sep) as tag_list", capabilities={"transformers": True})
+bind_params(columns, {"sep": ","})
+serialize(columns)
+# tags|split(',') as tag_list
+```
+
+```javascript
+import { parse, bindParams, serialize } from 'flyql/columns'
+
+const columns = parse('tags|split($sep) as tag_list', { transformers: true })
+bindParams(columns, { sep: ',' })
+```
+
+```go
+cols, _ := columns.Parse(`tags|split($sep) as tag_list`, columns.Capabilities{Transformers: true})
+err := columns.BindParams(cols, map[string]any{"sep": ","}, flyql.BindOptions{})
+```
+
+- Значение должно быть строкой или числом.
+- Генераторы SELECT читают текст. Свяжите параметры колонок, сериализуйте колонки, а затем генерируйте SQL.
+- С опцией `interpolate` ссылки в аргументах в кавычках заменяются: `href('https://${host}')`. Оператора здесь нет, поэтому нет и экранирования.
+- Текст, который начинается с `$`, заключайте в кавычки. Без кавычек `$name` — это параметр.
+
+## Проверка имён до связывания
+
+`diagnose` может предупредить об имени, которое хост не определяет. Передайте ему список известных имён:
+
+```python
+diagnose(ast.root, schema, parameters=["env", "host"], interpolate=True)
+```
+
+Параметр, которого нет в списке, даёт диагностику `unknown_parameter` с уровнем серьёзности `warning`. Без списка проверки нет. Пустой список означает, что ни одно имя не известно. См. [Опции diagnose](/ru/advanced/errors/#опции-diagnose).
+
+У [редактора](/ru/editor/#параметры) есть те же опции, и он дополняет имена.
 
 ## Сопоставление в памяти
 
@@ -233,6 +498,8 @@ Node (leaf)
     value: { name: "code", positional: false }
     value_type: "parameter"
 ```
+
+Параметр, который задаёт весь список, имеет тот же вид с оператором `in`: `value` — это `Parameter`, а `values` равно null. После связывания `values` содержит элементы, а `value` пустое, как для литерального списка.
 
 Для параметров в IN-списках объект `Parameter` появляется внутри `expression.values`:
 
@@ -272,12 +539,23 @@ Node (leaf)
 | `empty parameter name` | 74 | Запрос содержит `$` без имени (например, `status = $`) |
 | `invalid parameter name` | 75 | Имя начинается с цифры, но содержит не только цифры (например, `$1abc`) |
 | `positional parameters are 1-indexed` | 76 | Позиционный `$0` (например, `status = $0`) |
+| `unclosed parameter brace` | 80 | `${name` без закрывающей скобки |
+
+В списке колонок используются errno `20` для имени и `21` для скобки.
 
 `bindParams()` вызывает `FlyqlError` (или возвращает ошибку в Go) при:
 
 - `unbound parameter: $name` — упомянут в запросе, отсутствует в словаре
 - `unused parameter: name` — передан в словаре, не упомянут в запросе
 - `unsupported parameter value type: <type>` — связанное значение имеет неподдерживаемый тип
+- `list parameter expects an array: $name` — `in $name` со значением, которое не является списком
+- `array value for scalar parameter: $name` — список в позиции для одного значения
+- `transformer argument parameter must be a scalar: $name` — null, булево значение или список в качестве аргумента
+- `invalid column reference: <name>` — имя в `ColumnRef` не является корректным именем колонки
+- `ColumnRef is not allowed here: $name` — `ColumnRef` в аргументе или в шаблоне в строке
+- `Unset is allowed only as the whole value: $name` — `Unset` как элемент списка
+- `Unset is not allowed here: $name` — `Unset` в аргументе или в шаблоне в строке
+- `template value must be a string: $name`, `unknown template modifier: <name>`, `invalid template reference: <text>`, `bare $name in string: ...`, `unclosed ${ in string template` — см. [Шаблоны в строках](#шаблоны-в-строках)
 
 ## См. также
 

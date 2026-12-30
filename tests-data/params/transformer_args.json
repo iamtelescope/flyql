@@ -1,0 +1,179 @@
+{
+  "version": "1.0",
+  "description": "Parameters in the transformer arguments of a query key. expected_arguments has the bound arguments of the first transformer of the first key.",
+  "test_suite": "params_transformer_args",
+  "tests": [
+    {
+      "name": "one",
+      "input": "tags|split($sep) has $needle",
+      "params": {
+        "sep": ";",
+        "needle": "x"
+      },
+      "expected_result": "success",
+      "expected_arguments": [
+        ";"
+      ]
+    },
+    {
+      "name": "braced",
+      "input": "tags|split(${sep}) has 'x'",
+      "params": {
+        "sep": ";"
+      },
+      "expected_result": "success",
+      "expected_arguments": [
+        ";"
+      ]
+    },
+    {
+      "name": "positional",
+      "input": "tags|split($1) has 'x'",
+      "params": {
+        "1": ";"
+      },
+      "expected_result": "success",
+      "expected_arguments": [
+        ";"
+      ]
+    },
+    {
+      "name": "truthy_key",
+      "input": "tags|split($sep)",
+      "params": {
+        "sep": ";"
+      },
+      "expected_result": "success",
+      "expected_arguments": [
+        ";"
+      ]
+    },
+    {
+      "name": "two_parameters",
+      "input": "a|f($x, $y) = 1",
+      "params": {
+        "x": "p",
+        "y": 2
+      },
+      "expected_result": "success",
+      "expected_arguments": [
+        "p",
+        2
+      ]
+    },
+    {
+      "name": "parameter_and_literal",
+      "input": "a|f('l', $x, 3) = 1",
+      "params": {
+        "x": 2
+      },
+      "expected_result": "success",
+      "expected_arguments": [
+        "l",
+        2,
+        3
+      ]
+    },
+    {
+      "name": "float",
+      "input": "a|f($x) = 1",
+      "params": {
+        "x": 1.5
+      },
+      "expected_result": "success",
+      "expected_arguments": [
+        1.5
+      ]
+    },
+    {
+      "name": "with_a_list_parameter",
+      "input": "a|f($x) in $xs",
+      "params": {
+        "x": "p",
+        "xs": [
+          1
+        ]
+      },
+      "expected_result": "success",
+      "expected_arguments": [
+        "p"
+      ]
+    },
+    {
+      "name": "quoted_stays_text",
+      "input": "a|f('$x') = 1",
+      "params": {},
+      "expected_result": "success",
+      "expected_arguments": [
+        "$x"
+      ]
+    },
+    {
+      "name": "bound_text_is_not_read_again",
+      "input": "a|f($x) = 1",
+      "params": {
+        "x": "$y"
+      },
+      "expected_result": "success",
+      "expected_arguments": [
+        "$y"
+      ]
+    },
+    {
+      "name": "unbound",
+      "input": "tags|split($sep) has 'x'",
+      "params": {},
+      "expected_result": "error",
+      "expected_error_contains": "unbound parameter: $sep"
+    },
+    {
+      "name": "null",
+      "input": "tags|split($sep) has 'x'",
+      "params": {
+        "sep": null
+      },
+      "expected_result": "error",
+      "expected_error_contains": "transformer argument parameter must be a scalar: $sep"
+    },
+    {
+      "name": "array",
+      "input": "tags|split($sep) has 'x'",
+      "params": {
+        "sep": [
+          ";"
+        ]
+      },
+      "expected_result": "error",
+      "expected_error_contains": "transformer argument parameter must be a scalar: $sep"
+    },
+    {
+      "name": "object",
+      "input": "tags|split($sep) has 'x'",
+      "params": {
+        "sep": {
+          "a": 1
+        }
+      },
+      "expected_result": "error",
+      "expected_error_contains": "transformer argument parameter must be a scalar: $sep"
+    },
+    {
+      "name": "boolean",
+      "input": "a|split($sep) = 1",
+      "params": {
+        "sep": true
+      },
+      "expected_result": "error",
+      "expected_error_contains": "transformer argument parameter must be a scalar: $sep"
+    },
+    {
+      "name": "boolean_false",
+      "input": "a|split($sep) = 1",
+      "params": {
+        "sep": false
+      },
+      "expected_result": "error",
+      "expected_error_contains": "transformer argument parameter must be a scalar: $sep"
+    }
+  ]
+}

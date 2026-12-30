@@ -12,6 +12,7 @@
     --flyql-operator-color: #0089ab;
     --flyql-value-color: #8b0000;
     --flyql-number-color: #098658;
+    --flyql-date-color: #098658;
     --flyql-error-color: #ff0000;
     --flyql-transformer-color: #0451a5;
     --flyql-renderer-color: #9c27b0;
@@ -52,6 +53,7 @@
     --flyql-operator-color: #0089ab;
     --flyql-value-color: #ce9178;
     --flyql-number-color: #b5cea8;
+    --flyql-date-color: #b5cea8;
     --flyql-error-color: #f48771;
     --flyql-transformer-color: #6e9fff;
     --flyql-renderer-color: #e0b3e6;
@@ -588,6 +590,10 @@
 
 .flyql-number {
     color: var(--flyql-number-color);
+}
+
+.flyql-date {
+    color: var(--flyql-date-color);
 }
 
 .flyql-transformer {

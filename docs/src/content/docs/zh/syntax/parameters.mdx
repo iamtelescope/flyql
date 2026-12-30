@@ -35,7 +35,7 @@ bind_params(ast.root, {"code": 200, "env": "prod"})
 <FlyqlCode code={`env = $my_env`} />
 <FlyqlCode code={`user = $_internal`} />
 
-参数名**不**包含 `$` 前缀——`$code` 引用的是名为 `code` 的参数。
+参数名**不**包含 `$` 前缀——`$code` 引用的是名为 `code` 的参数。名称只能包含 ASCII 字母、ASCII 数字和 `_`，并且不能以数字开头。
 
 ### 位置参数
 
@@ -44,6 +44,14 @@ bind_params(ast.root, {"code": 200, "env": "prod"})
 <FlyqlCode code={`a = $1 and b = $2`} />
 
 不允许使用 `$0`。也不允许 `$1abc`（数字后接字母）。
+
+### 花括号
+
+`${name}` 与 `$name` 相同：
+
+<FlyqlCode code={'env = ${my_env}'} />
+
+带引号的字符串是文本：`'$name'` 和 `'${name}'` 都不是参数。宿主可以启用字符串中的模板，参见[字符串模板](#字符串模板)。
 
 ## 参数可以出现的位置
 
@@ -71,6 +79,19 @@ bind_params(ast.root, {"code": 200, "env": "prod"})
 <FlyqlCode code={`env in [$current, 'staging', 'dev']`} />
 <FlyqlCode code={`code not in [$banned, 401, 403]`} />
 
+方括号中的参数是一个元素。在该位置传入列表值会报错。
+
+### 整个列表
+
+`in` 或 `not in` 之后不带方括号的参数代表整个列表：
+
+<FlyqlCode code={`status in $codes`} />
+<FlyqlCode code={`env not in $hidden`} />
+
+值必须是列表，并且每个元素都必须是标量。结果与字面量列表相同，因此空列表的行为与 `[]` 一致：`in` 为 false，`not in` 为 true。在所有其他位置，列表都会报错。
+
+一次 bind 的列表参数最多接受 `100000` 个元素，所有值的字符串总共最多 `10000000` 个字符。查询每使用一次某个值，就计算一次。超过即为错误。字符串模板中的列表也计算在内。
+
 ### 时间函数参数
 
 参数可以替换 `ago()` 中的时间段值，以及 `today()` 和 `startOf()` 中的时区参数：
@@ -86,6 +107,12 @@ bind_params(ast.root, {"code": 200, "env": "prod"})
 参数可以出现在转换器的参数位置：
 
 <FlyqlCode code={`tags|split($sep) has $needle`} />
+
+值必须是字符串或数字。包含 `$` 的文本请放在引号中：`split('$')`。
+
+### 列列表
+
+参数也可以作为列列表中转换器和渲染器的参数。参见[列列表中的参数](#列列表中的参数)。
 
 ## bindParams()
 
@@ -112,7 +139,7 @@ bindParams(ast.root, { code: 200, env: 'prod' })
 ### Go
 
 ```go
-import flyql "github.com/iamtelescope/flyql/golang/v2"
+import flyql "github.com/iamtelescope/flyql/golang/v3"
 
 ast, _ := flyql.Parse(`status = $code and env = $env`)
 err := flyql.BindParams(ast.Root, map[string]any{
@@ -125,13 +152,22 @@ err := flyql.BindParams(ast.Root, map[string]any{
 
 | 语言 | 签名 |
 |------|------|
-| Python | `bind_params(node, params: dict) -> Node` |
-| JavaScript | `bindParams(node, params: object): Node` |
+| Python | `bind_params(node, params: dict, *, allow_unused=False, interpolate=False, modifiers=None) -> Node` |
+| JavaScript | `bindParams(node, params: object, { allowUnused, interpolate, modifiers }?): Node` |
 | Go | `BindParams(node *Node, params map[string]any) error` |
+| Go（带选项） | `BindParamsWithOptions(node *Node, params map[string]any, opts BindOptions) error` |
 
 - **`node`** — `parse()` 返回的根 `Node`。
 - **`params`** — 将参数名映射到具体值的 dict/object/map。命名参数以名称作为键（例如 `"code"`）。位置参数使用数字字符串作为键（例如 `"1"`、`"2"`）。允许混合使用两者。
 - **返回值** — Python 和 JS 返回同一个 `Node`（就地修改）以便链式调用。Go 返回 `error`。
+
+### 绑定选项
+
+| Python | JavaScript | Go（`BindOptions`） | 默认值 | 含义 |
+|--------|------------|--------------------|---------|---------|
+| `allow_unused` | `allowUnused` | `AllowUnused` | 关闭 | 接受查询未使用的值。仪表板可以把它的所有变量传给每个查询 |
+| `interpolate` | `interpolate` | `Interpolate` | 关闭 | 替换带引号的字符串中的 `${name}`，参见[字符串模板](#字符串模板) |
+| `modifiers` | `modifiers` | `Modifiers` | 仅 `raw` | 用于 `${name:modifier}` 的修饰符，参见[修饰符](#修饰符) |
 
 ### 类型映射
 
@@ -145,6 +181,8 @@ err := flyql.BindParams(ast.Root, map[string]any{
 | `float` | `"float"` |
 | `bool` | `"bool"` |
 | `null` / `None` / `nil` | `"null"` |
+| `ColumnRef` | `"column"`，参见[列引用](#列引用) |
+| `Unset` | `"constant"`，参见 [Unset](#unset) |
 
 类型由**绑定值的运行时类型**决定，而不是通过把值作为字符串解析得到。绑定 `"200"` 产生的是字符串，而不是整数：
 
@@ -179,7 +217,7 @@ bind_params(parse("a = $x").root, {})
 
 ### 多余参数
 
-如果字典包含一个查询中未引用的参数，会抛出错误：
+如果字典包含一个查询中未引用的参数，会抛出错误，除非启用了 `allow_unused`：
 
 ```python
 bind_params(parse("a = $x").root, {"x": 1, "y": 2})
@@ -196,6 +234,233 @@ bind_params(parse("a = $x").root, {"x": 1, "y": 2})
 bind_params(parse("a = $1 and b = $3").root, {"1": 1, "3": 3})
 # FlyqlError: unbound parameter: $2
 ```
+
+## 枚举参数
+
+`parameters()` 列出已解析查询中的参数，例如用于为每个参数显示一个输入框：
+
+```python
+from flyql import parse, parameters
+
+for ref in parameters(parse("env = $env and code in $codes").root):
+    print(ref.name, ref.location)
+# env value
+# codes value
+```
+
+```javascript
+import { parse, parameters } from 'flyql'
+
+parameters(parse('env = $env').root)
+// [ { name: 'env', positional: false, location: 'value', range } ]
+```
+
+```go
+refs := flyql.Parameters(ast.Root)
+refs = flyql.ParametersWithOptions(ast.Root, flyql.ParametersOptions{Interpolate: true})
+```
+
+顺序为从左到右。在一个条件中，值排在最前，键的转换器的参数排在最后。查询中使用两次的名称会在结果中出现两次。使用 `interpolate` 时，结果还包含带引号的字符串中的引用。
+
+| 字段 | 含义 |
+|-------|---------|
+| `name` | 不含 `$` 的名称 |
+| `positional` | 对于 `$1` 为 `true` |
+| `location` | `value`、`list`、`function`、`transformer_argument`、`renderer_argument` 或 `template` |
+| `range` | 在查询中的位置，以码点为单位。对于函数的参数，以及含有转义序列的字符串中的模板，它为 null |
+
+## 字符串模板
+
+默认情况下，带引号的字符串是文本，即使其中有 `$` 也是如此。使用 `interpolate` 选项时，`bindParams()` 会替换带引号的字符串中的引用：
+
+<FlyqlCode code={"host like '${env}-%' and message ~ '^${service}:'"} interpolate />
+
+```python
+ast = parse("host like '${env}-%'")
+bind_params(ast.root, {"env": "prod"}, interpolate=True)
+```
+
+```javascript
+bindParams(ast.root, { env: 'prod' }, { interpolate: true })
+```
+
+```go
+err := flyql.BindParamsWithOptions(ast.Root, map[string]any{"env": "prod"}, flyql.BindOptions{Interpolate: true})
+```
+
+| 字符串中的写法 | 结果 |
+|-------------|--------|
+| `${name}` | 参数的值，必须是字符串 |
+| `${name:modifier}` | [修饰符](#修饰符)写入的值 |
+| `$$` | 一个美元符号 |
+| 位于不能作为名称开头的字符之前的 `$`（例如 `$5`），或位于末尾的 `$` | 一个美元符号 |
+| `$name` | 错误：请写成 `${name}` 或 `$$name` |
+| `${`、`${1}`、`${a b}` | 错误 |
+
+模板可用于条件的值、列表的元素以及转换器的带引号参数。值不会被再次读取，因此值中的 `${x}` 仍是文本。
+
+### 转义
+
+值是文本，而不是模式的一部分。`bindParams()` 会按条件的操作符对它进行转义：
+
+| 操作符 | 被转义的字符 |
+|----------|--------------------|
+| `~`、`!~` | `\ . + * ? ( ) [ ] { }` `\|` `^ $` |
+| `like`、`not like`、`ilike`、`not ilike` | `%` 和 `_` |
+| 所有其他操作符、列表元素、转换器参数 | 无。与其他字符串一样，由 SQL 生成器生成 SQL 字面量 |
+
+有四种组合会报错，因为引用之前的文本会改变值的含义：
+
+- `a backslash before a wildcard changes the like pattern`：替换之后，反斜杠紧挨在 `%` 或 `_` 之前。这是 `like` 模式的限制：它无法表示后面紧跟通配符的字面反斜杠，例如，对于值 `C:\`，`like '${path}%'` 会给出此错误。
+- `a backslash before a template value changes the regex`：模式在引用之前有一个未完成的转义，例如 `'\${name}'`。
+- `a template value cannot be inside [...], {...}, (?...) or an escape sequence of the regex`：在这样的位置，值不是文本，例如 `'[${name}]'` 中的 `a-z` 是一个范围。带 `raw` 的值可以用在那里。
+- `a template value cannot be used with the regex options b, e, q and x`：模式中有会改变语法的 PostgreSQL 选项组，例如 `(?x)`。带 `raw` 的值可以使用。
+
+一次 bind 最多替换 `1000` 个引用，放入字符串的值总共最多 `1000000` 个字符。超过即为错误。
+
+### 修饰符
+
+修饰符以自己的方式把值写入字符串。内置的修饰符是 `raw`：它不经转义地放入字符串，因此值中可以有通配符或正则表达式。请只对你信任的值使用 `raw`。
+
+宿主可以注册自己的修饰符。修饰符收到的就是宿主提供的原值，因此该值可以是列表：
+
+```python
+from flyql import Modifier, default_modifier_registry
+
+modifiers = default_modifier_registry()
+modifiers.register(Modifier("csv", False, ",".join))
+
+ast = parse("path = '/hosts/${hosts:csv}'")
+bind_params(ast.root, {"hosts": ["a", "b"]}, interpolate=True, modifiers=modifiers)
+# path = '/hosts/a,b'
+```
+
+```javascript
+import { Modifier, defaultModifierRegistry } from 'flyql'
+
+const modifiers = defaultModifierRegistry()
+modifiers.register(new Modifier('csv', false, (value) => value.join(',')))
+```
+
+```go
+modifiers := flyql.DefaultModifierRegistry()
+err := modifiers.Register(flyql.Modifier{
+    Name: "csv",
+    Apply: func(value any) (string, error) {
+        return strings.Join(value.([]string), ","), nil
+    },
+})
+```
+
+第二个字段 `raw` 说明由谁进行转义。为 false 时，FlyQL 会按操作符对结果进行转义。为 true 时，结果原样写入字符串，必须由修饰符进行转义。
+
+空的注册器（`ModifierRegistry()`）会拒绝所有修饰符，包括 `raw`。
+
+## 列引用
+
+字符串值始终是字符串，绝不会是列。要与用户选择的列进行比较，请绑定 `ColumnRef`：
+
+```python
+from flyql import ColumnRef
+
+bind_params(parse("price > $limit").root, {"limit": ColumnRef("min_price")})
+# the same as: price > min_price
+```
+
+```javascript
+bindParams(ast.root, { limit: new ColumnRef('min_price') })
+```
+
+```go
+err := flyql.BindParams(ast.Root, map[string]any{"limit": flyql.ColumnRef{Name: "min_price"}})
+```
+
+名称遵循键的规则，因此嵌套名称也是正确的：`ColumnRef("limits.min")`。带有转换器的名称会报错。`ColumnRef` 可以是条件的值，也可以是列表的元素。对于 schema 中没有的名称，SQL 生成器会给出错误 `unknown column`。
+
+## Unset
+
+`Unset` 表示参数没有值，并且它所在的条件不应进行过滤。典型用途是仪表板中的“全部”选项：
+
+```python
+from flyql import Unset
+
+bind_params(parse("env = $env and status >= 500").root, {"env": Unset})
+# SQL for ClickHouse: status >= 500
+```
+
+```javascript
+import { Unset } from 'flyql'
+
+bindParams(ast.root, { env: Unset })
+```
+
+```go
+err := flyql.BindParams(ast.Root, map[string]any{"env": flyql.Unset})
+```
+
+该条件会被移除，就像查询中没有它一样。它前面的 `not` 以及变空的分组也会一并移除：
+
+| 查询 | 结果 |
+|-------|--------|
+| `n = 1 and env = $env` | `n = 1` |
+| `n = 1 and env != $env` | `n = 1` |
+| `n = 1 and not env = $env` | `n = 1` |
+| `n = 1 or env = $env` | `n = 1` |
+| `env = $env` | 不过滤 |
+
+如果没有剩下任何条件，查询就是一个为真的常量：在 ClickHouse 中是 `1`，在 PostgreSQL 和 StarRocks 中是 `TRUE`。匹配器会接受每条记录。
+
+:::note
+使用 `or` 时，只剩下另一个条件：`n = 1 or env = $env` 查找 `n = 1` 的行，而不是所有行。
+:::
+
+`Unset` 必须是整个值：`env = $env` 或 `env in $envs`。在带方括号的列表、参数和字符串模板中，它会报错。`Unset` 不是 `null`：`null` 会与 null 进行比较。
+
+## 列列表中的参数
+
+列列表中的[转换器](/zh/syntax/transformers/)和[渲染器](/zh/syntax/renderers/)接受同样的参数占位符作为其参数：
+
+<FlyqlCode code={'tags|split($sep) as tag_list, host as h|href(${base})'} mode="columns" />
+
+columns 包有自己的 `parameters()` 和 `bindParams()`，选项相同：
+
+```python
+from flyql.columns import parse, bind_params, serialize
+
+columns = parse("tags|split($sep) as tag_list", capabilities={"transformers": True})
+bind_params(columns, {"sep": ","})
+serialize(columns)
+# tags|split(',') as tag_list
+```
+
+```javascript
+import { parse, bindParams, serialize } from 'flyql/columns'
+
+const columns = parse('tags|split($sep) as tag_list', { transformers: true })
+bindParams(columns, { sep: ',' })
+```
+
+```go
+cols, _ := columns.Parse(`tags|split($sep) as tag_list`, columns.Capabilities{Transformers: true})
+err := columns.BindParams(cols, map[string]any{"sep": ","}, flyql.BindOptions{})
+```
+
+- 值必须是字符串或数字。
+- SELECT 生成器读取的是文本。请先绑定列，再序列化，然后生成 SQL。
+- 使用 `interpolate` 时，带引号参数中的引用会被替换：`href('https://${host}')`。这里没有操作符，因此不进行转义。
+- 以 `$` 开头的文本请放在引号中。不加引号时，`$name` 是参数。
+
+## 在绑定之前检查名称
+
+`diagnose` 可以对宿主未定义的名称发出警告。请向它提供已知名称的列表：
+
+```python
+diagnose(ast.root, schema, parameters=["env", "host"], interpolate=True)
+```
+
+不在列表中的参数会给出诊断 `unknown_parameter`，严重级别为 `warning`。没有列表时，不进行检查。空列表表示没有任何已知名称。参见 [diagnose 的选项](/zh/advanced/errors/#diagnose-的选项)。
+
+[编辑器](/zh/editor/#参数)有相同的选项，并且会补全名称。
 
 ## 内存匹配
 
@@ -233,6 +498,8 @@ Node (leaf)
     value: { name: "code", positional: false }
     value_type: "parameter"
 ```
+
+代表整个列表的参数在操作符 `in` 下具有相同的形式：`value` 是 `Parameter`，`values` 为 null。绑定之后，`values` 中是各个元素，`value` 为空，与字面量列表相同。
 
 对于 IN 列表中的参数，`Parameter` 对象出现在 `expression.values` 中：
 
@@ -272,12 +539,23 @@ Node (leaf)
 | `empty parameter name` | 74 | 查询中的 `$` 后没有名称（例如 `status = $`） |
 | `invalid parameter name` | 75 | 名称以数字开头但包含非数字字符（例如 `$1abc`） |
 | `positional parameters are 1-indexed` | 76 | 位置参数 `$0`（例如 `status = $0`） |
+| `unclosed parameter brace` | 80 | `${name` 没有右花括号 |
+
+在列列表中，名称错误的 errno 为 `20`，花括号错误的 errno 为 `21`。
 
 在以下情况下，`bindParams()` 会抛出 `FlyqlError`（在 Go 中则返回 error）：
 
 - `unbound parameter: $name` — 查询中引用了该参数，但字典中缺失
 - `unused parameter: name` — 字典中提供了该参数，但查询中未引用
 - `unsupported parameter value type: <type>` — 绑定值不是受支持的类型之一
+- `list parameter expects an array: $name` — `in $name` 的值不是列表
+- `array value for scalar parameter: $name` — 在只接受一个值的位置传入了列表
+- `transformer argument parameter must be a scalar: $name` — 作为参数传入了 null、布尔值或列表
+- `invalid column reference: <name>` — `ColumnRef` 的名称不是正确的列名
+- `ColumnRef is not allowed here: $name` — 在参数或字符串模板中使用了 `ColumnRef`
+- `Unset is allowed only as the whole value: $name` — 把 `Unset` 用作列表的元素
+- `Unset is not allowed here: $name` — 在参数或字符串模板中使用了 `Unset`
+- `template value must be a string: $name`、`unknown template modifier: <name>`、`invalid template reference: <text>`、`bare $name in string: ...`、`unclosed ${ in string template` — 参见[字符串模板](#字符串模板)
 
 ## 参见
 

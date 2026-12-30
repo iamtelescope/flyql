@@ -5,14 +5,16 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"reflect"
 	"regexp"
 	"strings"
 	"time"
 
-	flyql "github.com/iamtelescope/flyql/golang/v2"
-	"github.com/iamtelescope/flyql/golang/v2/flyqltype"
-	"github.com/iamtelescope/flyql/golang/v2/literal"
-	"github.com/iamtelescope/flyql/golang/v2/transformers"
+	flyql "github.com/iamtelescope/flyql/golang/v3"
+	"github.com/iamtelescope/flyql/golang/v3/flyqltype"
+	"github.com/iamtelescope/flyql/golang/v3/internal/values"
+	"github.com/iamtelescope/flyql/golang/v3/literal"
+	"github.com/iamtelescope/flyql/golang/v3/transformers"
 )
 
 // datetimeShapedStrRE matches strings carrying a time-of-day component
@@ -154,6 +156,51 @@ func (e *Evaluator) resolveColumn(expr *flyql.Expression) *flyql.Column {
 	return nil
 }
 
+// checkValueColumns returns an error for a column on the value side that the
+// schema does not have. With no schema, a name that the record does not have
+// is a string.
+func (e *Evaluator) checkValueColumns(expr *flyql.Expression) error {
+	if e.Columns == nil {
+		return nil
+	}
+	return values.EachColumn(expr, func(key flyql.Key) error {
+		if !e.Columns.HasPath(key.Segments) {
+			return values.UnknownColumn(key.Raw)
+		}
+		return nil
+	})
+}
+
+// columnValue returns the value of a column on the value side. With a schema,
+// a field that the record does not have is nil. With no schema, its name is a
+// string.
+func (e *Evaluator) columnValue(name string, record *Record) any {
+	key := NewKey(name)
+	if e.Columns != nil {
+		if !e.Columns.HasPath(append([]string{key.Value}, key.Path...)) {
+			return nil
+		}
+		return record.GetValue(key)
+	}
+	if _, exists := record.data[key.Value]; exists {
+		return record.GetValue(key)
+	}
+	return name
+}
+
+// hasNullColumn reports if a list has a column of the schema that is null.
+func (e *Evaluator) hasNullColumn(expr *flyql.Expression, record *Record) bool {
+	if e.Columns == nil {
+		return false
+	}
+	for i, v := range expr.Values {
+		if name, ok := v.(string); ok && i < len(expr.ValuesTypes) && expr.ValuesTypes[i] == literal.Column && e.columnValue(name, record) == nil {
+			return true
+		}
+	}
+	return false
+}
+
 func stringInAllowlist(s string, allowed []string) bool {
 	for _, v := range allowed {
 		if v == s {
@@ -251,6 +298,7 @@ func (e *Evaluator) Evaluate(node *flyql.Node, record *Record) (bool, error) {
 
 var temporalEligibleKinds = map[literal.LiteralKind]struct{}{
 	literal.String:   {},
+	literal.Date:     {},
 	literal.Function: {},
 	literal.Integer:  {},
 	literal.Float:    {},
@@ -258,6 +306,9 @@ var temporalEligibleKinds = map[literal.LiteralKind]struct{}{
 }
 
 func (e *Evaluator) evalExpression(expr *flyql.Expression, record *Record) (bool, error) {
+	if expr.ValueType == literal.Constant {
+		return expr.Value == true, nil
+	}
 	if expr.ValueType == literal.Parameter {
 		if p, ok := expr.Value.(*flyql.Parameter); ok {
 			return false, fmt.Errorf("unbound parameter '$%s' — call BindParams() before evaluating", p.Name)
@@ -272,8 +323,14 @@ func (e *Evaluator) evalExpression(expr *flyql.Expression, record *Record) (bool
 	if fc, ok := expr.Value.(*flyql.FunctionCall); ok && len(fc.ParameterArgs) > 0 {
 		return false, fmt.Errorf("unbound parameter(s) in function %s() — call BindParams() before evaluating", fc.Name)
 	}
-	key := NewKey(expr.Key.Raw)
-	value := record.GetValue(key)
+	for _, t := range expr.Key.Transformers {
+		for _, arg := range t.Arguments {
+			if p, ok := arg.(*flyql.Parameter); ok {
+				return false, fmt.Errorf("unbound parameter '$%s' in transformer argument — call BindParams() before evaluating", p.Name)
+			}
+		}
+	}
+	value := record.GetValue(NewKey(expr.Key.Raw))
 
 	if len(expr.Key.Transformers) > 0 {
 		for _, t := range expr.Key.Transformers {
@@ -289,13 +346,17 @@ func (e *Evaluator) evalExpression(expr *flyql.Expression, record *Record) (bool
 		}
 	}
 
+	if err := e.checkValueColumns(expr); err != nil {
+		return false, err
+	}
 	// Resolve COLUMN-typed RHS values from the record
 	exprValue := expr.Value
 	if expr.ValueType == literal.Column {
 		if strVal, ok := exprValue.(string); ok {
-			rhsKey := NewKey(strVal)
-			if _, exists := record.data[rhsKey.Value]; exists {
-				exprValue = record.GetValue(rhsKey)
+			exprValue = e.columnValue(strVal, record)
+			if exprValue == nil && e.Columns != nil {
+				// As in SQL, a comparison with a null column has no match.
+				return false, nil
 			}
 		}
 	}
@@ -307,10 +368,10 @@ func (e *Evaluator) evalExpression(expr *flyql.Expression, record *Record) (bool
 	col := e.resolveColumn(expr)
 
 	// Values allowlist: applies to =/!= equality values and in/not-in list
-	// elements on non-segmented keys, mirroring the generators. Null
-	// literals, patterns (like/regex) and column references are not domain
+	// elements, mirroring the generators. A nested column has its own list; a
+	// path inside a column has none. Null literals, patterns (like/regex) and column references are not domain
 	// values and are never checked.
-	if col != nil && len(col.Values) > 0 && !expr.Key.IsSegmented() {
+	if col != nil && len(col.Values) > 0 {
 		if (expr.Operator == flyql.OpEquals || expr.Operator == flyql.OpNotEquals) &&
 			expr.ValueType != literal.Null && expr.ValueType != literal.Column && expr.ValueType != literal.Function {
 			if !stringInAllowlist(fmt.Sprintf("%v", expr.Value), col.Values) {
@@ -463,37 +524,17 @@ func (e *Evaluator) evalExpression(expr *flyql.Expression, record *Record) (bool
 		if len(expr.Values) == 0 {
 			return false, nil
 		}
-		resolvedValues, err := e.resolveInValues(expr, record, col, isDateCol, isDateTimeCol)
-		if err != nil {
-			return false, err
-		}
-		if temporal {
-			coercedVal, ok := e.coerceValueForTemporal(value, col, isDateCol)
-			if !ok {
-				return false, nil
-			}
-			value = coercedVal
-		}
-		return valueInList(value, resolvedValues), nil
+		found, _, err := e.isInList(value, expr, record, col, isDateCol, isDateTimeCol)
+		return found, err
 	case flyql.OpNotIn:
 		if len(expr.Values) == 0 {
 			return true, nil
 		}
-		if value == nil {
+		if value == nil || e.hasNullColumn(expr, record) {
 			return false, nil
 		}
-		resolvedValues, err := e.resolveInValues(expr, record, col, isDateCol, isDateTimeCol)
-		if err != nil {
-			return false, err
-		}
-		if temporal {
-			coercedVal, ok := e.coerceValueForTemporal(value, col, isDateCol)
-			if !ok {
-				return false, nil
-			}
-			value = coercedVal
-		}
-		return !valueInList(value, resolvedValues), nil
+		found, known, err := e.isInList(value, expr, record, col, isDateCol, isDateTimeCol)
+		return err == nil && known && !found, err
 	case flyql.OpHas:
 		return evalHas(value, exprValue), nil
 	case flyql.OpNotHas:
@@ -513,44 +554,54 @@ func (e *Evaluator) coerceValueForTemporal(value any, col *flyql.Column, isDateC
 	return e.coerceToMillis(value, col)
 }
 
-func (e *Evaluator) resolveInValues(expr *flyql.Expression, record *Record, col *flyql.Column, isDateCol, isDateTimeCol bool) ([]any, error) {
-	resolved := make([]any, 0, len(expr.Values))
+// isInList reports if a list has the value. known is false when the value
+// is not a date and the list has values that are compared as dates.
+//
+// A column in the list compares as in `a = b`: with no conversion.
+func (e *Evaluator) isInList(value any, expr *flyql.Expression, record *Record, col *flyql.Column, isDateCol, isDateTimeCol bool) (found, known bool, err error) {
+	var columns, others []any
+	hasOthers := false
 	for i, v := range expr.Values {
 		var vt literal.LiteralKind
 		if i < len(expr.ValuesTypes) {
 			vt = expr.ValuesTypes[i]
 		}
-		if vt == literal.Column {
-			if strVal, ok := v.(string); ok {
-				rhsKey := NewKey(strVal)
-				if _, exists := record.data[rhsKey.Value]; exists {
-					resolved = append(resolved, record.GetValue(rhsKey))
-					continue
-				}
+		if name, ok := v.(string); ok && vt == literal.Column {
+			v = e.columnValue(name, record)
+			// As in SQL, nothing is equal to a null column.
+			if v != nil || e.Columns == nil {
+				columns = append(columns, v)
 			}
-			resolved = append(resolved, v)
 			continue
 		}
+		hasOthers = true
 		if _, eligible := temporalEligibleKinds[vt]; (isDateCol || isDateTimeCol) && eligible {
-			var coercedVal any
 			var ok bool
-			var err error
 			if isDateTimeCol {
-				coercedVal, ok, err = e.coerceLiteralToMs(v, vt, col)
+				v, ok, err = e.coerceLiteralToMs(v, vt, col)
 			} else {
-				coercedVal, ok, err = e.coerceLiteralToDate(v, vt, col)
+				v, ok, err = e.coerceLiteralToDate(v, vt, col)
 			}
 			if err != nil {
-				return nil, err
+				return false, false, err
 			}
-			if ok {
-				resolved = append(resolved, coercedVal)
+			if !ok {
+				continue
 			}
-			continue
 		}
-		resolved = append(resolved, v)
+		others = append(others, v)
 	}
-	return resolved, nil
+	if valueInList(value, columns) {
+		return true, true, nil
+	}
+	if hasOthers && (isDateCol || isDateTimeCol) {
+		coerced, ok := e.coerceValueForTemporal(value, col, isDateCol)
+		if !ok {
+			return false, false, nil
+		}
+		value = coerced
+	}
+	return valueInList(value, others), true, nil
 }
 
 func (e *Evaluator) coerceLiteralToMs(v any, vt literal.LiteralKind, col *flyql.Column) (int64, bool, error) {
@@ -796,6 +847,14 @@ func compareEqual(a, b any) bool {
 		return aFloat == bFloat
 	}
 
+	if aTime, ok := a.(time.Time); ok {
+		bTime, ok := b.(time.Time)
+		return ok && aTime.Equal(bTime)
+	}
+	// The operator == panics for arrays and objects.
+	if !reflect.ValueOf(a).Comparable() || !reflect.ValueOf(b).Comparable() {
+		return reflect.DeepEqual(a, b)
+	}
 	return a == b
 }
 
@@ -1115,6 +1174,8 @@ func (e *Evaluator) parseIsoStringToMs(s string, col *flyql.Column) (any, bool) 
 		"2006-01-02T15:04:05.999999999Z07:00",
 		"2006-01-02T15:04:05Z07:00",
 		"2006-01-02 15:04:05Z07:00",
+		"2006-01-02T15:04:05Z0700",
+		"2006-01-02 15:04:05Z0700",
 	}
 	for _, layout := range offsetLayouts {
 		if t, err := time.Parse(layout, s); err == nil {

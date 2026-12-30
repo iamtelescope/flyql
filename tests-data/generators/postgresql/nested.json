@@ -312,6 +312,12 @@
     {
       "name": "child_rhs_parent_is_not_a_column",
       "input": "subject.name = resource",
+      "expected_result": "error",
+      "expected_error_contains": "resource has columns of its own"
+    },
+    {
+      "name": "child_rhs_quoted_parent_is_a_string",
+      "input": "subject.name = 'resource'",
       "expected_result": "success",
       "expected_sql": "coalesce(u.username, g.slug) = 'resource'"
     },

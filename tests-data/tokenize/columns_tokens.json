@@ -1,6 +1,6 @@
 {
     "version": "1.0",
-    "description": "Tokenizer test cases for cross-language parity (columns mode, JS only). ASCII-only. Fixtures hand-authored from the columns parser oracle. Covers: column, alias, aliasOperator, operator, transformer, space, error.",
+    "description": "Tokenizer test cases for cross-language parity (columns mode, JS only). ASCII-only. Fixtures hand-authored from the columns parser oracle. Covers: column, alias, aliasOperator, operator, transformer, flyqlParameter, space, error.",
     "test_suite": "tokenize_columns",
     "ascii_only": true,
     "coverage": [
@@ -9,6 +9,7 @@
         "aliasOperator",
         "operator",
         "transformer",
+        "flyqlParameter",
         "space",
         "error"
     ],
@@ -72,6 +73,21 @@
                 { "text": "id", "type": "column", "start": 0, "end": 2 },
                 { "text": " ", "type": "space", "start": 2, "end": 3 },
                 { "text": "|", "type": "error", "start": 3, "end": 4 }
+            ]
+        },
+        {
+            "name": "parameter_arguments",
+            "input": "a|f($x, ${y})",
+            "expected_tokens": [
+                { "text": "a", "type": "column", "start": 0, "end": 1 },
+                { "text": "|", "type": "operator", "start": 1, "end": 2 },
+                { "text": "f", "type": "transformer", "start": 2, "end": 3 },
+                { "text": "(", "type": "operator", "start": 3, "end": 4 },
+                { "text": "$x", "type": "flyqlParameter", "start": 4, "end": 6 },
+                { "text": ",", "type": "operator", "start": 6, "end": 7 },
+                { "text": " ", "type": "space", "start": 7, "end": 8 },
+                { "text": "${y}", "type": "flyqlParameter", "start": 8, "end": 12 },
+                { "text": ")", "type": "operator", "start": 12, "end": 13 }
             ]
         }
     ]

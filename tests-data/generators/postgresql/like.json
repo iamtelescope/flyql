@@ -58,10 +58,10 @@
       "expected_sql": "\"message\" LIKE E'test\\\\_value'"
     },
     {
-      "name": "like_lone_backslash_escaped",
+      "name": "error_like_unquoted_backslash",
       "input": "message like \\",
-      "expected_result": "success",
-      "expected_sql": "\"message\" LIKE E'\\\\\\\\'"
+      "expected_result": "error",
+      "expected_error_contains": "unknown column"
     },
     {
       "name": "enum_like_pattern_not_checked_against_values",

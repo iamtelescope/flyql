@@ -71,7 +71,7 @@ describe('Columns Validator', () => {
                 }
                 const schema = makeSchema(tc.columns)
                 const registry = tc.empty_registry ? new TransformerRegistry() : null
-                const diags = diagnose(parsedColumns, schema, registry)
+                const diags = diagnose(parsedColumns, schema, registry, null, tc)
                 expect(diags).toHaveLength(tc.expected_diagnostics.length)
                 for (let i = 0; i < tc.expected_diagnostics.length; i++) {
                     const expected = tc.expected_diagnostics[i]

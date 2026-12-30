@@ -5,8 +5,10 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Union
 
 from flyql.core.exceptions import KeyParseError
 from flyql.core.key import format_key, parse_key
+from flyql.core.parameter import Parameter
 
 from .column import ParsedColumn
+from .parameters import parse_parameter
 
 # The characters that the parser reads from a backslash pair. A newline with
 # no escape is not part of the text for the parser.
@@ -40,7 +42,7 @@ def _is_bare_argument(value: str) -> bool:
     """Return True if the parser reads value, with no quotes, as the same string."""
     if not value or any(char in value for char in ",()"):
         return False
-    if value[0] in (" ", "'", '"'):
+    if value[0] in (" ", "'", '"', "$"):
         return False
     try:
         float(value)
@@ -62,7 +64,18 @@ def _serialize_string_argument(value: str) -> str:
     return quote + _escape_text(value, quote) + quote
 
 
+def _serialize_parameter(name: Any, positional: Any) -> str:
+    text = f"${name}"
+    if parse_parameter(text)[0] != Parameter(name, positional):
+        raise ValueError(f"parameter name {name!r} is not correct")
+    return text
+
+
 def _serialize_argument(value: Any) -> str:
+    if isinstance(value, Parameter):
+        return _serialize_parameter(value.name, value.positional)
+    if isinstance(value, Mapping) and value.keys() == {"name", "positional"}:
+        return _serialize_parameter(value["name"], value["positional"])
     if isinstance(value, str):
         return _serialize_string_argument(value)
     if isinstance(value, bool):
@@ -162,7 +175,7 @@ def serialize(columns: Iterable[Union[ParsedColumn, Dict[str, Any]]]) -> str:
     segments, or when there are no segments. In all other cases the name is
     built from the segments, and each segment gets quotes when it needs them.
     A string argument is put in quotes. A number argument is written as a
-    number.
+    number, and a ``Parameter`` as ``$name``.
 
     Raises ``ValueError`` for a column that no columns expression can give.
     """

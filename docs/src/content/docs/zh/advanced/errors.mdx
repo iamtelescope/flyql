@@ -125,7 +125,7 @@ for (const d of diagnose(parse("foo='X'").root, schema)) {
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang/v2"
+    flyql "github.com/iamtelescope/flyql/golang/v3"
 )
 
 result, err := flyql.Parse("a=")
@@ -157,12 +157,14 @@ for _, d := range flyql.Diagnose(ast.Root, schema, nil) {
 
 ## diagnose 的选项
 
-`diagnose` 有用于两项值检查的选项。
+`diagnose` 有用于两项值检查以及参数名检查的选项。
 
 | 选项 | Go (`DiagnoseOptions`) | Python（关键字参数） | JavaScript（第 4 个参数） | 默认值 |
 |---|---|---|---|---|
 | 把日期时间字面量视为错误 | `StrictDatetimeLiterals: true` | `strict_datetime_literals=True` | `{ strictDatetimeLiterals: true }` | 关闭 |
 | 正则检查 | 开启；`SkipRegexCheck: true` 会停止它 | 安装 `[re2]` extra 时开启；`check_regex=False` 会停止它 | 关闭；`{ regexEngine }` 会启动它 | 见下文 |
+| 已知参数 | `Parameters: names` | `parameters=names` | `{ parameters: names }` | 不检查 |
+| 读取字符串中的模板 | `Interpolate: true` | `interpolate=True` | `{ interpolate: true }` | 关闭 |
 
 ```go
 diags := flyql.Diagnose(ast.Root, schema, nil, flyql.DiagnoseOptions{StrictDatetimeLiterals: true})
@@ -188,6 +190,8 @@ const diags = diagnose(ast.root, schema, null, { strictDatetimeLiterals: true, r
 
 PostgreSQL 接受 RE2 没有的语法，例如反向引用或前瞻。如果宿主只生成 PostgreSQL 的 SQL 并且允许这类模式，请停止该检查（Go、Python）或不传入引擎（JavaScript）。
 
+**已知参数。** 提供宿主所定义参数的名称。不在列表中的参数会给出 `unknown_parameter`，严重级别为 `warning`，消息为 `unknown parameter: $name`。没有列表时，不进行检查。空列表表示没有任何已知名称。使用 `interpolate` 时，该检查还会读取带引号的字符串中的 `${name}`；当宿主使用 [`interpolate`](/zh/syntax/parameters/#字符串模板) 进行绑定时，请设置它。列列表的 `diagnose` 也有这两个选项。
+
 ## map 列的值类型
 
 map 列的类型是 `map`，因此校验器不知道它的值的类型。宿主可以提供这个类型：Go 中是 `Column` 上的 `ValueType`，Python 中是 `value_type`，JavaScript 中是 `valueType`，普通对象形式中是键 `value_type`。没有设置时，一切不变。
@@ -212,14 +216,17 @@ map 列的类型是 `map`，因此校验器不知道它的值的类型。宿主�
 
 ## 解析器限制
 
-查询解析器有两项限制。它们使语法树保持足够小，以便读取它的递归函数能够处理：SQL 生成、`diagnose`、参数绑定和匹配。
+查询解析器有三项限制。它们使语法树保持足够小，以便读取它的递归函数能够处理：SQL 生成、`diagnose`、参数绑定和匹配。
 
 | 限制 | 默认值 | Go | Python | JavaScript | 错误 |
 |---|---|---|---|---|---|
 | 括号的嵌套层数 | 128 | `MaxDepth` | `max_depth` | `maxDepth` | errno 78，`ERR_MAX_DEPTH_EXCEEDED` |
 | 一条查询中的条件数 | 512 | `MaxConditions` | `max_conditions` | `maxConditions` | errno 79，`ERR_MAX_CONDITIONS_EXCEEDED` |
+| 一个键的转换器数 | 100 | `MaxTransformers` | `max_transformers` | `maxTransformers` | errno 81，`ERR_MAX_TRANSFORMERS_EXCEEDED` |
 
 一个条件是一次比较、一个真值键或一个列表表达式：`a=1 or b in [1, 2, 3] or not c` 有三个条件。请在调用 `parse` 之前在 `Parser` 实例上设置限制。零或更小的值会取消该限制；对于来自不可信用户的输入，不要取消它。如果一个键有多个值，请使用列表（`id in [1, 2, 3]`），它只算一个条件。
+
+转换器的限制在创建解析器时设置：Python 中为 `Parser({"max_transformers": 20})`，JavaScript 中为 `new Parser({ maxTransformers: 20 })`，Go 中为 `NewParser(flyql.Capabilities{MaxTransformers: 20})`。函数 `parse` 和列列表解析器接受同样的选项；列列表的错误为 errno 22。在 Go 中，`Capabilities` 中的零表示默认值，负值会取消限制。`SELECT` 生成器始终使用默认值。
 
 ## 可选的 `error` 字段
 
@@ -271,7 +278,7 @@ if d.Entry.Name != "" {
 |---|---|---|---|
 | `core_parser` | `int` | 由 `ParserError` / `*ParseError` 暴露的解析器 errno | 是 |
 | `columns_parser` | `int` | 列解析器 errno | 是 |
-| `validator` | `string` | 校验器诊断代码（17 个条目） | 是 |
+| `validator` | `string` | 校验器诊断代码（18 个条目） | 是 |
 | `matcher` | `string` | 匹配器运行时错误（Python `re2_missing`、JavaScript `regex_engine_missing` 和 `like_work_limit_exceeded`） | 否——匹配器抛出 `FlyqlError` |
 
 ## 完整代码列表

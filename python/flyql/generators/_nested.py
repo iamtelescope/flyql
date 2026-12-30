@@ -86,6 +86,16 @@ def column_has_children_error(path: str, column: Any) -> FlyqlError:
     return FlyqlError(f"{path} has columns of its own: {names}")
 
 
+def longest_prefix(segments: List[str], columns: Mapping[str, Any]) -> int:
+    """Return the largest number of segments that the name of a column can
+    have. A long path does not need a check of each of its prefixes."""
+    if len(segments) <= 8:
+        return len(segments)
+    # A segment can have a dot in it, so a name can have less segments.
+    dots = max((name.count(NESTED_PATH_SEPARATOR) for name in columns), default=0)
+    return min(len(segments), dots + 1)
+
+
 def group_column_error(segments: List[str], matched: int, column: Any) -> FlyqlError:
     """The error for a key whose longest match in the column map is a group.
 

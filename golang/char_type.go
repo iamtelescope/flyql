@@ -16,6 +16,7 @@ const (
 	CharTypeValue          = "flyqlValue"
 	CharTypeOperator       = "flyqlOperator"
 	CharTypeNumber         = "number"
+	CharTypeDate           = "flyqlDate"
 	CharTypeString         = "string"
 	CharTypeBoolean        = "flyqlBoolean"
 	CharTypeNull           = "flyqlNull"

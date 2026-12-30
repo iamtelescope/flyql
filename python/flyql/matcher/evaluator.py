@@ -51,7 +51,15 @@ except ImportError:
 from flyql.core.constants import BoolOperator, Operator
 from flyql.core.column import Column, ColumnSchema
 from flyql.core.exceptions import FlyqlError
-from flyql.core.expression import Duration, Expression, FunctionCall, Parameter
+from flyql.core.expression import (
+    Duration,
+    Expression,
+    FunctionCall,
+    Parameter,
+    is_allowed_value,
+    value_column_names,
+)
+from flyql.core.key import parse_key
 from flyql.core.tree import Node
 from flyql.errors_generated import ERR_RE2_MISSING, MATCHER_MESSAGES
 from flyql.flyql_type import Type
@@ -83,6 +91,7 @@ _NUMERIC_UNIT_TO_MS_MUL: Dict[str, float] = {
 # COLUMN/NULL/BOOLEAN/PARAMETER deliberately excluded.
 _TEMPORAL_ELIGIBLE_KINDS = {
     LiteralKind.STRING,
+    LiteralKind.DATE,
     LiteralKind.FUNCTION,
     LiteralKind.INTEGER,
     LiteralKind.FLOAT,
@@ -190,6 +199,26 @@ def is_falsy(value: Any) -> bool:
 def is_truthy(value: Any) -> bool:
     """Check if a value is truthy (not falsy)."""
     return not is_falsy(value)
+
+
+_ISO_DATETIME_RE = re.compile(
+    r"(\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2})"
+    r"(?:\.(\d+))?(?:(Z)|([+-]\d{2}):?(\d{2}))?",
+    re.ASCII,
+)
+
+
+def _iso_for_python(s: str) -> str:
+    """Return the text in a form that ``fromisoformat`` of Python 3.10 reads."""
+    match = _ISO_DATETIME_RE.fullmatch(s)
+    if match is None:
+        return s.replace("Z", "+00:00", 1) if s.endswith("Z") else s
+    base, fraction, utc, hours, minutes = match.groups()
+    if fraction:
+        base += "." + fraction[:6].ljust(6, "0")
+    if utc:
+        return base + "+00:00"
+    return f"{base}{hours}:{minutes}" if hours else base
 
 
 class Evaluator:
@@ -350,7 +379,8 @@ class Evaluator:
 
         Decision 19: DST fall-back resolves to fold=0 (earlier); DST
         spring-forward (nonexistent wall-clock) returns None.
-        Python 3.10 ``fromisoformat`` lacks Z support — shim via replace.
+        Python 3.10 ``fromisoformat`` lacks Z support, and accepts only 3 or 6
+        digits of a fraction and an offset with a colon — see ``_iso_for_python``.
         """
         if not s:
             return None
@@ -358,7 +388,7 @@ class Evaluator:
         has_delim = any(ch in s for ch in "-:T/")
         if not has_delim and not s.lstrip("-").isdigit():
             return None
-        s_fix = s.replace("Z", "+00:00", 1) if s.endswith("Z") else s
+        s_fix = _iso_for_python(s)
         dt: Optional[datetime] = None
         try:
             dt = datetime.fromisoformat(s_fix)
@@ -620,6 +650,8 @@ class Evaluator:
         expression: Expression,
         record: Record,
     ) -> bool:
+        if expression.value_type == LiteralKind.CONSTANT:
+            return bool(expression.value)
         if expression.value_type == LiteralKind.PARAMETER:
             if isinstance(expression.value, Parameter):
                 raise FlyqlError(
@@ -642,6 +674,13 @@ class Evaluator:
                 f"unbound parameter(s) in function {expression.value.name}() — call bind_params() before evaluating"
             )
 
+        for t in expression.key.transformers:
+            for arg in t.arguments:
+                if isinstance(arg, Parameter):
+                    raise FlyqlError(
+                        f"unbound parameter '${arg.name}' in transformer argument — call bind_params() before evaluating"
+                    )
+
         key = Key(expression.key.raw)
         value = record.get_value(key)
 
@@ -659,24 +698,23 @@ class Evaluator:
         if expression.operator == Operator.TRUTHY.value:
             return is_truthy(value)
 
+        self._check_value_columns(expression)
         # Resolve COLUMN-typed RHS values from the record
         expr_value = expression.value
         if expression.value_type == LiteralKind.COLUMN and isinstance(expr_value, str):
-            try:
-                rhs_key = Key(expr_value)
-            except Exception:
-                rhs_key = None
-            if rhs_key is not None and rhs_key.value in record.data:
-                expr_value = record.get_value(rhs_key)
+            expr_value = self._column_value(expr_value, record)
+            if expr_value is None and self._columns is not None:
+                # As in SQL, a comparison with a null column has no match.
+                return False
 
         # Determine temporal context (schema-driven + Python-only schemaless fallback)
         col = self._resolve_column_for_expression(expression)
 
         # Values allowlist: applies to =/!= equality values and in/not-in
-        # list elements on non-segmented keys, mirroring the generators.
-        # Null literals, patterns (like/regex) and column references are
+        # list elements, mirroring the generators. A nested column has its
+        # own list; a path inside a column has none. Null literals, patterns (like/regex) and column references are
         # not domain values and are never checked.
-        if col is not None and col.values and not expression.key.is_segmented:
+        if col is not None and col.values:
             if expression.operator in (
                 Operator.EQUALS.value,
                 Operator.NOT_EQUALS.value,
@@ -685,7 +723,7 @@ class Evaluator:
                 LiteralKind.COLUMN,
                 LiteralKind.FUNCTION,
             ):
-                if str(expression.value) not in col.values:
+                if not is_allowed_value(expression.value, col.values):
                     raise FlyqlError(f"unknown value: {expression.value}")
             if (
                 expression.operator in (Operator.IN.value, Operator.NOT_IN.value)
@@ -699,7 +737,7 @@ class Evaluator:
                         in (LiteralKind.NULL, LiteralKind.COLUMN)
                     ):
                         continue
-                    if str(v) not in col.values:
+                    if not is_allowed_value(v, col.values):
                         raise FlyqlError(f"unknown value: {v}")
 
         is_date_col = col is not None and col.type == Type.Date
@@ -826,27 +864,23 @@ class Evaluator:
         elif expression.operator == Operator.IN.value:
             if not expression.values:
                 return False
-            resolved_values = self._resolve_in_values(
-                expression, record, col, is_date_col, is_datetime_col
+            return (
+                self._is_in_list(
+                    value, expression, record, col, is_date_col, is_datetime_col
+                )
+                is True
             )
-            if temporal:
-                value = self._coerce_value_for_temporal(value, col, is_date_col)
-                if value is None:
-                    return False
-            return self._value_in_list(value, resolved_values)
         elif expression.operator == Operator.NOT_IN.value:
             if not expression.values:
                 return True
-            if value is None:
+            if value is None or self._has_null_column(expression, record):
                 return False
-            resolved_values = self._resolve_in_values(
-                expression, record, col, is_date_col, is_datetime_col
+            return (
+                self._is_in_list(
+                    value, expression, record, col, is_date_col, is_datetime_col
+                )
+                is False
             )
-            if temporal:
-                value = self._coerce_value_for_temporal(value, col, is_date_col)
-                if value is None:
-                    return False
-            return not self._value_in_list(value, resolved_values)
         elif expression.operator == Operator.HAS.value:
             return self._eval_has(value, expr_value)
         elif expression.operator == Operator.NOT_HAS.value:
@@ -871,41 +905,81 @@ class Evaluator:
             return a is b
         return bool(a == b)
 
-    def _resolve_in_values(
+    def _check_value_columns(self, expression: Expression) -> None:
+        """Raise for a column on the value side that the schema does not have.
+        With no schema, a name that the record does not have is a string."""
+        if self._columns is None:
+            return
+        for name in value_column_names(expression):
+            try:
+                key = parse_key(name)
+            except FlyqlError as err:
+                raise FlyqlError(f"unknown column: {name}") from err
+            if key.transformers or not self._columns.has_path(key.segments):
+                raise FlyqlError(f"unknown column: {name}")
+
+    def _column_value(self, name: str, record: Record) -> Any:
+        """Return the value of a column on the value side. With a schema, a
+        field that the record does not have is null. With no schema, its name
+        is a string."""
+        try:
+            key = Key(name)
+        except Exception:
+            return name
+        if self._columns is not None:
+            known = self._columns.has_path([key.value, *key.path])
+            return record.get_value(key) if known else None
+        return record.get_value(key) if key.value in record.data else name
+
+    def _has_null_column(self, expression: Expression, record: Record) -> bool:
+        """Report if a list has a column of the schema that is null."""
+        return self._columns is not None and any(
+            self._column_value(name, record) is None
+            for name in value_column_names(expression)
+        )
+
+    def _is_in_list(
         self,
+        value: Any,
         expression: Expression,
         record: Record,
-        column: Optional[Column] = None,
-        is_date_col: bool = False,
-        is_datetime_col: bool = False,
-    ) -> List[Any]:
-        if not expression.values_types or not expression.values:
-            return expression.values or []
-        resolved: List[Any] = []
-        for i, v in enumerate(expression.values):
-            vt = (
-                expression.values_types[i] if i < len(expression.values_types) else None
-            )
-            if vt == LiteralKind.COLUMN and isinstance(v, str):
-                try:
-                    rhs_key = Key(v)
-                except Exception:
-                    rhs_key = None
-                if rhs_key is not None and rhs_key.value in record.data:
-                    resolved.append(record.get_value(rhs_key))
-                else:
-                    resolved.append(v)
-            elif (is_date_col or is_datetime_col) and vt in _TEMPORAL_ELIGIBLE_KINDS:
+        column: Optional[Column],
+        is_date_col: bool,
+        is_datetime_col: bool,
+    ) -> Optional[bool]:
+        """Report if a list has the value. The result is None when the value is
+        not a date and the list has values that are compared as dates.
+
+        A column in the list compares as in ``a = b``: with no conversion."""
+        kinds = expression.values_types or []
+        columns: List[Any] = []
+        others: List[Any] = []
+        has_others = False
+        for i, v in enumerate(expression.values or []):
+            kind = kinds[i] if i < len(kinds) else None
+            if kind == LiteralKind.COLUMN and isinstance(v, str):
+                column_value = self._column_value(v, record)
+                # As in SQL, nothing is equal to a null column.
+                if column_value is not None or self._columns is None:
+                    columns.append(column_value)
+                continue
+            has_others = True
+            if (is_date_col or is_datetime_col) and kind in _TEMPORAL_ELIGIBLE_KINDS:
                 if is_datetime_col:
-                    coerced = self._coerce_literal_to_ms(v, vt, column)
+                    v = self._coerce_literal_to_ms(v, kind, column)
                 else:
-                    coerced = self._coerce_literal_to_date(v, vt, column)
+                    v = self._coerce_literal_to_date(v, kind, column)
                 # Skip items that fail to coerce (no match rather than crash).
-                if coerced is not None:
-                    resolved.append(coerced)
-            else:
-                resolved.append(v)
-        return resolved
+                if v is None:
+                    continue
+            others.append(v)
+        if self._value_in_list(value, columns):
+            return True
+        if has_others and (is_date_col or is_datetime_col):
+            value = self._coerce_value_for_temporal(value, column, is_date_col)
+            if value is None:
+                return None
+        return self._value_in_list(value, others)
 
     def _value_in_list(self, value: Any, items: List[Any]) -> bool:
         for item in items:

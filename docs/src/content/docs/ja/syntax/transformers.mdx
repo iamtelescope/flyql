@@ -24,6 +24,15 @@ Transformers は、クエリで比較する前、または SQL として出力�
 
 transformer は左から右へ適用されます。まず <FlyqlToken type="transformer">lower</FlyqlToken>（string → string）、次に <FlyqlToken type="transformer">len</FlyqlToken>（string → int）が実行され、その結果を `> 100` で比較します。
 
+## 引数
+
+引数には、クォートで囲んだ文字列、数値、[パラメータ](/ja/syntax/parameters/) を使えます。
+
+<FlyqlCode code={`tags|split(",") has "urgent"`} />
+<FlyqlCode code={`tags|split($sep) has "urgent"`} />
+
+`bindParams()` は、パラメータをその値に置き換えます。値は文字列または数値でなければなりません。`$` を含むテキストはクォートで囲んでください: `split('$')`。
+
 ## 型システム
 
 各 transformer は入力型と出力型を宣言します。チェーンされた transformer 同士は型互換である必要があります。前の transformer の出力型は、次の transformer の入力型と一致しなければなりません。
@@ -92,6 +101,7 @@ transformer は方言ごとの SQL 関数呼び出しを生成します。チェ
 - 存在しないキーは null になります。
 - 比較は null にマッチしません。これは <FlyqlToken type="operator">!=</FlyqlToken> と <FlyqlToken type="operator">not in</FlyqlToken> にも当てはまります。<FlyqlCode code={`status|int != 500`} inline /> は、値が数値でないレコードを返しません。
 - <FlyqlCode code={`status|int = null`} inline /> は、値が存在しないか数値でないレコードにマッチします。
+- キャストは入力を SQL に複数回書き込むため、キャストのチェーンは長い SQL になります。SQL にカラムが `100` 回を超えて現れるチェーンはエラーです。1 つの文のすべてのトランスフォーマーが生成する SQL は最大 `1000000` 文字です。キーだけの条件（`a|float`）と `not has` はチェーンを 2 回書き込みます。1 つのキーのトランスフォーマーは最大 `100` 個です。[parser の上限](/ja/advanced/errors/#parser-の上限) を参照してください。
 
 | 値 | `int` | `float` |
 |----|-------|---------|

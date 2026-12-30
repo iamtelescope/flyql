@@ -37,6 +37,7 @@ export const CharType = {
     ARGUMENT_STRING: 'argument_string',
     ARGUMENT_COLUMN: 'argument_column',
     ARGUMENT_NUMBER: 'argument_number',
+    PARAMETER: 'flyqlParameter',
     SPACE: 'space',
     ERROR: 'error',
     RENDERER: 'renderer',

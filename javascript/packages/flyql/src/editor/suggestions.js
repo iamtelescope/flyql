@@ -2,6 +2,7 @@
  * Suggestion generation from parser state + schema — pure JS, no framework dependencies.
  */
 
+import { getReferenceInsertRange, isReferenceContext } from './parameters.js'
 import { Operator, VALID_KEY_VALUE_OPERATORS, isNumeric, formatKeySegment } from '../core/index.js'
 import { Type, typePermitsUnknownChildren } from '../index.js'
 import { defaultRegistry } from '../transformers/index.js'
@@ -23,6 +24,8 @@ const OPERATOR_NAMES = {
 }
 
 export const STATE_LABELS = {
+    parameter: 'parameters',
+    modifier: 'template modifiers',
     column: 'column name',
     operator: 'operator',
     operatorPrefix: 'operator',
@@ -167,7 +170,7 @@ export function getNestedColumnSuggestions(schema, prefix) {
     if (!check || check.suggest === false) return []
     for (let i = 1; i < segments.length; i++) {
         if (!check.children) return []
-        check = ownValue(check.children, segments[i].toLowerCase())
+        check = ownValue(check.children, segments[i])
         if (!check || check.suggest === false) return []
     }
 
@@ -176,9 +179,8 @@ export function getNestedColumnSuggestions(schema, prefix) {
     const insertParentPath = [formatColumnInsertText(rootName), ...childNames.map(formatSegmentInsertText)].join('.')
 
     const result = []
-    for (const [lowerKey, def] of Object.entries(resolved.column.children)) {
+    for (const [displayName, def] of Object.entries(resolved.column.children)) {
         if (!def || def.suggest === false) continue
-        const displayName = def.name || lowerKey
         if (childPrefix && !displayName.toLowerCase().startsWith(childPrefix)) continue
         const fullPath = parentPath + '.' + displayName
         const insertPath = insertParentPath + '.' + formatSegmentInsertText(displayName)
@@ -367,7 +369,9 @@ function getTemporalFunctionSuggestions(col, filterPrefix) {
     })
 }
 
-export function prepareSuggestionValues(items, quoteChar, filterPrefix) {
+/** With `interpolate`, `$` in a string starts a reference, so a value gets `$$`. */
+export function prepareSuggestionValues(items, quoteChar, filterPrefix, interpolate = false) {
+    if (interpolate && filterPrefix) filterPrefix = filterPrefix.replaceAll('$$', '$')
     const quoted = !!quoteChar
     const defaultQuote = quoteChar || '"'
     const lowerPrefix = filterPrefix ? filterPrefix.toLowerCase() : ''
@@ -383,7 +387,8 @@ export function prepareSuggestionValues(items, quoteChar, filterPrefix) {
             let text = ''
             if (!quoted) text += defaultQuote
             for (const ch of item) {
-                text += ch === defaultQuote ? `\\${defaultQuote}` : ch
+                if (ch === defaultQuote) text += `\\${defaultQuote}`
+                else text += interpolate && ch === '$' ? '$$' : ch
             }
             text += defaultQuote
             return { label: item, insertText: text, type: 'value', detail: '' }
@@ -405,9 +410,19 @@ function getParameterSuggestions(parameters, value) {
     return results
 }
 
-export async function getValueSuggestions(schema, key, value, quoteChar, onAutocomplete, setLoading, parameters = []) {
-    // Parameter autocomplete: if current value starts with $, suggest parameters
-    if (value && value.startsWith('$')) {
+export async function getValueSuggestions(
+    schema,
+    key,
+    value,
+    quoteChar,
+    onAutocomplete,
+    setLoading,
+    parameters = [],
+    interpolate = false,
+) {
+    // Parameter autocomplete: if current value starts with $, suggest parameters.
+    // In a quoted string, `$` is text.
+    if (value && value.startsWith('$') && !quoteChar) {
         return {
             suggestions: getParameterSuggestions(parameters, value),
             incomplete: false,
@@ -426,7 +441,7 @@ export async function getValueSuggestions(schema, key, value, quoteChar, onAutoc
                 const result = await onAutocomplete(key, value)
                 if (result && result.items) {
                     return {
-                        suggestions: prepareSuggestionValues(result.items, quoteChar, value),
+                        suggestions: prepareSuggestionValues(result.items, quoteChar, value, interpolate),
                         rawItems: result.items,
                         incomplete: !!result.incomplete,
                         message: '',
@@ -446,7 +461,7 @@ export async function getValueSuggestions(schema, key, value, quoteChar, onAutoc
     const temporalSuggestions = getTemporalFunctionSuggestions(col, value)
 
     if (col.values && col.values.length > 0) {
-        const valueSuggestions = prepareSuggestionValues(col.values, quoteChar, value)
+        const valueSuggestions = prepareSuggestionValues(col.values, quoteChar, value, interpolate)
         return { suggestions: [...temporalSuggestions, ...valueSuggestions], incomplete: false, message: '' }
     }
 
@@ -457,7 +472,7 @@ export async function getValueSuggestions(schema, key, value, quoteChar, onAutoc
         try {
             const result = await onAutocomplete(key, value)
             if (result && result.items) {
-                const valueSuggestions = prepareSuggestionValues(result.items, quoteChar, value)
+                const valueSuggestions = prepareSuggestionValues(result.items, quoteChar, value, interpolate)
                 return {
                     suggestions: [...temporalSuggestions, ...valueSuggestions],
                     rawItems: result.items,
@@ -479,9 +494,8 @@ export async function getValueSuggestions(schema, key, value, quoteChar, onAutoc
 export function getColumnSuggestionsForValue(schema, filterPrefix, excludeKey = '') {
     const result = getKeySuggestions(schema, filterPrefix)
     if (result === null) return [] // schemaless async — not supported in Columns tab
-    const excludeLower = excludeKey.toLowerCase()
     return result
-        .filter((item) => !excludeLower || item.label.toLowerCase() !== excludeLower)
+        .filter((item) => item.label !== excludeKey)
         .map((item) => ({
             ...item,
             type: 'columnRef',
@@ -559,6 +573,7 @@ function filterDiscoveredKeys(keys, parentPath, childPrefix) {
 
 export function getInsertRange(ctx, fullText, suggestionType) {
     if (!ctx) return { start: 0, end: 0 }
+    if (isReferenceContext(ctx)) return getReferenceInsertRange(ctx, fullText)
 
     const cursorPos = ctx.textBeforeCursor.length
 
@@ -641,6 +656,7 @@ export async function updateSuggestions(
     setLoading,
     registry = null,
     parameters = [],
+    interpolate = false,
 ) {
     let message = ''
     let suggestions = []
@@ -697,6 +713,7 @@ export async function updateSuggestions(
             onAutocomplete,
             setLoading,
             parameters,
+            interpolate,
         )
         suggestions = result.suggestions
         incomplete = result.incomplete

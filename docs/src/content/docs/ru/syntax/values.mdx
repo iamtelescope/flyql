@@ -6,7 +6,7 @@ description: Типы значений, литералы и выражения �
 import FlyqlCode from '../../../../components/FlyqlCode.astro'
 import FlyqlToken from '../../../../components/FlyqlToken.astro'
 
-FlyQL поддерживает 10 типов значений: **Integer**, **BigInt**, **Float**, **String**, **Boolean**, **Null**, **Array**, **Column**, **Function** и **Parameter**. Каждое значение в AST содержит явное поле `value_type`.
+FlyQL поддерживает 11 типов значений: **Integer**, **BigInt**, **Float**, **String**, **Boolean**, **Null**, **Array**, **Column**, **Date**, **Function** и **Parameter**. Каждое значение в AST содержит явное поле `value_type`. После `bindParams()` условие может также иметь тип `constant`, см. [Unset](/ru/syntax/parameters/#unset).
 
 ## Типы значений
 
@@ -39,7 +39,7 @@ AST: `value_type: "bigint"`
 AST: `value_type: "float"`
 
 :::caution[Строки должны быть в кавычках]
-Распространённая ошибка: <FlyqlCode code={`level = 'error'`} inline /> совпадает со **строкой** `error`, а <FlyqlCode code={`level = error`} inline /> совпадает со **ссылкой на колонку** `error` (то есть «колонка с именем `error`»). FlyQL никогда не превращает идентификатор без кавычек в строку молча.
+Распространённая ошибка: <FlyqlCode code={`level = 'error'`} inline /> совпадает со **строкой** `error`, а <FlyqlCode code={`level = error`} inline /> совпадает со **ссылкой на колонку** `error` (то есть «колонка с именем `error`»). FlyQL никогда не превращает идентификатор без кавычек в строку молча. Когда в схеме нет колонки `error`, SQL-генераторы и матчер со схемой выдают ошибку `unknown column: error`.
 
 | FlyQL | Что это означает |
 |-------|------------------|
@@ -47,7 +47,7 @@ AST: `value_type: "float"`
 | <FlyqlCode code={`level = "error"`} inline /> | `level` равно строке `error` (одинарные и двойные кавычки эквивалентны) |
 | <FlyqlCode code={`level = error`} inline /> | `level` равно значению колонки с именем `error` (сравнение колонки с колонкой) |
 
-Если запрос молча возвращает ноль результатов или генерирует неожиданный SQL вроде `level = error_column_name`, это первое, что стоит проверить. См. [Ссылка на колонку](#ссылка-на-колонку) для формы сравнения колонки с колонкой.
+Если запрос даёт ошибку `unknown column` или SQL, который сравнивает две колонки, это первое, что стоит проверить. См. [Ссылка на колонку](#ссылка-на-колонку) для формы сравнения колонки с колонкой.
 :::
 
 ### String
@@ -118,9 +118,25 @@ AST: `value_type: "null"`, значение — нативный null.
 
 **Вложенные значения:** для вложенного ключа (JSON-путь, ключ Map, индекс массива, поле структуры) <FlyqlCode code={`data.x = null`} inline /> истинно, когда значение равно null и когда оно отсутствует. <FlyqlCode code={`data.x != null`} inline /> истинно, только когда значение присутствует и не равно null. Генераторы выдают проверку на null, соответствующую диалекту и типу колонки, например `"data"->>'x' IS NULL` в PostgreSQL, а матчер в памяти даёт тот же результат.
 
+### Дата
+
+Дата или дата-время в формате ISO-8601, в кавычках или без них:
+
+<FlyqlCode code={`day > 2026-01-31`} />
+<FlyqlCode code={`created_at >= 2026-01-31T10:20:30`} />
+<FlyqlCode code={`day in [2026-01-31, 2026-02-01]`} />
+
+AST: `value_type: "date"`
+
+Без кавычек допустимы формы `YYYY-MM-DD` и `YYYY-MM-DDTHH:MM:SS`. У второй формы может быть дробная часть от 1 до 9 цифр, а также `Z` или смещение (`+03:00`, `+0300`).
+
+Значение — это текст даты, и результат такой же, как у текста в кавычках. Форма с пробелом, `'2026-01-31 10:20:30'`, требует кавычек. Несуществующая дата, например `2026-13-31`, — это ссылка на колонку. См. [Даты](/ru/syntax/dates/).
+
+В SQL текст читает база данных. ClickHouse не читает `Z` и смещение для колонки `DateTime` или `DateTime64`, поэтому для такого значения генератор пишет `parseDateTime64BestEffort(...)`. Дробную часть без `Z` или смещения ClickHouse не принимает для колонки `DateTime`.
+
 ### Ссылка на колонку
 
-Любое значение без кавычек, которое не является числом, булевым значением, null или временной функцией, интерпретируется как **ссылка на колонку** — указатель на другую колонку для сравнения колонки с колонкой:
+Любое значение без кавычек, которое не является числом, булевым значением, null, датой или временной функцией, интерпретируется как **ссылка на колонку** — указатель на другую колонку для сравнения колонки с колонкой:
 
 <FlyqlCode code={`price > min_price`} />
 <FlyqlCode code={`updated_at > created_at`} />
@@ -133,6 +149,10 @@ AST: `value_type: "column"`
 <FlyqlCode code={`level = 'error'`} />
 
 Без кавычек <FlyqlCode code={`level = error`} inline /> трактует `error` как ссылку на колонку с именем `error`.
+
+Колонка должна быть в схеме. Если её там нет, SQL-генераторы и матчер со схемой выдают ошибку `unknown column: error`. То же относится к шаблону без кавычек: <FlyqlCode code={`host like web%`} inline /> даёт `unknown column: web%`. Матчер без схемы читает поле записи. В матчере со схемой колонка справа, которой нет в записи, сравнивается как null: `=`, `!=`, `in`, `not in` и операторы шаблонов не дают совпадения, а `not` перед сравнением делает его истинным, как для любого другого null в матчере.
+
+Когда значением [параметра](/ru/syntax/parameters/#ссылки-на-колонки) должна быть колонка, свяжите `ColumnRef`. Строковое значение — всегда строка.
 
 ### Array
 
@@ -211,21 +231,24 @@ FlyQL допускает свободное использование проб�
 ```python
 from flyql import LiteralKind
 # LiteralKind.INTEGER, LiteralKind.BIGINT, LiteralKind.FLOAT,
-# LiteralKind.STRING, LiteralKind.BOOLEAN, LiteralKind.NULL, LiteralKind.ARRAY
+# LiteralKind.STRING, LiteralKind.BOOLEAN, LiteralKind.NULL, LiteralKind.ARRAY,
+# LiteralKind.DATE
 ```
 
 **Go:**
 ```go
-import "github.com/iamtelescope/flyql/golang/v2/literal"
+import "github.com/iamtelescope/flyql/golang/v3/literal"
 // literal.Integer, literal.BigInt, literal.Float,
-// literal.String, literal.Boolean, literal.Null, literal.Array
+// literal.String, literal.Boolean, literal.Null, literal.Array,
+// literal.Date
 ```
 
 **JavaScript:**
 ```javascript
 import { LiteralKind } from 'flyql'
 // LiteralKind.INTEGER, LiteralKind.BIGINT, LiteralKind.FLOAT,
-// LiteralKind.STRING, LiteralKind.BOOLEAN, LiteralKind.NULL, LiteralKind.ARRAY
+// LiteralKind.STRING, LiteralKind.BOOLEAN, LiteralKind.NULL, LiteralKind.ARRAY,
+// LiteralKind.DATE
 ```
 
 ## Временные функции
@@ -307,10 +330,11 @@ AST: `value_type: "function"`, `value` — объект `FunctionCall`.
 
 ## Parameter
 
-Плейсхолдеры параметров (`$name` для именованных, `$1` для позиционных) заменяют значения, которые будут разрешены во время выполнения функцией `bindParams()`. Они могут появляться везде, где допустимо литеральное значение — включая IN-списки, аргументы временных функций и аргументы трансформеров.
+Плейсхолдеры параметров (`$name` или `${name}` для именованных, `$1` для позиционных) заменяют значения, которые будут разрешены во время выполнения функцией `bindParams()`. Они могут появляться везде, где допустимо литеральное значение — включая списки целиком, элементы списков, аргументы временных функций и аргументы трансформеров.
 
 <FlyqlCode code={`status = $code`} />
 <FlyqlCode code={`level in [$primary, 'warn']`} />
+<FlyqlCode code={`level in $levels`} />
 <FlyqlCode code={`created > ago($duration)`} />
 
 AST: `value_type: "parameter"`, значение — объект `Parameter` с полями `name` и `positional`.

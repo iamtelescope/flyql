@@ -5,13 +5,14 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from flyql.core.parser import parse  # noqa: E402
+from case_params import bind_case  # noqa: E402
 from flyql.generators.postgresql.column import Column  # noqa: E402
 from flyql.generators.postgresql.generator import (
     to_sql_where,
@@ -169,8 +170,11 @@ def ids_match(expected: list[int], got: list[int]) -> bool:
 
 
 @pytest.mark.parametrize(
-    "name,flyql,expected_ids",
-    [(tc["name"], tc["flyql"], tc["expected_ids"]) for tc in load_where_test_cases()],
+    "name,flyql,params,expected_ids",
+    [
+        (tc["name"], tc["flyql"], tc.get("params"), tc["expected_ids"])
+        for tc in load_where_test_cases()
+    ],
     ids=[tc["name"] for tc in load_where_test_cases()],
 )
 def test_postgresql_where(
@@ -178,6 +182,7 @@ def test_postgresql_where(
     where_columns: dict[str, Column],
     name: str,
     flyql: str,
+    params: Optional[dict[str, Any]],
     expected_ids: list[int],
 ) -> None:
     result: dict[str, Any] = {
@@ -200,6 +205,7 @@ def test_postgresql_where(
 
     try:
         parsed = parse(flyql)
+        bind_case(parsed.root, params)
         sql_where = to_sql_where(parsed.root, where_columns)
         result["sql"] = sql_where
 

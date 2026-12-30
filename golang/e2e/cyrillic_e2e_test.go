@@ -9,11 +9,11 @@ import (
 	"testing"
 
 	clickhousedriver "github.com/ClickHouse/clickhouse-go/v2"
-	flyql "github.com/iamtelescope/flyql/golang/v2"
-	clickhousegen "github.com/iamtelescope/flyql/golang/v2/generators/clickhouse"
-	postgresqlgen "github.com/iamtelescope/flyql/golang/v2/generators/postgresql"
-	starrocksgen "github.com/iamtelescope/flyql/golang/v2/generators/starrocks"
-	"github.com/iamtelescope/flyql/golang/v2/matcher"
+	flyql "github.com/iamtelescope/flyql/golang/v3"
+	clickhousegen "github.com/iamtelescope/flyql/golang/v3/generators/clickhouse"
+	postgresqlgen "github.com/iamtelescope/flyql/golang/v3/generators/postgresql"
+	starrocksgen "github.com/iamtelescope/flyql/golang/v3/generators/starrocks"
+	"github.com/iamtelescope/flyql/golang/v3/matcher"
 	"github.com/jackc/pgx/v5"
 )
 

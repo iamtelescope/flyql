@@ -24,6 +24,7 @@ const SHARED_FIXTURES = [
     'like.json',
     'date_datetime.json',
     'values_allowlist.json',
+    'missing_value_column.json',
 ]
 
 function loadFixture(filename) {

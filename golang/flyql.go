@@ -5,8 +5,7 @@ type ParseResult struct {
 }
 
 func Parse(query string, opts ...Capabilities) (*ParseResult, error) {
-	_ = opts
-	parser := NewParser()
+	parser := NewParser(opts...)
 	if err := parser.Parse(query); err != nil {
 		return nil, err
 	}

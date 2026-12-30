@@ -2,6 +2,58 @@
 title: 변경 로그
 ---
 
+## 2026.12.30
+버전: **3.0.0**
+
+대시보드를 위한 파라미터를 담았습니다. 리스트 전체, 중괄호로 감싼 이름, 따옴표로 감싼 문자열 안의 템플릿, 값으로 쓰는 컬럼, "필터 없음"을 뜻하는 값, 그리고 컬럼 목록의 파라미터입니다. 에디터는 이름을 자동 완성하고 검사합니다. 이전에는 받아들이던 일부 쿼리가 이제 오류이며, 가장 중요한 것은 컬럼이 아닌 따옴표 없는 단어입니다. 아래의 동작 변경을 참고하세요.
+
+새로운 기능:
+
+- **따옴표 없는 날짜 리터럴** (Python, JavaScript, Go): `day > 2026-01-31`, `ts >= 2026-01-31T10:20:30Z`. 리터럴 종류는 `date`이며, 결과는 따옴표로 감싼 텍스트와 같습니다. 이전에는 이런 값이 컬럼 참조였고 검증기가 오류를 냈습니다. 에디터와 `highlight()`는 날짜를 `flyql-date` 클래스로 표시하며, 색상은 `--flyql-date-color`입니다. [날짜](/ko/syntax/dates/)를 참고하세요.
+- **리스트 전체인 파라미터** (Python, JavaScript, Go): `status in $codes`와 `status not in $codes`. 값은 리스트이며 결과는 리터럴 리스트와 같습니다. [파라미터](/ko/syntax/parameters/#리스트-전체)를 참고하세요.
+- **중괄호: `${name}`** 표기는 `$name`과 같습니다. 닫히지 않은 중괄호는 새 errno 80, `unclosed parameter brace`를 냅니다.
+- **쿼리의 파라미터 열거**: Python과 JavaScript에서는 `parameters(node)`, Go에서는 `Parameters(node)`입니다. 결과에는 각 사용의 이름, 위치 종류, 범위가 있습니다. 예를 들어 파라미터마다 입력 필드를 표시할 때 쓸 수 있습니다.
+- **쿼리가 사용하지 않는 값을 받아들이는 옵션**: Python에서는 `allow_unused`, JavaScript에서는 `allowUnused`, Go에서는 `AllowUnused`입니다. 기본값은 이전처럼 오류입니다. Go에서는 옵션이 새 함수 `BindParamsWithOptions`에 있습니다.
+- **따옴표로 감싼 문자열 안의 템플릿**, `interpolate` 옵션으로 켭니다: `host like '${env}-%'`. 값은 연산자에 맞춰 이스케이프되므로 정규 표현식과 `like` 패턴에서 항상 텍스트입니다. 수정자는 자신만의 방식으로 값을 씁니다. 예를 들어 호스트가 `csv`라는 이름의 수정자를 등록하면 `${hosts:csv}`를 쓸 수 있습니다. 내장 수정자는 `raw`뿐입니다. 기본적으로 따옴표로 감싼 문자열은 텍스트로 남습니다. [문자열 템플릿](/ko/syntax/parameters/#문자열-템플릿)을 참고하세요.
+- **`ColumnRef`**: 컬럼의 이름을 나타내는 파라미터 값입니다. `price > $limit`에 `ColumnRef("min_price")`를 주면 두 컬럼을 비교합니다. 문자열 값은 항상 문자열입니다.
+- **`Unset`**: "필터 없음"을 나타내는 파라미터 값입니다. 조건은 쿼리에 없었던 것처럼 제거되며, `!=`, `not in`, `not`에서도 마찬가지입니다. [Unset](/ko/syntax/parameters/#unset)을 참고하세요.
+- **컬럼 목록의 파라미터**: `tags|split($sep)`, `host as h|href($base)`. columns 패키지에는 자체 `parameters`와 `bindParams`(`bind_params`, `BindParams`)가 있으며 옵션은 같습니다. 새 errno는 20과 21입니다.
+- **검증기 진단 `unknown_parameter`** (Python, JavaScript, Go), 심각도 `warning`. 호스트가 정의하지 않은 파라미터가 대상입니다. 이 검사는 호스트가 `diagnose`에 이름 목록을 줄 때에만 실행됩니다: Python과 JavaScript에서는 `parameters`, Go에서는 `Parameters`입니다.
+- **에디터**: `$`와 `${` 뒤에서 파라미터 이름을 자동 완성합니다. 리스트 안과 함수, transformer, renderer의 인수 안에서도 동작합니다. 새 옵션 `interpolate`는 따옴표로 감싼 문자열 안의 `${name}`에 대한 자동 완성, 강조, 진단을 추가하고, `modifiers`는 `${name:` 뒤에 올 이름을 지정합니다. Vue와 React 컴포넌트에는 `parameters`, `interpolate`, `modifiers` props가 있습니다. `highlight()`와 `tokenize()`도 `interpolate`를 받습니다.
+
+버그 수정:
+
+- **`not (not a = 1)`을 `not a = 1`로 읽었습니다** (Python, JavaScript, Go). 그래서 필터가 반대 행을 찾았습니다. 이제 `a = 1`과 같습니다.
+- **ClickHouse: `Z`나 오프셋이 있는 날짜와 시간이 데이터베이스 오류를 냈습니다**. `DateTime` 또는 `DateTime64` 컬럼에서, 따옴표로 감싼 경우에도 그랬습니다. 이제 생성기는 `parseDateTime64BestEffort('2026-01-31T10:20:30Z', 0)`를 씁니다.
+- **transformer 인수의 파라미터가 바인딩되지 않았습니다** (Python, JavaScript, Go). `tags|split($sep)`은 텍스트 `$sep`으로 나누었고, `bindParams`는 `unused parameter: sep` 오류를 냈습니다.
+- **`diagnose`가 `values` 허용 목록이 있는 컬럼의 파라미터에 `value_not_allowed`를 냈습니다.**
+- **생성기가 컬럼 참조만 있는 리스트를 거부했습니다.** 컬럼이 텍스트가 아닐 때였습니다: `count in [status]`는 타입 불일치 오류를 냈습니다.
+- **Go와 JavaScript: 리스트에서 따옴표로 감싼 요소의 범위에 따옴표가 포함되지 않았습니다.** 이제 Python에서처럼 포함됩니다.
+- **Go가 `$00`을 위치 기반 파라미터로 받아들였습니다.** 이제 Python과 JavaScript에서처럼 오류입니다.
+- **`)` 앞에서 키의 오류가 사라졌습니다**(Python, JavaScript, Go). `(a||upper = 1)`이 빈 키를 가진 조건으로 읽혔습니다. 이제 오류입니다.
+- **매처와 `diagnose`가 중첩 컬럼의 `values` 허용 목록을 확인하지 않았습니다**(Python, JavaScript, Go). `user.role = 'bad'`는 이제 SQL 생성기에서처럼 오류입니다.
+- **날짜 컬럼과 컬럼이 들어 있는 리스트에서 매처가 잘못된 결과를 냈습니다**(Python, JavaScript, Go). `day in [other_day]`는 같은 날짜를 찾지 못했고 `not in`은 찾았습니다.
+- **Go는 번호가 매우 큰 위치 파라미터를 받아들였고**, Python은 수천 자리 숫자에 `ValueError`를 냈습니다. 이제 둘 다 JavaScript처럼 `unbound parameter: $1`을 냅니다.
+- **세그먼트가 수천 개인 경로를 처리하는 데 이차 시간이 걸렸습니다.** SQL 생성기와, 매처에서는 비교의 오른쪽이 해당됩니다(Python, JavaScript, Go). 이제 선형 시간입니다.
+- **캐스트 체인이 매우 큰 SQL을 만들었습니다**(Python, JavaScript, Go). `a|float|float|float|float|float|float = 0`은 PostgreSQL에서 353 KB의 SQL이 되었습니다. SQL에 컬럼이 `100`번 넘게 나타나는 체인은 이제 오류이며, 한 문장에서 변환기가 `1000000`자를 넘는 SQL을 만드는 경우도 오류입니다.
+- **Go: `*big.Int` 값이 SQL 생성기에서 오류를 냈고**, `[]*big.Int` 목록의 null은 프로그램을 중단시켰습니다. 이제 둘 다 동작합니다.
+- **Go: SQL 생성기의 메모리 사용량이 필터 길이의 제곱에 비례해 늘어났습니다.** 이제 선형으로 늘어납니다.
+- **직렬화한 스키마에서 중첩 컬럼 이름의 대소문자가 사라졌습니다**(Python, JavaScript, Go). `Name`이 `name`이 되었습니다.
+- **에디터: `a = $` 뒤의 자동 완성이 파라미터를 표시하지 않았고, `getQueryStatus()`는 `a = $x`가 완전하지 않다고 했습니다.**
+
+동작 변경:
+
+- **스키마의 컬럼이 아닌 따옴표 없는 값은 이제 `unknown column` 오류입니다.** SQL 생성기와 스키마가 있는 매처에 적용됩니다(Python, JavaScript, Go). 이전에는 경고 없이 문자열이 되었습니다: `level = error`는 `level = 'error'`와 같았습니다. 따옴표 없는 패턴도 마찬가지입니다: `host like web%`. 그런 값은 따옴표로 감싸세요. 스키마가 없는 매처는 달라지지 않습니다.
+- **스키마가 있는 매처에서, 오른쪽에 있는 컬럼이 레코드에 없으면 null입니다.** SQL에서처럼 이 값과의 비교는 일치하지 않습니다. 이전에는 컬럼의 이름을 문자열로 사용했습니다. 이런 비교 앞에 `not`을 붙이면 참이 됩니다.
+- **transformer나 renderer의 인수에서 따옴표 없는 `$`는 파라미터를 시작합니다.** `split($)`은 이제 오류이고, `split($x)`에는 값이 필요합니다. 텍스트는 따옴표로 감싸세요: `split('$')`.
+- **Vue와 React 컴포넌트: `parameters`의 기본값은 빈 배열이 아니라 `null`입니다.** 이제 빈 배열은 알려진 이름이 하나도 없다는 뜻이므로 모든 파라미터에 경고가 나옵니다.
+- **AST에서 따옴표 없는 날짜의 값 타입은 이제 `column`이 아니라 `date`입니다.** AST를 읽는 프로그램은 이 새로운 종류를 알아야 합니다.
+- **파라미터 이름에는 ASCII 문자, ASCII 숫자, `_`만 쓸 수 있습니다.** 이제 Python과 Go에서도 같습니다. 이전에는 이 두 언어가 `$имя`처럼 모든 문자 체계의 글자를 받아들였습니다. 이런 이름은 이제 JavaScript에서처럼 `invalid character in parameter name` 오류(errno 5)를 냅니다.
+- **한 번의 bind에 제한이 있습니다**(Python, JavaScript, Go). 목록 파라미터의 요소는 `100000`개, 값의 문자열은 `10000000`자까지입니다. 값은 쿼리에서 사용될 때마다 계산됩니다.
+- **스키마의 컬럼 이름이 이제 대소문자를 구분합니다**(Python, JavaScript, Go). SQL 생성기에서는 항상 그랬습니다. `Host`와 `host`는 서로 다른 컬럼이며, 중첩 컬럼도 마찬가지입니다. 스키마에 `host`만 있으면 `Host = 'x'`는 이제 `diagnose`와 에디터에서 `unknown column`이 됩니다. 이전에는 대소문자만 다른 두 이름이 하나의 컬럼이 되어 한쪽의 `values` 목록이 사라질 수 있었습니다. 에디터는 자동 완성 항목을 걸러낼 때 여전히 대소문자를 무시합니다.
+- **키 또는 컬럼 하나의 변환기는 최대 100개입니다**(Python, JavaScript, Go). 이를 넘으면 필터에서는 errno 81, 컬럼 목록에서는 errno 22가 됩니다. 호스트는 파서를 만들 때 제한을 바꿀 수 있습니다. 옵션은 `max_transformers`, `maxTransformers`, `MaxTransformers`입니다. [파서 제한](/ko/advanced/errors/#파서-제한)을 참고하세요.
+- **Go: 모듈 경로가 이제 `github.com/iamtelescope/flyql/golang/v3`입니다.** Go는 버전 3 모듈의 경로에 `/v3` 접미사를 요구합니다. `go get github.com/iamtelescope/flyql/golang/v3`를 실행하고 모든 import에 `/v3`를 추가하세요. 예: `github.com/iamtelescope/flyql/golang/v3/generators/postgresql`. 패키지 이름과 API는 바뀌지 않습니다.
+
 ## 2026.12.28
 버전: **2.3.0**
 

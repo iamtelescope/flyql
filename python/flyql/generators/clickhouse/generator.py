@@ -9,7 +9,9 @@ from flyql.core.expression import (
     Expression,
     FunctionCall,
     Parameter,
+    is_allowed_value,
     validate_durations,
+    value_column_names,
 )
 from flyql.core.range import Range
 from flyql.flyql_type import Type
@@ -26,6 +28,7 @@ from flyql.generators._nested import (
     expand_columns,
     group_column_error,
     has_children,
+    longest_prefix,
     resolve_nested_key,
 )
 from flyql.generators._paren import wrap_child
@@ -36,6 +39,8 @@ from flyql.generators.clickhouse.helpers import (
     validate_in_list_types,
 )
 from flyql.generators.transformer_helpers import (
+    TransformerBudget,
+    refuse_unbound_arguments,
     apply_transformer_sql,
     falsy_sql,
     falsy_chain_value_sql,
@@ -161,6 +166,44 @@ def escape_param(item: Any) -> str:
         return str(item)
     else:
         raise FlyqlError(f"unsupported type for escape_param: {type(item).__name__}")
+
+
+_DATETIME_TYPE_RE = re.compile(
+    r"\s*(?:(?:nullable|lowcardinality)\s*\(\s*)*"
+    r"(?:datetime|datetime32|datetime64|timestamp)\s*(?:[()]|$)",
+    re.IGNORECASE,
+)
+_DATETIME_WITH_ZONE_RE = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}:[0-9]{2}"
+    r"(?:\.([0-9]{1,9}))?(?:Z|[+-][0-9]{2}:?[0-9]{2})"
+)
+
+
+def _zoned_datetime_scale(
+    value: Any, expression: Expression, column: Column
+) -> Optional[int]:
+    """The number of fraction digits of a text with ``Z`` or an offset that is
+    compared with a DateTime column. None for all other values."""
+    if (
+        not isinstance(value, str)
+        or expression.key.is_segmented
+        or expression.key.transformers
+        or not _DATETIME_TYPE_RE.match(column.raw_type)
+    ):
+        return None
+    match = _DATETIME_WITH_ZONE_RE.fullmatch(value)
+    return len((match[1] or "").rstrip("0")) if match else None
+
+
+def _escape_value_for_column(value: Any, expression: Expression, column: Column) -> str:
+    """The SQL of a value to compare with a column. ClickHouse does not read
+    ``Z`` or an offset in a text for a DateTime column, so such a text needs a
+    function."""
+    escaped = escape_param(value)
+    scale = _zoned_datetime_scale(value, expression, column)
+    if scale is None:
+        return escaped
+    return f"parseDateTime64BestEffort({escaped}, {scale})"
 
 
 def is_number(value: Any) -> bool:
@@ -415,7 +458,7 @@ def _validate_in_list_against_allowed_values(
             if expression.values_types[i] == LiteralKind.COLUMN:
                 if _resolve_rhs_column_ref(str(v), columns) is not None:
                     continue
-        if str(v) not in allowed:
+        if not is_allowed_value(v, allowed):
             raise FlyqlError(f"unknown value: {v}")
 
 
@@ -435,13 +478,17 @@ def in_expression_to_sql_where(
     if column.values and not expression.key.is_segmented:
         _validate_in_list_against_allowed_values(expression, column.values, columns)
 
-    is_heterogeneous = (
-        expression.values_types is not None and len(set(expression.values_types)) > 1
-    )
+    # A date has the same result as its text in quotes.
+    kinds = {
+        LiteralKind.STRING if kind == LiteralKind.DATE else kind
+        for kind in expression.values_types or ()
+    }
+    is_heterogeneous = len(kinds) > 1
     if (
         column.flyql_type is not None
         and not expression.key.is_segmented
         and not is_heterogeneous
+        and LiteralKind.COLUMN not in (expression.values_types or ())
         and not expression.key.transformers
     ):
         validate_in_list_types(expression.values, column.flyql_type)
@@ -455,7 +502,11 @@ def in_expression_to_sql_where(
             and expression.values_types[i] == LiteralKind.COLUMN
         ):
             rhs_ref = _resolve_rhs_column_ref(str(v), columns)
-        values_parts.append(rhs_ref if rhs_ref is not None else escape_param(v))
+        values_parts.append(
+            rhs_ref
+            if rhs_ref is not None
+            else _escape_value_for_column(v, expression, column)
+        )
     values_sql = ", ".join(values_parts)
     sql_op = "NOT IN" if is_not_in else "IN"
 
@@ -553,6 +604,12 @@ def in_expression_to_sql_where(
             col_ref = apply_transformer_sql(
                 col_ref, expression.key.transformers, "clickhouse"
             )
+        # `DateTime IN (...)` does not accept a value with a fraction.
+        scale = max(
+            _zoned_datetime_scale(v, expression, column) or 0 for v in expression.values
+        )
+        if scale > 0 and "datetime64" not in column.raw_type.lower():
+            col_ref = f"toDateTime64({col_ref}, {scale})"
         return f"{col_ref} {sql_op} ({values_sql})"
 
 
@@ -910,6 +967,8 @@ def _expression_to_sql_where(
 ) -> str:
     """Generate the SQL of one expression. ``columns`` must come from
     expand_columns."""
+    if expression.value_type == LiteralKind.CONSTANT:
+        return "1" if expression.value else "0"
     expression = resolve_nested_key(expression, columns)
     if expression.value_type == LiteralKind.PARAMETER:
         if isinstance(expression.value, Parameter):
@@ -929,6 +988,9 @@ def _expression_to_sql_where(
         raise FlyqlError(
             f"unbound parameter(s) in function {expression.value.name}() — call bind_params() before generating SQL"
         )
+
+    refuse_unbound_arguments(expression.key.transformers)
+    _check_value_columns(expression, columns)
 
     # Validate the operator before all branches: some branches put the
     # operator text into the SQL.
@@ -1218,7 +1280,7 @@ def _expression_to_sql_where(
                 in (Operator.EQUALS.value, Operator.NOT_EQUALS.value)
                 and expression.value_type != LiteralKind.NULL
                 and column.values
-                and str(expression.value) not in column.values
+                and not is_allowed_value(expression.value, column.values)
             ):
                 raise FlyqlError(f"unknown value: {expression.value}")
 
@@ -1259,10 +1321,12 @@ def _expression_to_sql_where(
                     bool_literal = "true" if expression.value else "false"
                     text = f"{col_ref} {expression.operator} {bool_literal}"
                 else:
-                    value = escape_param(expression.value)
+                    value = _escape_value_for_column(
+                        expression.value, expression, column
+                    )
                     text = f"{col_ref} {expression.operator} {value}"
             else:
-                value = escape_param(expression.value)
+                value = _escape_value_for_column(expression.value, expression, column)
                 text = f"{col_ref} {expression.operator} {value}"
     return text
 
@@ -1417,9 +1481,11 @@ def to_sql_where_with_options(
     """Returns ClickHouse WHERE clause honoring ``options`` (formatting + tz)."""
     # The walk gets the expanded map, so that the expansion occurs one time
     # for the tree and not one time for each expression.
+    columns = expand_columns(columns)
+    TransformerBudget("clickhouse", registry).add_tree(root, columns)
     text, _ = _walk_where(
         root,
-        expand_columns(columns),
+        columns,
         registry=registry,
         default_timezone=options.default_timezone,
         options=options,
@@ -1462,6 +1528,20 @@ def _to_key_transformers(ts: List[Dict[str, Any]]) -> List[KeyTransformer]:
     ]
 
 
+def _check_value_columns(expression: Expression, columns: Mapping[str, Column]) -> None:
+    """Raise for a column on the value side that ``columns`` does not have.
+    Without this check the name becomes a string in the SQL."""
+    for name in value_column_names(expression):
+        try:
+            key = parse_key(name)
+        except FlyqlError as err:
+            raise FlyqlError(f"unknown column: {name}") from err
+        if key.transformers:
+            raise FlyqlError(f"unknown column: {name}")
+        column, path = _resolve_column(key, columns)
+        _build_select_expr(column, path)
+
+
 def _resolve_rhs_column_ref(value: str, columns: Mapping[str, Column]) -> Optional[str]:
     try:
         key = parse_key(value)
@@ -1478,7 +1558,7 @@ def _resolve_column(
     key: Key, columns: Mapping[str, Column]
 ) -> Tuple[Column, List[str]]:
     segments = key.segments
-    for i in range(len(segments), 0, -1):
+    for i in range(longest_prefix(segments, columns), 0, -1):
         candidate_key = ".".join(segments[:i])
         if candidate_key not in columns:
             continue
@@ -1549,6 +1629,7 @@ def to_sql_select_with_options(
     )
     select_columns: List[SelectColumn] = []
     exprs: List[str] = []
+    budget = TransformerBudget("clickhouse", registry)
 
     for parsed in parsed_cols:
         key = parse_key(parsed.name, 0)
@@ -1558,6 +1639,7 @@ def to_sql_select_with_options(
         sql_expr = _build_select_expr(column, path)
         if key.transformers:
             validate_transformer_chain(key.transformers, registry=registry)
+            budget.add(len(sql_expr), key.transformers)
             sql_expr = apply_transformer_sql(
                 sql_expr, key.transformers, "clickhouse", registry=registry
             )

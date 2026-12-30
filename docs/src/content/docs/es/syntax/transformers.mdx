@@ -24,6 +24,15 @@ Encadena varios transformers con barras verticales adicionales:
 
 Los transformers se aplican de izquierda a derecha: primero se ejecuta <FlyqlToken type="transformer">lower</FlyqlToken> (de string a string) y luego <FlyqlToken type="transformer">len</FlyqlToken> (de string a int). El resultado se compara con `> 100`.
 
+## Argumentos
+
+Un argumento es un string entre comillas, un número o un [parámetro](/es/syntax/parameters/):
+
+<FlyqlCode code={`tags|split(",") has "urgent"`} />
+<FlyqlCode code={`tags|split($sep) has "urgent"`} />
+
+`bindParams()` pone el valor del parámetro en su lugar. El valor debe ser un string o un número. Pon entre comillas el texto que contiene un `$`: `split('$')`.
+
 ## Sistema de tipos
 
 Cada transformer declara un tipo de entrada y un tipo de salida. Los transformers encadenados deben tener tipos compatibles — el tipo de salida de uno debe coincidir con el tipo de entrada del siguiente.
@@ -92,6 +101,7 @@ Las reglas son las mismas en SQL y en el matcher en memoria:
 - Una clave ausente da null.
 - Una comparación no encuentra null. Esto también es cierto para <FlyqlToken type="operator">!=</FlyqlToken> y <FlyqlToken type="operator">not in</FlyqlToken>: <FlyqlCode code={`status|int != 500`} inline /> no devuelve un registro en el que el valor no es un número.
 - <FlyqlCode code={`status|int = null`} inline /> encuentra los registros en los que el valor está ausente o no es un número.
+- Una conversión escribe su entrada en el SQL más de una vez, así que una cadena de conversiones genera un SQL largo. Una cadena cuyo SQL contiene la columna más de `100` veces es un error. Todos los transformadores de una sentencia generan como máximo `1000000` caracteres de SQL. Una condición formada solo por una clave (`a|float`) y `not has` escriben la cadena dos veces. Una clave puede tener como máximo `100` transformadores, consulta [Límites del parser](/es/advanced/errors/#límites-del-parser).
 
 | Valor | `int` | `float` |
 |-------|-------|---------|

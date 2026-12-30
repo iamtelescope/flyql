@@ -37,6 +37,16 @@
       "type": "Date",
       "values": null
     },
+    "created_ts": {
+      "name": "created_ts",
+      "type": "DateTime('Asia/Tokyo')",
+      "values": null
+    },
+    "created_ts64": {
+      "name": "created_ts64",
+      "type": "DateTime64(3, 'Asia/Tokyo')",
+      "values": null
+    },
     "status": {
       "name": "status",
       "type": "Int32",

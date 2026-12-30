@@ -5,6 +5,14 @@ import { resolve } from 'path'
 const jsxContent = readFileSync(resolve(import.meta.dirname, '../src/FlyqlEditor.jsx'), 'utf-8')
 
 describe('FlyqlEditor component', () => {
+    describe('parameters', () => {
+        it('does nothing when the options have the same contents', () => {
+            expect(jsxContent).toContain(
+                'if (!engine.setReferenceOptions({ parameters, interpolate, modifiers })) return',
+            )
+        })
+    })
+
     describe('ARIA accessibility attributes', () => {
         it('textarea has role="combobox"', () => {
             expect(jsxContent).toContain('role="combobox"')

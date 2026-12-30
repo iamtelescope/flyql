@@ -65,7 +65,7 @@ SQL 生成器在处理列表时会校验列表值类型是否与目标列类型�
 
 1. 列**声明了类型**（`column.flyqlType()` 非空且不是 `Unknown`）。
 2. 键**不是分段的**（单段键如 `category`，而不是 `meta.category`）。
-3. 列表是**同质的**——所有元素具有相同的值类型（Python 中 `len(set(values_types)) == 1`；JavaScript 中 `new Set(valuesTypes).size === 1`；Go 中等价）。
+3. 列表是**同质的**，且其元素不是列引用——所有元素具有相同的值类型（Python 中 `len(set(values_types)) == 1`；JavaScript 中 `new Set(valuesTypes).size === 1`；Go 中等价）。
 
 如果**任何一个**条件不满足，校验器会被完全跳过，SQL 按原样生成。异构列表会通过；针对无类型列的列表会通过；针对分段键（JSON 路径、数组索引）的列表也会通过。
 
@@ -130,7 +130,11 @@ SQL 遵循三值逻辑：对于 `col` 为 `NULL` 的行，`col NOT IN (...)` 不
 <FlyqlCode code={`status in [$x, $y, 200]`} />
 <FlyqlCode code={`env not in [$current, 'dev']`} />
 
-在 `bindParams()` 解析之前，`Parameter` 对象会保留在 `values` 数组中。完整参考见[参数](/zh/syntax/parameters/)。
+不带方括号的参数代表整个列表。它的值必须是列表：
+
+<FlyqlCode code={`status in $codes`} />
+
+在 `bindParams()` 解析之前，`Parameter` 对象会保留在 `values` 数组中（代表整个列表时则保留在 `value` 中）。完整参考见[参数](/zh/syntax/parameters/)。
 
 ## 与其他操作符组合
 

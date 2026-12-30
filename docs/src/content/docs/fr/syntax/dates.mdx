@@ -52,8 +52,8 @@ Une déclaration de colonne `DateTime` peut porter des métadonnées optionnelle
 }
 ```
 
-:::note[Les chaînes doivent être entre guillemets]
-Les littéraux de date sont des chaînes et **doivent être entre guillemets**. Sans guillemets, FlyQL interprète la valeur comme une référence de colonne. <FlyqlCode code={`due_date < 2023-12-31`} inline /> analyserait <FlyqlCode code={`2023-12-31`} inline /> comme une arithmétique sur une colonne nommée `2023`, et non comme un littéral de date. Voir [Valeurs et types — String](/fr/syntax/values/#string).
+:::note[Les guillemets sont facultatifs]
+Une date ISO-8601 correcte est aussi un littéral sans guillemets : <FlyqlCode code={`due_date < 2023-12-31`} inline /> équivaut à <FlyqlCode code={`due_date < '2023-12-31'`} inline />. La forme avec une espace entre la date et l'heure nécessite des guillemets. Une date qui n'existe pas, par exemple `2023-13-31`, n'est pas un littéral : FlyQL la lit comme une colonne. Voir [Valeurs et types — Date](/fr/syntax/values/#date).
 :::
 
 ## Fonctions temporelles
@@ -113,7 +113,7 @@ C'est strict par conception : une heuristique d'autodétection (par ex. `value <
 
 | Intention | Utiliser | Exemple |
 |-----------|----------|---------|
-| Comparer à une date calendaire fixe ou à un timestamp | Littéral de chaîne | <FlyqlCode code={`due_date < '2023-12-31'`} inline /> |
+| Comparer à une date calendaire fixe ou à un timestamp | Littéral de date | <FlyqlCode code={`due_date < 2023-12-31`} inline /> |
 | Comparer à une fenêtre temporelle glissante | <FlyqlCode code={`ago()`} inline /> | <FlyqlCode code={`created_at > ago(1h)`} inline /> |
 | Comparer au moment actuel | <FlyqlCode code={`now()`} inline /> | <FlyqlCode code={`expires_at < now()`} inline /> |
 | Comparer à aujourd'hui (avec fuseau horaire) | <FlyqlCode code={`today()`} inline /> | <FlyqlCode code={`scheduled_for = today('UTC')`} inline /> |

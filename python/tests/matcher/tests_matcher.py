@@ -246,7 +246,11 @@ def test_date_datetime_matcher(test_case: dict) -> None:
     )
 
 
-@pytest.mark.parametrize("test_case", load_matcher_test_data("values_allowlist.json"))
+@pytest.mark.parametrize(
+    "test_case",
+    load_matcher_test_data("values_allowlist.json")
+    + load_matcher_test_data("missing_value_column.json"),
+)
 def test_values_allowlist_matcher(test_case: dict) -> None:
     root = parse(test_case["query"]).root
     schema = None

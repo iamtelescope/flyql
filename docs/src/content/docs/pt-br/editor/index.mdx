@@ -76,6 +76,9 @@ Isso fornece variáveis de tema, estilos do painel de sugestões e destaque de t
 | `columns` | `Object` | `{}` | [Schema](/pt-br/editor/schema/) de colunas |
 | `onAutocomplete` | `Function` | `null` | Callback assíncrono de valores |
 | `onKeyDiscovery` | `Function` | `null` | Callback de descoberta remota de chaves |
+| `parameters` | `Array` | `null` | Nomes dos parâmetros conhecidos, sem `$`, veja [Parâmetros](#parâmetros) |
+| `interpolate` | `Boolean` | `false` | Ler `${name}` em strings entre aspas como um parâmetro |
+| `modifiers` | `Array` | `null` | Nomes dos modificadores de template para o autocomplete. Padrão `raw` |
 | `placeholder` | `String` | `''` | Texto do placeholder |
 | `autofocus` | `Boolean` | `false` | Foco automático ao montar |
 | `debug` | `Boolean` | `false` | Log de depuração |
@@ -197,6 +200,20 @@ O editor usa um fluxo de autocomplete com estado que minimiza chamadas ao servid
 Se o servidor retornar 0 itens, o editor exibe "No matching values". Para filtragem no lado do cliente de uma lista completa, um resultado vazio simplesmente não mostra sugestões (o usuário pode usar backspace para ver mais).
 
 Colunas com `autocomplete: true` e `values` estáticos usam esses valores diretamente sem chamar o callback. Colunas com `autocomplete: true` mas sem `values` acionam o callback.
+
+## Parâmetros
+
+Informe os nomes dos [parâmetros](/pt-br/syntax/parameters/) que a aplicação hospedeira define:
+
+```vue
+<template>
+    <FlyqlEditor v-model="query" :columns="columns" :parameters="['env', 'host']" interpolate />
+</template>
+```
+
+- **Autocomplete**: depois de `$` e `${` nas posições onde um parâmetro é permitido.
+- **Diagnósticos**: um parâmetro que não está na lista gera o aviso `unknown_parameter`. Com `null` (o padrão), não há verificação. Um array vazio significa que nenhum nome é conhecido.
+- **`interpolate`**: ligue-a quando a aplicação hospedeira faz o bind com a opção [`interpolate`](/pt-br/syntax/parameters/#templates-em-strings). Então `${name}` em uma string entre aspas também tem autocomplete, destaque e diagnósticos. Depois de `${name:`, o editor sugere os nomes em `modifiers`.
 
 ## Atalhos de Teclado
 

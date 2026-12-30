@@ -23,6 +23,8 @@ FlyQL의 transformer 시스템은 확장 가능합니다. 파서, SQL 생성기,
 
 `sql()` 메서드는 SQL 방언 이름(`"clickhouse"`, `"postgresql"`, `"starrocks"`), 컬럼 참조 문자열, 파싱된 인수 목록을 받습니다. 이 메서드는 해당 참조를 감싸는 SQL 표현식을 반환합니다. `apply()` 메서드는 런타임 값과 인수 목록을 받아 변환된 값을 반환합니다. 메모리 내 매처는 null이거나 누락된 값에 대해서는 `apply()`를 호출하지 않습니다. SQL에서와 같이 결과는 null입니다.
 
+생성기는 체인의 SQL을 만들기 전에 길이를 재기 위해 짧은 이름 `a`와 `aa`로도 `sql()`을 호출합니다. 결과는 메서드의 인수에만 의존해야 합니다.
+
 ### ArgSpec
 
 `argSchema`의 각 항목은 기대하는 인수 하나를 선언합니다.
@@ -197,8 +199,8 @@ import (
     "fmt"
     "strconv"
     "strings"
-    "github.com/iamtelescope/flyql/golang/v2/flyqltype"
-    "github.com/iamtelescope/flyql/golang/v2/transformers"
+    "github.com/iamtelescope/flyql/golang/v3/flyqltype"
+    "github.com/iamtelescope/flyql/golang/v3/transformers"
 )
 
 type FirstOctet struct{}
@@ -236,8 +238,8 @@ func (s Substring) ArgSchema() []transformers.ArgSpec {
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang/v2"
-    postgresqlgen "github.com/iamtelescope/flyql/golang/v2/generators/postgresql"
+    flyql "github.com/iamtelescope/flyql/golang/v3"
+    postgresqlgen "github.com/iamtelescope/flyql/golang/v3/generators/postgresql"
 )
 
 registry := transformers.DefaultRegistry()
@@ -254,7 +256,7 @@ sql, _ := postgresqlgen.ToSQLWhere(result.Root, columns, registry)
 메모리 내 매칭의 경우:
 
 ```go
-import "github.com/iamtelescope/flyql/golang/v2/matcher"
+import "github.com/iamtelescope/flyql/golang/v3/matcher"
 
 matched, _ := matcher.Match("src_ip|firstoctet > 192", map[string]any{"src_ip": "193.0.0.1"}, registry)
 // matched == true
@@ -320,8 +322,8 @@ class TypeTransformer extends Transformer {
 import (
     "fmt"
     "reflect"
-    "github.com/iamtelescope/flyql/golang/v2/flyqltype"
-    "github.com/iamtelescope/flyql/golang/v2/transformers"
+    "github.com/iamtelescope/flyql/golang/v3/flyqltype"
+    "github.com/iamtelescope/flyql/golang/v3/transformers"
 )
 
 type TypeTransformer struct{}
@@ -388,7 +390,7 @@ const diags = diagnose(ast, columns)  // columns is a ColumnSchema
 
 ```go
 // Go
-import flyql "github.com/iamtelescope/flyql/golang/v2"
+import flyql "github.com/iamtelescope/flyql/golang/v3"
 
 result, _ := flyql.Parse("hstt|upper=X")
 schema := flyql.FromColumns([]flyql.Column{flyql.NewColumn("host", flyql.TypeString)})

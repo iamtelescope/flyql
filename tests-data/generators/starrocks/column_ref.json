@@ -104,6 +104,120 @@
       "input": "enum_column=message",
       "expected_result": "success",
       "expected_sql": "`enum_column` = `message`"
+    },
+    {
+      "name": "unknown_column_value",
+      "input": "message=zzz",
+      "expected_result": "error",
+      "expected_error_contains": "unknown column: zzz"
+    },
+    {
+      "name": "unknown_column_value_not_equals",
+      "input": "message!=zzz",
+      "expected_result": "error",
+      "expected_error_contains": "unknown column: zzz"
+    },
+    {
+      "name": "unknown_column_value_like",
+      "input": "message like %zzz%",
+      "expected_result": "error",
+      "expected_error_contains": "unknown column: %zzz%"
+    },
+    {
+      "name": "unknown_column_value_ilike",
+      "input": "message not ilike zzz",
+      "expected_result": "error",
+      "expected_error_contains": "unknown column: zzz"
+    },
+    {
+      "name": "unknown_column_value_regex",
+      "input": "message~zzz",
+      "expected_result": "error",
+      "expected_error_contains": "unknown column: zzz"
+    },
+    {
+      "name": "unknown_column_value_has",
+      "input": "message has zzz",
+      "expected_result": "error",
+      "expected_error_contains": "unknown column: zzz"
+    },
+    {
+      "name": "unknown_column_value_in_list",
+      "input": "message in ['a', zzz]",
+      "expected_result": "error",
+      "expected_error_contains": "unknown column: zzz"
+    },
+    {
+      "name": "unknown_column_value_not_in_list",
+      "input": "message not in [zzz]",
+      "expected_result": "error",
+      "expected_error_contains": "unknown column: zzz"
+    },
+    {
+      "name": "unknown_column_value_with_allowed_values",
+      "input": "enum_column=zzz",
+      "expected_result": "error",
+      "expected_error_contains": "unknown column: zzz"
+    },
+    {
+      "name": "unknown_column_value_segmented_key",
+      "input": "metadata.key=zzz",
+      "expected_result": "error",
+      "expected_error_contains": "unknown column: zzz"
+    },
+    {
+      "name": "unknown_column_value_with_a_transformer_on_the_key",
+      "input": "message|upper=zzz",
+      "expected_result": "error",
+      "expected_error_contains": "unknown column: zzz"
+    },
+    {
+      "name": "transformer_on_a_column_value",
+      "input": "message=count|upper",
+      "expected_result": "error",
+      "expected_error_contains": "unknown column: count|upper"
+    },
+    {
+      "name": "unknown_nested_column_value",
+      "input": "message=zzz.a",
+      "expected_result": "error",
+      "expected_error_contains": "unknown column: zzz.a"
+    },
+    {
+      "name": "path_in_a_scalar_column_value",
+      "input": "message=count.a",
+      "expected_result": "error",
+      "expected_error_contains": "path access on non-composite column type: count"
+    },
+    {
+      "name": "date_literal",
+      "input": "created_at>2026-01-31",
+      "expected_result": "success",
+      "expected_sql": "`created_at` > '2026-01-31'"
+    },
+    {
+      "name": "datetime_literal",
+      "input": "ts>=2026-01-31T10:20:30Z",
+      "expected_result": "success",
+      "expected_sql": "`ts` >= '2026-01-31T10:20:30Z'"
+    },
+    {
+      "name": "date_literals_in",
+      "input": "created_at in [2026-01-31, 2026-02-01]",
+      "expected_result": "success",
+      "expected_sql": "`created_at` IN ('2026-01-31', '2026-02-01')"
+    },
+    {
+      "name": "date_literal_and_string_in",
+      "input": "created_at in [2026-01-31, '2026-02-01']",
+      "expected_result": "success",
+      "expected_sql": "`created_at` IN ('2026-01-31', '2026-02-01')"
+    },
+    {
+      "name": "not_a_date",
+      "input": "created_at>2026-13-31",
+      "expected_result": "error",
+      "expected_error_contains": "unknown column: 2026-13-31"
     }
   ]
 }

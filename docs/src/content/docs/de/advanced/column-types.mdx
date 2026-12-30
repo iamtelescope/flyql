@@ -46,7 +46,7 @@ Spekulative Ergänzungen werden explizit vermieden. Wenn du einen echten Bedarf 
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang/v2"
+    flyql "github.com/iamtelescope/flyql/golang/v3"
 )
 
 // Use the prefixed names from the top-level flyql package:
@@ -183,8 +183,8 @@ Jedes Dialektpaket stellt einen Helfer `ToFlyQLSchema` (Go), `to_flyql_schema` (
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang/v2"
-    clickhouse "github.com/iamtelescope/flyql/golang/v2/generators/clickhouse"
+    flyql "github.com/iamtelescope/flyql/golang/v3"
+    clickhouse "github.com/iamtelescope/flyql/golang/v3/generators/clickhouse"
 )
 
 cols := []*clickhouse.Column{

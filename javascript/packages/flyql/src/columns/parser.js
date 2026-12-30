@@ -1,6 +1,7 @@
 import { Char } from './char.js'
 import { State } from './state.js'
 import { ParserError } from './exceptions.js'
+import { parseParameter } from './parameters.js'
 import {
     ESCAPE_SEQUENCES,
     DOUBLE_QUOTE,
@@ -29,6 +30,7 @@ import {
     COLUMNS_ERR_INVALID_CHAR_IN_COLUMN,
     COLUMNS_ERR_INVALID_COLUMN_NAME,
     COLUMNS_ERR_INVALID_TRANSFORMER_OR_RENDERER,
+    COLUMNS_ERR_MAX_TRANSFORMERS_EXCEEDED,
     COLUMNS_ERR_RENDERER_REQUIRES_ALIAS,
     COLUMNS_ERR_RENDERERS_NOT_ENABLED,
     COLUMNS_ERR_TRANSFORMERS_NOT_ENABLED,
@@ -41,8 +43,11 @@ import {
 
 export class Parser {
     constructor(capabilities) {
-        const defaults = { transformers: false, renderers: false }
-        this.capabilities = capabilities ? { ...defaults, ...capabilities } : { ...defaults }
+        // `maxTransformers` is the maximum number of transformers of one
+        // column. Values `<= 0` disable the limit.
+        const defaults = { transformers: false, renderers: false, maxTransformers: 100 }
+        this.capabilities = { ...defaults, ...capabilities }
+        this.capabilities.maxTransformers ??= defaults.maxTransformers
         this.line = 0
         this.linePos = 0
         this.char = null
@@ -80,6 +85,8 @@ export class Parser {
         this._transformerArgStart = -1
         this._transformerArgRanges = []
         this._transformerArgKinds = []
+        // The first transformer above the limit.
+        this._extraTransformer = null
         this._rendererStart = -1
         this._rendererArgStart = -1
         this._rendererArgRanges = []
@@ -139,41 +146,55 @@ export class Parser {
             nameRange,
             argumentRanges: this._transformerArgRanges,
             argumentKinds: this._transformerArgKinds,
+            quotedArguments: this._transformerArgKinds.map((kind) => kind === 'str'),
         })
+        const limit = this.capabilities.maxTransformers
+        if (limit > 0 && this.transformers.length > limit) this._extraTransformer ??= nameRange
         this.resetTransformer()
     }
 
-    storeArgument() {
-        const raw = this.transformerArgument
-        let value = raw
-        let kind
-        if (this.transformerArgumentType === 'str') {
-            kind = 'str'
-        } else if (INT_RE.test(raw)) {
-            value = parseInt(raw, 10)
-            kind = 'int'
-        } else if (FLOAT_RE.test(raw)) {
-            value = parseFloat(raw)
-            kind = 'float'
-        } else {
-            kind = 'col'
+    /**
+     * The value, the kind and the end of an argument. For a parameter that is
+     * not correct, it sets the error state and returns null.
+     */
+    _convertArgument(raw, start, quoted) {
+        if (quoted) {
+            // char.pos is the position of the closing quote.
+            return { value: raw, kind: 'str', end: this.char ? this.char.pos + 1 : start + raw.length + 2 }
         }
-        this.transformerArguments.push(value)
-        this._transformerArgKinds.push(kind)
-        if (this._transformerArgStart >= 0) {
-            let end
-            if (kind === 'str') {
-                // Quoted argument: end after closing quote (char.pos is closing quote)
-                end = this.char ? this.char.pos + 1 : this._transformerArgStart + raw.length + 2
-            } else {
-                end = this._transformerArgStart + raw.length
+        if (raw.startsWith('$')) {
+            // The name is the source text: `raw` does not have the characters
+            // that the parser ignores.
+            const atEnd = !this.char || ![',', ')'].includes(this.char.value)
+            const text = this.text.slice(start, atEnd ? undefined : this.char.pos).replace(/[ \n]+$/, '')
+            const end = start + text.length
+            const { param, message, errno } = parseParameter(text)
+            if (!param) {
+                this.setErrorState(message, errno)
+                this.errorRange = this._range(start, end)
+                return null
             }
-            this._transformerArgRanges.push(this._range(this._transformerArgStart, end))
-            if (kind === 'int' || kind === 'float') {
-                this._reclassifyTypedChars(this._transformerArgStart, end, CharType.ARGUMENT_NUMBER)
-            } else if (kind === 'col') {
-                this._reclassifyTypedChars(this._transformerArgStart, end, CharType.ARGUMENT_COLUMN)
-            }
+            return { value: param, kind: 'param', end, charType: CharType.PARAMETER }
+        }
+        const end = start + raw.length
+        if (INT_RE.test(raw)) {
+            return { value: parseInt(raw, 10), kind: 'int', end, charType: CharType.ARGUMENT_NUMBER }
+        }
+        if (FLOAT_RE.test(raw)) {
+            return { value: parseFloat(raw), kind: 'float', end, charType: CharType.ARGUMENT_NUMBER }
+        }
+        return { value: raw, kind: 'col', end, charType: CharType.ARGUMENT_COLUMN }
+    }
+
+    storeArgument() {
+        const start = this._transformerArgStart
+        const arg = this._convertArgument(this.transformerArgument, start, this.transformerArgumentType === 'str')
+        if (!arg) return
+        this.transformerArguments.push(arg.value)
+        this._transformerArgKinds.push(arg.kind)
+        if (start >= 0) {
+            this._transformerArgRanges.push(this._range(start, arg.end))
+            if (arg.charType) this._reclassifyTypedChars(start, arg.end, arg.charType)
         }
         this.resetTransformerArgument()
     }
@@ -189,40 +210,20 @@ export class Parser {
             nameRange,
             argumentRanges: this._rendererArgRanges,
             argumentKinds: this._rendererArgKinds,
+            quotedArguments: this._rendererArgKinds.map((kind) => kind === 'str'),
         })
         this.resetRenderer()
     }
 
     storeRendererArgument() {
-        const raw = this.rendererArgument
-        let value = raw
-        let kind
-        if (this.rendererArgumentType === 'str') {
-            kind = 'str'
-        } else if (INT_RE.test(raw)) {
-            value = parseInt(raw, 10)
-            kind = 'int'
-        } else if (FLOAT_RE.test(raw)) {
-            value = parseFloat(raw)
-            kind = 'float'
-        } else {
-            kind = 'col'
-        }
-        this.rendererArguments.push(value)
-        this._rendererArgKinds.push(kind)
-        if (this._rendererArgStart >= 0) {
-            let end
-            if (kind === 'str') {
-                end = this.char ? this.char.pos + 1 : this._rendererArgStart + raw.length + 2
-            } else {
-                end = this._rendererArgStart + raw.length
-            }
-            this._rendererArgRanges.push(this._range(this._rendererArgStart, end))
-            if (kind === 'int' || kind === 'float') {
-                this._reclassifyTypedChars(this._rendererArgStart, end, CharType.ARGUMENT_NUMBER)
-            } else if (kind === 'col') {
-                this._reclassifyTypedChars(this._rendererArgStart, end, CharType.ARGUMENT_COLUMN)
-            }
+        const start = this._rendererArgStart
+        const arg = this._convertArgument(this.rendererArgument, start, this.rendererArgumentType === 'str')
+        if (!arg) return
+        this.rendererArguments.push(arg.value)
+        this._rendererArgKinds.push(arg.kind)
+        if (start >= 0) {
+            this._rendererArgRanges.push(this._range(start, arg.end))
+            if (arg.charType) this._reclassifyTypedChars(start, arg.end, arg.charType)
         }
         this.resetRendererArgument()
     }
@@ -330,6 +331,15 @@ export class Parser {
         } else {
             this.errorRange = new Range(0, 0)
         }
+    }
+
+    _checkTransformerLimit() {
+        if (!this._extraTransformer || this.state === State.ERROR) return
+        this.setErrorState(
+            `maximum number of transformers exceeded (${this.capabilities.maxTransformers})`,
+            COLUMNS_ERR_MAX_TRANSFORMERS_EXCEEDED,
+        )
+        this.errorRange = this._extraTransformer
     }
 
     _newError() {
@@ -506,6 +516,7 @@ export class Parser {
             } else {
                 throw new Error(`unreachable: unexpected columns parser state ${this.state}`)
             }
+            this._checkTransformerLimit()
             i += 1
             this.linePos += 1
         }
@@ -516,6 +527,7 @@ export class Parser {
 
         if (!this.ignoreLastChar) {
             this.inStateLastChar()
+            this._checkTransformerLimit()
         }
 
         if (this.state === State.ERROR && this.raiseError) {
@@ -576,6 +588,10 @@ export class Parser {
         } else if (this.state === State.EXPECT_TRANSFORMER_ARGUMENT) {
             this.setErrorState('expected closing parenthesis', COLUMNS_ERR_EXPECTED_CLOSING_PAREN)
         } else if (this.state === State.TRANSFORMER_ARGUMENT) {
+            if (this.transformerArgument.startsWith('${')) {
+                this.storeArgument()
+                if (this.state === State.ERROR) return
+            }
             this.setErrorState('expected closing parenthesis', COLUMNS_ERR_EXPECTED_CLOSING_PAREN)
         } else if (this.state === State.EXPECT_TRANSFORMER) {
             this.setErrorState('expected transformer after operator', COLUMNS_ERR_INVALID_TRANSFORMER_OR_RENDERER)
@@ -599,6 +615,10 @@ export class Parser {
         } else if (this.state === State.EXPECT_RENDERER_ARGUMENT) {
             this.setErrorState('expected closing parenthesis', COLUMNS_ERR_EXPECTED_CLOSING_PAREN)
         } else if (this.state === State.RENDERER_ARGUMENT) {
+            if (this.rendererArgument.startsWith('${')) {
+                this.storeRendererArgument()
+                if (this.state === State.ERROR) return
+            }
             this.setErrorState('expected closing parenthesis', COLUMNS_ERR_EXPECTED_CLOSING_PAREN)
         } else if (this.state === State.EXPECT_RENDERER) {
             this.setErrorState('expected renderer after operator', COLUMNS_ERR_INVALID_TRANSFORMER_OR_RENDERER)
@@ -721,13 +741,13 @@ export class Parser {
         if (this.char.isTransformerArgumentDelimiter()) {
             this.trackChar(CharType.OPERATOR)
             this.storeArgument()
-            this.setState(State.EXPECT_TRANSFORMER_ARGUMENT)
+            if (this.state !== State.ERROR) this.setState(State.EXPECT_TRANSFORMER_ARGUMENT)
         } else if (this.char.isTransformerArgumentValue()) {
             this.extendTransformerArgument()
         } else if (this.char.isBracketClose()) {
             this.trackChar(CharType.OPERATOR)
             this.storeArgument()
-            this.setState(State.TRANSFORMER_COMPLETE)
+            if (this.state !== State.ERROR) this.setState(State.TRANSFORMER_COMPLETE)
         }
     }
 
@@ -997,13 +1017,13 @@ export class Parser {
         if (this.char.isTransformerArgumentDelimiter()) {
             this.trackChar(CharType.OPERATOR)
             this.storeRendererArgument()
-            this.setState(State.EXPECT_RENDERER_ARGUMENT)
+            if (this.state !== State.ERROR) this.setState(State.EXPECT_RENDERER_ARGUMENT)
         } else if (this.char.isTransformerArgumentValue()) {
             this.extendRendererArgument()
         } else if (this.char.isBracketClose()) {
             this.trackChar(CharType.OPERATOR)
             this.storeRendererArgument()
-            this.setState(State.RENDERER_COMPLETE)
+            if (this.state !== State.ERROR) this.setState(State.RENDERER_COMPLETE)
         }
     }
 

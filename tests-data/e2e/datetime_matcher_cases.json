@@ -148,6 +148,15 @@
       "name": "date_column_lt_gt_ordering",
       "query": "event_day > '2026-01-02'",
       "expected_ids": [1, 2, 3]
+    },
+    {
+      "name": "datetime_literal_without_quotes_gt",
+      "query": "ts_utc > 2026-04-06T11:00:00Z",
+      "expected_ids": [
+        2,
+        3,
+        5
+      ]
     }
   ]
 }

@@ -13,7 +13,8 @@ Cada token é um registro simples com quatro campos:
 
 | Campo | Tipo | Descrição |
 |-------|------|-----------|
-| `text` | `string` | A porção da entrada original que este token cobre. |
+| `text` | `flyqlDate` | `2026-01-31`, `2026-01-31T10:20:30Z` | Data ou data e hora ISO-8601 sem aspas |
+| `string` | A porção da entrada original que este token cobre. |
 | `type` | `string` | Um dos valores `CharType` (veja [abaixo](#tipos-de-token)). |
 | `start` | `int` | Offset baseado em zero do primeiro caractere em `text`. |
 | `end` | `int` | Offset baseado em zero logo após o último caractere — `end == start + len(text)`. |
@@ -73,7 +74,7 @@ tokenize("id", mode="columns")
 ### Go
 
 ```go
-import "github.com/iamtelescope/flyql/golang/v2"
+import "github.com/iamtelescope/flyql/golang/v3"
 
 tokens, err := flyql.Tokenize("status=200 and region='us-east'", "query")
 if err != nil {
@@ -98,6 +99,7 @@ O tokenizador emite constantes `CharType` do parser central. No modo query, os t
 | `string` | `'ok'`, `"hello"` | Literais de string entre aspas |
 | `flyqlBoolean` | `true`, `false` | Literais booleanos |
 | `flyqlNull` | `null` | Literal null |
+| `flyqlDate` | `2026-01-31` | Data ou data e hora ISO-8601 sem aspas |
 | `flyqlColumn` | `alice`, `Infinity` | Valor sem aspas que não é um literal — tratado como referência de coluna |
 | `flyqlPipe` | `\|` | O pipe separador de transformadores |
 | `flyqlTransformer` | `upper`, `chars` | Nomes de transformadores |
@@ -118,8 +120,9 @@ O parser inicialmente marca cada caractere de valor com `flyqlValue`. Antes de r
 1. `"true"` ou `"false"` → `flyqlBoolean`
 2. `"null"` → `flyqlNull`
 3. corresponde à [regra numérica canônica](#regra-numérica-canônica) → `number`
-4. começa com `'` ou `"` → `string`
-5. caso contrário → `flyqlColumn`
+4. é uma data ou data e hora ISO-8601 → `flyqlDate`
+5. começa com `'` ou `"` → `string`
+6. caso contrário → `flyqlColumn`
 
 Essa lógica só roda no modo query. O modo columns não tem conceito de valor.
 

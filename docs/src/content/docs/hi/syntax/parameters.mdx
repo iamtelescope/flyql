@@ -35,7 +35,7 @@ bind_params(ast.root, {"code": 200, "env": "prod"})
 <FlyqlCode code={`env = $my_env`} />
 <FlyqlCode code={`user = $_internal`} />
 
-पैरामीटर नाम में `$` उपसर्ग **शामिल नहीं** होता — `$code` `code` नामक पैरामीटर को संदर्भित करता है।
+पैरामीटर नाम में `$` उपसर्ग **शामिल नहीं** होता — `$code` `code` नामक पैरामीटर को संदर्भित करता है। नाम में केवल ASCII अक्षर, ASCII अंक और `_` होते हैं, और वह अंक से शुरू नहीं होता।
 
 ### स्थितीय पैरामीटर
 
@@ -44,6 +44,14 @@ bind_params(ast.root, {"code": 200, "env": "prod"})
 <FlyqlCode code={`a = $1 and b = $2`} />
 
 `$0` की अनुमति नहीं है। `$1abc` (अंकों के बाद अक्षर) की अनुमति नहीं है।
+
+### ब्रेस
+
+`${name}` `$name` के समान है:
+
+<FlyqlCode code={'env = ${my_env}'} />
+
+उद्धृत स्ट्रिंग टेक्स्ट होती है: `'$name'` और `'${name}'` पैरामीटर नहीं हैं। होस्ट स्ट्रिंग में टेम्पलेट चालू कर सकता है, [स्ट्रिंग टेम्पलेट](#स्ट्रिंग-टेम्पलेट) देखें।
 
 ## पैरामीटर कहाँ दिखाई दे सकते हैं
 
@@ -71,6 +79,19 @@ bind_params(ast.root, {"code": 200, "env": "prod"})
 <FlyqlCode code={`env in [$current, 'staging', 'dev']`} />
 <FlyqlCode code={`code not in [$banned, 401, 403]`} />
 
+वर्गाकार कोष्ठक के अंदर का पैरामीटर एक तत्व होता है। वहाँ सूची मान एक त्रुटि है।
+
+### पूरी सूचियाँ
+
+`in` या `not in` के बाद बिना वर्गाकार कोष्ठक वाला पैरामीटर पूरी सूची होता है:
+
+<FlyqlCode code={`status in $codes`} />
+<FlyqlCode code={`env not in $hidden`} />
+
+मान एक सूची होना चाहिए, और हर तत्व एक स्केलर होना चाहिए। परिणाम वही होता है जो लिटरल सूची का होता है, इसलिए खाली सूची `[]` की तरह व्यवहार करती है: `in` false है और `not in` true है। अन्य सभी स्थानों पर सूची एक त्रुटि है।
+
+एक bind सूची पैरामीटरों में अधिकतम `100000` तत्व और सभी मानों की स्ट्रिंग में अधिकतम `10000000` वर्ण स्वीकार करता है। क्वेरी जितनी बार किसी मान का उपयोग करती है, वह उतनी बार गिना जाता है। इससे अधिक त्रुटि है। स्ट्रिंग टेम्पलेट में दी गई सूची भी गिनी जाती है।
+
 ### टेम्पोरल फ़ंक्शन आर्गुमेंट
 
 पैरामीटर `ago()` के अंदर अवधि मानों, और `today()` तथा `startOf()` के अंदर टाइमज़ोन आर्गुमेंट को प्रतिस्थापित कर सकते हैं:
@@ -86,6 +107,12 @@ bind_params(ast.root, {"code": 200, "env": "prod"})
 पैरामीटर ट्रांसफ़ॉर्मर आर्गुमेंट की स्थितियों में दिखाई दे सकते हैं:
 
 <FlyqlCode code={`tags|split($sep) has $needle`} />
+
+मान स्ट्रिंग या संख्या होना चाहिए। जिस टेक्स्ट में `$` हो, उसे उद्धरण चिह्नों में रखें: `split('$')`।
+
+### कॉलम सूचियाँ
+
+पैरामीटर कॉलम सूची में ट्रांसफ़ॉर्मर और रेंडरर के आर्गुमेंट भी हो सकते हैं। [कॉलम सूचियों में पैरामीटर](#कॉलम-सूचियों-में-पैरामीटर) देखें।
 
 ## bindParams()
 
@@ -112,7 +139,7 @@ bindParams(ast.root, { code: 200, env: 'prod' })
 ### Go
 
 ```go
-import flyql "github.com/iamtelescope/flyql/golang/v2"
+import flyql "github.com/iamtelescope/flyql/golang/v3"
 
 ast, _ := flyql.Parse(`status = $code and env = $env`)
 err := flyql.BindParams(ast.Root, map[string]any{
@@ -125,13 +152,22 @@ err := flyql.BindParams(ast.Root, map[string]any{
 
 | भाषा | हस्ताक्षर |
 |----------|-----------|
-| Python | `bind_params(node, params: dict) -> Node` |
-| JavaScript | `bindParams(node, params: object): Node` |
+| Python | `bind_params(node, params: dict, *, allow_unused=False, interpolate=False, modifiers=None) -> Node` |
+| JavaScript | `bindParams(node, params: object, { allowUnused, interpolate, modifiers }?): Node` |
 | Go | `BindParams(node *Node, params map[string]any) error` |
+| Go, विकल्पों के साथ | `BindParamsWithOptions(node *Node, params map[string]any, opts BindOptions) error` |
 
 - **`node`** — `parse()` द्वारा लौटाया गया रूट `Node`।
 - **`params`** — पैरामीटर नामों को ठोस मानों से मैप करने वाला dict/object/map। नामित पैरामीटर कुंजी के रूप में नाम का उपयोग करते हैं (जैसे `"code"`)। स्थितीय पैरामीटर अंकों की स्ट्रिंग कुंजी का उपयोग करते हैं (जैसे `"1"`, `"2"`)। मिश्रित dict की अनुमति है।
 - **रिटर्न मान** — Python और JS चेनिंग के लिए वही `Node` लौटाते हैं (यथास्थान बदला गया)। Go एक `error` लौटाता है।
+
+### बाइंड विकल्प
+
+| Python | JavaScript | Go (`BindOptions`) | डिफ़ॉल्ट | अर्थ |
+|--------|------------|--------------------|---------|------|
+| `allow_unused` | `allowUnused` | `AllowUnused` | बंद | ऐसा मान स्वीकार करें जिसका क्वेरी उपयोग नहीं करती। डैशबोर्ड अपने सभी वेरिएबल हर क्वेरी को दे सकता है |
+| `interpolate` | `interpolate` | `Interpolate` | बंद | उद्धृत स्ट्रिंग में `${name}` को प्रतिस्थापित करें, [स्ट्रिंग टेम्पलेट](#स्ट्रिंग-टेम्पलेट) देखें |
+| `modifiers` | `modifiers` | `Modifiers` | केवल `raw` | `${name:modifier}` के लिए मॉडिफ़ायर, [मॉडिफ़ायर](#मॉडिफ़ायर) देखें |
 
 ### प्रकार मैपिंग
 
@@ -145,6 +181,8 @@ err := flyql.BindParams(ast.Root, map[string]any{
 | `float` | `"float"` |
 | `bool` | `"bool"` |
 | `null` / `None` / `nil` | `"null"` |
+| `ColumnRef` | `"column"`, [कॉलम संदर्भ](#कॉलम-संदर्भ) देखें |
+| `Unset` | `"constant"`, [Unset](#unset) देखें |
 
 प्रकार **बाउंड मान के रनटाइम प्रकार** से निर्धारित होता है, मान को स्ट्रिंग के रूप में पार्स करके नहीं। `"200"` को बाइंड करना एक स्ट्रिंग उत्पन्न करता है, पूर्णांक नहीं:
 
@@ -179,7 +217,7 @@ bind_params(parse("a = $x").root, {})
 
 ### अतिरिक्त पैरामीटर
 
-यदि dict में ऐसा पैरामीटर है जो क्वेरी में संदर्भित नहीं है, तो एक त्रुटि उत्पन्न होती है:
+यदि dict में ऐसा पैरामीटर है जो क्वेरी में संदर्भित नहीं है, तो एक त्रुटि उत्पन्न होती है, जब तक `allow_unused` चालू न हो:
 
 ```python
 bind_params(parse("a = $x").root, {"x": 1, "y": 2})
@@ -196,6 +234,233 @@ bind_params(parse("a = $x").root, {"x": 1, "y": 2})
 bind_params(parse("a = $1 and b = $3").root, {"1": 1, "3": 3})
 # FlyqlError: unbound parameter: $2
 ```
+
+## पैरामीटर की सूची बनाना
+
+`parameters()` पार्स की गई क्वेरी के पैरामीटर की सूची देता है, उदाहरण के लिए उनमें से हर एक के लिए इनपुट फ़ील्ड दिखाने के लिए:
+
+```python
+from flyql import parse, parameters
+
+for ref in parameters(parse("env = $env and code in $codes").root):
+    print(ref.name, ref.location)
+# env value
+# codes value
+```
+
+```javascript
+import { parse, parameters } from 'flyql'
+
+parameters(parse('env = $env').root)
+// [ { name: 'env', positional: false, location: 'value', range } ]
+```
+
+```go
+refs := flyql.Parameters(ast.Root)
+refs = flyql.ParametersWithOptions(ast.Root, flyql.ParametersOptions{Interpolate: true})
+```
+
+क्रम बाएँ से दाएँ होता है। एक शर्त में पहले मान आता है, और कुंजी के ट्रांसफ़ॉर्मर के आर्गुमेंट सबसे अंत में आते हैं। जिस नाम का क्वेरी दो बार उपयोग करती है, वह परिणाम में दो बार होता है। `interpolate` के साथ, परिणाम में उद्धृत स्ट्रिंग के संदर्भ भी होते हैं।
+
+| फ़ील्ड | अर्थ |
+|-------|------|
+| `name` | `$` के बिना नाम |
+| `positional` | `$1` के लिए `true` |
+| `location` | `value`, `list`, `function`, `transformer_argument`, `renderer_argument` या `template` |
+| `range` | क्वेरी में स्थिति, कोड पॉइंट में। फ़ंक्शन के आर्गुमेंट के लिए, और एस्केप अनुक्रम वाली स्ट्रिंग के टेम्पलेट के लिए यह null होती है |
+
+## स्ट्रिंग टेम्पलेट
+
+डिफ़ॉल्ट रूप से उद्धृत स्ट्रिंग टेक्स्ट होती है, तब भी जब उसमें `$` हो। `interpolate` विकल्प के साथ, `bindParams()` उद्धृत स्ट्रिंग के संदर्भों को प्रतिस्थापित करता है:
+
+<FlyqlCode code={"host like '${env}-%' and message ~ '^${service}:'"} interpolate />
+
+```python
+ast = parse("host like '${env}-%'")
+bind_params(ast.root, {"env": "prod"}, interpolate=True)
+```
+
+```javascript
+bindParams(ast.root, { env: 'prod' }, { interpolate: true })
+```
+
+```go
+err := flyql.BindParamsWithOptions(ast.Root, map[string]any{"env": "prod"}, flyql.BindOptions{Interpolate: true})
+```
+
+| स्ट्रिंग में | परिणाम |
+|-------------|--------|
+| `${name}` | मान। वह स्ट्रिंग होना चाहिए |
+| `${name:modifier}` | वह मान जो [मॉडिफ़ायर](#मॉडिफ़ायर) लिखता है |
+| `$$` | एक डॉलर चिह्न |
+| ऐसे वर्ण से पहले `$` जिससे नाम शुरू नहीं हो सकता, जैसे `$5`, या अंत में `$` | एक डॉलर चिह्न |
+| `$name` | त्रुटि: `${name}` या `$$name` लिखें |
+| `${`, `${1}`, `${a b}` | त्रुटि |
+
+टेम्पलेट शर्त के मान में, सूची के तत्वों में और ट्रांसफ़ॉर्मर के उद्धृत आर्गुमेंट में काम करते हैं। मान दोबारा नहीं पढ़ा जाता, इसलिए मान के अंदर का `${x}` टेक्स्ट ही रहता है।
+
+### एस्केपिंग
+
+मान टेक्स्ट होता है, पैटर्न का हिस्सा नहीं। `bindParams()` उसे शर्त के ऑपरेटर के लिए एस्केप करता है:
+
+| ऑपरेटर | एस्केप किए गए वर्ण |
+|----------|--------------------|
+| `~`, `!~` | `\ . + * ? ( ) [ ] { }` `\|` `^ $` |
+| `like`, `not like`, `ilike`, `not ilike` | `%` और `_` |
+| अन्य सभी ऑपरेटर, सूची के तत्व, ट्रांसफ़ॉर्मर आर्गुमेंट | कोई नहीं। SQL जनरेटर SQL लिटरल बनाता है, जैसा हर स्ट्रिंग के लिए होता है |
+
+चार संयोजन त्रुटि हैं, क्योंकि संदर्भ से पहले का टेक्स्ट मान का अर्थ बदल देता है:
+
+- `a backslash before a wildcard changes the like pattern`: प्रतिस्थापन के बाद बैकस्लैश `%` या `_` के ठीक पहले आता है। यह `like` पैटर्न की सीमा है, जिसमें वाइल्डकार्ड से ठीक पहले शाब्दिक बैकस्लैश नहीं लिखा जा सकता: उदाहरण के लिए, `like '${path}%'` मान `C:\` के लिए यह त्रुटि देता है।
+- `a backslash before a template value changes the regex`: पैटर्न में संदर्भ से पहले एक अधूरा एस्केप है, जैसे `'\${name}'`।
+- `a template value cannot be inside [...], {...}, (?...) or an escape sequence of the regex`: ऐसे स्थान पर मान टेक्स्ट नहीं होता, उदाहरण के लिए `'[${name}]'` में `a-z` एक रेंज है। `raw` वाला मान वहाँ स्वीकार्य है।
+- `a template value cannot be used with the regex options b, e, q and x`: पैटर्न में PostgreSQL का ऐसा विकल्प समूह है जो सिंटैक्स बदलता है, जैसे `(?x)`। `raw` वाला मान स्वीकार्य है।
+
+एक bind अधिकतम `1000` संदर्भ बदलता है, और स्ट्रिंग में रखे गए मानों में कुल मिलाकर अधिकतम `1000000` वर्ण होते हैं। इससे अधिक त्रुटि है।
+
+### मॉडिफ़ायर
+
+मॉडिफ़ायर मान को स्ट्रिंग में अपने तरीके से लिखता है। अंतर्निहित मॉडिफ़ायर `raw` है: वह स्ट्रिंग को बिना एस्केपिंग के रखता है, इसलिए मान में वाइल्डकार्ड या रेगुलर एक्सप्रेशन हो सकता है। `raw` का उपयोग केवल ऐसे मान के लिए करें जिस पर आपको भरोसा है।
+
+होस्ट अपने मॉडिफ़ायर पंजीकृत कर सकता है। मॉडिफ़ायर को मान वैसा ही मिलता है जैसा होस्ट ने दिया, इसलिए मान सूची हो सकता है:
+
+```python
+from flyql import Modifier, default_modifier_registry
+
+modifiers = default_modifier_registry()
+modifiers.register(Modifier("csv", False, ",".join))
+
+ast = parse("path = '/hosts/${hosts:csv}'")
+bind_params(ast.root, {"hosts": ["a", "b"]}, interpolate=True, modifiers=modifiers)
+# path = '/hosts/a,b'
+```
+
+```javascript
+import { Modifier, defaultModifierRegistry } from 'flyql'
+
+const modifiers = defaultModifierRegistry()
+modifiers.register(new Modifier('csv', false, (value) => value.join(',')))
+```
+
+```go
+modifiers := flyql.DefaultModifierRegistry()
+err := modifiers.Register(flyql.Modifier{
+    Name: "csv",
+    Apply: func(value any) (string, error) {
+        return strings.Join(value.([]string), ","), nil
+    },
+})
+```
+
+दूसरा फ़ील्ड, `raw`, बताता है कि एस्केपिंग कौन करता है। जब वह false हो, तो FlyQL परिणाम को ऑपरेटर के लिए एस्केप करता है। जब वह true हो, तो परिणाम जैसा है वैसा ही स्ट्रिंग में जाता है, और एस्केपिंग मॉडिफ़ायर को करनी होती है।
+
+खाली रजिस्ट्री (`ModifierRegistry()`) सभी मॉडिफ़ायर को अस्वीकार करती है, `raw` को भी।
+
+## कॉलम संदर्भ
+
+स्ट्रिंग मान हमेशा स्ट्रिंग होता है, कभी कॉलम नहीं। उपयोगकर्ता द्वारा चुने गए कॉलम से तुलना करने के लिए, `ColumnRef` बाइंड करें:
+
+```python
+from flyql import ColumnRef
+
+bind_params(parse("price > $limit").root, {"limit": ColumnRef("min_price")})
+# the same as: price > min_price
+```
+
+```javascript
+bindParams(ast.root, { limit: new ColumnRef('min_price') })
+```
+
+```go
+err := flyql.BindParams(ast.Root, map[string]any{"limit": flyql.ColumnRef{Name: "min_price"}})
+```
+
+नाम कुंजी के नियमों का पालन करता है, इसलिए नेस्टेड नाम सही है: `ColumnRef("limits.min")`। ट्रांसफ़ॉर्मर वाला नाम त्रुटि है। `ColumnRef` किसी शर्त का मान या सूची का तत्व हो सकता है। जो नाम स्कीमा में नहीं है, उसके लिए SQL जनरेटर त्रुटि `unknown column` देते हैं।
+
+## Unset
+
+`Unset` कहता है कि पैरामीटर का कोई मान नहीं है, और उसकी शर्त को फ़िल्टर नहीं करना चाहिए। इसका एक सामान्य उपयोग डैशबोर्ड में "सभी" का चयन है:
+
+```python
+from flyql import Unset
+
+bind_params(parse("env = $env and status >= 500").root, {"env": Unset})
+# SQL for ClickHouse: status >= 500
+```
+
+```javascript
+import { Unset } from 'flyql'
+
+bindParams(ast.root, { env: Unset })
+```
+
+```go
+err := flyql.BindParams(ast.Root, map[string]any{"env": flyql.Unset})
+```
+
+शर्त हटा दी जाती है, जैसे वह क्वेरी में थी ही नहीं। उसके पहले का `not` भी हट जाता है, और वह समूह भी जो खाली हो जाता है:
+
+| क्वेरी | परिणाम |
+|-------|--------|
+| `n = 1 and env = $env` | `n = 1` |
+| `n = 1 and env != $env` | `n = 1` |
+| `n = 1 and not env = $env` | `n = 1` |
+| `n = 1 or env = $env` | `n = 1` |
+| `env = $env` | कोई फ़िल्टर नहीं |
+
+जब कोई शर्त नहीं बचती, तो क्वेरी एक स्थिरांक होती है जो true है: ClickHouse में `1`, PostgreSQL और StarRocks में `TRUE`। मैचर हर रिकॉर्ड स्वीकार करता है।
+
+:::note
+`or` के साथ केवल दूसरी शर्त बचती है: `n = 1 or env = $env` `n = 1` वाली पंक्तियाँ खोजता है, सभी पंक्तियाँ नहीं।
+:::
+
+`Unset` पूरा मान होना चाहिए: `env = $env` या `env in $envs`। वर्गाकार कोष्ठक वाली सूची में, आर्गुमेंट में और स्ट्रिंग टेम्पलेट में यह त्रुटि है। `Unset` `null` नहीं है: `null` null से तुलना करता है।
+
+## कॉलम सूचियों में पैरामीटर
+
+कॉलम सूची के [ट्रांसफ़ॉर्मर](/hi/syntax/transformers/) और [रेंडरर](/hi/syntax/renderers/) आर्गुमेंट के रूप में वही पैरामीटर स्वीकार करते हैं:
+
+<FlyqlCode code={'tags|split($sep) as tag_list, host as h|href(${base})'} mode="columns" />
+
+कॉलम पैकेज के अपने `parameters()` और `bindParams()` हैं, उन्हीं विकल्पों के साथ:
+
+```python
+from flyql.columns import parse, bind_params, serialize
+
+columns = parse("tags|split($sep) as tag_list", capabilities={"transformers": True})
+bind_params(columns, {"sep": ","})
+serialize(columns)
+# tags|split(',') as tag_list
+```
+
+```javascript
+import { parse, bindParams, serialize } from 'flyql/columns'
+
+const columns = parse('tags|split($sep) as tag_list', { transformers: true })
+bindParams(columns, { sep: ',' })
+```
+
+```go
+cols, _ := columns.Parse(`tags|split($sep) as tag_list`, columns.Capabilities{Transformers: true})
+err := columns.BindParams(cols, map[string]any{"sep": ","}, flyql.BindOptions{})
+```
+
+- मान स्ट्रिंग या संख्या होना चाहिए।
+- SELECT जनरेटर टेक्स्ट पढ़ते हैं। कॉलम को बाइंड करें, उन्हें सीरियलाइज़ करें, फिर SQL उत्पन्न करें।
+- `interpolate` के साथ, उद्धृत आर्गुमेंट के संदर्भ प्रतिस्थापित होते हैं: `href('https://${host}')`। यहाँ कोई ऑपरेटर नहीं है, इसलिए कोई एस्केपिंग नहीं होती।
+- `$` से शुरू होने वाले टेक्स्ट को उद्धरण चिह्नों में रखें। उद्धरण चिह्नों के बिना, `$name` एक पैरामीटर है।
+
+## बाइंड करने से पहले नामों की जाँच
+
+`diagnose` ऐसे नाम के बारे में चेतावनी दे सकता है जिसे होस्ट परिभाषित नहीं करता। उसे ज्ञात नामों की सूची दें:
+
+```python
+diagnose(ast.root, schema, parameters=["env", "host"], interpolate=True)
+```
+
+जो पैरामीटर सूची में नहीं है, वह `warning` गंभीरता के साथ डायग्नोस्टिक `unknown_parameter` देता है। सूची के बिना कोई जाँच नहीं होती। खाली सूची का अर्थ है कि कोई नाम ज्ञात नहीं है। [diagnose के विकल्प](/hi/advanced/errors/#diagnose-के-विकल्प) देखें।
+
+[एडिटर](/hi/editor/#पैरामीटर) में भी यही विकल्प हैं, और वह नामों को पूरा करता है।
 
 ## इन-मेमोरी मैचिंग
 
@@ -233,6 +498,8 @@ Node (leaf)
     value: { name: "code", positional: false }
     value_type: "parameter"
 ```
+
+जो पैरामीटर पूरी सूची है, उसका रूप `in` ऑपरेटर के साथ वही होता है: `value` `Parameter` होता है और `values` null होता है। बाइंड के बाद, `values` में तत्व होते हैं और `value` खाली होता है, जैसा लिटरल सूची के लिए होता है।
 
 IN-सूचियों में पैरामीटर के लिए, `Parameter` ऑब्जेक्ट `expression.values` के अंदर दिखाई देता है:
 
@@ -272,12 +539,23 @@ Node (leaf)
 | `empty parameter name` | 74 | क्वेरी में बिना नाम के `$` है (जैसे, `status = $`) |
 | `invalid parameter name` | 75 | नाम अंक से शुरू होता है लेकिन गैर-अंक शामिल हैं (जैसे, `$1abc`) |
 | `positional parameters are 1-indexed` | 76 | स्थितीय `$0` (जैसे, `status = $0`) |
+| `unclosed parameter brace` | 80 | बंद करने वाले ब्रेस के बिना `${name` |
+
+कॉलम सूची में, नाम के लिए errno `20` और ब्रेस के लिए `21` है।
 
 `bindParams()` `FlyqlError` उत्पन्न करता है (या Go में त्रुटि लौटाता है) इन के लिए:
 
 - `unbound parameter: $name` — क्वेरी में संदर्भित, dict से अनुपस्थित
 - `unused parameter: name` — dict में प्रदान किया गया, क्वेरी में संदर्भित नहीं
 - `unsupported parameter value type: <type>` — बाउंड मान समर्थित प्रकारों में से एक नहीं है
+- `list parameter expects an array: $name` — `in $name`, ऐसे मान के साथ जो सूची नहीं है
+- `array value for scalar parameter: $name` — एक मान वाले स्थान पर सूची
+- `transformer argument parameter must be a scalar: $name` — आर्गुमेंट के रूप में null, बूलियन या सूची
+- `invalid column reference: <name>` — `ColumnRef` का नाम सही कॉलम नाम नहीं है
+- `ColumnRef is not allowed here: $name` — आर्गुमेंट में या स्ट्रिंग टेम्पलेट में `ColumnRef`
+- `Unset is allowed only as the whole value: $name` — सूची के तत्व के रूप में `Unset`
+- `Unset is not allowed here: $name` — आर्गुमेंट में या स्ट्रिंग टेम्पलेट में `Unset`
+- `template value must be a string: $name`, `unknown template modifier: <name>`, `invalid template reference: <text>`, `bare $name in string: ...`, `unclosed ${ in string template` — [स्ट्रिंग टेम्पलेट](#स्ट्रिंग-टेम्पलेट) देखें
 
 ## यह भी देखें
 

@@ -58,6 +58,8 @@ ERR_INVALID_PARAMETER_NAME = 75
 ERR_PARAMETER_ZERO_INDEX = 76
 ERR_MAX_DEPTH_EXCEEDED = 78
 ERR_MAX_CONDITIONS_EXCEEDED = 79
+ERR_UNCLOSED_PARAMETER_BRACE = 80
+ERR_MAX_TRANSFORMERS_EXCEEDED = 81
 
 CORE_PARSER_MESSAGES: dict[int, str] = {
     ERR_INVALID_CHAR_INITIAL: "invalid character",
@@ -99,6 +101,8 @@ CORE_PARSER_MESSAGES: dict[int, str] = {
     ERR_PARAMETER_ZERO_INDEX: "positional parameters are 1-indexed",
     ERR_MAX_DEPTH_EXCEEDED: "maximum nesting depth exceeded",
     ERR_MAX_CONDITIONS_EXCEEDED: "maximum number of conditions exceeded",
+    ERR_UNCLOSED_PARAMETER_BRACE: "unclosed parameter brace",
+    ERR_MAX_TRANSFORMERS_EXCEEDED: "maximum number of transformers exceeded",
 }
 
 CORE_PARSER_REGISTRY: dict[int, ErrorEntry] = {
@@ -375,6 +379,20 @@ CORE_PARSER_REGISTRY: dict[int, ErrorEntry] = {
         description="",
         dynamic_message=True,
     ),
+    ERR_UNCLOSED_PARAMETER_BRACE: ErrorEntry(
+        code=ERR_UNCLOSED_PARAMETER_BRACE,
+        name="ERR_UNCLOSED_PARAMETER_BRACE",
+        message="unclosed parameter brace",
+        description="A parameter `${name` has no closing brace.",
+        dynamic_message=False,
+    ),
+    ERR_MAX_TRANSFORMERS_EXCEEDED: ErrorEntry(
+        code=ERR_MAX_TRANSFORMERS_EXCEEDED,
+        name="ERR_MAX_TRANSFORMERS_EXCEEDED",
+        message="maximum number of transformers exceeded",
+        description="",
+        dynamic_message=True,
+    ),
 }
 
 # columns_parser errnos (int)
@@ -395,6 +413,9 @@ COLUMNS_ERR_EXPECTED_CLOSING_PAREN = 16
 COLUMNS_ERR_TRANSFORMERS_NOT_ENABLED = 17
 COLUMNS_ERR_RENDERER_REQUIRES_ALIAS = 18
 COLUMNS_ERR_INVALID_COLUMN_NAME = 19
+COLUMNS_ERR_INVALID_PARAMETER_NAME = 20
+COLUMNS_ERR_UNCLOSED_PARAMETER_BRACE = 21
+COLUMNS_ERR_MAX_TRANSFORMERS_EXCEEDED = 22
 
 COLUMNS_PARSER_MESSAGES: dict[int, str] = {
     COLUMNS_ERR_INVALID_CHAR_EXPECT_COLUMN: "invalid character",
@@ -414,6 +435,9 @@ COLUMNS_PARSER_MESSAGES: dict[int, str] = {
     COLUMNS_ERR_TRANSFORMERS_NOT_ENABLED: "transformers are not enabled",
     COLUMNS_ERR_RENDERER_REQUIRES_ALIAS: "renderers require an alias",
     COLUMNS_ERR_INVALID_COLUMN_NAME: "invalid column name",
+    COLUMNS_ERR_INVALID_PARAMETER_NAME: "invalid parameter name",
+    COLUMNS_ERR_UNCLOSED_PARAMETER_BRACE: "unclosed parameter brace",
+    COLUMNS_ERR_MAX_TRANSFORMERS_EXCEEDED: "maximum number of transformers exceeded",
 }
 
 COLUMNS_PARSER_REGISTRY: dict[int, ErrorEntry] = {
@@ -536,6 +560,27 @@ COLUMNS_PARSER_REGISTRY: dict[int, ErrorEntry] = {
         description="The column name does not parse as a key. Emitted at multiple sites: 'unexpected end of quoted column name' (a quote that is not closed) and the key parser messages (for example an incomplete escape sequence at the end of the name).",
         dynamic_message=True,
     ),
+    COLUMNS_ERR_INVALID_PARAMETER_NAME: ErrorEntry(
+        code=COLUMNS_ERR_INVALID_PARAMETER_NAME,
+        name="COLUMNS_ERR_INVALID_PARAMETER_NAME",
+        message="invalid parameter name",
+        description="The name of a parameter in the argument of a transformer or a renderer is not correct. Emitted at multiple sites: 'empty parameter name', 'invalid parameter name' and 'positional parameters are 1-indexed'.",
+        dynamic_message=True,
+    ),
+    COLUMNS_ERR_UNCLOSED_PARAMETER_BRACE: ErrorEntry(
+        code=COLUMNS_ERR_UNCLOSED_PARAMETER_BRACE,
+        name="COLUMNS_ERR_UNCLOSED_PARAMETER_BRACE",
+        message="unclosed parameter brace",
+        description="A parameter `${name` in the argument of a transformer or a renderer has no closing brace.",
+        dynamic_message=False,
+    ),
+    COLUMNS_ERR_MAX_TRANSFORMERS_EXCEEDED: ErrorEntry(
+        code=COLUMNS_ERR_MAX_TRANSFORMERS_EXCEEDED,
+        name="COLUMNS_ERR_MAX_TRANSFORMERS_EXCEEDED",
+        message="maximum number of transformers exceeded",
+        description="",
+        dynamic_message=True,
+    ),
 }
 
 # validator diagnostic codes (string)
@@ -552,6 +597,7 @@ CODE_RENDERER_ARG_COUNT = "renderer_arg_count"
 CODE_RENDERER_ARG_TYPE = "renderer_arg_type"
 CODE_UNKNOWN_COLUMN = "unknown_column"
 CODE_UNKNOWN_COLUMN_VALUE = "unknown_column_value"
+CODE_UNKNOWN_PARAMETER = "unknown_parameter"
 CODE_UNKNOWN_RENDERER = "unknown_renderer"
 CODE_UNKNOWN_TRANSFORMER = "unknown_transformer"
 CODE_UNKNOWN_TRANSFORMER_ARG_COLUMN = "unknown_transformer_arg_column"
@@ -571,6 +617,7 @@ VALIDATOR_MESSAGES: dict[str, str] = {
     CODE_RENDERER_ARG_TYPE: "renderer argument type mismatch",
     CODE_UNKNOWN_COLUMN: "unknown column",
     CODE_UNKNOWN_COLUMN_VALUE: "unknown column value",
+    CODE_UNKNOWN_PARAMETER: "unknown parameter",
     CODE_UNKNOWN_RENDERER: "unknown renderer",
     CODE_UNKNOWN_TRANSFORMER: "unknown transformer",
     CODE_UNKNOWN_TRANSFORMER_ARG_COLUMN: "unknown column in transformer argument",
@@ -668,6 +715,13 @@ VALIDATOR_REGISTRY: dict[str, ErrorEntry] = {
         message="unknown column value",
         description="",
         dynamic_message=False,
+    ),
+    CODE_UNKNOWN_PARAMETER: ErrorEntry(
+        code=CODE_UNKNOWN_PARAMETER,
+        name="CODE_UNKNOWN_PARAMETER",
+        message="unknown parameter",
+        description="Emitted when the host gives the list of the known parameters to diagnose, and the query or the column list uses a parameter that is not in the list. With the interpolate option, the references in quoted strings are checked too. Severity is warning.",
+        dynamic_message=True,
     ),
     CODE_UNKNOWN_RENDERER: ErrorEntry(
         code=CODE_UNKNOWN_RENDERER,

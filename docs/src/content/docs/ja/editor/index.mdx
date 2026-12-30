@@ -76,6 +76,9 @@ import 'flyql-vue/flyql.css'
 | `columns` | `Object` | `{}` | カラム[スキーマ](/ja/editor/schema/) |
 | `onAutocomplete` | `Function` | `null` | 非同期の値取得コールバック |
 | `onKeyDiscovery` | `Function` | `null` | リモートキー探索のコールバック |
+| `parameters` | `Array` | `null` | 既知のパラメータの名前（`$` なし）。[パラメータ](#パラメータ) を参照 |
+| `interpolate` | `Boolean` | `false` | クォートで囲んだ文字列内の `${name}` をパラメータとして読み取る |
+| `modifiers` | `Array` | `null` | 補完に使うテンプレート修飾子の名前。デフォルトは `raw` |
 | `placeholder` | `String` | `''` | プレースホルダ文字列 |
 | `autofocus` | `Boolean` | `false` | マウント時に自動フォーカス |
 | `debug` | `Boolean` | `false` | デバッグログ |
@@ -197,6 +200,20 @@ async function onAutocomplete(key, value) {
 サーバーが 0 件を返した場合、エディタは "No matching values" と表示します。完全な一覧に対するクライアント側のフィルタリングで結果が空になった場合は、単に候補が表示されません（ユーザーはバックスペースで候補を増やせます）。
 
 `autocomplete: true` と静的な `values` を持つカラムは、コールバックを呼ばずにその値を直接使います。`autocomplete: true` で `values` を持たないカラムでは、コールバックが呼ばれます。
+
+## パラメータ
+
+ホストが定義する [パラメータ](/ja/syntax/parameters/) の名前を渡します。
+
+```vue
+<template>
+    <FlyqlEditor v-model="query" :columns="columns" :parameters="['env', 'host']" interpolate />
+</template>
+```
+
+- **補完**: パラメータを使える位置で、`$` と `${` の後に動作します。
+- **診断**: リストにないパラメータは、警告 `unknown_parameter` を返します。`null`（デフォルト）の場合、チェックは行われません。空の配列は、既知の名前が 1 つもないことを意味します。
+- **`interpolate`**: ホストがオプション [`interpolate`](/ja/syntax/parameters/#文字列テンプレート) を指定してバインドする場合に設定してください。クォートで囲んだ文字列内の `${name}` でも、補完、ハイライト、診断が動作します。`${name:` の後では、エディタは `modifiers` の名前を候補に出します。
 
 ## キーボードショートカット
 

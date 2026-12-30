@@ -125,7 +125,7 @@ for (const d of diagnose(parse("foo='X'").root, schema)) {
 
 ```go
 import (
-    flyql "github.com/iamtelescope/flyql/golang/v2"
+    flyql "github.com/iamtelescope/flyql/golang/v3"
 )
 
 result, err := flyql.Parse("a=")
@@ -157,12 +157,14 @@ for _, d := range flyql.Diagnose(ast.Root, schema, nil) {
 
 ## diagnose のオプション
 
-`diagnose` には、値に対する 2 つのチェックのためのオプションがあります。
+`diagnose` には、値に対する 2 つのチェックと、パラメータ名のチェックのためのオプションがあります。
 
 | オプション | Go（`DiagnoseOptions`） | Python（キーワード引数） | JavaScript（第 4 引数） | デフォルト |
 |---|---|---|---|---|
 | 日時リテラルをエラーにする | `StrictDatetimeLiterals: true` | `strict_datetime_literals=True` | `{ strictDatetimeLiterals: true }` | 無効 |
 | Regex チェック | 有効。`SkipRegexCheck: true` で停止 | `[re2]` extra があれば有効。`check_regex=False` で停止 | 無効。`{ regexEngine }` で開始 | 下記を参照 |
+| 既知のパラメータ | `Parameters: names` | `parameters=names` | `{ parameters: names }` | チェックなし |
+| 文字列内のテンプレートを読み取る | `Interpolate: true` | `interpolate=True` | `{ interpolate: true }` | 無効 |
 
 ```go
 diags := flyql.Diagnose(ast.Root, schema, nil, flyql.DiagnoseOptions{StrictDatetimeLiterals: true})
@@ -188,6 +190,8 @@ const diags = diagnose(ast.root, schema, null, { strictDatetimeLiterals: true, r
 
 PostgreSQL は、後方参照や先読みなど、RE2 にない構文を受け入れます。ホストが PostgreSQL の SQL だけを生成し、そのようなパターンを許可する場合は、チェックを停止する（Go、Python）か、エンジンを渡さないでください（JavaScript）。
 
+**既知のパラメータ。** ホストが定義するパラメータの名前を渡します。リストにないパラメータは、重大度 `warning`、メッセージ `unknown parameter: $name` の `unknown_parameter` を返します。リストを渡さない場合、チェックは行われません。空のリストは、既知の名前が 1 つもないことを意味します。`interpolate` を指定すると、クォートで囲んだ文字列内の `${name}` もチェックの対象になります。ホストが [`interpolate`](/ja/syntax/parameters/#文字列テンプレート) を指定してバインドする場合に設定してください。カラムリストの `diagnose` にも、同じ 2 つのオプションがあります。
+
 ## map カラムの値の型
 
 map カラムの型は `map` であるため、validator はその値の型を知りません。ホストはそれを指定できます。Go では `Column` の `ValueType`、Python では `value_type`、JavaScript では `valueType`、プレーンオブジェクト形式では `value_type` キーです。設定されていない場合は、何も変わりません。
@@ -212,14 +216,17 @@ transformer を持つキーでは、`invalid_number_literal` はチェーンの�
 
 ## parser の上限
 
-クエリ parser には 2 つの上限があります。これらの上限は、ツリーを読み取る再帰関数（SQL 生成、`diagnose`、パラメータのバインド、マッチング）が扱える大きさにツリーを抑えます。
+クエリ parser には 3 つの上限があります。これらの上限は、ツリーを読み取る再帰関数（SQL 生成、`diagnose`、パラメータのバインド、マッチング）が扱える大きさにツリーを抑えます。
 
 | 上限 | デフォルト | Go | Python | JavaScript | エラー |
 |---|---|---|---|---|---|
 | 括弧のネストの深さ | 128 | `MaxDepth` | `max_depth` | `maxDepth` | errno 78、`ERR_MAX_DEPTH_EXCEEDED` |
 | 1 つのクエリ内の条件の数 | 512 | `MaxConditions` | `max_conditions` | `maxConditions` | errno 79、`ERR_MAX_CONDITIONS_EXCEEDED` |
+| 1 つのキーのトランスフォーマーの数 | 100 | `MaxTransformers` | `max_transformers` | `maxTransformers` | errno 81、`ERR_MAX_TRANSFORMERS_EXCEEDED` |
 
 条件とは、1 つの比較、1 つの truthy なキー、または 1 つのリスト式のことです。`a=1 or b in [1, 2, 3] or not c` には 3 つの条件があります。上限は、`parse` を呼び出す前に `Parser` インスタンスに設定してください。0 以下を指定すると上限がなくなります。信頼できないユーザーからの入力に対しては、上限をなくさないでください。1 つのキーに多くの値を指定するには、リスト（`id in [1, 2, 3]`）を使ってください。リストは 1 つの条件です。
+
+トランスフォーマーの上限は parser の作成時に設定します。Python では `Parser({"max_transformers": 20})`、JavaScript では `new Parser({ maxTransformers: 20 })`、Go では `NewParser(flyql.Capabilities{MaxTransformers: 20})` です。関数 `parse` とカラムリストの parser も同じオプションを受け付けます。カラムリストのエラーは errno 22 です。Go では `Capabilities` の 0 はデフォルトを意味し、負の値は上限をなくします。`SELECT` generator は常にデフォルトを使います。
 
 ## オプションの `error` フィールド
 
@@ -271,7 +278,7 @@ if d.Entry.Name != "" {
 |---|---|---|---|
 | `core_parser` | `int` | `ParserError` / `*ParseError` が表面化させる parser の errno | あり |
 | `columns_parser` | `int` | カラム parser の errno | あり |
-| `validator` | `string` | validator の診断コード（17 エントリ） | あり |
+| `validator` | `string` | validator の診断コード（18 エントリ） | あり |
 | `matcher` | `string` | matcher の実行時エラー（Python の `re2_missing`、JavaScript の `regex_engine_missing` と `like_work_limit_exceeded`） | なし — matcher は `FlyqlError` を送出します |
 
 ## 全コード一覧
